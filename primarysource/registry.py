@@ -52,6 +52,7 @@ BUILTIN: dict[str, str] = {
     "kconfig": "primarysource.kconfig:COLLECTION",
     "iso": "primarysource.iso:ISO [iso]",
     "gm": "primarysource.gm:COLLECTION [gm]",
+    "bluetooth": "primarysource.bluetooth:COLLECTION [bluetooth]",
     "zim": "primarysource.zim.collection:COLLECTION [zim]",
     "cve": "primarysource.cve.collection:COLLECTION",
 }
