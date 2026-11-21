@@ -93,3 +93,9 @@ These do not belong in `bluetooth`, `iso`, `gm` or `ieee802`. Keep them in their
 and in the combined checkout `ps-all-local`; the `gm` package exists on `claude/bt-obd-reference-candidates-cbc1b5`. Their identify
 rules and any candidate catalogue must be changed on those branches. This document is the candidate register
 for all four collections, so the change there can be checked against it. Nothing here was merged or pushed.
+
+**Superseded in part on another branch.** Commit `fd4cae6` on `claude/bt-gss-assigned-numbers-8daa93` (session
+`ps-bt-gss-an`) adds the GSS and Assigned Numbers to the `bluetooth` catalogue, brings in the `bluetooth` and `gm`
+collections, and rewrites the GSS and Assigned Numbers rows of this register (they are held there, not candidates).
+Its rows are the ones to keep. This branch still shows them as candidates; reconcile on merge, which has not been
+done.
