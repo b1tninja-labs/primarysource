@@ -26,10 +26,12 @@ TERMS = Terms("sae", "SAE International", None)
 
 _J2735 = re.compile(r"^J2735[ _-]?V?(?P<ym>\d{6})\b.*\.pdf$", re.IGNORECASE)
 _J1979 = re.compile(r"^(?:sae[._ -])?j1979[._ -](?P<year>\d{4})\b.*\.pdf$", re.IGNORECASE)
+_J2534 = re.compile(r"^(?:sae[._ -])?j2534[._ -](?P<year>\d{4})\b.*\.pdf$", re.IGNORECASE)
 
 
 def name_file(name: str, digest: str) -> DocId | None:
-    """`J2735_V201603.pdf` is `j2735-201603`; `sae.j1979.2002.pdf` is `j1979-2002`. `digest` is not needed."""
+    """`J2735_V201603.pdf` is `j2735-201603`; `sae.j1979.2002.pdf` is `j1979-2002`; `sae.j2534.2002.pdf` is
+    `j2534-2002`. `digest` is not needed."""
     m = _J2735.match(name)
     if m:
         ym = m["ym"]
@@ -38,6 +40,10 @@ def name_file(name: str, digest: str) -> DocId | None:
     if m:
         year = m["year"]
         return DocId(f"j1979-{year}", f"j1979-{year}", f"SAE J1979 ({year})", "E/E Diagnostic Test Modes")
+    m = _J2534.match(name)
+    if m:
+        year = m["year"]
+        return DocId(f"j2534-{year}", f"j2534-{year}", f"SAE J2534 ({year})", "Pass-Thru Vehicle Programming")
     return None
 
 
