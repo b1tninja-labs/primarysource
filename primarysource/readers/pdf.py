@@ -174,6 +174,14 @@ def extract(
             if texts is None:
                 texts = [str(p.extract_text(extraction_mode="layout") or "") for p in reader.pages]
             sections, located = cut_numbered(texts)
+            if located < 3 and external is not None:
+                # pdftotext's layout can break heading lines that pypdf keeps whole (a scanned PDF run through
+                # OCR, for one); keep whichever reading finds more headings.
+                plain = [str(p.extract_text() or "") for p in reader.pages]
+                plain_sections, plain_located = cut_numbered(plain)
+                if plain_located > located:
+                    sections, located = plain_sections, plain_located
+                    backend = Backend("pypdf", str(pypdf.__version__))
             if located < 3:
                 raise LibError(
                     "the PDF has no bookmarks, and fewer than 3 numbered headings were found in its text",
