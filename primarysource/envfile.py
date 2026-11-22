@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
@@ -19,8 +20,32 @@ _KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _EXPORT = re.compile(r"export\s+")
 
 
+def main_checkout_root(checkout: Path) -> Path | None:
+    """The root of the main working tree when `checkout` is a git worktree of it (a session's `.claude/worktrees/`
+    folder), so the owner's `.env` in the main checkout is found from every worktree. None when `checkout` is the
+    main checkout, is not a git repository, or git is not on PATH."""
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(checkout), "rev-parse", "--path-format=absolute", "--git-common-dir"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    common = Path(done.stdout.strip())
+    if common.name != ".git" or not common.is_dir():
+        return None
+    root = common.parent
+    return None if root.resolve() == checkout.resolve() else root
+
+
 def candidate_paths() -> tuple[Path, ...]:
-    """Files to read, first match winning: `$PRIMARYSOURCE_ENV`, the checkout `.env`, then `./.env`."""
+    """Files to read, first match winning: `$PRIMARYSOURCE_ENV`, the checkout `.env`, the main checkout's `.env`
+    when this is a worktree of it, then `./.env`."""
     found: list[Path] = []
     explicit = os.environ.get("PRIMARYSOURCE_ENV", "").strip()
     if explicit:
@@ -28,6 +53,9 @@ def candidate_paths() -> tuple[Path, ...]:
     checkout = Path(__file__).resolve().parents[1]
     if (checkout / "pyproject.toml").is_file():
         found.append(checkout / ".env")
+        main = main_checkout_root(checkout)
+        if main is not None:
+            found.append(main / ".env")
     found.append(Path.cwd() / ".env")
     unique: list[Path] = []
     seen: set[Path] = set()

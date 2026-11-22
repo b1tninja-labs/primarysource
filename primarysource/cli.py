@@ -104,6 +104,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.read_only:
             os.environ["PRIMARYSOURCE_READONLY"] = "1"
         server = build_server(args.collection, bare=args.bare_names)
+        checkout = Path(__file__).resolve().parents[1]
+        if "worktrees" in checkout.parts:
+            print(
+                "WARNING: primarysource mcp is running from a git worktree "
+                f"({checkout}). NEVER serve primarysource from a working tree: point the MCP server at the "
+                "main checkout, so the owner's .env and the shared collections are the ones it reads.",
+                file=sys.stderr,
+            )
         if transport == "http":
             names = ", ".join(dict.fromkeys(args.collection))
             print(f"primarysource mcp: {names} at http://{args.host}:{args.port}/mcp", file=sys.stderr)
