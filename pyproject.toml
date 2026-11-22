@@ -65,6 +65,9 @@ usb = []
 itu = ["pypdf>=5"]
 # ISO standards from the owner's own purchased PDFs (primarysource/iso/): pypdf reads them at import only.
 iso = ["pypdf>=5"]
+# OCR of scanned PDFs (primarysource/readers/ocr.py): pytesseract (Apache-2.0) drives the Tesseract program
+# (Apache-2.0, Leptonica BSD-style), which is installed separately; pillow (MIT-CMU) decodes the page images.
+ocr = ["pypdf>=5", "pytesseract>=0.3.10", "pillow>=10"]
 # IEC Webstore free sync (primarysource/iec/): standard library only; PDFs land on the owner's volume.
 iec = []
 # GM's own published OBD PDFs from the owner's local copies (primarysource/gm/): pypdf reads them at import only.

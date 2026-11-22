@@ -76,6 +76,7 @@ def _import_data(
     digest: str,
     environ: Mapping[str, str] | None,
     reindex: bool,
+    ocr: bool = False,
 ) -> ImportResult:
     from primarysource.readers import pdf
 
@@ -88,6 +89,7 @@ def _import_data(
         pages_per_section=spec.pages_per_section,
         page_title=spec.page_title,
         front_matter=spec.front_matter,
+        ocr=ocr,
     )
     if not any(str(section["text"]).strip() for section in extraction["sections"]):
         raise LibError(
@@ -164,11 +166,13 @@ def import_file(
     *,
     reindex: bool = True,
     environ: Mapping[str, str] | None = None,
+    ocr: bool = False,
 ) -> ImportResult:
-    """Name, extract and record one PDF. Nothing is recorded unless it reads and can be cut into sections."""
+    """Name, extract and record one PDF. Nothing is recorded unless it reads and can be cut into sections. With
+    `ocr`, a scanned PDF's page images are read by Tesseract (the `ocr` extra; see `readers/ocr.py`)."""
     terms.require_accepted(spec.terms, home, f"the import of {path.name}", environ)
     data, digest = _read(path)
-    return _import_data(spec, home, path, data, _name(spec, path, digest), digest, environ, reindex)
+    return _import_data(spec, home, path, data, _name(spec, path, digest), digest, environ, reindex, ocr)
 
 
 def _unchanged(entry: dict[str, Any] | None, path: Path) -> bool:
@@ -187,6 +191,7 @@ def import_folder(
     folder: Path | None = None,
     *,
     environ: Mapping[str, str] | None = None,
+    ocr: bool = False,
 ) -> tuple[list[ImportResult], list[tuple[str, str]]]:
     """Import every PDF directly in `folder` (default: the home) that is new or changed since its last import.
     Returns what was imported and what was skipped, with the reason. A file whose bytes are another present
@@ -231,7 +236,7 @@ def import_folder(
                     (path.name, f"{spec.name}:{found.doc} is already taken by another file with other bytes")
                 )
                 continue
-            done.append(_import_data(spec, home, path, data, found, digest, environ, False))
+            done.append(_import_data(spec, home, path, data, found, digest, environ, False, ocr))
         except LibError as exc:
             skipped.append((path.name, exc.message + (f"; {exc.hint}" if exc.hint else "")))
             continue

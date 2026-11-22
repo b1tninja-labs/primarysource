@@ -31,6 +31,9 @@ def _parser(spec: LocalPdfSpec) -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     imp = commands.add_parser("import", help="extract and index your PDFs (default: every PDF in the home)")
     imp.add_argument("path", nargs="?", type=Path, help="one PDF, or a folder of them; without it, the home folder")
+    imp.add_argument(
+        "--ocr", action="store_true", help="read a scanned PDF's page images with Tesseract (the ocr extra)"
+    )
     commands.add_parser("index", help="rebuild the search index from what is imported")
     commands.add_parser("docs", help="what is imported")
     out = commands.add_parser("outline", help="a document's sections with refs")
@@ -67,8 +70,8 @@ def _import(spec: LocalPdfSpec, args: argparse.Namespace, home: Path) -> int:
     path: Path | None = args.path
     with bulk_lock(home, "import"):
         if path is not None and path.is_file():
-            return _out(_line(spec, store.import_file(spec, home, path)))
-        done, skipped = store.import_folder(spec, home, path)
+            return _out(_line(spec, store.import_file(spec, home, path, ocr=args.ocr)))
+        done, skipped = store.import_folder(spec, home, path, ocr=args.ocr)
     lines = [_line(spec, r) for r in done]
     lines += [f"skipped {name}: {why}" for name, why in skipped]
     return _out("\n".join(lines) or f"no PDFs in {path or home}")

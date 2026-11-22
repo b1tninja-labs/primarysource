@@ -134,6 +134,7 @@ def extract(
     pages_per_section: int | None = None,
     page_title: PageTitle | None = None,
     front_matter: bool = False,
+    ocr: bool = False,
 ) -> dict[str, Any]:
     """Read a PDF into `{"title", "pages", "extractor", "pypdf", "headings_found", "sections": [{"id", "title",
     "depth", "page", "text"}]}`.
@@ -167,7 +168,18 @@ def extract(
         title = str(meta.title) if meta is not None and meta.title else ""
         external = pdftotext_pages(path, count, layout=not bookmarks) if path is not None else None
         backend = Backend("pypdf", str(pypdf.__version__))
-        if not bookmarks:
+        if ocr and not bookmarks:
+            # a scanned PDF has no text layer: Tesseract reads the page images it embeds (readers/ocr.py)
+            from primarysource.readers import ocr as ocr_reader
+
+            sections, located = cut_numbered(ocr_reader.page_texts(reader))
+            backend = Backend("tesseract", "via pytesseract")
+            if located < 3:
+                raise LibError(
+                    "OCR found fewer than 3 numbered headings in the scanned pages",
+                    "check the scan's quality; the PDF may be rotated or not Tesseract-readable",
+                )
+        elif not bookmarks:
             if external is not None:
                 backend = pdftotext_backend() or Backend("pdftotext", "unknown")
             texts = external
