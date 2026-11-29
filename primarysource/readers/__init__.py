@@ -1,5 +1,7 @@
 """The core readers (PLAN.md §4). Each takes bytes or text and never unpacks an archive to disk.
 
+- `chm`: a Compiled HTML Help file's container, metadata and table of contents, with `lzx` for its compressed
+  section; written here rather than taken from a library (`cl.reader_chm`).
 - `html`: HTML to readable markdown blocks, zimlore's converter plus a `Profile` (`cl.reader_html`).
 - `markdown`: a strict Markdown subset into headings and blocks (`cl.reader_markdown`).
 - `pdf`: a bookmarked PDF into sections of sentences, `pypdf` imported only when a PDF is read
