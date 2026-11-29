@@ -28,7 +28,8 @@ is `§book-<n>`. Book numbers follow the contents file, so cite a topic when the
 - Not done: the binary contents (`#TOCIDX`) and index (`.hhk`), the file's own full-text index, links between
   topics or help files, images, and LZX's x86 call translation (refused with an error). A help file with no `.hhc`
   lists its topics in file name order, with a warning.
-- A topic over 4 MiB is left out with a warning; a file over 256 MiB, packed or expanded, is refused.
+- A topic over 4 MiB is left out with a warning. A help file over 2 GiB, or declaring over 4 GiB of content, is
+  refused, as is any single member over 256 MiB. The file is memory-mapped on import.
 
 ## Evidence
 

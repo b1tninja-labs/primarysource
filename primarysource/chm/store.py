@@ -12,6 +12,7 @@ what it holds.
 from __future__ import annotations
 
 import json
+import mmap
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -23,7 +24,7 @@ from typing import Any
 from primarysource import index
 from primarysource.chm.refs import section_id
 from primarysource.errors import LibError
-from primarysource.fsutil import atomic_write, sha256
+from primarysource.fsutil import atomic_write, sha256_file
 from primarysource.model import Document, Section, Unit
 from primarysource.readers import chm, html
 
@@ -79,7 +80,7 @@ def _page(help_file: chm.ChmFile, path: str) -> tuple[str, tuple[str, ...]]:
     return title or page.title, tuple(block for block in page.blocks if block.strip())
 
 
-def extract(data: bytes) -> Extraction:
+def extract(data: bytes | mmap.mmap) -> Extraction:
     """Read a CHM's bytes into titled topics. Raises `ChmError` or `LzxError` for a damaged file."""
     help_file = chm.ChmFile(data)
     names = {name.casefold(): name for name in help_file.files() if name.casefold().endswith(_TOPIC_SUFFIXES)}
@@ -127,6 +128,18 @@ def extract(data: bytes) -> Extraction:
     return Extraction(help_file.title, help_file.lcid, tuple(topics), tuple(warnings))
 
 
+def _extract_file(path: Path) -> Extraction:
+    """`extract` over a read-only map, so a large help file is paged in rather than loaded."""
+    try:
+        with path.open("rb") as stream:
+            if not path.stat().st_size:
+                return extract(b"")  # an empty file cannot be mapped
+            with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                return extract(data)
+    except OSError as exc:
+        raise LibError(f"cannot read {path}: {exc}", "check the file") from exc
+
+
 def read_record(home: Path) -> dict[str, Any]:
     try:
         loaded = json.loads((home / INSTALL_RECORD).read_text(encoding="utf-8"))
@@ -169,13 +182,12 @@ def import_file(home: Path, path: Path, *, doc: str | None = None, reindex: bool
         stat = path.stat()
         if stat.st_size > chm.MAX_BYTES:
             raise LibError(f"{path.name} is {stat.st_size} bytes, over the {chm.MAX_BYTES} byte bound", "")
-        data = path.read_bytes()
+        digest = sha256_file(path)
     except OSError as exc:
         raise LibError(f"cannot read {path}: {exc}", "check the file") from exc
     name = doc if doc is not None else doc_id(path.name)
     if doc is not None and doc_id(f"{doc}.chm") != doc:
         raise LibError(f"{doc!r} cannot be a document id", "use lower case letters, digits, '-', '_' and '.'")
-    digest = sha256(data)
     record = read_record(home)
     held = record["documents"].get(name)
     if held and held["sha256"] != digest and held["source"] != str(path) and Path(held["source"]).is_file():
@@ -183,7 +195,7 @@ def import_file(home: Path, path: Path, *, doc: str | None = None, reindex: bool
             f"chm:{name} is already {held['source']}, which has other contents",
             f"give this one its own id: primarysource chm import {path} --as <id>",
         )
-    found = extract(data)
+    found = _extract_file(path)
     stored = {
         "title": found.title,
         "topics": [{"id": t.id, "title": t.title, "depth": t.depth, "blocks": list(t.blocks)} for t in found.topics],

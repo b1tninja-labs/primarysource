@@ -151,3 +151,20 @@ def test_damaged_files_raise_only_library_errors() -> None:
             help_file.toc()
             for name in help_file.files()[:5]:
                 help_file.read(name)
+
+
+def test_each_size_bound_refuses_what_is_over_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = fx.build(_help())
+    monkeypatch.setattr(chm, "MAX_BYTES", len(data) - 1)
+    with pytest.raises(chm.ChmError, match="byte bound"):
+        chm.ChmFile(data)
+    monkeypatch.undo()
+    monkeypatch.setattr(chm, "MAX_CONTENT", 100)
+    with pytest.raises(chm.ChmError, match="expands to"):
+        chm.ChmFile(data).read("html/start.htm")
+    monkeypatch.undo()
+    monkeypatch.setattr(chm, "MAX_FILE_BYTES", 1000)
+    help_file = chm.ChmFile(data)
+    assert help_file.read("html/start.htm")  # the content is longer than the bound, this file is not
+    with pytest.raises(chm.ChmError, match="byte bound"):
+        help_file.read("html/long.htm")

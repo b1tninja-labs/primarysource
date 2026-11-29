@@ -14,6 +14,7 @@ Every malformed input raises `ChmError`, and every size is bounded before it is 
 from __future__ import annotations
 
 import codecs
+import mmap
 import re
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -24,8 +25,12 @@ from primarysource.readers import lzx
 
 __all__ = ["ChmError", "ChmFile", "Entry", "TocEntry"]
 
-MAX_BYTES = 256 * 1024 * 1024
-"""The largest CHM read, and the largest content it may expand to."""
+MAX_BYTES = 2 * 1024 * 1024 * 1024
+"""The largest CHM read."""
+MAX_CONTENT = 4 * 1024 * 1024 * 1024
+"""The largest content it may declare. Only the intervals a read touches are decoded."""
+MAX_FILE_BYTES = 256 * 1024 * 1024
+"""The largest single file read out of it."""
 MAX_ENTRIES = 100_000
 MAX_TOC = 50_000
 MAX_TOC_DEPTH = 32
@@ -92,13 +97,13 @@ class TocEntry:
     depth: int
 
 
-def _u32(data: bytes, at: int) -> int:
+def _u32(data: bytes | mmap.mmap, at: int) -> int:
     if at < 0 or at + 4 > len(data):
         raise ChmError("a header runs past the end of the file")
     return int.from_bytes(data[at : at + 4], "little")
 
 
-def _u64(data: bytes, at: int) -> int:
+def _u64(data: bytes | mmap.mmap, at: int) -> int:
     return _u32(data, at) | (_u32(data, at + 4) << 32)
 
 
@@ -124,10 +129,10 @@ class _Compressed:
 
 
 class ChmFile:
-    """A parsed CHM held in memory. `entries` maps every name in the directory (case as stored); lookups through
-    `find` and `read` ignore case, as the Windows viewer does."""
+    """A parsed CHM over its bytes, or a read-only map of the file. `entries` maps every name in the directory
+    (case as stored); lookups through `find` and `read` ignore case, as the Windows viewer does."""
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes | mmap.mmap) -> None:
         if len(data) > MAX_BYTES:
             raise ChmError(f"{len(data)} bytes is over the {MAX_BYTES} byte bound", "")
         if data[:4] != b"ITSF":
@@ -217,6 +222,8 @@ class ChmFile:
         return self.data[start : start + entry.length]
 
     def _bytes(self, entry: Entry) -> bytes:
+        if entry.length > MAX_FILE_BYTES:
+            raise ChmError(f"{entry.name} is {entry.length} bytes, over the {MAX_FILE_BYTES} byte bound", "")
         if entry.section == 0:
             return self._stored(entry)
         if entry.section != 1:
@@ -262,8 +269,8 @@ class ChmFile:
         total, packed, block = _u64(table, 16), _u64(table, 24), _u64(table, 32)
         if width != 8 or block != lzx.FRAME or header + count * 8 > len(table):
             raise ChmError("the reset table is malformed")
-        if total > MAX_BYTES:
-            raise ChmError(f"the content expands to {total} bytes, over the {MAX_BYTES} byte bound", "")
+        if total > MAX_CONTENT:
+            raise ChmError(f"the content expands to {total} bytes, over the {MAX_CONTENT} byte bound", "")
         content = self.entries.get(_CONTENT)
         if content is None or content.section != 0 or packed > content.length:
             raise ChmError("the compressed content is missing or short")
