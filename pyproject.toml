@@ -80,6 +80,9 @@ sae = ["pypdf>=5"]
 zim = ["libzim>=4.1; sys_platform != 'win32' or platform_machine != 'ARM64'"]
 # CVE records (primarysource/cve/, moved in from cvelib): standard library only; `[cve,mcp]` serves it.
 cve = []
+# The user's own Compiled HTML Help files (primarysource/chm/): the CHM container and LZX reader are this package's
+# own (readers/chm.py, readers/lzx.py), standard library only.
+chm = []
 
 [project.scripts]
 primarysource = "primarysource.cli:main"

@@ -58,6 +58,7 @@ BUILTIN: dict[str, str] = {
     "sae": "primarysource.sae:SAE [sae]",
     "zim": "primarysource.zim.collection:COLLECTION [zim]",
     "cve": "primarysource.cve.collection:COLLECTION",
+    "chm": "primarysource.chm:COLLECTION",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")
