@@ -117,9 +117,7 @@ stripped first because the reader reads no body at all from a Bikeshed page that
 - A section is a heading and its own blocks; bibliography entries and definitions are text inside their section, not
   sections of their own.
 
-Not verified: the converter was exercised on real pages of CTAP 2.1 and 2.2 only. UAF 1.x, U2F (2014 and 2017
-editions, a different generator) and the metadata and registry pages are expected to convert but were not fetched; a
-page with no headings becomes one section with a warning rather than failing.
+Verified on real pages of every family (below). A page with no headings becomes one section with a warning rather than failing.
 
 ## Search
 
@@ -142,11 +140,15 @@ security reference, glossary; 2,333 sections indexed). Across all of them every 
 text matches a fence; the only three that do not are inside HTML comments in the UAF 1.2 sources (a commented-out
 Swift API and a URL scheme), which the reader rightly omits. No document produced a conversion warning.
 
-**Not obtained: the 20 U2F documents** (and the AppID, glossary and security-reference 1.0 to 1.2 editions among them).
-Every request to web.archive.org answered `HTTP 429` from this machine (the response carries a rate-limit header and
-names a data-centre network), including the first, so this is the archive refusing this network, not pacing. They were
-not hammered: a refusal is retried with exponential backoff (30 s, 60 s, 120 s, `--retries` and `--backoff` set it; a
-`Retry-After` is honoured, one over 15 minutes is not waited for), each refusal also doubles that host's spacing and
-each success relaxes it, and once the retries are spent the host is skipped for the rest of the run (`skipped`, exit
-status 1). The first live run predates the backoff and gave up after one refusal. Run
-`primarysource fido fetch u2f-overview-1.2 ...` from another network later. The U2F path is tested with a fake transport only.
+**The 21 U2F-era documents** (U2F 1.0 and 1.2, and the AppID, glossary and security-reference 1.0 to 1.2 editions)
+were first tried through the web.archive.org snapshots the listing links, and the archive answered `HTTP 429` to every
+request from this machine (a rate-limit header, a data-centre network named), so none came. That was the wrong source:
+the original fidoalliance.org addresses serve them. After the catalogue took the original as the source they all
+imported (18 new; 59 documents, 2,768 sections in all), with no conversion warning, and every `<pre>` block outside an
+HTML comment matches a fence. These are the 2014 and 2017 pages, a different generator from Bikeshed, so this is also
+the evidence that the converter handles them.
+
+The importer is nevertheless polite to a host that refuses: a refusal is retried with exponential backoff (30 s, 60 s,
+120 s; `--retries` and `--backoff` set it; a `Retry-After` is honoured, one over 15 minutes is not waited for), each
+refusal also doubles that host's spacing and each success relaxes it, and once the retries are spent the host is
+skipped for the rest of the run (`skipped`, exit status 1).
