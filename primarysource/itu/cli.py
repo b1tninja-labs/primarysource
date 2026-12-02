@@ -49,7 +49,10 @@ def cmd_info(_args: argparse.Namespace) -> int:
 
 def cmd_fetch(args: argparse.Namespace) -> int:
     document = sources.resolve_document(args.target)
-    path = corpus.fetch(document, refresh=args.refresh)
+    if args.repin:
+        corpus.forget_pin(document)
+        document = sources.resolve_document(args.target)  # now without the digest the manifest held
+    path = corpus.fetch(document, refresh=args.refresh or args.repin)
     print(f"fetched {document.key} -> {path} ({path.stat().st_size:,} B)")
     return 0
 
@@ -346,6 +349,12 @@ def build_parser() -> argparse.ArgumentParser:
     fetch = add("fetch", cmd_fetch, "download one edition or erratum into ITULIB_HOME and verify its digest")
     fetch.add_argument("target", nargs="?", default=DEFAULT, help="edition or erratum key (default X.690)")
     fetch.add_argument("--refresh", action="store_true", help="download again even if present")
+    fetch.add_argument(
+        "--repin",
+        action="store_true",
+        help="accept the bytes ITU serves now as the pin of an edition admitted by series policy "
+        "(digests written in code are never replaced)",
+    )
 
     sync = add("sync", cmd_sync, "fetch and index every in-force edition (or those named)")
     sync.add_argument("targets", nargs="*", help="editions to sync (default: every in-force edition)")
