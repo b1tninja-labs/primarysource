@@ -194,7 +194,7 @@ def test_a_refetch_that_returns_other_bytes_is_refused_and_says_how_to_accept_th
     _serve(monkeypatch, BODY)
     corpus.fetch(sources.resolve("T.9001"))
     _serve(monkeypatch, BODY + b"!")
-    with pytest.raises(RuntimeError, match=r"does not match the registered .*delete the T.9001#1998-02 entry"):
+    with pytest.raises(RuntimeError, match=r"does not match the registered .*fetch T.9001#1998-02 --repin"):
         corpus.fetch(sources.resolve("T.9001"), refresh=True)
     assert corpus.pdf_path(sources.resolve("T.9001")).read_bytes() == BODY
 
@@ -248,3 +248,19 @@ def test_an_unknown_edition_in_an_admitted_series_carries_the_reason_in_its_hint
     with pytest.raises(LibError) as other:
         mcp._edition("Z.999")
     assert other.value.hint == "itu_info lists the registered editions"
+
+
+def test_repin_accepts_new_bytes_for_an_admitted_edition_and_never_for_a_code_pinned_one(
+    home: Path, monkeypatch: Any
+) -> None:
+    _serve(monkeypatch, BODY)
+    corpus.fetch(sources.resolve("T.9001"))
+    _serve(monkeypatch, BODY + b"!")
+    # the listed size would now disagree, so the catalogue is updated the way a re-sync would
+    catalogue = home / "catalog" / "series-T.json"
+    text = catalogue.read_text(encoding="utf-8").replace(str(len(BODY)), str(len(BODY) + 1))
+    catalogue.write_text(text, encoding="utf-8")
+    assert cli.main(["fetch", "T.9001", "--repin"]) == 0
+    assert corpus.recorded()["T.9001#1998-02"]["sha256"] == hashlib.sha256(BODY + b"!").hexdigest()
+    with pytest.raises(RuntimeError, match="registered in code"):
+        corpus.forget_pin(sources.resolve("X.690"))

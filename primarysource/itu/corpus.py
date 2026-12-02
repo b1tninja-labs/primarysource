@@ -88,6 +88,21 @@ class CorpusMissing(LibError, RuntimeError):
     """The corpus has not been fetched. The remedy is a command (`action`), never a committed file."""
 
 
+def forget_pin(edition: Document) -> None:
+    """Drop the manifest's digest for an edition admitted by series policy, so the next fetch pins afresh.
+
+    An edition whose digest is written in code is refused: a code pin changes in a reviewed commit, not on a flag."""
+    from .sources import AMENDMENTS, IN_FORCE, SUPERSEDED
+
+    if edition in (*IN_FORCE, *SUPERSEDED, *AMENDMENTS) or edition.key in {e.key for e in (*IN_FORCE, *SUPERSEDED)}:
+        raise RuntimeError(
+            f"{edition.key}: its digest is registered in code and cannot be re-pinned from the command line"
+        )
+    records = recorded()
+    if records.pop(edition.key, None) is not None:
+        manifest_path().write_text(json.dumps(records, indent=2), encoding="utf-8")
+
+
 def fetch(edition: Document, *, refresh: bool = False) -> pathlib.Path:
     """Download one edition, verify it against the registered digest, and record what arrived."""
     path = pdf_path(edition)
@@ -107,7 +122,7 @@ def fetch(edition: Document, *, refresh: bool = False) -> pathlib.Path:
         raise RuntimeError(
             f"{edition.key}: digest {digest} does not match the registered {edition.sha256}. "
             f"ITU may have re-published the edition; re-verify before trusting any citation from it. "
-            f"To accept the new bytes on purpose, delete the {edition.key} entry from {manifest_path()} first."
+            f"To accept the new bytes on purpose: primarysource itu fetch {edition.key} --repin"
         )
     if not edition.sha256 and edition.octets and len(body) != edition.octets:
         # Nothing pins this edition yet, so the size ITU's own page listed is the only check there is. Pinning
