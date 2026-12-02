@@ -83,9 +83,9 @@ cve = []
 # The user's own Compiled HTML Help files (primarysource/chm/): the CHM container and LZX reader are this package's
 # own (readers/chm.py, readers/lzx.py), standard library only.
 chm = []
-# FIDO Alliance specifications fetched from fidoalliance.org (primarysource/fido/): standard library only, HTML read by
-# readers/html.py.
-fido = []
+# FIDO Alliance specifications fetched from fidoalliance.org (primarysource/fido/): HTML read by readers/html.py with
+# the standard library; pypdf reads the one document the Alliance publishes only as a PDF (the UAF 1.1 errata).
+fido = ["pypdf>=5"]
 # W3C Technical Reports (primarysource/w3c/): the catalogue is W3C's public API, the pages are www.w3.org/TR/.
 # Standard library only, so the extra names the collection.
 w3c = []

@@ -3,9 +3,9 @@
 The Alliance's whole published body: CTAP (FIDO2), UAF, U2F, the metadata statement and metadata service
 specifications, the registries, and the common files (AppID and facets, security reference, glossary, ECDAA). It is
 fetched by the user from fidoalliance.org, read from the HTML editions, and served with refs such as
-`fido:ctap-2.2§6.1`. Standard library only: the `[fido]` extra adds nothing, it names the collection. Not hand-picked:
+`fido:ctap-2.2§6.1`. Fetching, converting and serving the HTML editions needs only the standard library; the one document published only as a PDF needs `pypdf`, which is the `[fido]` extra. Not hand-picked:
 `primarysource fido catalogue` reads the Alliance's own download page and every document it lists with an HTML or PDF
-edition is in the catalogue (59 on 2026-12-02).
+edition is in the catalogue (60 on 2026-12-02).
 
 ## Use
 
@@ -22,7 +22,7 @@ primarysource mcp --collection fido                # needs [mcp]; tools fido_rea
 ```
 
 The home is `PRIMARYSOURCE_FIDO_HOME`, else `$PRIMARYSOURCE_HOME/fido`, else the per-user data directory:
-`catalogue.json`, `html/<doc>.html` (each page as fetched), `extracted/<doc>.json`, `install.json` (address, sha256 as
+`catalogue.json`, `html/<doc>.html` (each page as fetched, or `<doc>.pdf` for a PDF-only document), `extracted/<doc>.json`, `install.json` (address, sha256 as
 first fetched, status, section count per document) and `index.sqlite`.
 
 ## Refs
@@ -68,10 +68,16 @@ registry 1.1 under two names, recorded as `also`); a repeated version at another
 
 HTML. The download page says the PDFs are produced as a convenience and to read the HTML if the PDF is badly
 formatted; the HTML is Bikeshed output with a stable id on every heading, real tables and `<pre>` blocks, which is what
-the refs and the verbatim code blocks need. CTAP, UAF, metadata, registry, common files and U2F all have HTML editions. Not covered:
-documents the Alliance publishes **only** as a PDF (the UAF 1.1 errata) have no stage in their file name and are not
-catalogued; a catalogued entry with no HTML edition is reported by `fetch` as `no-html`. A PDF reader (`pdfcorpus`) was
-not wired in: it would be a second storage engine for what is one document.
+the refs and the verbatim code blocks need. CTAP, UAF, metadata, registry, common files and U2F all have HTML editions. One
+document, the UAF 1.1 errata, is published **only** as a PDF. Its file name has no stage or date, so the catalogue
+takes them from the folder it sits in (`fido-uaf-v1.1-id-20170202/`) and the word "errata" in the name, and it is
+`uaf-1.1-errata`. `fetch` stores its PDF as `html/uaf-1.1-errata.pdf`, reads it with `pypdf` (bookmarks, else numbered
+headings) and `pdftotext` when that is on PATH, and keeps one sentence per block, the unit the other PDF collections
+cite. Figures and table columns are whatever the PDF's text layer gave, and the extraction says so as a warning. The
+reader is the core's `readers/pdf.py`, so it adds no second storage engine: the result is the same sections as a page's.
+Read on the real PDF (2 pages, 2026-12-02) it gives 5 sections; the contents rows and the references list fall into
+neighbouring sections, because the numbered-heading cut meets a contents list it cannot tell from headings, but every
+sentence of the errata text is there under `§2.1`. Without `pypdf` that one document is reported by `fetch` as failed, naming the extra, and the rest are unaffected.
 
 W3C Web Authentication is listed on the page but is the W3C's document, not the Alliance's; it belongs to the `w3c`
 collection. No CTAP 2.0 document is on the Alliance's pages today, so it is not in the catalogue.

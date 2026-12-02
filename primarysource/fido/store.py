@@ -1,7 +1,8 @@
 """Convert fetched FIDO specification pages and keep them in the collection's home.
 
     <home>/catalogue.json         the Alliance's list, read from its download page
-    <home>/html/<doc>.html        each page as fetched (the source of every re-extraction; never in a repository)
+    <home>/html/<doc>.html        each page as fetched (the source of every re-extraction; never in a repository);
+                                  <doc>.pdf for a document the Alliance publishes only as a PDF
     <home>/extracted/<doc>.json   one document's sections, which is what serving reads
     <home>/install.json           per document: address, sha256 as first fetched, status, version, section count
     <home>/index.sqlite           the full-text index, rebuilt atomically after an import
@@ -175,12 +176,52 @@ def raw_path(home: Path, doc: str) -> Path:
     return home / RAW / f"{doc}.html"
 
 
+def pdf_path(home: Path, doc: str) -> Path:
+    return home / RAW / f"{doc}.pdf"
+
+
+def stored_path(home: Path, doc: str) -> Path:
+    """The file a document was stored as: its page, or its PDF for a document the Alliance publishes only so."""
+    page = raw_path(home, doc)
+    return page if page.is_file() or not pdf_path(home, doc).is_file() else pdf_path(home, doc)
+
+
+def convert_pdf(data: bytes, path: Path) -> Extraction:
+    """Read a PDF (the Alliance's only-PDF documents, a few pages of errata) into sections: its bookmarks if it has
+    any, else its numbered headings. One block is one sentence, the unit the other PDF collections cite. Needs
+    `pypdf` (the `[fido]` extra); the page text comes from `pdftotext` when that is on PATH."""
+    from primarysource.readers import pdf
+
+    found = pdf.extract(data, path, numbered=True)
+    topics: list[Topic] = []
+    used: set[str] = set()
+    for section in found["sections"]:
+        depth = int(section["depth"]) + 1
+        ident = _unique(_SLUG.sub("-", str(section["id"])).strip("-") or "section", used)
+        title = str(section["title"])
+        body = [line.strip() for line in str(section["text"]).splitlines() if line.strip()]
+        topics.append(Topic(ident, title, depth, "", ("#" * min(depth, 6) + " " + title, *body)))
+    warnings = ("read from a PDF: figures and table columns are whatever the text layer gave",)
+    return Extraction(str(found["title"]), tuple(topics), warnings)
+
+
 def import_page(home: Path, entry: Entry, data: bytes, *, source: str, digest: str | None = None) -> ImportResult:
-    """Convert `data` (the page of `entry`), store the page and its extraction, and record it. Nothing is written
-    unless the page converts. The index is not rebuilt here."""
-    found = convert(data.decode("utf-8", errors="replace"))
+    """Convert `data` (the page of `entry`, or its PDF), store it and its extraction, and record it. Nothing is
+    kept unless it converts. The index is not rebuilt here."""
     digest = digest or sha256(data)
-    atomic_write(raw_path(home, entry.doc_id), data)
+    if data.startswith(b"%PDF-"):
+        target = pdf_path(home, entry.doc_id)
+        existed = target.is_file()
+        atomic_write(target, data)  # pdftotext reads a file, so it is written before it is read
+        try:
+            found = convert_pdf(data, target)
+        except LibError:
+            if not existed:
+                target.unlink(missing_ok=True)
+            raise
+    else:
+        found = convert(data.decode("utf-8", errors="replace"))
+        atomic_write(raw_path(home, entry.doc_id), data)
     stored = {
         "title": found.title,
         "topics": [

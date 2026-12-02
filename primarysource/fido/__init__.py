@@ -4,8 +4,9 @@
 edition of each document named (paced at the site's `Crawl-delay: 10`), pins it by sha256, converts it with
 `primarysource.readers.html` and indexes it. The pages stay in the collection's home
 (`$PRIMARYSOURCE_FIDO_HOME`): the Alliance permits downloading and copying its specifications for non-commercial
-use, not redistribution, so no text is in this repository or an image. Standard library only, so the `[fido]` extra is
-empty: it names the collection. `docs/fido.md` is the description, with the terms as read.
+use, not redistribution, so no text is in this repository or an image. The one PDF-only document needs `pypdf`,
+which is the `[fido]` extra; everything else is standard library. `docs/fido.md` is the description, with the terms
+as read.
 """
 
 from __future__ import annotations
