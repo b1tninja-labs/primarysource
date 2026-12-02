@@ -240,17 +240,19 @@ def _locate(flat: str, listed: list[tuple[str, str]]) -> list[tuple[str, str, in
     out: list[tuple[str, str, int, int]] = []
     cursor = 0
     for number, title in listed:
-        pattern = _title_pattern(title)
-        # A top-level annex is bookmarked as "A" but printed as "Annex A".
+        # A top-level annex is bookmarked as "A" but printed as "Annex A" ("ANNEX A" in older editions). When the
+        # bookmark carries no title of its own (`headings` supplies "Annex A"), the label is all there is to find.
+        titleless = number.isalpha() and title == f"Annex {number}"
+        pattern = None if titleless else _title_pattern(title)
         label = r"Annex\s+" + number + r"[\s\-–—:.]*" if number.isalpha() else re.escape(number) + r"\s+"
-        head = re.compile(r"(?<![\w.])" + label)
+        head = re.compile(r"(?<![\w.])" + label, re.IGNORECASE if number.isalpha() else 0)
         for match in head.finditer(flat, cursor):
             # A heading that follows the previous heading's title with nothing between is not a pointer, whatever
             # that title ends in ("15 The renames clause 15.1 Explicitly ...").
             adjacent = not flat[cursor : match.start()].strip()
             if not adjacent and _is_reference(flat, match.start()):
                 continue
-            tail = pattern.match(flat, match.end()) if pattern else None
+            tail = match if titleless else (pattern.match(flat, match.end()) if pattern else None)
             if tail is None and pattern is not None:
                 short = _title_pattern(" ".join(title.split()[:4]))
                 tail = short.match(flat, match.end()) if short else None

@@ -294,6 +294,18 @@ def test_a_short_numbered_paragraph_is_kept_and_a_stray_number_is_not() -> None:
     assert "13.3.4" not in rows, "a one-letter body is a table cell, not a paragraph"
 
 
+def test_an_annex_bookmarked_without_a_title_is_found_whatever_its_case() -> None:
+    """Older editions print "ANNEX A - Title" and bookmark just "Annex A"; "in Annex A" is a pointer."""
+    source = (
+        "1 Scope This Recommendation is described in Annex A and its tables follow the text. "
+        "ANNEX A - Proforma tables A.1 Identification of the implementation is given here for the reader."
+    )
+    rows = _by_number(source, [("1", "Scope"), ("A", "Annex A"), ("A.1", "Identification of the implementation")])
+    assert "A" in rows and rows["A"].heading
+    assert rows["A"].body.startswith("Proforma tables") or rows["A"].body == ""
+    assert rows["1"].body.endswith("follow the text.")
+
+
 def test_a_pointer_that_matches_a_listed_number_is_not_its_heading() -> None:
     text_with_pointer = "See 8.1 General rules for details. 8.1 General rules The real heading text goes here for it."
     rows = text.clauses(text_with_pointer, [("8.1", "General rules")])
