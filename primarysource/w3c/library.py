@@ -1,0 +1,313 @@
+"""Read, outline, search, cite and list the imported W3C documents. Local files only; nothing here fetches.
+
+A ref names a document (`webauthn-3`, optionally pinned to a dated version with `@20260825`) and, inside it, a
+heading by its number (`§7.1`) or its HTML anchor (`#sctn-intro`). Reading a heading reads it and every subsection,
+each as a `§<number> <title>` line followed by its blocks; `¶n` is the nth block of that span.
+"""
+
+from __future__ import annotations
+
+from datetime import date as _date
+from pathlib import Path
+from typing import Any
+
+from primarysource import budget, cursor, index
+from primarysource.errors import LibError
+from primarysource.home import collection_home
+from primarysource.model import span_hash
+from primarysource.render import render
+from primarysource.w3c import catalogue as cat
+from primarysource.w3c import store
+from primarysource.w3c.extract import Part
+from primarysource.w3c.refs import GRAMMAR, encode, split_doc
+
+RANKING = index.Ranking(doc_title=1.0, title=4.0, body=1.0)
+SEARCH_WINDOW = 500
+UNIT = "block"
+LICENCE = "https://www.w3.org/copyright/document-license/"
+
+
+def default_home() -> Path:
+    return collection_home("w3c")
+
+
+def _nothing(home: Path) -> LibError:
+    return LibError(
+        "no W3C documents are imported",
+        "w3c_docs lists what is imported",
+        f"run: {store.SYNC} --only webauthn-3  (see `primarysource w3c list` for the catalogue)",
+    )
+
+
+def _catalogue(home: Path) -> dict[str, cat.Entry]:
+    try:
+        return {e.shortname: e for e in cat.read(home / store.CATALOGUE_FILE)}
+    except LibError:
+        return {}
+
+
+def _not_imported(name: str, home: Path, documents: dict[str, Any]) -> LibError:
+    known = _catalogue(home)
+    have = ", ".join(sorted(documents))
+    levels = sorted(e.shortname for e in known.values() if e.series == name)
+    if name not in known and levels:
+        listed = ", ".join(levels)
+        example = ([n for n in levels if n in documents] or levels)[-1]
+        return LibError(
+            f"{name!r} is a series, not a document; its levels are {listed}",
+            f"name one, e.g. w3c:{example}; w3c_docs lists what is imported",
+        )
+    if name in known:
+        return LibError(
+            f"w3c:{name} is in the catalogue but not imported (imported: {have})",
+            "w3c_docs lists what is imported",
+            f"run: {store.SYNC} --only {name}",
+        )
+    near = sorted(n for n in set(documents) | set(known) if name.lower() in n.lower())[:8]
+    hint = f"did you mean: {', '.join(near)}" if near else "w3c_docs lists what is imported"
+    return LibError(f"w3c:{name} is not a W3C shortname I know (imported: {have})", hint)
+
+
+def _resolve(token: str, home: Path) -> tuple[store.Version, bool]:
+    """The version a document token names, and whether it is the newest imported one."""
+    documents = store.read_record(home)["documents"]
+    if not documents:
+        raise _nothing(home)
+    name, pinned = split_doc(token.removeprefix("w3c:"))
+    if name not in documents:
+        folded = [n for n in documents if n.casefold() == name.casefold()]
+        if len(folded) != 1:
+            raise _not_imported(name, home, documents)
+        name = folded[0]
+    versions = documents[name]["versions"]
+    date = pinned or store.newest(documents[name])
+    if date not in versions:
+        raise LibError(
+            f"w3c:{name}@{date} is not imported (imported: {', '.join(sorted(versions))})",
+            "read it without a date, or pick one of those",
+            f"run: {store.SYNC} --only {name} --version {date}",
+        )
+    return store.load_version(home, name, date, versions[date]), date == store.newest(documents[name])
+
+
+def _find(parts: tuple[Part, ...], section: str | None, anchor: str | None, label: str) -> int:
+    for position, part in enumerate(parts):
+        if (anchor is not None and part.anchor == anchor) or (section is not None and part.id == section):
+            return position
+    if section is not None:  # a heading without a number is addressed by its anchor either way
+        for position, part in enumerate(parts):
+            if part.anchor == section:
+                return position
+        folded = [i for i, p in enumerate(parts) if p.id.casefold() == section.casefold()]
+        if len(folded) == 1:
+            return folded[0]
+    wanted = section if section is not None else f"#{anchor}"
+    outline_call = f"w3c_outline('{label.removeprefix('w3c:')}')"
+    raise LibError(f"{label} has no section {wanted!r}", f"{outline_call} lists the sections")
+
+
+def _span(parts: tuple[Part, ...], position: int) -> tuple[str, ...]:
+    head = parts[position]
+    units = list(head.blocks)
+    for part in parts[position + 1 :]:
+        if part.depth <= head.depth:
+            break
+        units.append(f"§{part.id} {part.title}")
+        units.extend(part.blocks)
+    return tuple(units)
+
+
+def _select(ref_text: str, home: Path) -> tuple[store.Version, bool, Part | None, tuple[str, ...], int | None]:
+    ref = GRAMMAR.parse(ref_text)
+    assert ref.doc is not None  # noqa: S101 - the grammar refuses a ref without one
+    version, is_newest = _resolve(ref.doc, home)
+    label = f"w3c:{version.shortname}@{version.date}"
+    if ref.section is None and ref.anchor is None:
+        units: list[str] = []
+        for part in version.parts:
+            units.append(f"§{part.id} {part.title}")
+            units.extend(part.blocks)
+        return version, is_newest, None, tuple(units), ref.para
+    position = _find(version.parts, ref.section, ref.anchor, label)
+    return version, is_newest, version.parts[position], _span(version.parts, position), ref.para
+
+
+def _status_text(meta: dict[str, Any]) -> str:
+    label = str(meta.get("label", ""))
+    status = str(meta.get("status", ""))
+    return label if cat.status_slug(label) == status else f"{label} ({status})"
+
+
+def _warning(version: store.Version, is_newest: bool, home: Path) -> str:
+    notes: list[str] = []
+    status = str(version.meta.get("status", ""))
+    kind = cat.kind(status)
+    if kind == "draft":
+        notes.append(f"{_status_text(version.meta)}: still being edited, it may change or be dropped")
+    elif kind == "retired":
+        notes.append(f"{_status_text(version.meta)}: W3C no longer recommends it")
+    if not is_newest:
+        notes.append("an older dated version; the newest imported is not this one")
+    entry = _catalogue(home).get(version.shortname)
+    if entry is not None and entry.newer:
+        notes.append(f"the {entry.series} series has a newer level: {entry.newer}")
+    if version.meta.get("errata"):
+        notes.append(f"W3C lists errata for this version: {version.meta['errata']}")
+    return "; ".join(notes)
+
+
+def _where(version: store.Version, part: Part | None, para: int | str | None) -> str:
+    out = f"{version.title}, W3C {_status_text(version.meta)}, {version.meta.get('date') or version.date}"
+    if part is not None:
+        out += f", §{part.id} {part.title}" if part.id != part.anchor else f", {part.title}"
+    if para:
+        out += f" ¶{para}"
+    link = str(version.meta.get("uri", ""))
+    if part is not None and part.anchor:
+        link += f"#{part.anchor}"
+    return f"{out}. {link} (W3C document license: {LICENCE})"
+
+
+def _scope(version: store.Version, part: Part | None) -> str:
+    return f"w3c:{version.shortname}@{version.date}" + (f"§{encode(part.id)}" if part else "")
+
+
+def read(ref_text: str, max_tokens: int = 2000, home: Path | None = None) -> str:
+    """The text of a ref, cut at block boundaries within `max_tokens`."""
+    home = home or default_home()
+    version, is_newest, part, units, para = _select(ref_text, home)
+    if not units:
+        raise LibError(f"{ref_text}: that section has no text of its own", "read its subsections, see w3c_outline")
+    first = cursor.first_unit(para, len(units), f"{UNIT}s", ref_text)
+    chosen = budget.page(units, start=first, max_tokens=max_tokens)
+    body = "\n\n".join(chosen.units)
+    footer = {
+        "cite": _where(version, part, cursor.para_label(para, chosen)),
+        "unit": UNIT,
+        "span": span_hash(body),
+        "next": cursor.read_next(_scope(version, part), chosen),
+        "warning": _warning(version, is_newest, home),
+    }
+    return render(body, footer)
+
+
+def outline(token: str, start: int = 0, limit: int = 300, home: Path | None = None) -> str:
+    """A document's sections, indented by heading level, each with the ref that reads it."""
+    home = home or default_home()
+    version, is_newest = _resolve(token, home)
+    rows = []
+    for part in version.parts:
+        name = f"{part.id} {part.title}" if part.id != part.anchor else part.title
+        rows.append(f"{'  ' * min(max(part.depth - 1, 0), 8)}{name}  w3c:{version.shortname}§{encode(part.id)}")
+    shown, nxt = cursor.window(rows, start, limit)
+    named = f"w3c:{version.shortname}@{version.date}, {_status_text(version.meta)}, {len(rows)} sections"
+    head = f"{version.title}  [{named}]"
+    return render("\n".join([head, *shown]), {"next": nxt, "warning": _warning(version, is_newest, home)})
+
+
+def search(
+    query: str,
+    doc: str | None = None,
+    status: str | None = None,
+    limit: int = 10,
+    start: int = 0,
+    home: Path | None = None,
+) -> str:
+    """Sections containing every query word (else any, flagged `relaxed`), best first by BM25. Only the newest
+    imported version of each document is searched. `status` keeps one status (`recommendation`, `working-draft`)."""
+    home = home or default_home()
+    record = store.read_record(home)["documents"]
+    if not record:
+        raise _nothing(home)
+    wanted = _resolve(doc, home)[0].shortname if doc else None
+    try:
+        conn = index.open_read(home / store.INDEX_FILE, rebuild_command=store.REBUILD)
+    except LibError as exc:
+        raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
+    try:
+        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
+    finally:
+        conn.close()
+
+    def state(shortname: str) -> str:
+        entry = record.get(shortname)
+        return str(entry["versions"][store.newest(entry)].get("status", "")) if entry else ""
+
+    hits = [
+        h for h in found.hits if (wanted is None or h.doc_id == wanted) and (not status or state(h.doc_id) == status)
+    ]
+    if not hits:
+        return render("no matches", {})
+    shown, nxt = cursor.window(hits, start, limit)
+    lines = [
+        f"w3c:{h.doc_id}§{encode(h.section_id)}  {h.title} [{state(h.doc_id)}]: {' '.join(h.snippet.split())}"
+        for h in shown
+    ]
+    return render(
+        "\n".join(lines), {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else ""}
+    )
+
+
+def cite(ref_text: str, home: Path | None = None) -> str:
+    """The citation string for a ref, with the span hash of the exact text cited."""
+    home = home or default_home()
+    version, is_newest, part, units, para = _select(ref_text, home)
+    if para is not None:
+        if para > len(units):
+            raise LibError(f"{ref_text}: the span has {len(units)} {UNIT}s", f"use ¶1 to ¶{len(units)}")
+        units = (units[para - 1],)
+    label = _scope(version, part) + (f"¶{para}" if para else "")
+    footer = {
+        "cite": _where(version, part, para),
+        "unit": UNIT,
+        "span": span_hash("\n\n".join(units)),
+        "warning": _warning(version, is_newest, home),
+    }
+    return render(label, footer)
+
+
+def _day(value: str) -> str:
+    """`20260825` or `2026-08-25` as `2026-08-25`; anything else as it is."""
+    text = f"{value[:4]}-{value[4:6]}-{value[6:]}" if len(value) == 8 and value.isdigit() else value
+    try:
+        return _date.fromisoformat(text).isoformat()
+    except ValueError:
+        return value
+
+
+def docs(
+    status: str | None = None, catalogue: bool = False, start: int = 0, limit: int = 100, home: Path | None = None
+) -> str:
+    """What is imported, one line per document with its status and dated versions. With `catalogue`, every
+    specification W3C lists instead, marking the imported ones. `status` keeps one status slug."""
+    home = home or default_home()
+    record = store.read_record(home)["documents"]
+    known = _catalogue(home)
+    rows: list[str] = []
+    if catalogue:
+        if not known:
+            raise LibError("no catalogue is fetched", "", f"run: {cat.FETCH_COMMAND}")
+        for shortname, entry in sorted(known.items()):
+            if status and entry.status != status:
+                continue
+            held = "imported" if shortname in record else "not imported"
+            newer = f"; newer level {entry.newer}" if entry.newer else ""
+            rows.append(f"w3c:{shortname}  {entry.title}  [{entry.status}] {_day(entry.latest)}  ({held}{newer})")
+    else:
+        if not record:
+            return render(f"nothing imported; run: {store.SYNC} --only <shortname>", {})
+        for shortname, entry in sorted(record.items()):
+            latest = entry["versions"][store.newest(entry)]
+            if status and latest["status"] != status:
+                continue
+            dates = ", ".join(sorted(entry["versions"]))
+            listing = known.get(shortname)
+            newer = f"; newer level {listing.newer}" if listing and listing.newer else ""
+            rows.append(
+                f"w3c:{shortname}  {latest['title']}  [{latest['status']}] {_day(str(latest['date']))}"
+                f"  ({latest['sections']} sections; versions {dates}{newer})"
+            )
+    if not rows:
+        return render("no documents", {})
+    shown, nxt = cursor.window(rows, start, limit)
+    return render("\n".join(shown), {"next": nxt})

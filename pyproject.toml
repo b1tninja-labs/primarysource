@@ -83,6 +83,9 @@ cve = []
 # The user's own Compiled HTML Help files (primarysource/chm/): the CHM container and LZX reader are this package's
 # own (readers/chm.py, readers/lzx.py), standard library only.
 chm = []
+# W3C Technical Reports (primarysource/w3c/): the catalogue is W3C's public API, the pages are www.w3.org/TR/.
+# Standard library only, so the extra names the collection.
+w3c = []
 
 [project.scripts]
 primarysource = "primarysource.cli:main"
@@ -108,6 +111,8 @@ select = ["E", "F", "I", "UP", "S", "B", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]
+# invented W3C pages are long lines of markup, as the generators write them.
+"tests/w3cfixture.py" = ["E501"]
 # zimlore's own ignores: it shells out to nothing but git in tests, and downloads catalogue entries over urllib.
 "primarysource/zim/*" = ["S603", "S607", "S310"]
 "tests/zim/*" = ["S104", "S603", "S607", "S310"]

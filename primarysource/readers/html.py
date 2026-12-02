@@ -570,6 +570,8 @@ class _Builder(HTMLParser):
         if tag == "title":
             self._in_title = True
             return
+        if tag == "body" and self._skip.tag == "head":
+            self._skip.depth = 0  # `</head>` is optional: Bikeshed, for one, omits it, and `<body>` ends the head
         if self._skip:
             self._skip.nest(tag)
             return
@@ -1206,6 +1208,8 @@ class _LinkCollector(HTMLParser):
         if tag in VOID_TAGS:
             return
         attrs = {key: value or "" for key, value in attrs_list}
+        if tag == "body" and self._skip.tag == "head":
+            self._skip.depth = 0
         if self._skip:
             self._skip.nest(tag)
             return
