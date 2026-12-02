@@ -81,8 +81,10 @@ collection. No CTAP 2.0 document is on the Alliance's pages today, so it is not 
 - **Source.** fidoalliance.org/specifications/download/ (server-rendered, one `tablepress` table per family). The
   Alliance has no public specification repository: the CTAP pages point to `github.com/fido-alliance/fido-2-specs` for
   issues, but that address answers 404 and the organisation's public repositories (read 2026-12-02) hold tools and
-  demos only, none with a licence. The U2F documents on the page are web.archive.org snapshots of the Alliance's own
-  addresses; they are fetched as the raw (`id_`) snapshot, from that host only.
+  demos only, none with a licence. The listing links the U2F documents as web.archive.org
+  snapshots of fidoalliance.org addresses; the original addresses still serve them (checked 2026-12-02), so the
+  original is the source and the snapshot (as the raw `id_` capture) is asked for only if the original answers 404 or
+  410. Linked snapshots are kept in the catalogue's `also`.
 - **Terms.** Read 2026-12-02: fidoalliance.org/terms-of-use/ ("Updated: May 2018"). It authorises downloading and
   copying the Alliance's material provided every copyright and proprietary notice is kept and the terms are complied
   with, and forbids commercial use of it; a mirror is for internal use only. No Creative Commons or other open licence
@@ -115,9 +117,7 @@ stripped first because the reader reads no body at all from a Bikeshed page that
 - A section is a heading and its own blocks; bibliography entries and definitions are text inside their section, not
   sections of their own.
 
-Not verified: the converter was exercised on real pages of CTAP 2.1 and 2.2 only. UAF 1.x, U2F (2014 and 2017
-editions, a different generator) and the metadata and registry pages are expected to convert but were not fetched; a
-page with no headings becomes one section with a warning rather than failing.
+Verified on real pages of every family (below). A page with no headings becomes one section with a warning rather than failing.
 
 ## Search
 
@@ -134,4 +134,21 @@ two pages are character-identical to the fenced blocks in the extraction. `fido 
 puts `fido:ctap-2.2§6.1#authenticatorMakeCredential` first among CTAP 2.2's hits; its field table and option table are
 intact. §6.1 itself has no CDDL block in CTAP 2.2: the CDDL there is in the extension sections (for example
 `fido:ctap-2.2§12.5`, the `minPinLength` and `pinComplexityPolicy` outputs), and the CBOR diagnostic and annotated hex examples are in §10.2 and §10.3 (interoperating with CTAP1/U2F) and §12.7.
-Not fetched: the other 57 documents.
+Then the rest, the same day: 38 documents from fidoalliance.org imported (CTAP 2.1 to 2.3.1 and the 2.1 errata, PXP,
+UAF 1.1 and 1.2, metadata statement and service 3.0 to 3.1.1, the convenience service, the registries, ECDAA, AppID,
+security reference, glossary; 2,333 sections indexed). Across all of them every `<pre>` block that is published
+text matches a fence; the only three that do not are inside HTML comments in the UAF 1.2 sources (a commented-out
+Swift API and a URL scheme), which the reader rightly omits. No document produced a conversion warning.
+
+**The 21 U2F-era documents** (U2F 1.0 and 1.2, and the AppID, glossary and security-reference 1.0 to 1.2 editions)
+were first tried through the web.archive.org snapshots the listing links, and the archive answered `HTTP 429` to every
+request from this machine (a rate-limit header, a data-centre network named), so none came. That was the wrong source:
+the original fidoalliance.org addresses serve them. After the catalogue took the original as the source they all
+imported (18 new; 59 documents, 2,768 sections in all), with no conversion warning, and every `<pre>` block outside an
+HTML comment matches a fence. These are the 2014 and 2017 pages, a different generator from Bikeshed, so this is also
+the evidence that the converter handles them.
+
+The importer is nevertheless polite to a host that refuses: a refusal is retried with exponential backoff (30 s, 60 s,
+120 s; `--retries` and `--backoff` set it; a `Retry-After` is honoured, one over 15 minutes is not waited for), each
+refusal also doubles that host's spacing and each success relaxes it, and once the retries are spent the host is
+skipped for the rest of the run (`skipped`, exit status 1).

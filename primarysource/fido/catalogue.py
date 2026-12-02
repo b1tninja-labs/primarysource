@@ -76,7 +76,8 @@ class Entry:
     """One document of the listing: one version of one specification. `doc_id` is `<family>-<version>`
     (`ctap-2.2`), with `-errata` for an errata document and `-<stage>-<date>` only where two documents of a family
     share a version. `html` is empty for a document the Alliance publishes only as a PDF. `also` holds further
-    addresses of the same document (the registry is linked under two names)."""
+    addresses of the same document: the registry's second name, and the Wayback Machine snapshot the listing links for
+    a U2F document, which `fido fetch` falls back to only if the Alliance's own address answers 404 or 410."""
 
     doc_id: str
     family: str
@@ -128,6 +129,11 @@ def _title(raw: str) -> str:
 
 def version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split(".")) if version else ()
+
+
+def snapshots(entry: Entry) -> list[str]:
+    """The entry's Wayback Machine snapshots as raw (`id_`) addresses, the fallbacks for a vanished original."""
+    return [archive_raw(a) for a in entry.also if _ARCHIVE.match(a)]
 
 
 def archive_raw(url: str) -> str:
@@ -185,16 +191,23 @@ def parse_listing(page: str) -> list[Entry]:
                 if parts is None or not href.startswith("https://"):
                     continue
                 stem, version, stage, date, extension, errata = parts
+                snapshot = ""
+                archived = _ARCHIVE.match(href)
+                if archived is not None:
+                    # The listing links the U2F documents as Wayback Machine snapshots of the Alliance's own
+                    # addresses. The address is the source; the snapshot is kept only as a fallback.
+                    snapshot, href = href, archived["target"]
                 name = stem.removeprefix("fido-")
                 key: _Key = (FAMILY_NAMES.get(name, name), version, stage, date, errata)
                 slot = found.setdefault(key, {"title": title, "group": group})
                 slot["title"] = slot["title"] or title
                 if extension in slot:
-                    slot["also"] = (
-                        slot.get("also", "") + " " + href if href != slot[extension] else slot.get("also", "")
-                    )
+                    if href != slot[extension]:
+                        slot["also"] = slot.get("also", "") + " " + href
                 else:
                     slot[extension] = href
+                if snapshot and extension == "html":
+                    slot["also"] = slot.get("also", "") + " " + snapshot
     entries: list[Entry] = []
     taken: dict[str, int] = {}
     for (family, version, stage, date, errata), slot in found.items():

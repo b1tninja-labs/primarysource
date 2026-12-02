@@ -16,7 +16,7 @@ import pytest
 
 from primarysource.c2sp import _fetch as shim
 from primarysource.errors import LibError
-from primarysource.fetch import Fetcher, Response, check_url, verify
+from primarysource.fetch import Fetcher, Response, check_url, urllib_transport, verify
 from primarysource.settings import NetworkDisabled
 
 HOST = "files.invented.example"
@@ -261,3 +261,18 @@ def test_a_download_is_throttled_with_the_other_requests(tmp_path: Path) -> None
     fetch.download(URL, tmp_path / "invented.bin", sha256=PIN, size=len(DATA))
     assert sleeps == [1.0]
     assert fetch.requests == 2
+
+
+def test_a_refusal_carries_the_hosts_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
+    import email.message
+    import urllib.error
+    import urllib.request
+
+    def refuse(self: object, request: object, timeout: float | None = None) -> object:
+        headers = email.message.Message()
+        headers["Retry-After"] = "120"
+        raise urllib.error.HTTPError("https://example.org/x", 429, "Too Many Requests", headers, None)
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", refuse)
+    with pytest.raises(LibError, match=r"HTTP 429 \(Retry-After: 120\)"):
+        urllib_transport(("example.org",))("https://example.org/x", 10)

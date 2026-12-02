@@ -112,7 +112,11 @@ def urllib_transport(hosts: Sequence[str]) -> Transport:
             with opener.open(request, timeout=TIMEOUT) as response:
                 body: bytes = response.read(max_bytes + 1)
         except urllib.error.HTTPError as exc:
-            raise LibError(f"{url}: HTTP {exc.code}", "retry later, or import the file by hand with --file") from exc
+            after = exc.headers.get("Retry-After") if exc.headers is not None else None
+            hint = f" (Retry-After: {after.strip()})" if after and after.strip().isdigit() else ""
+            raise LibError(
+                f"{url}: HTTP {exc.code}{hint}", "retry later, or import the file by hand with --file"
+            ) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise LibError(f"{url}: {exc}", "check the network, or import the file by hand with --file") from exc
         return body

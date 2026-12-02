@@ -8,7 +8,7 @@ from pathlib import Path
 import fidofixture as fx
 import pytest
 
-from primarysource import registry
+from primarysource import index, registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
 from primarysource.fido import catalogue, importer, library, store
@@ -19,7 +19,8 @@ CTAP = "fido-client-to-authenticator-protocol"
 URL_22 = f"{fx.BASE}/fido-v2.2-ps-20250714/{CTAP}-v2.2-ps-20250714.html"
 URL_21 = f"{fx.BASE}/fido-v2.1-ps-20210615/{CTAP}-v2.1-ps-20210615.html"
 URL_231 = f"{fx.BASE}/fido-v2.3.1-wd-20260529/{CTAP}-v2.3.1-wd-20260529.html"
-URL_U2F = f"{fx.ARCHIVE}/{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html"
+URL_U2F = f"{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html"
+SNAPSHOT = f"{fx.ARCHIVE}id_/{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html"
 
 
 class Site:
@@ -43,9 +44,8 @@ def _site() -> Site:
             URL_22: fx.page(version="2.2"),
             URL_21: fx.page(version="2.1"),
             URL_231: fx.page(version="2.3.1"),
-            f"{fx.ARCHIVE}id_/{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html": fx.page(
-                title="Gadget Overview", version="1.0"
-            ),
+            URL_U2F: fx.page(title="Gadget Overview", version="1.0"),
+            SNAPSHOT: fx.page(title="Gadget Overview Archived", version="1.0"),
         }
     )
 
@@ -227,14 +227,31 @@ def test_requests_are_paced_at_the_alliances_crawl_delay_and_only_to_its_hosts(t
         fetcher.get("http://fidoalliance.org/spec.html", 1000)
 
 
-def test_a_u2f_page_is_fetched_from_the_archive_as_the_raw_snapshot(tmp_path: Path) -> None:
+def test_a_u2f_page_is_fetched_from_the_alliances_own_address_not_the_archive(tmp_path: Path) -> None:
     site = _site()
-    fetcher = importer.new_fetcher(site, interval=0)
     entry = next(e for e in _entries() if e.doc_id == "u2f-overview-1.0")
-    assert entry.html == URL_U2F
-    report = importer.fetch_docs([entry], fetcher, home=tmp_path)
+    assert entry.html == URL_U2F  # the listing links a snapshot; the address inside it is the source
+    assert catalogue.snapshots(entry) == [SNAPSHOT]
+    report = importer.fetch_docs([entry], importer.new_fetcher(site, interval=0), home=tmp_path)
     assert [o.status for o in report.outcomes] == ["imported"]
-    assert site.asked == [f"{fx.ARCHIVE}id_/{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html"]
+    assert site.asked == [URL_U2F]
+    assert store.read_record(tmp_path)["documents"]["u2f-overview-1.0"]["source"] == URL_U2F
+
+
+def test_the_archived_snapshot_is_the_fallback_only_for_a_vanished_original(tmp_path: Path) -> None:
+    entry = next(e for e in _entries() if e.doc_id == "u2f-overview-1.0")
+    pages = _site().pages
+    del pages[URL_U2F]  # the original now answers 404
+    notes: list[str] = []
+    site = Site(pages)
+    report = importer.fetch_docs([entry], importer.new_fetcher(site, interval=0), home=tmp_path, log=notes.append)
+    assert [o.status for o in report.outcomes] == ["imported"] and site.asked == [URL_U2F, SNAPSHOT]
+    assert store.read_record(tmp_path)["documents"]["u2f-overview-1.0"]["source"] == SNAPSHOT
+    assert "archived snapshot" in notes[0]
+    # a refusal or a server error is not a vanished page: no fallback, no archive request
+    transport, asked = _flaky(99, "HTTP 500")
+    other = importer.fetch_docs([entry], importer.new_fetcher(transport, interval=0), home=tmp_path / "x")
+    assert [o.status for o in other.outcomes] == ["failed"] and SNAPSHOT not in asked
 
 
 def test_a_second_fetch_makes_no_request_and_a_changed_page_is_refused_until_repinned(home: Path) -> None:
@@ -260,6 +277,130 @@ def test_one_failure_is_reported_and_the_rest_go_on(tmp_path: Path) -> None:
     assert outcomes["ctap-2.1"].status == "failed" and "404" in outcomes["ctap-2.1"].note
     assert outcomes["ctap-2.2"].status == "imported"
     assert list(store.read_record(tmp_path)["documents"]) == ["ctap-2.2"]
+
+
+class Clock:
+    """A fake clock whose sleep advances it, recording each wait."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.slept: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def _flaky(failures: int, message: str = "HTTP 429") -> tuple[Site, list[str]]:
+    """A site whose host refuses the U2F page `failures` times, then serves it."""
+    pages = _site().pages
+    asked: list[str] = []
+    left = [failures]
+
+    def transport(url: str, limit: int) -> bytes:
+        asked.append(url)
+        if "overview" in url and "archive" not in url and left[0] > 0:
+            left[0] -= 1
+            raise LibError(f"{url}: {message}", "retry later")
+        return pages[url]
+
+    return transport, asked  # type: ignore[return-value]
+
+
+def test_a_refusal_is_retried_with_exponential_backoff_and_then_succeeds(tmp_path: Path) -> None:
+    transport, asked = _flaky(2)
+    clock = Clock()
+    notes: list[str] = []
+    entries = importer.select(_entries(), ["u2f-overview-1.0"])
+    report = importer.fetch_docs(
+        entries,
+        importer.new_fetcher(transport, interval=0),
+        home=tmp_path,
+        clock=clock,
+        sleep=clock.sleep,
+        log=notes.append,
+    )
+    assert [o.status for o in report.outcomes] == ["imported"]
+    assert len(asked) == 3
+    assert clock.slept[0] == 30.0 and clock.slept[1] >= 60.0  # the backoff doubles (plus the host's own spacing)
+    assert len(notes) == 2 and "waiting 30 s" in notes[0]
+
+
+def test_retries_are_bounded_and_the_host_is_then_skipped_for_the_rest_of_the_run(tmp_path: Path) -> None:
+    transport, asked = _flaky(99)
+    clock = Clock()
+    entries = importer.select(_entries(), ["u2f-overview-1.0", "u2f-overview-1.2", "ctap-2.2"])
+    outcomes = {
+        o.doc: o
+        for o in importer.fetch_docs(
+            entries,
+            importer.new_fetcher(transport, interval=0),
+            home=tmp_path,
+            retries=2,
+            clock=clock,
+            sleep=clock.sleep,
+        ).outcomes
+    }
+    # one host serves all three: after it kept refusing, neither of the others is asked
+    assert [outcomes[d].status for d in ("u2f-overview-1.0", "u2f-overview-1.2", "ctap-2.2")] == [
+        "failed",
+        "skipped",
+        "skipped",
+    ]
+    assert "run it again later" in outcomes["u2f-overview-1.2"].note
+    assert len(asked) == 3 and all("overview-ps" in u for u in asked)  # the first try and two retries, nothing else
+    assert 30.0 in clock.slept and 60.0 in clock.slept
+
+
+def test_a_retry_after_longer_than_the_backoff_is_honoured_and_an_absurd_one_is_not_waited_for(
+    tmp_path: Path,
+) -> None:
+    transport, _ = _flaky(1, "HTTP 503 (Retry-After: 200)")
+    clock = Clock()
+    entries = importer.select(_entries(), ["u2f-overview-1.0"])
+    importer.fetch_docs(
+        entries, importer.new_fetcher(transport, interval=0), home=tmp_path, clock=clock, sleep=clock.sleep
+    )
+    assert clock.slept[0] == 200.0
+    transport, asked = _flaky(99, "HTTP 429 (Retry-After: 86400)")
+    clock = Clock()
+    report = importer.fetch_docs(
+        entries, importer.new_fetcher(transport, interval=0), home=tmp_path / "other", clock=clock, sleep=clock.sleep
+    )
+    assert [o.status for o in report.outcomes] == ["failed"] and clock.slept == [] and len(asked) == 1
+    assert importer.retry_after("x: HTTP 429") is None and importer.retry_after("HTTP 429 (Retry-After: 7)") == 7.0
+
+
+def test_a_404_is_not_retried(tmp_path: Path) -> None:
+    clock = Clock()
+    entries = importer.select(_entries(), ["ctap-2.1"])
+    report = importer.fetch_docs(
+        entries, importer.new_fetcher(Site({}), interval=0), home=tmp_path, clock=clock, sleep=clock.sleep
+    )
+    assert [o.status for o in report.outcomes] == ["failed"] and clock.slept == []
+
+
+def test_the_pacer_adds_nothing_until_a_host_refuses_then_stretches_and_relaxes() -> None:
+    clock = Clock()
+    pacer = importer.Pacer(clock, clock.sleep)
+    pacer.wait("h")
+    pacer.wait("h")
+    assert clock.slept == [] and pacer.gap("h") == 0.0  # the fetcher's own 10 s is not doubled up here
+    pacer.refused("h")
+    assert pacer.gap("h") == 20.0
+    pacer.wait("h")
+    assert clock.slept == [20.0]
+    for _ in range(10):
+        pacer.refused("h")
+    assert pacer.gap("h") == importer.BACKOFF_CAP  # capped
+    pacer.served("h")
+    assert pacer.gap("h") == importer.BACKOFF_CAP * 0.75
+    for _ in range(40):
+        pacer.served("h")
+    assert pacer.gap("h") == 0.0 and pacer.gap("other") == 0.0  # back to the ordinary delay; hosts are independent
 
 
 def test_selection_by_id_family_status_and_current_and_unknown_names_say_what_to_run() -> None:
@@ -347,6 +488,20 @@ def test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_fam
     assert first.startswith("fido:ctap-2.2§2.1#frobnicateWidget  ")  # the section the query names comes first
     assert library.search("nonexistentword", home=home).strip() == "no matches"
     assert "relaxed" in library.search("quokka nonexistentword", home=home)
+
+
+def test_an_index_section_never_outranks_the_section_that_defines_the_term(home: Path) -> None:
+    hits = [
+        line
+        for line in library.search("FrobInput", doc="ctap-2.2", home=home).splitlines()
+        if line.startswith("fido:")
+    ]
+    assert hits and hits[-1].startswith("fido:ctap-2.2§idl-index")  # the index lists the term and is read last
+    assert _named_factor("IDL Index", "fancy") < 1.0 < _named_factor("Frob Input", "frob input")
+
+
+def _named_factor(title: str, query: str) -> float:
+    return library._named(index.Hit("d", "s", "t", title, "", 1.0), query)
 
 
 def test_outline_cite_and_docs(home: Path) -> None:
