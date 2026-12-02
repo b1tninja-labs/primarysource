@@ -144,10 +144,15 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   not); the cause was not examined for each; `wai-aria` is a stub; `ldp` has many empty sections because it writes each
   requirement as a heading. `[image: alt]` blocks are the pages' alt text. Text read for quality was WebAuthn, CSS2 and
   a handful of the rest; the sample measures structure, not wording.
-- Not run: a `sync` of everything but the Recommendations (two requests a document at one a second: about 11
-  minutes and about an hour, by arithmetic, not by measurement); documents other than WebAuthn were not fetched, so Bikeshed and ReSpec output
-  from other groups, very large pages (the converter's 4,000,000 character ceiling sets a `truncated` warning) and
-  pages that are not UTF-8 are covered by invented tests only.
+- `sync --all` (1,723 specifications, 2026-12-02, about 50 minutes): 1,720 imported, 165,136 sections indexed, 3
+  refused (`dom`, `html`, `html-markup`: their versions point at `*.spec.whatwg.org`). It found three more defects, all
+  fixed: 22 old versions have dated addresses outside `/TR/` (`/1998/10/WD-…`), which the address check rejected; a
+  ReSpec page with one `<article>` or `role="main"` was read as only that fragment (`findtext`), so every W3C page is now
+  read whole; and a page with no headings at all (an Internet-Draft in HTML, `charset-harmful`) is now one section
+  of its text. Documents that could have been truncated by the second defect were picked by a low text-to-size ratio or
+  a handful of sections and re-fetched (158); most were genuine stubs and did not change, but a document the ratio did
+  not flag could still be affected.
+- Not verified: the wording of any document but WebAuthn and CSS2 (structure was sampled, not text); pages that hit the converter's 4,000,000 character ceiling (none was reported, which is not proof).
 
 ## 5. Not covered
 

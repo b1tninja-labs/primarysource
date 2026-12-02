@@ -694,3 +694,17 @@ def test_an_old_version_whose_address_is_outside_tr_is_fetched(tmp_path: Path, w
     web.put(old, fx.RESPEC)
     outcome = importer.fetch_version(tmp_path, _fetcher(web), "old", "19981008")
     assert outcome.status == "imported"
+
+
+def test_an_article_or_role_main_around_a_fragment_does_not_hide_the_rest_of_the_page() -> None:
+    page = (
+        "<html><head><title>T</title><body><div role=main><article><h2 id=a>1. Early</h2><p>One.</p></article></div>"
+        '<h2 id=b>2. Late</h2><p>Two.</p><div id="main-content"><h2 id=c>3. Later</h2></div>'
+    )
+    assert [p.id for p in extract.extract(page).parts] == ["1", "2", "3"]
+
+
+def test_a_page_with_no_headings_is_one_section_of_its_text() -> None:
+    found = extract.extract("<html><head><title>Plain Draft</title><body><p>Some text.</p><p>More text.</p>")
+    assert [(p.id, p.title, len(p.blocks)) for p in found.parts] == [("text", "Plain Draft", 2)]
+    assert extract.extract("<html><body></body>").parts == ()

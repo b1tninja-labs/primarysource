@@ -31,7 +31,18 @@ boundaries into consecutive blocks, each a fence of its own or a table with the 
 PROFILE = html.Profile(inner_anchor=True)
 """W3C's older pages write `<h2><a name="intro" id="intro"/>1 Introduction</h2>`: the anchor is the first thing in the
 heading and not an attribute of it."""
-_MAIN = re.compile(r"<(/?)main\b", re.IGNORECASE)
+_REGION_TAG = re.compile(r"<(/?)(?:main|article)\b", re.IGNORECASE)
+_REGION_ATTR = re.compile(r"""\b(role\s*=\s*["']?)main\b|\b(id\s*=\s*["']?)main-content\b""", re.IGNORECASE)
+
+
+def whole_page(page: str) -> str:
+    """`page` with the markers the converter takes for "the content is only in here" made neutral: `<main>`,
+    `<article>`, `role="main"` and `id="main-content"`. W3C pages put the Index and References after `</main>`, and
+    a ReSpec page may wrap one `<article>` around a fragment, so the whole page is the content."""
+    page = _REGION_TAG.sub(r"<\1div", page)
+    return _REGION_ATTR.sub(lambda m: (m[1] or m[2]) + "x", page)
+
+
 # `1.`, `1.2`, `1.2.`, `A.`, `A.2`, and a bare `2` of one or two digits (CSS 2.1's chapters): `2024 changes` and
 # `A Note` are titles, not numbered headings.
 _NUMBER = re.compile(
@@ -164,7 +175,7 @@ def _fallback(title: str, ordinal: int) -> str:
 def extract(page: str) -> Extraction:
     """Read a TR page's HTML text into numbered, anchored sections. Raises nothing for odd markup; a page with no
     heading at all gives no parts, which the importer refuses."""
-    document = html.convert(_MAIN.sub(r"<\1div", page), profile=PROFILE)
+    document = html.convert(whole_page(page), profile=PROFILE)
     warnings: list[str] = []
     renamed: list[str] = []
     if document.truncated:
@@ -193,6 +204,9 @@ def extract(page: str) -> Extraction:
         if head.kind == "heading":
             depth_above = depth
         parts.append(Part(ident, title, anchor, depth, blocks))
+    if not parts and document.blocks:  # an Internet-Draft in HTML, or any page with no headings: one section
+        text = tuple(c for b in document.blocks if b.strip() for c in split_block(b))
+        parts.append(Part("text", document.title or "Document", "", 1, text))
     if renamed:
         warnings.append(_renamed_note(renamed))
     return Extraction(document.title, tuple(parts), tuple(warnings), _contained_ids(page, parts))
