@@ -123,16 +123,36 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
 - Search "attestation" returned `webauthn-3§6.5 Attestation`, `§6.5.3 Attestation Types` and the same sections of
   Level 1 and 2; `w3c:webauthn-3§6.5.4` (Generating an Attestation Object) reads with its CDDL verbatim and cites
   `https://www.w3.org/TR/2026/REC-webauthn-3-20260825/#sctn-generating-an-attestation-object`.
-- Not run: a `sync` of the 318 Recommendations or of everything (two requests a document at one a second: about 11
+- `sync` of every Recommendation (318), run twice (the second with `--force`, after two reader fixes): 316 imported,
+  32,987 sections indexed. `dom` and `html` are refused: their dated version points at `*.spec.whatwg.org`, outside the
+  two allowed hosts. `css-fonts-3` first failed because its page has neither `</head>` nor `<body>`; fixed. Five
+  documents first came out with only 4 sections (`CSS2`, `SMIL2`, `SMIL3`, `wai-aria`, `UAAG10`): multi-page
+  specifications whose dated address is a cover. A cover with at most 8 sections of its own that links at least 3 sibling
+  `.html` pages is now followed page by page (up to 300), each section remembering its page so a citation names it:
+  `CSS2` 838 sections, `SMIL2` 690, `SMIL3` 1,894, `UAAG10` 594. `wai-aria` stays at 4: its dated address is a short
+  stub, not a cover. Sections of different pages that share a number are suffixed and warned about. 19 documents
+  carry repeated-heading warnings (suffixed ids) and 8 pages were read as windows-1252. Quality beyond WebAuthn and
+  CSS2 was not sampled.
+- A sample of every stored document (a script over `install.json` and the extractions, not a test) after a third
+  `sync --force`: 44,649 sections in 316 documents. It found and led to three fixes: documents with no section numbers
+  fell from 131 to 6 (the number rule now takes `2 Introduction`), documents with no anchors on over 10% of sections from
+  165 to 46 (old pages write `<h2><a name=x/>1 Intro</h2>`, now read), and the longest block from 110,000 characters to
+  under 16,000 (long fences and tables are cut at line ends, each part a fence or a table with its header). What is left:
+  46 documents, mostly pre-2010, put the `<a name>` after the number or inside a link, so those sections have a number
+  and no anchor (`§1.1` works, `#x` does not); `wai-aria` is a stub; `ldp` has many empty sections because it writes each
+  requirement as a heading. `[image: alt]` blocks are the pages' alt text. Text read for quality was WebAuthn, CSS2 and
+  a handful of the rest; the sample measures structure, not wording.
+- Not run: a `sync` of everything but the Recommendations (two requests a document at one a second: about 11
   minutes and about an hour, by arithmetic, not by measurement); documents other than WebAuthn were not fetched, so Bikeshed and ReSpec output
   from other groups, very large pages (the converter's 4,000,000 character ceiling sets a `truncated` warning) and
   pages that are not UTF-8 are covered by invented tests only.
 
 ## 5. Not covered
 
-- **Terms and definitions.** Only headings (and bibliography entries) are addressable. A `<dfn id>` such as
-  `#authenticator` is not a section, so `w3c:webauthn-3#authenticator` is refused; read the heading that holds it.
-  Links inside the text keep their `#anchor` targets as markdown links.
+- **Terms and definitions** are not sections of their own. A `#id` that is not a heading but that something in the
+  page links to (a `<dfn id>` such as `#authenticator`) reads the section that holds it, whole: it cannot narrow to
+  the definition's paragraph, and its `cite:` names the section's anchor. An id nothing links to is refused. The map
+  is stored when a version is fetched, so versions fetched before it existed need `sync --force` to gain it.
 - **Editor's drafts** (`w3c.github.io`), other hosts and the W3C wiki are not fetched; only dated TR versions.
 - **Non-HTML versions.** An old Technical Report that is PDF or plain text has no headings to cut; `sync` is meant to
   report it `failed` (no test builds one).

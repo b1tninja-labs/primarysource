@@ -578,3 +578,102 @@ def test_the_mcp_tools_are_the_five_prefixed_ones_and_answer_in_text(home: Path)
     assert names == ["w3c_cite", "w3c_docs", "w3c_outline", "w3c_read", "w3c_search"]
     assert "makes the gadget hum" in text and not good_error
     assert bad_error
+
+
+def test_a_linked_term_id_reads_the_section_that_holds_it(home: Path) -> None:
+    found = extract.extract(fx.BIKESHED)
+    assert found.ids == {"dfn-gadget": "1.1"}, "only ids that something links to, and not the headings themselves"
+    assert library.read("w3c:widgets-2#dfn-gadget") == library.read("w3c:widgets-2§1.1")
+    with pytest.raises(LibError, match="no section"):
+        library.read("w3c:widgets-2#never-linked")
+
+
+def test_unquoted_attribute_values_are_read_for_headings_and_term_ids() -> None:
+    page = (
+        "<html><head><title>T</title><h2 id=intro>1. Intro</h2><p>A <dfn id=term>term</dfn>.</p><a href=#term>t</a>"
+    )
+    found = extract.extract(page)
+    assert [(p.id, p.anchor) for p in found.parts] == [("1", "intro")]
+    assert found.ids == {"term": "1"}
+
+
+def _multipage_world(missing: str = "") -> fx.FakeW3C:
+    web = _world()
+    web.put_json(
+        fx.version_url("multi", "20110607"),
+        fx.api_version("multi", "20110607", "Recommendation", fx.MULTI_URI, "Multi Page Spec"),
+    )
+    web.put(fx.MULTI_URI, fx.MULTI_COVER)
+    for n in (1, 2, 3):
+        if f"ch{n}.html" != missing:
+            web.put(f"{fx.MULTI_URI}ch{n}.html", fx.MULTI_CHAPTER.format(n=n))
+    return web
+
+
+def test_chapter_pages_are_the_sibling_files_a_cover_links_and_a_real_page_is_not_a_cover() -> None:
+    assert extract.chapter_pages(fx.MULTI_COVER) == ["ch1.html", "ch2.html", "ch3.html"]
+    cover = extract.extract(fx.MULTI_COVER)
+    assert extract.looks_multipage(cover, extract.chapter_pages(fx.MULTI_COVER))
+    assert not extract.looks_multipage(extract.extract(fx.BIKESHED), extract.chapter_pages(fx.BIKESHED))
+    assert extract.split_number("2 Introduction") == ("2", "Introduction")
+
+
+def test_a_multipage_specification_is_read_from_its_cover_and_every_chapter(tmp_path: Path) -> None:
+    web = _multipage_world()
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "multi", "20110607")
+    assert outcome.status == "imported" and outcome.sections == 9
+    assert [u for u in web.requests if u.startswith(fx.MULTI_URI)] == [
+        fx.MULTI_URI,
+        *[f"{fx.MULTI_URI}ch{n}.html" for n in (1, 2, 3)],
+    ]
+    parts = store.load_version(tmp_path, "multi", "20110607", {}).parts
+    assert [(p.id, p.page) for p in parts][3:] == [
+        ("1", "ch1.html"),
+        ("1.1", "ch1.html"),
+        ("2", "ch2.html"),
+        ("2.1", "ch2.html"),
+        ("3", "ch3.html"),
+        ("3.1", "ch3.html"),
+    ]
+    assert "title" not in [p.id for p in parts[3:]], "a chapter's own title heading is dropped"
+    text = library.read("w3c:multi§2.1", home=tmp_path)
+    assert "Sub text 2." in text
+    assert f"{fx.MULTI_URI}ch2.html#c2-1" in text, "the citation names the chapter's own page"
+
+
+def test_a_chapter_that_cannot_be_fetched_is_a_warning_and_the_rest_is_kept(tmp_path: Path) -> None:
+    outcome = importer.fetch_version(tmp_path, _fetcher(_multipage_world("ch2.html")), "multi", "20110607")
+    assert outcome.status == "imported" and "ch2.html not fetched" in outcome.note and outcome.sections == 7
+
+
+def test_a_chapter_that_is_the_cover_again_is_not_imported_twice(tmp_path: Path) -> None:
+    web = _multipage_world()
+    web.put(f"{fx.MULTI_URI}ch1.html", fx.MULTI_COVER)  # a cover.html that is the dated address itself
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "multi", "20110607")
+    assert outcome.sections == 7 and "taken" not in outcome.note
+
+
+def test_a_fence_or_table_over_the_limit_is_cut_at_line_ends_and_keeps_its_wrapper() -> None:
+    code = "```\n" + "\n".join(f"line {n:04d}" for n in range(40)) + "\n```"
+    chunks = extract.split_block(code, limit=100)
+    assert len(chunks) > 1 and all(c.startswith("```\n") and c.endswith("\n```") for c in chunks)
+    assert "\n".join(c.split("\n", 1)[1].rsplit("\n", 1)[0] for c in chunks) == code[4:-4]
+    table = "| a | b |\n| --- | --- |\n" + "\n".join(f"| r{n} | x |" for n in range(40))
+    parts = extract.split_block(table, limit=100)
+    assert len(parts) > 1 and all(p.startswith("| a | b |\n| --- | --- |\n") for p in parts)
+    assert sum(p.count("| r") for p in parts) == 40
+    assert extract.split_block("a long paragraph " * 20, limit=10) == ["a long paragraph " * 20]
+    assert extract.split_block(code) == [code]
+
+
+def test_an_anchor_that_is_the_first_thing_in_an_old_heading_is_the_headings_anchor() -> None:
+    page = '<html><head><title>T</title><body><h2><a name="intro" id="intro"/>1  Introduction</h2><p>Text.</p>'
+    found = extract.extract(page)
+    assert [(p.id, p.anchor, p.title) for p in found.parts] == [("1", "intro", "Introduction")]
+
+
+def test_repeated_numbers_give_one_summary_warning_not_one_per_heading() -> None:
+    page = "<html><head><title>T</title><body>" + "".join(f"<h2 id=h{n}>1. Same</h2><p>x</p>" for n in range(5))
+    found = extract.extract(page)
+    assert len(found.warnings) == 1 and found.warnings[0].startswith("4 headings repeat an earlier number")
+    assert len({p.id for p in found.parts}) == 5

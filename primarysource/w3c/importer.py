@@ -112,13 +112,30 @@ def fetch_version(home: Path, fetcher: Fetcher, shortname: str, date: str, *, fo
     found = extract.extract(text)
     if not found.parts:
         raise LibError(f"{uri} has no headings to cut into sections", "the page may not be a specification")
+    pages = extract.chapter_pages(text)
+    if extract.looks_multipage(found, pages):
+        chapters = []
+        for name in pages:
+            try:
+                chapter_raw = fetcher.get(uri + name, MAX_PAGE)
+            except LibError as exc:
+                found = extract.Extraction(
+                    found.title, found.parts, (*found.warnings, f"{name} not fetched: {exc.message}"), found.ids
+                )
+                continue
+            if chapter_raw == raw:
+                continue  # `cover.html` is often the dated address itself
+            chapters.append((name, extract.extract(_decode(chapter_raw)[0])))
+        found = extract.merge(found, chapters)
     digest = sha256(raw)
     warnings = [*found.warnings, *([decode_note] if decode_note else [])]
     if held and held.get("sha256") != digest:
         warnings.append(f"the page at this dated address differs from the one imported on {held.get('fetched', '?')}")
     label = str(meta.get("status", ""))
     status = catalogue.refine_status(catalogue.status_slug(label), uri)
-    store.write_version(home, shortname, date, found.title or str(meta.get("title", shortname)), found.parts)
+    store.write_version(
+        home, shortname, date, found.title or str(meta.get("title", shortname)), found.parts, found.ids
+    )
     entry = record["documents"].setdefault(shortname, {"versions": {}})
     entry["versions"][date] = {
         "title": " ".join(str(meta.get("title") or found.title or shortname).split()),
