@@ -686,3 +686,11 @@ def test_an_anchor_after_the_number_inside_an_old_heading_is_found() -> None:
     )
     found = extract.extract(page)
     assert [(p.id, p.anchor) for p in found.parts] == [("1.1", "scope"), ("1.2", "scope"), ("1.3", "")]
+
+
+def test_an_old_version_whose_address_is_outside_tr_is_fetched(tmp_path: Path, web: fx.FakeW3C) -> None:
+    old = "https://www.w3.org/1998/10/WD-old-19981008"
+    web.put_json(fx.version_url("old", "19981008"), fx.api_version("old", "19981008", "Working Draft", old, "Old"))
+    web.put(old, fx.RESPEC)
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "old", "19981008")
+    assert outcome.status == "imported"

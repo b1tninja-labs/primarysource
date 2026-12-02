@@ -29,7 +29,7 @@ CRAWL_DELAY = 1.0
 MAX_LISTING = 16 * 1024 * 1024
 MAX_RECORD = 1024 * 1024
 MAX_PAGE = 64 * 1024 * 1024
-TR_PREFIX = "https://www.w3.org/TR/"
+TR_PREFIX = "https://www.w3.org/"  # older versions live outside /TR/, e.g. /1998/10/WD-rdf-syntax-19981008
 
 
 def new_fetcher(transport: Transport | None = None, interval: float = CRAWL_DELAY) -> Fetcher:
@@ -117,7 +117,9 @@ def fetch_version(home: Path, fetcher: Fetcher, shortname: str, date: str, *, fo
         chapters = []
         for name in pages:
             try:
-                chapter_raw = fetcher.get(uri + name, MAX_PAGE)
+                chapter_raw = fetcher.get(
+                    uri.rsplit("/", 1)[0] + "/" + name if not uri.endswith("/") else uri + name, MAX_PAGE
+                )
             except LibError as exc:
                 found = extract.Extraction(
                     found.title, found.parts, (*found.warnings, f"{name} not fetched: {exc.message}"), found.ids
