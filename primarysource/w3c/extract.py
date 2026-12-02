@@ -1,0 +1,235 @@
+"""One W3C Technical Report page into sections, with `primarysource.readers.html`.
+
+Bikeshed and ReSpec both number headings in the text (`1.2. Use Cases`) and give each an HTML `id`. A section's `id`
+here is its number when it has one (`7.1`, `A.2`) and its anchor when it has not (Abstract, Index, References); its
+`anchor` is always the `id` W3C's own links use (`Section.anchor`, `cl.section_anchor`).
+
+Code blocks stay verbatim: WebIDL, CDDL, ABNF and examples come out of the converter as fences with their line
+breaks and alignment as written.
+
+Two things in W3C pages need care:
+
+- Bikeshed puts the Index, References and IDL Index after `</main>`, so a `<main>` that fenced the content off
+  would drop them. `<main>` is read as a plain `<div>` and the whole page is the content; the table of contents is a
+  `<nav>` and the converter already leaves it out.
+- Bikeshed writes no `</head>` (HTML does not require one), which the converter handles at `<body>`.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from html import unescape as html_unescape
+
+from primarysource.readers import html
+
+MAX_SECTIONS = 20_000
+MAX_BLOCK_CHARS = 16_000
+"""A block is the paging unit and is never cut by the pager, so a 110,000 character schema or a 70,000 character table
+would come back whole whatever `max_tokens` said. A fenced block or a table longer than this is cut at line
+boundaries into consecutive blocks, each a fence of its own or a table with the header repeated."""
+PROFILE = html.Profile(inner_anchor=True)
+"""W3C's older pages write `<h2><a name="intro" id="intro"/>1 Introduction</h2>`: the anchor is the first thing in the
+heading and not an attribute of it."""
+_MAIN = re.compile(r"<(/?)main\b", re.IGNORECASE)
+# `1.`, `1.2`, `1.2.`, `A.`, `A.2`, and a bare `2` of one or two digits (CSS 2.1's chapters): `2024 changes` and
+# `A Note` are titles, not numbered headings.
+_NUMBER = re.compile(
+    r"(?P<num>\d+(?:\.\d+)+\.?|\d+\.|\d{1,2}(?=\s)|[A-Z](?:\.\d+)+\.?|[A-Z]\.)\s+(?P<title>\S.*)", re.DOTALL
+)
+_ID = re.compile(r"""\bid\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
+_LINKED = re.compile(r"""\bhref\s*=\s*(?:"#([^"]+)"|'#([^']+)'|#([^\s"'>]+))""", re.IGNORECASE)
+MAX_IDS = 100_000
+_HEADING = re.compile(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]>", re.IGNORECASE | re.DOTALL)
+_INNER = re.compile(r"""<a\b[^>]*?\b(?:name|id)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
+_TAG = re.compile(r"<[^>]*>")
+_UNSAFE = re.compile(r"[^0-9A-Za-z._-]+")
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    """One section: `id` as refs spell it, `anchor` the heading's HTML id, `blocks` its own text in reading order
+    (its subsections' blocks are in theirs)."""
+
+    id: str
+    title: str
+    anchor: str
+    depth: int
+    blocks: tuple[str, ...]
+    page: str = ""
+    """The file of a multi-page specification this section is on, relative to the dated address; "" for page one."""
+
+
+@dataclass(frozen=True, slots=True)
+class Extraction:
+    title: str
+    parts: tuple[Part, ...]
+    warnings: tuple[str, ...]
+    ids: dict[str, str] = field(default_factory=dict)
+    """Linked-to ids that are not headings (`dfn-…`, `authenticator`) -> the id of the section that holds them."""
+
+
+_HREF = re.compile(r"""\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
+_PAGE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*(?:/[0-9A-Za-z][0-9A-Za-z._-]*)*\.html?", re.IGNORECASE)
+MAX_CHAPTERS = 300
+MULTIPAGE_MAX_SECTIONS = 8
+MULTIPAGE_MIN_LINKS = 3
+
+
+def chapter_pages(page: str) -> list[str]:
+    """The other pages of the same directory a page links to, in order of first link: `intro.html`, not
+    `#anchor`, `../x.html`, `http://...` or `/x.html`. A multi-page specification's cover links its chapters
+    this way."""
+    found: list[str] = []
+    for match in _HREF.finditer(page):
+        target = (match[1] or match[2] or match[3] or "").split("#", 1)[0].strip()
+        if target and _PAGE.fullmatch(target) and target not in found:
+            found.append(target)
+    return found[:MAX_CHAPTERS]
+
+
+def looks_multipage(found: Extraction, pages: list[str]) -> bool:
+    """A page that has hardly any sections of its own but links several others is a cover, not a specification."""
+    return len(found.parts) <= MULTIPAGE_MAX_SECTIONS and len(pages) >= MULTIPAGE_MIN_LINKS
+
+
+def merge(cover: Extraction, chapters: list[tuple[str, Extraction]]) -> Extraction:
+    """The cover's sections followed by each chapter page's, every chapter section marked with its page. A chapter's
+    own title heading (`title`) is dropped, and an id already taken is addressed by its anchor or a suffix."""
+    parts = list(cover.parts)
+    used = {p.id for p in parts}
+    warnings = list(cover.warnings)
+    ids = dict(cover.ids)
+    renamed: list[str] = []
+    for name, chapter in chapters:
+        warnings.extend(f"{name}: {w}" for w in chapter.warnings)
+        for part in chapter.parts:
+            if part.id == "title":
+                continue
+            ident = part.id
+            if ident in used:
+                ident = (
+                    part.anchor
+                    if part.anchor and part.anchor not in used
+                    else f"{ident}-{name.removesuffix('.html')}"
+                )
+                renamed.append(f"{part.title!r} as {ident!r}")
+            used.add(ident)
+            parts.append(Part(ident, part.title, part.anchor, part.depth, part.blocks, name))
+        for key, section in chapter.ids.items():
+            ids.setdefault(key, section)
+    if renamed:
+        warnings.append(_renamed_note(renamed))
+    return Extraction(cover.title, tuple(parts), tuple(warnings), ids)
+
+
+def split_block(block: str, limit: int = MAX_BLOCK_CHARS) -> list[str]:
+    """`block`, or, when it is a fence or a table over `limit` characters, consecutive blocks cut at line ends."""
+    if len(block) <= limit:
+        return [block]
+    lines = block.split("\n")
+    if block.startswith("```") and len(lines) > 2 and lines[-1].startswith("```"):
+        head, tail, body = [lines[0]], [lines[-1]], lines[1:-1]
+    elif block.startswith("|") and len(lines) > 3 and set(lines[1]) <= set("|- :"):
+        head, tail, body = lines[:2], [], lines[2:]
+    else:
+        return [block]
+    chunks: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in body:
+        if current and size + len(line) + 1 > limit:
+            chunks.append("\n".join([*head, *current, *tail]))
+            current, size = [], 0
+        current.append(line)
+        size += len(line) + 1
+    if current:
+        chunks.append("\n".join([*head, *current, *tail]))
+    return chunks
+
+
+def split_number(text: str) -> tuple[str, str]:
+    """A heading's text as (number, title); the number is "" for an unnumbered heading."""
+    found = _NUMBER.fullmatch(" ".join(text.split()))
+    if found is None:
+        return "", " ".join(text.split())
+    return found["num"].rstrip("."), found["title"]
+
+
+def _fallback(title: str, ordinal: int) -> str:
+    slug = _UNSAFE.sub("-", title).strip("-.").lower()
+    return slug or f"s{ordinal}"
+
+
+def extract(page: str) -> Extraction:
+    """Read a TR page's HTML text into numbered, anchored sections. Raises nothing for odd markup; a page with no
+    heading at all gives no parts, which the importer refuses."""
+    document = html.convert(_MAIN.sub(r"<\1div", page), profile=PROFILE)
+    warnings: list[str] = []
+    renamed: list[str] = []
+    if document.truncated:
+        warnings.append("the converted text hit the converter's size ceiling; the end of the page is not here")
+    heads = document.headings[:MAX_SECTIONS]
+    if len(document.headings) > MAX_SECTIONS:
+        warnings.append(f"{len(document.headings)} headings: only the first {MAX_SECTIONS} are kept")
+    parts: list[Part] = []
+    used: set[str] = set()
+    inner = _inner_anchors(page)
+    depth_above = 1
+    for position, head in enumerate(heads):
+        end = heads[position + 1].block if position + 1 < len(heads) else len(document.blocks)
+        blocks = tuple(c for b in document.blocks[head.block + 1 : end] if b.strip() for c in split_block(b))
+        number, title = split_number(head.text) if head.kind == "heading" else ("", head.text)
+        anchor = head.anchor
+        if not anchor and head.kind == "heading":
+            spare = inner.get(" ".join(head.text.split()))
+            anchor = spare.pop(0) if spare else ""
+        ident = number or anchor or ("title" if head.level == 1 else _fallback(title, position))
+        if ident in used:
+            ident = anchor if anchor and anchor not in used else f"{ident}-{position}"
+            renamed.append(f"{title!r} as {ident!r}")
+        used.add(ident)
+        depth = head.level if head.kind == "heading" else min(depth_above + 1, 7)
+        if head.kind == "heading":
+            depth_above = depth
+        parts.append(Part(ident, title, anchor, depth, blocks))
+    if renamed:
+        warnings.append(_renamed_note(renamed))
+    return Extraction(document.title, tuple(parts), tuple(warnings), _contained_ids(page, parts))
+
+
+def _renamed_note(renamed: list[str]) -> str:
+    return (
+        f"{len(renamed)} headings repeat an earlier number or id and are addressed by their anchor or a suffix, "
+        f"e.g. {renamed[0]}"
+    )
+
+
+def _inner_anchors(page: str) -> dict[str, list[str]]:
+    """Heading text -> the anchors of `<a name>` / `<a id>` found inside such headings, in page order. Old pages
+    write `<h3>1.1 <a name="x">Title</a></h3>`, which the converter does not take for the heading's own id."""
+    found: dict[str, list[str]] = {}
+    for match in _HEADING.finditer(page):
+        inner = _INNER.search(match[1])
+        if inner is None:
+            continue
+        text = " ".join(html_unescape(_TAG.sub("", match[1])).split())
+        found.setdefault(text, []).append(inner[1] or inner[2] or inner[3])
+    return found
+
+
+def _contained_ids(page: str, parts: list[Part]) -> dict[str, str]:
+    """Each id that something links to (`href="#id"`) and that is not a heading, with the section it sits in: the
+    last heading whose id precedes it in the page. A term defined by `<dfn id>` is cited by its id, so a ref
+    `#authenticator` can read the section that defines it."""
+    by_anchor = {p.anchor: p.id for p in parts if p.anchor}
+    linked = {m[1] or m[2] or m[3] for m in _LINKED.finditer(page)}
+    found: dict[str, str] = {}
+    current = ""
+    for match in _ID.finditer(page):
+        ident = match[1] or match[2] or match[3]
+        if ident in by_anchor:
+            current = by_anchor[ident]
+        elif current and ident in linked and ident not in found and len(found) < MAX_IDS:
+            found[ident] = current
+    return found

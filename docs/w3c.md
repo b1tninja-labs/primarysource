@@ -1,0 +1,162 @@
+# `w3c`: the W3C Technical Reports
+
+Recorded 2026-12-02, asked for by the owner: one collection for the whole body of W3C Technical Reports (about 1,700
+specifications), not a hand-picked list, so that protocol work (WebAuthn first) cites the specification and not memory.
+It records how to use it, what W3C's terms say as read, how the catalogue, versions, statuses and anchors work, what was
+measured on real documents and what was not done.
+
+```
+primarysource w3c fetch                         # W3C's list of specifications, four requests
+primarysource w3c list --status recommendation --search webauthn
+primarysource w3c sync --only webauthn-3        # fetch, convert, index (two requests a document)
+primarysource w3c sync --dry-run                # default: every Recommendation (318 on 2026-12-02), how long
+primarysource w3c sync --only webauthn-3 --version 20260526   # a dated version
+primarysource w3c search attestation --status recommendation
+primarysource w3c read "w3c:webauthn-3§6.5.4"
+primarysource w3c outline webauthn-3
+primarysource mcp --collection w3c              # w3c_read, w3c_search, w3c_outline, w3c_cite, w3c_docs
+```
+
+`pip install "primarysource[w3c,mcp]"`: the extra adds nothing (standard library only); `mcp` serves.
+
+## 1. Where the files go
+
+```
+$PRIMARYSOURCE_W3C_HOME            # one setting for the collection
+$PRIMARYSOURCE_HOME/w3c            # otherwise
+%LOCALAPPDATA%\primarysource\w3c   # the default
+```
+
+In it: `catalogue.json`, `install.json` (per shortname and date: label, status, dated address, sha256, size, warnings,
+errata address), `versions/<shortname>/<date>.json` (the sections, which is what reading serves) and `index.sqlite`.
+The fetched page itself is not kept. None of it is in this repository, a wheel or an image.
+
+## 2. What W3C's terms say, read 2026-12-02
+
+- **The API** (`https://www.w3.org/api/`): "public and doesn't require authentication", read-only, JSON, rate limit
+  6000 requests per IP every 10 minutes. The fetcher makes one request a second, about 600 in ten minutes.
+- **`robots.txt`** at www.w3.org has no `Crawl-delay` and does not disallow `/TR/` (it disallows `/TR/?`, which the
+  collection never requests). The one for `api.w3.org` was not read; the API's own page invites automated use.
+- **Document licence** (<https://www.w3.org/copyright/document-license/>, the 2023 version): copying and distributing
+  the contents "in any medium for any purpose and without fee or royalty" is granted if every copy carries a link to
+  the original document, the original copyright notice, and the status of the document. "No right to create
+  modifications or derivatives of W3C documents is granted", except to facilitate implementation, in software and its
+  documentation, with the licence's notice; "the publication of derivative works of this document for use as a
+  technical specification is expressly prohibited". Code Components (Web IDL in sections marked as Web IDL, and code
+  marked as examples) fall under the W3C Software License instead.
+
+Neither forbids automated fetching, so the collection fetches. What it does about the licence:
+
+- Text stays on the owner's disk, in the home, as a search aid for the owner: it is not republished, and the
+  converted text is not offered as a technical specification.
+- Every `cite:` line carries the dated address with the anchor, the document's status and date, and the licence's
+  address, which is what the licence asks of a copy. The copyright notice itself is in the page and is not repeated per
+  read; a person who republishes a passage adds it.
+- There is no terms-acknowledgement gate (`docs/terms-gate.md`): the licence is a grant to everyone, not a click-through.
+- This repository contains no W3C text: the tests use invented pages (`tests/w3cfixture.py`).
+
+## 3. How it works
+
+**Catalogue** (`catalogue.py`). `GET https://api.w3.org/specifications?embed=1&items=1000&page=N` gives each
+specification's shortname, title, series, series version and, as the `latest-version` link, its latest date and status
+label; `/specification-series?embed=1` gives each series' current specification. Four requests in all, 1,723
+specifications on 2026-12-02. The document id is the shortname, level included (`webauthn-3`, `css-text-3`;
+shortnames can contain `+`, as `xhtml+voice` does). A bare series name (`webauthn`) is not a document: reading it
+answers with the levels there are.
+
+**Versions.** A specification has dated versions. The dated address (`/TR/2026/REC-webauthn-3-20260825/`) never changes
+meaning; the shortname address always shows the latest. `sync` fetches the newest version the catalogue lists, or the one
+`--version DATE` names, and keeps every version it has fetched. A ref without a date reads the newest imported version;
+`w3c:webauthn-3@20260526§7.1` reads that one and says it is not the newest. The index holds only the newest version of
+each document, so a search is not answered with two near-identical drafts of the same text.
+
+**Status vocabulary** (`catalogue.STATUS_SLUGS`). W3C's own labels, as slugs: `first-public-working-draft`,
+`working-draft`, `candidate-recommendation-snapshot`, `candidate-recommendation-draft`, `recommendation`, `note`,
+`draft-note`, `statement`, `draft-registry` and `retired`; a label not in the table is slugged as it comes. These were
+the ten labels in the API on 2026-12-02. The API's `Retired` covers what W3C's process calls superseded, obsolete or
+rescinded, and the dated address of the retired version says which: `…/2023/SPSD-MathML-20230307/` is superseded.
+`refine_status` reads that code (`SPSD` superseded, `OBSL` obsolete, `RSCND` rescinded); only `SPSD` was seen live, the
+other two are mapped without having been seen, and an unlisted code leaves the status `retired`. Every read and search
+line names the status, and a draft, a retired document, a version that is not the newest imported and a document whose
+series has a newer level (`webauthn-3` in the `webauthn` series, whose current level is `webauthn-4`) each add a
+`warning:` footer. A newer level is not a supersession: W3C says nothing like that, so the warning says only that there
+is one.
+
+**Sections and anchors** (`extract.py`). A page is read by the core HTML reader (`readers/html.py`), whole, with `<main>`
+read as a plain `<div>`: Bikeshed puts the Index, References and IDL Index after `</main>`. A heading's number is read
+from its text (`7.1`, `A.2`; `2024 changes` is a title, not a number). A section's `id` is its number when it has one
+and its anchor when it has not (Abstract, Index, References), and its `anchor` is the heading's HTML `id`, the address
+W3C's own links use and the one that survives renumbering. So `w3c:webauthn-3§6.5.4` and
+`w3c:webauthn-3#sctn-generating-an-attestation-object` read the same section, and `§abstract` reads one with no number.
+A bibliography entry (`<dt id>`) is a section nested under its heading. Reading a heading reads its subsections too,
+each introduced by a `§<number> <title>` line; `¶n` counts blocks in that span.
+
+**Code stays verbatim.** WebIDL, CDDL, ABNF and examples come out as fenced blocks with their line breaks and
+alignment as written, which the tests pin with invented IDL and CDDL and the real corpus check confirmed on WebAuthn's
+CDDL (`§6.5.4`) and WebIDL (`§5.4.7`).
+
+**Refs.** `w3c:<doc>[@YYYYMMDD][§<number-or-anchor> | #<anchor>][¶n]`. An id or anchor with a space, `%`, `#`, `§`, `¶`,
+`:` or `@` is percent-encoded. `next:` is a ref with the date pinned.
+
+**`cl.section_anchor`.** `model.Section` gained an optional `anchor` (default empty), and this collection is its first
+user: `id` is what a ref names, `anchor` is where the section lives in the source document, and for W3C they differ
+whenever a heading is numbered. It is the right home for a source address that is not a ref. The core FTS5 index does
+not store it: that needs a column and a schema-version bump that every collection's index would feel, so it stays open
+(ROADMAP `cl.section_anchor`, `[part]`); this collection resolves an anchor from its own extraction, and the index
+documents it builds do carry the field.
+
+**A fix in the core HTML reader.** Bikeshed writes no `</head>`, which HTML allows, so the converter's head skip never
+ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty. `<body>` now ends it
+(`tests/test_readers_html_structure.py::test_a_head_with_no_end_tag_ends_at_the_body`). The change is to
+`readers/html.py` for every collection that uses it.
+
+## 4. Measured on real documents, 2026-12-02
+
+- Catalogue: 1,723 listed, 1,723 kept (the first run kept 1,718: five shortnames with a `+` were refused by a pattern
+  written without knowing they exist; the pattern was widened and a test added). Statuses: 530 note, 335 retired, 318
+  recommendation, 264 working-draft, 118 draft-note, 68 candidate-recommendation-draft, 54
+  first-public-working-draft, 25 candidate-recommendation-snapshot, 8 draft-registry, 3 statement.
+- Documents fetched, nothing else: `webauthn-1` (2019-03-04), `webauthn-2` (2021-04-08), `webauthn-3` (2026-08-25),
+  each a Recommendation, 205, 240 and 305 sections, 750 indexed. Their series' current level is `webauthn-4`, a First
+  Public Working Draft dated 2026-09-15, so each read carries the newer-level warning. `webauthn-2` has an errata page,
+  which its reads name.
+- Search "attestation" returned `webauthn-3§6.5 Attestation`, `§6.5.3 Attestation Types` and the same sections of
+  Level 1 and 2; `w3c:webauthn-3§6.5.4` (Generating an Attestation Object) reads with its CDDL verbatim and cites
+  `https://www.w3.org/TR/2026/REC-webauthn-3-20260825/#sctn-generating-an-attestation-object`.
+- `sync` of every Recommendation (318), run twice (the second with `--force`, after two reader fixes): 316 imported,
+  32,987 sections indexed. `dom` and `html` are refused: their dated version points at `*.spec.whatwg.org`, outside the
+  two allowed hosts. `css-fonts-3` first failed because its page has neither `</head>` nor `<body>`; fixed. Five
+  documents first came out with only 4 sections (`CSS2`, `SMIL2`, `SMIL3`, `wai-aria`, `UAAG10`): multi-page
+  specifications whose dated address is a cover. A cover with at most 8 sections of its own that links at least 3 sibling
+  `.html` pages is now followed page by page (up to 300), each section remembering its page so a citation names it:
+  `CSS2` 838 sections, `SMIL2` 690, `SMIL3` 1,894, `UAAG10` 594. `wai-aria` stays at 4: its dated address is a short
+  stub, not a cover. Sections of different pages that share a number are suffixed and warned about. 19 documents
+  carry repeated-heading warnings (suffixed ids) and 8 pages were read as windows-1252. Quality beyond WebAuthn and
+  CSS2 was not sampled.
+- A sample of every stored document (a script over `install.json` and the extractions, not a test) after a third
+  `sync --force`: 44,649 sections in 316 documents. It found and led to three fixes: documents with no section numbers
+  fell from 131 to 6 (the number rule now takes `2 Introduction`), documents with no anchors on over 10% of sections from
+  165 to 46 (old pages write `<h2><a name=x/>1 Intro</h2>`, now read), and the longest block from 110,000 characters to
+  under 16,000 (long fences and tables are cut at line ends, each part a fence or a table with its header). A
+  fourth pass reads an `<a name>` placed after the number in a heading (`<h3>1.1 <a name=x>Title</a></h3>`), which took
+  the 46 documents lacking anchors down to 38 and made `CSS2` whole. What is left: 38 documents, mostly pre-2010, anchor
+  their headings some other way or not at all, so those sections have a number and no anchor (`§1.1` works, `#x` does
+  not); the cause was not examined for each; `wai-aria` is a stub; `ldp` has many empty sections because it writes each
+  requirement as a heading. `[image: alt]` blocks are the pages' alt text. Text read for quality was WebAuthn, CSS2 and
+  a handful of the rest; the sample measures structure, not wording.
+- Not run: a `sync` of everything but the Recommendations (two requests a document at one a second: about 11
+  minutes and about an hour, by arithmetic, not by measurement); documents other than WebAuthn were not fetched, so Bikeshed and ReSpec output
+  from other groups, very large pages (the converter's 4,000,000 character ceiling sets a `truncated` warning) and
+  pages that are not UTF-8 are covered by invented tests only.
+
+## 5. Not covered
+
+- **Terms and definitions** are not sections of their own. A `#id` that is not a heading but that something in the
+  page links to (a `<dfn id>` such as `#authenticator`) reads the section that holds it, whole: it cannot narrow to
+  the definition's paragraph, and its `cite:` names the section's anchor. An id nothing links to is refused. The map
+  is stored when a version is fetched, so versions fetched before it existed need `sync --force` to gain it.
+- **Editor's drafts** (`w3c.github.io`), other hosts and the W3C wiki are not fetched; only dated TR versions.
+- **Non-HTML versions.** An old Technical Report that is PDF or plain text has no headings to cut; `sync` is meant to
+  report it `failed` (no test builds one).
+- **Images and figures** are dropped by the converter, and the count is not reported.
+- **The index stores no anchor**; see above.

@@ -29,6 +29,9 @@ SKIP_TAGS = frozenset(
     {"script", "style", "svg", "nav", "head", "template", "noscript", "button", "select", "iframe", "canvas"}
     | {"devdocs-navbar", "form", "audio", "video", "object", "dialog"}
 )
+HEAD_TAGS = frozenset({"head", "title", "meta", "link", "style", "script", "base", "noscript", "template"})
+"""Start tags that may sit inside `<head>`. Any other start tag ends an open head whose end tag is missing, as in
+HTML's own parsing: Bikeshed omits `</head>`, and older output omits `<body>` too."""
 VOID_TAGS = frozenset({"br", "hr", "img", "meta", "link", "input", "wbr", "source", "area", "base", "col", "embed"})
 BLOCK_TAGS = frozenset(
     {"p", "div", "section", "article", "header", "footer", "main", "details", "summary", "figure", "figcaption"}
@@ -570,6 +573,8 @@ class _Builder(HTMLParser):
         if tag == "title":
             self._in_title = True
             return
+        if self._skip.tag == "head" and tag not in HEAD_TAGS:
+            self._skip.depth = 0  # `</head>` is optional: Bikeshed omits it, and the first body element ends the head
         if self._skip:
             self._skip.nest(tag)
             return
@@ -1206,6 +1211,8 @@ class _LinkCollector(HTMLParser):
         if tag in VOID_TAGS:
             return
         attrs = {key: value or "" for key, value in attrs_list}
+        if self._skip.tag == "head" and tag not in HEAD_TAGS:
+            self._skip.depth = 0
         if self._skip:
             self._skip.nest(tag)
             return

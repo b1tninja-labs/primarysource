@@ -259,3 +259,22 @@ def test_star_args_in_a_definition_survive() -> None:
     assert blocks(code)[0] == "**`widget.run(speed)`**"
     in_code = '<dl><dt id="k"><code>f(**kwargs)</code></dt><dd>x</dd></dl>'
     assert blocks(in_code)[0] == "**`f(**kwargs)`**"
+
+
+# --- an optional </head> -----------------------------------------------------------------------------------
+
+
+def test_a_head_with_no_end_tag_ends_at_the_body() -> None:
+    """HTML does not require `</head>`; Bikeshed, which writes W3C's specifications, leaves it out. The head is
+    skipped as chrome, so without this the whole page was read as still being inside it and came out empty."""
+    page = "<!doctype html><html><head><title>T</title><style>p { x: y }</style><body><h2 id=a>One</h2><p>Text.</p>"
+    doc = convert(page, "x.html")
+    assert doc.blocks == ["## One", "Text."]
+    assert [h.anchor for h in doc.headings] == ["a"]
+    linked = convert(page.replace("Text.", "<a href='#a'>go</a>"), "x.html")
+    assert [link.anchor for link in linked.links] == ["a"]
+
+
+def test_a_head_with_neither_end_tag_nor_body_ends_at_the_first_content_element() -> None:
+    page = "<!doctype html><html><head><title>T</title><link rel=canonical href=x><h2 id=a>One</h2><p>Text.</p>"
+    assert convert(page, "x.html").blocks == ["## One", "Text."]
