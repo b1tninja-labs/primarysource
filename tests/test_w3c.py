@@ -586,3 +586,12 @@ def test_a_linked_term_id_reads_the_section_that_holds_it(home: Path) -> None:
     assert library.read("w3c:widgets-2#dfn-gadget") == library.read("w3c:widgets-2§1.1")
     with pytest.raises(LibError, match="no section"):
         library.read("w3c:widgets-2#never-linked")
+
+
+def test_unquoted_attribute_values_are_read_for_headings_and_term_ids() -> None:
+    page = (
+        "<html><head><title>T</title><h2 id=intro>1. Intro</h2><p>A <dfn id=term>term</dfn>.</p><a href=#term>t</a>"
+    )
+    found = extract.extract(page)
+    assert [(p.id, p.anchor) for p in found.parts] == [("1", "intro")]
+    assert found.ids == {"term": "1"}
