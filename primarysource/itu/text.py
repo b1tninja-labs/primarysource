@@ -587,6 +587,11 @@ def refs(body: str) -> Refs:
 _REF = re.compile(r"\s*(?:([A-Z]\.\d+(?:#[\d-]+)?)\s*)?§?\s*((?:\d{1,2}|[A-I])(?:\.\d+)*)(?:\s*¶\s*(\d+)(-)?)?\s*")
 
 
+# A recommendation number alone. The letters A-I also open an annex clause (`A.1`), so only a series outside them
+# is taken as a recommendation: `T.123`, `X.690#2021-02`.
+_BARE_REC = re.compile(r"\s*[J-Z]\.\d+(?:#[\d-]+)?\s*")
+
+
 @dataclass(frozen=True)
 class Target:
     """A parsed ref. `onward`: the ref ends `¶n-`, the clause from sentence n on, which is the `next:` of a read."""
@@ -599,6 +604,10 @@ class Target:
 
 def parse_target(raw: str) -> Target:
     """`X.690§11.6¶2`, `X.690#2021-02§11.6¶5-`, `X.690 11.6`, `§11.6`, `11.6¶2` -> `Target`."""
+    if _BARE_REC.fullmatch(raw):
+        # Left to `_REF`, `T.123` would split into the recommendation `T.12` and the clause `3`, and `X.224` would
+        # read the 1988 edition of X.22.
+        raise ValueError(f"{raw!r} names a recommendation, not a clause; add the clause, e.g. {raw.strip()}§1")
     match = _REF.fullmatch(raw)
     if not match:
         raise ValueError(f"{raw!r} is not a clause reference; expected e.g. X.690§11.6 or 11.6¶2")

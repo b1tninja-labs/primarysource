@@ -239,3 +239,13 @@ def test_parse_target_reads_the_cursor_form_and_parse_ref_refuses_it() -> None:
         text.parse_ref("X.690§11.6¶5-")
     with pytest.raises(ValueError, match="from 1"):
         text.parse_target("11.6¶0")
+
+
+def test_a_bare_recommendation_number_is_refused_rather_than_split_into_a_shorter_one() -> None:
+    # `T.123` used to parse as recommendation `T.12`, clause `3`; `X.224` read the 1988 edition of X.22.
+    for bare in ("T.123", "X.224", "X.690#2021-02", " X.690 "):
+        with pytest.raises(ValueError, match="names a recommendation, not a clause"):
+            text.parse_target(bare)
+    assert text.parse_target("T.123§1") == text.Target("T.123", "1", None, False)
+    assert text.parse_target("X.690 11.6") == text.Target("X.690", "11.6", None, False)
+    assert text.parse_target("A.1") == text.Target(None, "A.1", None, False)
