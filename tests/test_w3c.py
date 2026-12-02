@@ -651,3 +651,29 @@ def test_a_chapter_that_is_the_cover_again_is_not_imported_twice(tmp_path: Path)
     web.put(f"{fx.MULTI_URI}ch1.html", fx.MULTI_COVER)  # a cover.html that is the dated address itself
     outcome = importer.fetch_version(tmp_path, _fetcher(web), "multi", "20110607")
     assert outcome.sections == 7 and "taken" not in outcome.note
+
+
+def test_a_fence_or_table_over_the_limit_is_cut_at_line_ends_and_keeps_its_wrapper() -> None:
+    code = "```\n" + "\n".join(f"line {n:04d}" for n in range(40)) + "\n```"
+    chunks = extract.split_block(code, limit=100)
+    assert len(chunks) > 1 and all(c.startswith("```\n") and c.endswith("\n```") for c in chunks)
+    assert "\n".join(c.split("\n", 1)[1].rsplit("\n", 1)[0] for c in chunks) == code[4:-4]
+    table = "| a | b |\n| --- | --- |\n" + "\n".join(f"| r{n} | x |" for n in range(40))
+    parts = extract.split_block(table, limit=100)
+    assert len(parts) > 1 and all(p.startswith("| a | b |\n| --- | --- |\n") for p in parts)
+    assert sum(p.count("| r") for p in parts) == 40
+    assert extract.split_block("a long paragraph " * 20, limit=10) == ["a long paragraph " * 20]
+    assert extract.split_block(code) == [code]
+
+
+def test_an_anchor_that_is_the_first_thing_in_an_old_heading_is_the_headings_anchor() -> None:
+    page = '<html><head><title>T</title><body><h2><a name="intro" id="intro"/>1  Introduction</h2><p>Text.</p>'
+    found = extract.extract(page)
+    assert [(p.id, p.anchor, p.title) for p in found.parts] == [("1", "intro", "Introduction")]
+
+
+def test_repeated_numbers_give_one_summary_warning_not_one_per_heading() -> None:
+    page = "<html><head><title>T</title><body>" + "".join(f"<h2 id=h{n}>1. Same</h2><p>x</p>" for n in range(5))
+    found = extract.extract(page)
+    assert len(found.warnings) == 1 and found.warnings[0].startswith("4 headings repeat an earlier number")
+    assert len({p.id for p in found.parts}) == 5

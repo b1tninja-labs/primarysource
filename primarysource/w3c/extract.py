@@ -23,6 +23,13 @@ from dataclasses import dataclass, field
 from primarysource.readers import html
 
 MAX_SECTIONS = 20_000
+MAX_BLOCK_CHARS = 16_000
+"""A block is the paging unit and is never cut by the pager, so a 110,000 character schema or a 70,000 character table
+would come back whole whatever `max_tokens` said. A fenced block or a table longer than this is cut at line
+boundaries into consecutive blocks, each a fence of its own or a table with the header repeated."""
+PROFILE = html.Profile(inner_anchor=True)
+"""W3C's older pages write `<h2><a name="intro" id="intro"/>1 Introduction</h2>`: the anchor is the first thing in the
+heading and not an attribute of it."""
 _MAIN = re.compile(r"<(/?)main\b", re.IGNORECASE)
 # `1.`, `1.2`, `1.2.`, `A.`, `A.2`, and a bare `2` of one or two digits (CSS 2.1's chapters): `2024 changes` and
 # `A Note` are titles, not numbered headings.
@@ -89,6 +96,7 @@ def merge(cover: Extraction, chapters: list[tuple[str, Extraction]]) -> Extracti
     used = {p.id for p in parts}
     warnings = list(cover.warnings)
     ids = dict(cover.ids)
+    renamed: list[str] = []
     for name, chapter in chapters:
         warnings.extend(f"{name}: {w}" for w in chapter.warnings)
         for part in chapter.parts:
@@ -101,12 +109,39 @@ def merge(cover: Extraction, chapters: list[tuple[str, Extraction]]) -> Extracti
                     if part.anchor and part.anchor not in used
                     else f"{ident}-{name.removesuffix('.html')}"
                 )
-                warnings.append(f"{name}: {part.title!r} is addressed as {ident!r}, its number is taken")
+                renamed.append(f"{part.title!r} as {ident!r}")
             used.add(ident)
             parts.append(Part(ident, part.title, part.anchor, part.depth, part.blocks, name))
         for key, section in chapter.ids.items():
             ids.setdefault(key, section)
+    if renamed:
+        warnings.append(_renamed_note(renamed))
     return Extraction(cover.title, tuple(parts), tuple(warnings), ids)
+
+
+def split_block(block: str, limit: int = MAX_BLOCK_CHARS) -> list[str]:
+    """`block`, or, when it is a fence or a table over `limit` characters, consecutive blocks cut at line ends."""
+    if len(block) <= limit:
+        return [block]
+    lines = block.split("\n")
+    if block.startswith("```") and len(lines) > 2 and lines[-1].startswith("```"):
+        head, tail, body = [lines[0]], [lines[-1]], lines[1:-1]
+    elif block.startswith("|") and len(lines) > 3 and set(lines[1]) <= set("|- :"):
+        head, tail, body = lines[:2], [], lines[2:]
+    else:
+        return [block]
+    chunks: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in body:
+        if current and size + len(line) + 1 > limit:
+            chunks.append("\n".join([*head, *current, *tail]))
+            current, size = [], 0
+        current.append(line)
+        size += len(line) + 1
+    if current:
+        chunks.append("\n".join([*head, *current, *tail]))
+    return chunks
 
 
 def split_number(text: str) -> tuple[str, str]:
@@ -125,8 +160,9 @@ def _fallback(title: str, ordinal: int) -> str:
 def extract(page: str) -> Extraction:
     """Read a TR page's HTML text into numbered, anchored sections. Raises nothing for odd markup; a page with no
     heading at all gives no parts, which the importer refuses."""
-    document = html.convert(_MAIN.sub(r"<\1div", page))
+    document = html.convert(_MAIN.sub(r"<\1div", page), profile=PROFILE)
     warnings: list[str] = []
+    renamed: list[str] = []
     if document.truncated:
         warnings.append("the converted text hit the converter's size ceiling; the end of the page is not here")
     heads = document.headings[:MAX_SECTIONS]
@@ -137,19 +173,28 @@ def extract(page: str) -> Extraction:
     depth_above = 1
     for position, head in enumerate(heads):
         end = heads[position + 1].block if position + 1 < len(heads) else len(document.blocks)
-        blocks = tuple(b for b in document.blocks[head.block + 1 : end] if b.strip())
+        blocks = tuple(c for b in document.blocks[head.block + 1 : end] if b.strip() for c in split_block(b))
         number, title = split_number(head.text) if head.kind == "heading" else ("", head.text)
         anchor = head.anchor
         ident = number or anchor or ("title" if head.level == 1 else _fallback(title, position))
         if ident in used:
             ident = anchor if anchor and anchor not in used else f"{ident}-{position}"
-            warnings.append(f"two headings share a number; {title!r} is addressed as {ident!r}")
+            renamed.append(f"{title!r} as {ident!r}")
         used.add(ident)
         depth = head.level if head.kind == "heading" else min(depth_above + 1, 7)
         if head.kind == "heading":
             depth_above = depth
         parts.append(Part(ident, title, anchor, depth, blocks))
+    if renamed:
+        warnings.append(_renamed_note(renamed))
     return Extraction(document.title, tuple(parts), tuple(warnings), _contained_ids(page, parts))
+
+
+def _renamed_note(renamed: list[str]) -> str:
+    return (
+        f"{len(renamed)} headings repeat an earlier number or id and are addressed by their anchor or a suffix, "
+        f"e.g. {renamed[0]}"
+    )
 
 
 def _contained_ids(page: str, parts: list[Part]) -> dict[str, str]:
