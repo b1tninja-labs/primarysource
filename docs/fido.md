@@ -1,0 +1,163 @@
+# `fido`: FIDO Alliance specifications
+
+The Alliance's whole published body: CTAP (FIDO2), UAF, U2F, the metadata statement and metadata service
+specifications, the registries, and the common files (AppID and facets, security reference, glossary, ECDAA). It is
+fetched by the user from fidoalliance.org, read from the HTML editions, and served with refs such as
+`fido:ctap-2.2§6.1`. Standard library only: the `[fido]` extra adds nothing, it names the collection. Not hand-picked:
+`primarysource fido catalogue` reads the Alliance's own download page and every document it lists with an HTML or PDF
+edition is in the catalogue (59 on 2026-12-02).
+
+## Use
+
+```
+primarysource fido catalogue                       # the download page -> catalogue.json (one request)
+primarysource fido list --family ctap              # ids, status, lineage, date
+primarysource fido fetch ctap-2.1 ctap-2.2         # ids, or a family for every version of it
+primarysource fido fetch --current                 # the newest Proposed Standard of each family
+primarysource fido fetch --status proposed-standard --dry-run
+primarysource fido search "authenticatorMakeCredential"
+primarysource fido read "fido:ctap-2.2#authenticatorMakeCredential"
+primarysource fido reparse                         # convert the stored pages again, no request
+primarysource mcp --collection fido                # needs [mcp]; tools fido_read/search/outline/cite/docs
+```
+
+The home is `PRIMARYSOURCE_FIDO_HOME`, else `$PRIMARYSOURCE_HOME/fido`, else the per-user data directory:
+`catalogue.json`, `html/<doc>.html` (each page as fetched), `extracted/<doc>.json`, `install.json` (address, sha256 as
+first fetched, status, section count per document) and `index.sqlite`.
+
+## Refs
+
+`fido:<doc>[§<section>][#<anchor>][¶n]`.
+
+- `<doc>` is a document id (`ctap-2.2`, `uaf-protocol-1.2`, `metadata-service-3.1.1`, `registry-2.3`) or a bare family
+  (`ctap`), which means the newest Proposed Standard **among the imported documents**. Every result names the document
+  it read, and `cite` always prints the resolved id, so a citation never rests on "current".
+- `§<section>` is the number the document prints (`6.2`, `A`, `12.5`); a heading with no number (Abstract, Status,
+  References, IDL Index) is addressed by its anchor. A section reads together with the sections nested under it.
+- `#<anchor>` is the id the specification gives a heading (`#authenticatorMakeCredential`). Section numbers change with
+  a version (CTAP 2.1 and 2.2 differ); anchors mostly do not. Cite by anchor where the ref has to survive a new version.
+- `¶n` is the nth block of the span; the heading itself is ¶1.
+
+## Status and lineage
+
+The Alliance's file names say the stage (`-wd-`, `-rd-`, `-id-`, `-ps-`, `-errata-`) and a date. The collection's
+status vocabulary is therefore the Alliance's, not the one a reader might expect:
+
+| stage | `status` |
+|---|---|
+| `wd` | `working-draft` |
+| `rd` | `review-draft` |
+| `id` | `implementation-draft` |
+| `ps` | `proposed-standard` |
+| `errata` | `errata` |
+
+**There is no "final" and no "deprecated"** anywhere on the Alliance's pages, and none is invented here. A Proposed
+Standard is the last stage; an older version is replaced, not withdrawn. What can be said is derived per family and
+shown by `fido_docs` and in a `warning:` footer: `current` (the newest Proposed Standard), `superseded by <id>`,
+`ahead of <id>` (a draft newer than the current standard, e.g. `ctap-2.3.1`), `draft` (no standard in the family yet)
+and `errata`. The Alliance's patent promise is stated on its download page to apply from Proposed Standard on and not to
+Working Draft or Review Draft specifications, which is one more reason a draft is flagged.
+
+**The listing's own captions are not used.** They are wrong in places (every U2F row says 1.2; one "2.1" row links an
+Implementation Draft from 2018), so version, stage and date come from each document's address.
+
+Two documents of one family never share an id: a repeated stage and date is the same document linked twice (the
+registry 1.1 under two names, recorded as `also`); a repeated version at another stage gets `-<stage>-<date>`.
+
+## Which format
+
+HTML. The download page says the PDFs are produced as a convenience and to read the HTML if the PDF is badly
+formatted; the HTML is Bikeshed output with a stable id on every heading, real tables and `<pre>` blocks, which is what
+the refs and the verbatim code blocks need. CTAP, UAF, metadata, registry, common files and U2F all have HTML editions. Not covered:
+documents the Alliance publishes **only** as a PDF (the UAF 1.1 errata) have no stage in their file name and are not
+catalogued; a catalogued entry with no HTML edition is reported by `fetch` as `no-html`. A PDF reader (`pdfcorpus`) was
+not wired in: it would be a second storage engine for what is one document.
+
+W3C Web Authentication is listed on the page but is the W3C's document, not the Alliance's; it belongs to the `w3c`
+collection. No CTAP 2.0 document is on the Alliance's pages today, so it is not in the catalogue.
+
+## Source, terms and pacing
+
+- **Source.** fidoalliance.org/specifications/download/ (server-rendered, one `tablepress` table per family). The
+  Alliance has no public specification repository: the CTAP pages point to `github.com/fido-alliance/fido-2-specs` for
+  issues, but that address answers 404 and the organisation's public repositories (read 2026-12-02) hold tools and
+  demos only, none with a licence. The listing links the U2F documents as web.archive.org
+  snapshots of fidoalliance.org addresses; the original addresses still serve them (checked 2026-12-02), so the
+  original is the source and the snapshot (as the raw `id_` capture) is asked for only if the original answers 404 or
+  410. Linked snapshots are kept in the catalogue's `also`.
+- **Terms.** Read 2026-12-02: fidoalliance.org/terms-of-use/ ("Updated: May 2018"). It authorises downloading and
+  copying the Alliance's material provided every copyright and proprietary notice is kept and the terms are complied
+  with, and forbids commercial use of it; a mirror is for internal use only. No Creative Commons or other open licence
+  is stated. The Terms say nothing against automated retrieval, and robots.txt (read the same day) allows it with
+  `Crawl-delay: 10` and disallows only `/wp-admin/`. So the fetch is paced at one request every 10 seconds, never
+  parallel, and sends this package's user agent (`primarysource-importer`, `fetch.USER_AGENT`).
+- **Consequences.** The text lives only in the user's home, for the user's own non-commercial use. No page, extract or
+  fixture of it is in this repository or an image (the tests use invented pages), and the stored page keeps its
+  notices. The collection does not use the terms gate (`docs/terms-gate.md`): nothing is imported from a file the owner
+  supplied, and the acceptance is the Alliance's own for what is downloaded; whoever uses this for anything commercial
+  must read the Terms themselves. Not legal advice.
+- **Pins.** `install.json` records each page's sha256 as first fetched (trust on first use). A later fetch whose bytes
+  differ is `changed` and refused until `--repin`, because published files are edited in place.
+
+## What conversion keeps
+
+`primarysource.readers.html` converts the Bikeshed page. The collection reads the whole `<body>` rather than only
+`<main>`: the title block (with the stage and date), abstract, status of the document and the references and IDL index
+all sit outside `<main>`. Read through `<main>` alone, CTAP 2.2 came out as 199 sections without the front matter, references or IDL index;
+reading the body gives 211. `tests/test_fido.py::test_a_bikeshed_page_becomes_numbered_sections_with_anchors` pins it. The `<head>` is
+stripped first because the reader reads no body at all from a Bikeshed page that still has one
+(`::test_the_head_of_the_page_does_not_hide_its_body`).
+
+- **Field tables** (the parameter, option and response tables) become pipe tables, one row per field, the numeric keys
+  (`clientDataHash (0x01)`) in the first cell. Links in a cell stay as markdown links, so a cell is noisier than the
+  page but loses nothing. Pinned by `::test_field_tables_survive_as_rows_with_their_numeric_keys`.
+- **`<pre>` blocks** (CDDL, CBOR diagnostic notation, annotated hex dumps, WebIDL, JSON, Go) become fenced blocks whose
+  text is unchanged, column alignment, trailing comments and the typographic quote in `h’…'` included.
+  Pinned by `::test_cddl_cbor_diagnostic_and_hex_blocks_are_kept_character_for_character`.
+- **Figures are lost, captions are not.** A picture (the byte-layout diagrams of the older U2F pages are images)
+  becomes `[image]`; its caption (`Fig. 2 Registration Request Message`) and the text around it stay. Anything the
+  Alliance shows only in a figure is not in the corpus: read the HTML page or the PDF for it. Pinned by
+  `::test_a_figure_keeps_its_caption_and_loses_only_the_picture`.
+- **Older pages are headed by their page title.** The 2014 and 2017 pages (U2F, UAF) keep their title in a block the
+  reader does not carry over, so their first section would be "Abstract". A page with no level-1 heading gets a
+  section `title` made from its `<title>`; a Bikeshed page, which has its own, is left alone. Applies to documents
+  fetched after this change, or after `primarysource fido reparse`. Pinned by
+  `::test_an_older_page_with_no_title_heading_is_headed_by_its_page_title`.
+- A section is a heading and its own blocks; bibliography entries and definitions are text inside their section, not
+  sections of their own.
+
+Verified on real pages of every family (below). A page with no headings becomes one section with a warning rather than failing.
+
+## Search
+
+BM25 over section title and body, keyword only (PLAN.md §5.7). One rank rule is this collection's own: a section whose
+title is the query (a command, a structure, an extension, the title without a trailing `(0x01)`) comes first, and one
+whose title holds every query word is lifted. Without it, `authenticatorMakeCredential` ranked its own section
+eleventh, behind sections that merely mention it. `::test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_family`.
+
+## Real-corpus check, 2026-12-02
+
+Fetched into `D:\reference\fido`: the catalogue (59 documents: 54 Proposed Standard, 2 Working Draft, 1 Implementation
+Draft, 1 Review Draft, 1 errata) and CTAP 2.1 and 2.2 only (195 and 211 sections). All 33 and 65 `<pre>` blocks of the
+two pages are character-identical to the fenced blocks in the extraction. `fido search authenticatorMakeCredential`
+puts `fido:ctap-2.2§6.1#authenticatorMakeCredential` first among CTAP 2.2's hits; its field table and option table are
+intact. §6.1 itself has no CDDL block in CTAP 2.2: the CDDL there is in the extension sections (for example
+`fido:ctap-2.2§12.5`, the `minPinLength` and `pinComplexityPolicy` outputs), and the CBOR diagnostic and annotated hex examples are in §10.2 and §10.3 (interoperating with CTAP1/U2F) and §12.7.
+Then the rest, the same day: 38 documents from fidoalliance.org imported (CTAP 2.1 to 2.3.1 and the 2.1 errata, PXP,
+UAF 1.1 and 1.2, metadata statement and service 3.0 to 3.1.1, the convenience service, the registries, ECDAA, AppID,
+security reference, glossary; 2,333 sections indexed). Across all of them every `<pre>` block that is published
+text matches a fence; the only three that do not are inside HTML comments in the UAF 1.2 sources (a commented-out
+Swift API and a URL scheme), which the reader rightly omits. No document produced a conversion warning.
+
+**The 21 U2F-era documents** (U2F 1.0 and 1.2, and the AppID, glossary and security-reference 1.0 to 1.2 editions)
+were first tried through the web.archive.org snapshots the listing links, and the archive answered `HTTP 429` to every
+request from this machine (a rate-limit header, a data-centre network named), so none came. That was the wrong source:
+the original fidoalliance.org addresses serve them. After the catalogue took the original as the source they all
+imported (18 new; 59 documents, 2,768 sections in all), with no conversion warning, and every `<pre>` block outside an
+HTML comment matches a fence. These are the 2014 and 2017 pages, a different generator from Bikeshed, so this is also
+the evidence that the converter handles them.
+
+The importer is nevertheless polite to a host that refuses: a refusal is retried with exponential backoff (30 s, 60 s,
+120 s; `--retries` and `--backoff` set it; a `Retry-After` is honoured, one over 15 minutes is not waited for), each
+refusal also doubles that host's spacing and each success relaxes it, and once the retries are spent the host is
+skipped for the rest of the run (`skipped`, exit status 1).
