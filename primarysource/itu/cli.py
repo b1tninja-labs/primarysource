@@ -17,7 +17,7 @@ from collections.abc import Callable
 
 from primarysource.errors import LibError
 
-from . import __version__, corpus, index, sources, text
+from . import __version__, admit, corpus, index, sources, text
 from .errata import errata_text
 
 DEFAULT = "X.690"
@@ -39,13 +39,20 @@ def cmd_info(_args: argparse.Namespace) -> int:
     for amendment in sources.AMENDMENTS:
         fetched = "fetched" if amendment.artifact and corpus.has(amendment) else "-"
         print(f"{amendment.key:18} {amendment.status:11} {'':>12}  {fetched:8} {amendment.label}")
+    for letter in sorted(admit.ADMITTED_SERIES):
+        listed = admit.editions(letter)
+        have = sum(1 for item in listed if corpus.has(item))
+        print(f"series {letter}: {len(listed)} in-force editions admitted by policy, {have} fetched")
     print(f"corpus home: {corpus.home()}")
     return 0
 
 
 def cmd_fetch(args: argparse.Namespace) -> int:
     document = sources.resolve_document(args.target)
-    path = corpus.fetch(document, refresh=args.refresh)
+    if args.repin:
+        corpus.forget_pin(document)
+        document = sources.resolve_document(args.target)  # now without the digest the manifest held
+    path = corpus.fetch(document, refresh=args.refresh or args.repin)
     print(f"fetched {document.key} -> {path} ({path.stat().st_size:,} B)")
     return 0
 
@@ -57,8 +64,14 @@ def cmd_sync(args: argparse.Namespace) -> int:
     targets = (
         [sources.resolve(name) for name in args.targets]
         if args.targets
-        else list(everything if args.all else sources.IN_FORCE)
+        else ([] if args.series else list(everything if args.all else sources.IN_FORCE))
     )
+    for letter in args.series or ():  # a whole admitted series: every in-force, freely available edition
+        wanted = admit.editions(letter.upper())
+        if not wanted:
+            print(f"series {letter.upper()}: nothing admitted. {admit.explain(letter.upper())}", file=sys.stderr)
+            return 2
+        targets.extend(item for item in wanted if item not in targets)
     failed: list[str] = []
     for edition in targets:
         try:
@@ -140,7 +153,7 @@ def cmd_read(args: argparse.Namespace) -> int:
     print(f"{index.citation(edition, page.number)}  {page.title}\n")
     print(page.text)
     if page.next is not None:
-        doc = edition.rec if sources.resolve(edition.rec) is edition else edition.key
+        doc = edition.rec if sources.resolve(edition.rec) == edition else edition.key
         print(
             f"\n[¶{page.first}-{page.last} of {page.total}; continue with: read '{doc}§{page.number}¶{page.next}-']"
         )
@@ -280,15 +293,16 @@ def cmd_grep(args: argparse.Namespace) -> int:
 
 def cmd_browse(args: argparse.Namespace) -> int:
     if not args.path:
-        registered = {item.rec.split(".")[0] for item in sources.IN_FORCE}
+        registered = {item.rec.split(".")[0] for item in sources.IN_FORCE} | admit.ADMITTED_SERIES
         for letter, title in sources.SERIES.items():
             print(f"{letter}  {'*' if letter in registered else ' '}  {title}")
         print("\n* = has registered recommendations")
         return 0
     if len(args.path) == 1:
-        for item in sources.IN_FORCE:
-            if item.rec.startswith(args.path.upper() + "."):
-                print(f"{item.rec:8} {'fetched' if corpus.has(item) else '-':8} {item.title}")
+        for item in admit.editions(args.path.upper()) or [
+            e for e in sources.IN_FORCE if e.rec.startswith(args.path.upper() + ".")
+        ]:
+            print(f"{item.rec:8} {'fetched' if corpus.has(item) else '-':8} {item.title}")
         return 0
     for number, title in index.top_level(sources.resolve(args.path), args.depth):
         print(f"{number:10} {title}")
@@ -335,9 +349,21 @@ def build_parser() -> argparse.ArgumentParser:
     fetch = add("fetch", cmd_fetch, "download one edition or erratum into ITULIB_HOME and verify its digest")
     fetch.add_argument("target", nargs="?", default=DEFAULT, help="edition or erratum key (default X.690)")
     fetch.add_argument("--refresh", action="store_true", help="download again even if present")
+    fetch.add_argument(
+        "--repin",
+        action="store_true",
+        help="accept the bytes ITU serves now as the pin of an edition admitted by series policy "
+        "(digests written in code are never replaced)",
+    )
 
     sync = add("sync", cmd_sync, "fetch and index every in-force edition (or those named)")
     sync.add_argument("targets", nargs="*", help="editions to sync (default: every in-force edition)")
+    sync.add_argument(
+        "--series",
+        nargs="+",
+        metavar="LETTER",
+        help="every in-force, freely available edition of an admitted series (T, X), from its synced catalogue",
+    )
     sync.add_argument("--all", action="store_true", help="include superseded editions that have a digest")
 
     idx = add("index", cmd_index, "build the clause index for a fetched edition")
