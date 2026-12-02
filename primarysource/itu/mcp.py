@@ -29,12 +29,13 @@ from primarysource.model import span_hash
 from primarysource.render import next_start, render
 from primarysource.scaffold import add_tools
 
-from . import __version__, corpus, index, sources, text
+from . import __version__, admit, corpus, index, sources, text
 from .errata import errata_text
 
 INSTRUCTIONS = (
-    "ITU-T recommendations (the ASN.1 family X.680-X.697) as clause-precise search and citation. The corpus is "
-    "fetched by the user and never shipped with this package. Refs look like X.690§11.6 or X.690§11.6¶2, where "
+    "ITU-T recommendations, series T and X in full (the ASN.1 family X.680-X.697, X.500, T.120-series, X.224 and "
+    "the rest), as clause-precise search and citation. The corpus is fetched by the user and never shipped with "
+    "this package. Refs look like X.690§11.6 or X.690§11.6¶2, where "
     "¶n is the nth sentence of the extracted clause; X.690#2008-11§8.1 names an edition. Results are text with "
     "footer lines: cite the `cite:` line (e.g. Rec. ITU-T X.690 (02/2021) §11.6). `next:` is exactly what to pass "
     "back: a ref for itu_read, or start=<n> for the same list tool. No hits means no clause matched; `relaxed:` "
@@ -58,14 +59,17 @@ REF_SHAPES = "refs look like X.690§11.6, X.690§11.6¶2 or X.690#2008-11§8.1"
 def _edition(key: str) -> sources.Edition:
     try:
         return sources.resolve(key)
-    except KeyError:
-        raise LibError(f"unknown edition {key!r}", "itu_info lists the registered editions") from None
+    except KeyError as error:
+        hint = "itu_info lists the registered editions"
+        if key[:1] in admit.ADMITTED_SERIES:  # an admitted series misses for a reason the catalogue can name
+            hint += f"; {error.args[0]}"
+        raise LibError(f"unknown edition {key!r}", hint) from None
 
 
 def _doc(item: sources.Edition) -> str:
     """The prefix of a ref that names this edition: the bare recommendation when that resolves to it, else its key."""
     try:
-        return item.rec if sources.resolve(item.rec) is item else item.key
+        return item.rec if sources.resolve(item.rec) == item else item.key
     except KeyError:
         return item.key
 
@@ -119,6 +123,8 @@ def _rows(rows: tuple[tuple[str, str], ...], doc: str) -> list[str]:
 def itu_info(rec: str = "") -> str:
     """Registered editions, their status, digests and amendments, and whether each is fetched. No corpus needed."""
     pool = [item for item in (*sources.IN_FORCE, *sources.SUPERSEDED) if not rec or item.rec == rec]
+    if rec and not pool and admit.admitted(rec):  # an admitted series lists by policy, once per recommendation asked
+        pool = [*admit.in_force(rec), *admit.superseded(rec)]
     lines = [
         f"{item.key}  {item.status}  ({item.edition})  {'fetched' if corpus.has(item) else 'not fetched'}  "
         f"{item.octets} octets  sha256 {item.sha256 or 'not registered'}"
@@ -262,7 +268,7 @@ def itu_browse(path: str = "", depth: int = 2, start: int = 0, max_tokens: int =
     letter ('X'): its registered recommendations. A recommendation ('X.690'): its clauses down to `depth`, as
     refs, paged: a 'next: start=N' footer means call again with start=N."""
     if not path:
-        registered = {item.rec.split(".")[0] for item in sources.IN_FORCE}
+        registered = {item.rec.split(".")[0] for item in sources.IN_FORCE} | admit.ADMITTED_SERIES
         lines = [
             f"{letter}  {title}" + ("  [registered]" if letter in registered else "")
             for letter, title in sources.SERIES.items()
@@ -271,8 +277,8 @@ def itu_browse(path: str = "", depth: int = 2, start: int = 0, max_tokens: int =
     if len(path) == 1:
         lines = [
             f"{item.rec}  {'fetched' if corpus.has(item) else 'not fetched'}  {item.title}"
-            for item in sources.IN_FORCE
-            if item.rec.startswith(path.upper() + ".")
+            for item in admit.editions(path.upper())
+            or [e for e in sources.IN_FORCE if e.rec.startswith(path.upper() + ".")]
         ]
         return render("\n".join(lines) or f"no recommendation of series {path.upper()} is registered", {})
     item = _edition(path)

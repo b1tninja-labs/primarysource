@@ -598,7 +598,12 @@ def current(rec: str) -> Edition:
     for edition in IN_FORCE:
         if edition.rec == rec:
             return edition
-    raise KeyError(f"{rec}: no in-force edition registered")
+    from . import admit
+
+    found = admit.in_force(rec)
+    if len(found) == 1:
+        return found[0]
+    raise KeyError(f"{rec}: no in-force edition registered. {admit.explain(rec)}")
 
 
 def resolve_document(key: str) -> Edition | Amendment:
@@ -610,8 +615,21 @@ def resolve_document(key: str) -> Edition | Amendment:
 
 
 def resolve(key: str) -> Edition:
-    """Look an edition up by `rec` or by `rec#edition`. Ambiguity is an error, not a guess."""
+    """Look an edition up by `rec` or by `rec#edition`. Ambiguity is an error, not a guess.
+
+    The hand-registered editions answer first, unchanged. A key they do not know goes to `admit`, which admits a
+    whole series by policy (every in-force, freely available edition, and a superseded one when it is named)."""
     for edition in (*IN_FORCE, *SUPERSEDED):
         if edition.key == key or edition.rec == key:
             return edition
-    raise KeyError(f"unknown edition {key!r}; registered: {', '.join(e.key for e in (*IN_FORCE, *SUPERSEDED))}")
+    from . import admit
+
+    admitted = admit.resolve(key)
+    if admitted is not None:
+        return admitted
+    why = admit.explain(key)
+    if key[:1] in admit.ADMITTED_SERIES:  # the catalogue can say why; the hand-registered list would only be noise
+        raise KeyError(f"unknown edition {key!r}; {why}")
+    raise KeyError(
+        f"unknown edition {key!r}; {why}. registered: {', '.join(e.key for e in (*IN_FORCE, *SUPERSEDED))}"
+    )

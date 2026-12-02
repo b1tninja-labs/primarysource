@@ -28,6 +28,14 @@ HISTORY_ROW = re.compile(r"ITU-T\s+[A-Z]\.\d+\s*\(?\d{4}")
 ISO_PART = re.compile(r"(\d{4}) -(\d)")
 LEADER = re.compile(r"\.{5,}")
 SPACE = re.compile(r"\s+")
+# A numbered paragraph shorter than this is dropped as a stray number. It was 20, which lost real paragraphs that
+# are short by nature: X.224 13.3.2 is "LI See 13.2.1." and its "Procedures" and "Data transfer" sub-headings, T.123
+# B.9.4 "Data TPDUs", X.690 (2008) 8.1.2 "Identifier octets". Measured over the 32 fetched PDFs (T.123-T.128, X.224,
+# the X.500 series, X.660, X.680-X.697, three X.690 editions), 6 adds 41 clauses in 7 documents. All were read: 40 are
+# real paragraphs or sub-headings, one (X.224 C.6.1) is a conformance-table row, and the other 25 documents gain
+# nothing. A paragraph reaches this test only as the strict successor of the previous number, so the floor guards
+# against table cells, not against pointers.
+PARAGRAPH_MIN = 6
 
 
 @dataclass(frozen=True)
@@ -369,7 +377,7 @@ def _clauses_from_headings(flat: str, listed: list[tuple[str, str]]) -> tuple[Cl
         for position, (candidate, _s, end) in enumerate(marks):
             stop = marks[position + 1][1] if position + 1 < len(marks) else region_end
             body = flat[end:stop].strip()
-            if len(body) >= 20 and not HISTORY_ROW.match(body):
+            if len(body) >= PARAGRAPH_MIN and not HISTORY_ROW.match(body):
                 found.append(Clause(number=candidate, title=first_sentence(body), body=body))
     return tuple(found)
 

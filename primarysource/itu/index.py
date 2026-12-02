@@ -42,7 +42,7 @@ from primarysource.model import Document, Section, Unit
 from . import corpus, text
 from .sources import Amendment, Edition
 
-SCHEMA = "4"  # this collection's layout on the core schema; the core's own version is its PRAGMA user_version
+SCHEMA = "5"  # this collection's layout on the core schema; the core's own version is its PRAGMA user_version
 META_ID = "~edition"
 CANDIDATES = 150
 DEMOTION = 0.6  # score multiplier for clauses that are rarely the answer; flat optimum between 0.4 and 0.8
