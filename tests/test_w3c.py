@@ -723,3 +723,17 @@ def test_equal_text_lists_a_recommendation_before_a_draft_before_a_retired_docum
     lines = [ln for ln in library.search("humming gadgets").splitlines() if ln.startswith("w3c:")]
     order = [ln.split("  ")[0].split("§")[0] for ln in lines]
     assert order.index("w3c:gadgets-2") < order.index("w3c:gadgets") < order.index("w3c:oldtalk")
+
+
+def test_an_anchor_just_before_a_heading_and_an_icon_inside_it_are_handled() -> None:
+    page = (
+        '<html><head><title>T</title><body><a id="one" name="one"></a>\n<h1> <span>1  Overview </span></h1><p>A.</p>'
+        '<h3><a href="#top"><img src="up.gif" alt="Go to the contents"/></a><a name="two" id="two"></a>1.1 Next</h3>'
+        '<p>B.</p><a name="skip"></a><h2 id="own">2. Own id</h2><p>C.</p>'
+    )
+    found = extract.extract(page)
+    assert [(p.id, p.anchor, p.title) for p in found.parts] == [
+        ("1", "one", "Overview"),
+        ("1.1", "two", "Next"),
+        ("2", "own", "Own id"),
+    ]

@@ -146,6 +146,13 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   not); the cause was not examined for each; `wai-aria` is a stub; `ldp` has many empty sections because it writes each
   requirement as a heading. `[image: alt]` blocks are the pages' alt text. Text read for quality was WebAuthn, CSS2 and
   a handful of the rest; the sample measures structure, not wording.
+- Unanchored sections, after `sync --all`: 280 documents re-synced with two more heading habits read. An anchor
+  placed just before a heading (`<a name=x></a><h2>`, as the RIF, OWL 2 and XForms specifications write it) becomes the
+  heading's id, and an icon image inside a heading (ITS's "back to contents") no longer becomes part of its title.
+  Sections with no anchor are now 5,061 of 165,240 (the count before was not taken). The 40 documents that still have numbered but
+  unanchored sections (`XFDL`, `ice`, `CCPP-ra`, the `voice-*` requirements) were checked in the live pages for the
+  first two and write plain `<H2>1 Title</H2>` with no anchor anywhere: there is nothing to address, so `§1.1` is the
+  only ref. The rest were not each opened.
 - `sync --all` (1,723 specifications, 2026-12-02, about 50 minutes): 1,720 imported, 165,136 sections indexed, 3
   refused (`dom`, `html`, `html-markup`: their versions point at `*.spec.whatwg.org`). It found three more defects, all
   fixed: 22 old versions have dated addresses outside `/TR/` (`/1998/10/WD-…`), which the address check rejected; a

@@ -40,7 +40,31 @@ def whole_page(page: str) -> str:
     `<article>`, `role="main"` and `id="main-content"`. W3C pages put the Index and References after `</main>`, and
     a ReSpec page may wrap one `<article>` around a fragment, so the whole page is the content."""
     page = _REGION_TAG.sub(r"<\1div", page)
-    return _REGION_ATTR.sub(lambda m: (m[1] or m[2]) + "x", page)
+    page = _REGION_ATTR.sub(lambda m: (m[1] or m[2]) + "x", page)
+    return prepare_headings(page)
+
+
+_BEFORE = re.compile(
+    r"""(<a\b[^>]*?\b(?:name|id)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))[^>]*>\s*(?:</a>)?\s*)<(h[1-6])\b([^>]*)>""",
+    re.IGNORECASE,
+)
+_IMG = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
+
+
+def prepare_headings(page: str) -> str:
+    """Two habits of older pages made explicit. An anchor placed just before a heading, `<a name="x"></a><h2>`,
+    becomes the heading's `id` when it has none; and an image inside a heading (a "back to contents" icon) is dropped,
+    so its alt text is not taken for the title."""
+
+    def before(match: re.Match[str]) -> str:
+        attrs = match[6]
+        if _ID.search(attrs):
+            return match[0]
+        name = match[2] or match[3] or match[4]
+        return f'{match[1]}<{match[5]} id="{name}"{attrs}>'
+
+    page = _BEFORE.sub(before, page)
+    return _HEADING.sub(lambda m: _IMG.sub("", m[0]), page)
 
 
 # `1.`, `1.2`, `1.2.`, `A.`, `A.2`, and a bare `2` of one or two digits (CSS 2.1's chapters): `2024 changes` and
@@ -175,7 +199,8 @@ def _fallback(title: str, ordinal: int) -> str:
 def extract(page: str) -> Extraction:
     """Read a TR page's HTML text into numbered, anchored sections. Raises nothing for odd markup; a page with no
     heading at all gives no parts, which the importer refuses."""
-    document = html.convert(whole_page(page), profile=PROFILE)
+    page = whole_page(page)
+    document = html.convert(page, profile=PROFILE)
     warnings: list[str] = []
     renamed: list[str] = []
     if document.truncated:
