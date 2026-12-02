@@ -708,3 +708,18 @@ def test_a_page_with_no_headings_is_one_section_of_its_text() -> None:
     found = extract.extract("<html><head><title>Plain Draft</title><body><p>Some text.</p><p>More text.</p>")
     assert [(p.id, p.title, len(p.blocks)) for p in found.parts] == [("text", "Plain Draft", 2)]
     assert extract.extract("<html><body></body>").parts == ()
+
+
+def test_equal_text_lists_a_recommendation_before_a_draft_before_a_retired_document(
+    home: Path, web: fx.FakeW3C
+) -> None:
+    uri = "https://www.w3.org/TR/2026/REC-gadgets-2-20260101/"
+    web.put_json(
+        fx.version_url("gadgets-2", "20260101"), fx.api_version("gadgets-2", "20260101", "Recommendation", uri, "G2")
+    )
+    web.put(uri, fx.RESPEC)
+    importer.fetch_version(home, _fetcher(web), "gadgets-2", "20260101")
+    store.rebuild_index(home)
+    lines = [ln for ln in library.search("humming gadgets").splitlines() if ln.startswith("w3c:")]
+    order = [ln.split("  ")[0].split("§")[0] for ln in lines]
+    assert order.index("w3c:gadgets-2") < order.index("w3c:gadgets") < order.index("w3c:oldtalk")

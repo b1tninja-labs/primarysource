@@ -23,6 +23,9 @@ from primarysource.w3c.refs import GRAMMAR, encode, split_doc
 
 RANKING = index.Ranking(doc_title=1.0, title=4.0, body=1.0)
 SEARCH_WINDOW = 500
+WEIGHTS = {"draft": 0.8, "retired": 0.5}
+"""Rank factors by `catalogue.kind`: a Recommendation or Note is what to cite, a draft may change, and a retired or
+superseded document is no longer recommended. Equal text in two documents lists the more authoritative first."""
 UNIT = "block"
 LICENCE = "https://www.w3.org/copyright/document-license/"
 
@@ -227,18 +230,25 @@ def search(
     if not record:
         raise _nothing(home)
     wanted = _resolve(doc, home)[0].shortname if doc else None
+
+    def state(shortname: str) -> str:
+        entry = record.get(shortname)
+        return str(entry["versions"][store.newest(entry)].get("status", "")) if entry else ""
+
+    ranking = index.Ranking(
+        doc_title=RANKING.doc_title,
+        title=RANKING.title,
+        body=RANKING.body,
+        adjust=lambda hit, _query: WEIGHTS.get(cat.kind(state(hit.doc_id)), 1.0),
+    )
     try:
         conn = index.open_read(home / store.INDEX_FILE, rebuild_command=store.REBUILD)
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     try:
-        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
+        found = index.search(conn, query, ranking=ranking, limit=SEARCH_WINDOW)
     finally:
         conn.close()
-
-    def state(shortname: str) -> str:
-        entry = record.get(shortname)
-        return str(entry["versions"][store.newest(entry)].get("status", "")) if entry else ""
 
     hits = [
         h for h in found.hits if (wanted is None or h.doc_id == wanted) and (not status or state(h.doc_id) == status)
