@@ -123,7 +123,14 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
 - Search "attestation" returned `webauthn-3§6.5 Attestation`, `§6.5.3 Attestation Types` and the same sections of
   Level 1 and 2; `w3c:webauthn-3§6.5.4` (Generating an Attestation Object) reads with its CDDL verbatim and cites
   `https://www.w3.org/TR/2026/REC-webauthn-3-20260825/#sctn-generating-an-attestation-object`.
-- Not run: a `sync` of the 318 Recommendations or of everything (two requests a document at one a second: about 11
+- `sync` of every Recommendation (318), run twice (the second with `--force`, after two reader fixes): 316 imported,
+  32,987 sections indexed. `dom` and `html` are refused: their dated version points at `*.spec.whatwg.org`, outside the
+  two allowed hosts. `css-fonts-3` first failed because its page has neither `</head>` nor `<body>`; fixed. Five
+  documents came out with only 4 sections (`CSS2`, `SMIL2`, `SMIL3`, `wai-aria`, `UAAG10`): they are multi-page
+  specifications whose dated address is a cover page, and following its table of contents is not done. 19 documents
+  carry repeated-heading warnings (suffixed ids) and 8 pages were read as windows-1252. Quality beyond WebAuthn and
+  CSS2 was not sampled.
+- Not run: a `sync` of everything but the Recommendations (two requests a document at one a second: about 11
   minutes and about an hour, by arithmetic, not by measurement); documents other than WebAuthn were not fetched, so Bikeshed and ReSpec output
   from other groups, very large pages (the converter's 4,000,000 character ceiling sets a `truncated` warning) and
   pages that are not UTF-8 are covered by invented tests only.
