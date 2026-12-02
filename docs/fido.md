@@ -81,8 +81,10 @@ collection. No CTAP 2.0 document is on the Alliance's pages today, so it is not 
 - **Source.** fidoalliance.org/specifications/download/ (server-rendered, one `tablepress` table per family). The
   Alliance has no public specification repository: the CTAP pages point to `github.com/fido-alliance/fido-2-specs` for
   issues, but that address answers 404 and the organisation's public repositories (read 2026-12-02) hold tools and
-  demos only, none with a licence. The U2F documents on the page are web.archive.org snapshots of the Alliance's own
-  addresses; they are fetched as the raw (`id_`) snapshot, from that host only.
+  demos only, none with a licence. The listing links the U2F documents as web.archive.org
+  snapshots of fidoalliance.org addresses; the original addresses still serve them (checked 2026-12-02), so the
+  original is the source and the snapshot (as the raw `id_` capture) is asked for only if the original answers 404 or
+  410. Linked snapshots are kept in the catalogue's `also`.
 - **Terms.** Read 2026-12-02: fidoalliance.org/terms-of-use/ ("Updated: May 2018"). It authorises downloading and
   copying the Alliance's material provided every copyright and proprietary notice is kept and the terms are complied
   with, and forbids commercial use of it; a mirror is for internal use only. No Creative Commons or other open licence

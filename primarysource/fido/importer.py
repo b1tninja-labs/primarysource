@@ -5,8 +5,9 @@ and, for each one not already imported, downloads its HTML edition (one request)
 there is one, stores the page, converts it and records it. `reparse` converts the stored pages again with no request.
 
 **Pacing.** fidoalliance.org's robots.txt asks `Crawl-delay: 10` (read 2026-12-02); requests are spaced that far
-apart, and go only to fidoalliance.org and, for the U2F documents the Alliance's own page links there, to
-web.archive.org (as the raw `id_` snapshot of the exact address the Alliance links).
+apart, and go to fidoalliance.org. The U2F documents are linked from the Alliance's page as Wayback Machine snapshots
+of fidoalliance.org addresses; the original addresses still serve them (checked 2026-12-02), so those are the source,
+and the snapshot (as the raw `id_` capture) is asked for only if the original answers 404 or 410.
 
 **Throttling and retry.** A host that answers `HTTP 429` or `503` is told no: the request is retried after an
 exponential backoff (30 s, 60 s, 120 s, capped at 300 s). A `Retry-After` the host sends is honoured when it is
@@ -223,7 +224,7 @@ def fetch_docs(
         if not entry.html:
             done(Outcome(entry.doc_id, "no-html", note="the Alliance publishes this one only as a PDF"))
             continue
-        address = catalogue.archive_raw(entry.html)
+        address = entry.html
         host = urlsplit(address).hostname or ""
         if host in refused:
             done(
@@ -235,7 +236,17 @@ def fetch_docs(
             )
             continue
         try:
-            data = get(address, host)
+            source = address
+            try:
+                data = get(address, host)
+            except LibError as exc:
+                fallbacks = catalogue.snapshots(entry)
+                if not fallbacks or not re.search(r"HTTP (404|410)(?!\d)", exc.message):
+                    raise
+                if log is not None:
+                    log(f"{entry.doc_id}: the Alliance no longer serves {address}; trying its archived snapshot")
+                source = fallbacks[0]
+                data = get(source, urlsplit(source).hostname or "")
             digest = sha256(data)
             pinned = held.get("sha256") if held else None
             if pinned and pinned != digest and not repin:
@@ -247,7 +258,7 @@ def fetch_docs(
                     )
                 )
                 continue
-            result = store.import_page(home, entry, data, source=entry.html, digest=digest)
+            result = store.import_page(home, entry, data, source=source, digest=digest)
             record = store.read_record(home)
             changed = True
             note = "; ".join(result.warnings)

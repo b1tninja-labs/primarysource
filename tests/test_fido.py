@@ -19,7 +19,8 @@ CTAP = "fido-client-to-authenticator-protocol"
 URL_22 = f"{fx.BASE}/fido-v2.2-ps-20250714/{CTAP}-v2.2-ps-20250714.html"
 URL_21 = f"{fx.BASE}/fido-v2.1-ps-20210615/{CTAP}-v2.1-ps-20210615.html"
 URL_231 = f"{fx.BASE}/fido-v2.3.1-wd-20260529/{CTAP}-v2.3.1-wd-20260529.html"
-URL_U2F = f"{fx.ARCHIVE}/{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html"
+URL_U2F = f"{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html"
+SNAPSHOT = f"{fx.ARCHIVE}id_/{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html"
 
 
 class Site:
@@ -43,9 +44,8 @@ def _site() -> Site:
             URL_22: fx.page(version="2.2"),
             URL_21: fx.page(version="2.1"),
             URL_231: fx.page(version="2.3.1"),
-            f"{fx.ARCHIVE}id_/{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html": fx.page(
-                title="Gadget Overview", version="1.0"
-            ),
+            URL_U2F: fx.page(title="Gadget Overview", version="1.0"),
+            SNAPSHOT: fx.page(title="Gadget Overview Archived", version="1.0"),
         }
     )
 
@@ -227,14 +227,31 @@ def test_requests_are_paced_at_the_alliances_crawl_delay_and_only_to_its_hosts(t
         fetcher.get("http://fidoalliance.org/spec.html", 1000)
 
 
-def test_a_u2f_page_is_fetched_from_the_archive_as_the_raw_snapshot(tmp_path: Path) -> None:
+def test_a_u2f_page_is_fetched_from_the_alliances_own_address_not_the_archive(tmp_path: Path) -> None:
     site = _site()
-    fetcher = importer.new_fetcher(site, interval=0)
     entry = next(e for e in _entries() if e.doc_id == "u2f-overview-1.0")
-    assert entry.html == URL_U2F
-    report = importer.fetch_docs([entry], fetcher, home=tmp_path)
+    assert entry.html == URL_U2F  # the listing links a snapshot; the address inside it is the source
+    assert catalogue.snapshots(entry) == [SNAPSHOT]
+    report = importer.fetch_docs([entry], importer.new_fetcher(site, interval=0), home=tmp_path)
     assert [o.status for o in report.outcomes] == ["imported"]
-    assert site.asked == [f"{fx.ARCHIVE}id_/{fx.BASE}/fido-u2f-v1.0-ps-20141009/fido-u2f-overview-ps-20141009.html"]
+    assert site.asked == [URL_U2F]
+    assert store.read_record(tmp_path)["documents"]["u2f-overview-1.0"]["source"] == URL_U2F
+
+
+def test_the_archived_snapshot_is_the_fallback_only_for_a_vanished_original(tmp_path: Path) -> None:
+    entry = next(e for e in _entries() if e.doc_id == "u2f-overview-1.0")
+    pages = _site().pages
+    del pages[URL_U2F]  # the original now answers 404
+    notes: list[str] = []
+    site = Site(pages)
+    report = importer.fetch_docs([entry], importer.new_fetcher(site, interval=0), home=tmp_path, log=notes.append)
+    assert [o.status for o in report.outcomes] == ["imported"] and site.asked == [URL_U2F, SNAPSHOT]
+    assert store.read_record(tmp_path)["documents"]["u2f-overview-1.0"]["source"] == SNAPSHOT
+    assert "archived snapshot" in notes[0]
+    # a refusal or a server error is not a vanished page: no fallback, no archive request
+    transport, asked = _flaky(99, "HTTP 500")
+    other = importer.fetch_docs([entry], importer.new_fetcher(transport, interval=0), home=tmp_path / "x")
+    assert [o.status for o in other.outcomes] == ["failed"] and SNAPSHOT not in asked
 
 
 def test_a_second_fetch_makes_no_request_and_a_changed_page_is_refused_until_repinned(home: Path) -> None:
@@ -278,14 +295,14 @@ class Clock:
 
 
 def _flaky(failures: int, message: str = "HTTP 429") -> tuple[Site, list[str]]:
-    """A site whose archive host refuses `failures` times, then serves the U2F page."""
+    """A site whose host refuses the U2F page `failures` times, then serves it."""
     pages = _site().pages
     asked: list[str] = []
     left = [failures]
 
     def transport(url: str, limit: int) -> bytes:
         asked.append(url)
-        if "web.archive.org" in url and left[0] > 0:
+        if "overview" in url and "archive" not in url and left[0] > 0:
             left[0] -= 1
             raise LibError(f"{url}: {message}", "retry later")
         return pages[url]
@@ -327,13 +344,14 @@ def test_retries_are_bounded_and_the_host_is_then_skipped_for_the_rest_of_the_ru
             sleep=clock.sleep,
         ).outcomes
     }
+    # one host serves all three: after it kept refusing, neither of the others is asked
     assert [outcomes[d].status for d in ("u2f-overview-1.0", "u2f-overview-1.2", "ctap-2.2")] == [
         "failed",
         "skipped",
-        "imported",
+        "skipped",
     ]
     assert "run it again later" in outcomes["u2f-overview-1.2"].note
-    assert sum("web.archive.org" in u for u in asked) == 3  # the first try and two retries, none for the second page
+    assert len(asked) == 3 and all("overview-ps" in u for u in asked)  # the first try and two retries, nothing else
     assert 30.0 in clock.slept and 60.0 in clock.slept
 
 
