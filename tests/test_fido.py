@@ -262,20 +262,70 @@ def test_one_failure_is_reported_and_the_rest_go_on(tmp_path: Path) -> None:
     assert list(store.read_record(tmp_path)["documents"]) == ["ctap-2.2"]
 
 
-def test_a_host_that_answers_429_is_not_asked_again_in_the_run(tmp_path: Path) -> None:
+class Clock:
+    """A fake clock whose sleep advances it, recording each wait."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.slept: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def _flaky(failures: int, message: str = "HTTP 429") -> tuple[Site, list[str]]:
+    """A site whose archive host refuses `failures` times, then serves the U2F page."""
     pages = _site().pages
-    entries = importer.select(_entries(), ["u2f-overview-1.0", "u2f-overview-1.2", "ctap-2.2"])
     asked: list[str] = []
+    left = [failures]
 
     def transport(url: str, limit: int) -> bytes:
         asked.append(url)
-        if "web.archive.org" in url:
-            raise LibError(f"{url}: HTTP 429", "retry later")
+        if "web.archive.org" in url and left[0] > 0:
+            left[0] -= 1
+            raise LibError(f"{url}: {message}", "retry later")
         return pages[url]
 
+    return transport, asked  # type: ignore[return-value]
+
+
+def test_a_refusal_is_retried_with_exponential_backoff_and_then_succeeds(tmp_path: Path) -> None:
+    transport, asked = _flaky(2)
+    clock = Clock()
+    notes: list[str] = []
+    entries = importer.select(_entries(), ["u2f-overview-1.0"])
+    report = importer.fetch_docs(
+        entries,
+        importer.new_fetcher(transport, interval=0),
+        home=tmp_path,
+        clock=clock,
+        sleep=clock.sleep,
+        log=notes.append,
+    )
+    assert [o.status for o in report.outcomes] == ["imported"]
+    assert len(asked) == 3
+    assert clock.slept[0] == 30.0 and clock.slept[1] >= 60.0  # the backoff doubles (plus the host's own spacing)
+    assert len(notes) == 2 and "waiting 30 s" in notes[0]
+
+
+def test_retries_are_bounded_and_the_host_is_then_skipped_for_the_rest_of_the_run(tmp_path: Path) -> None:
+    transport, asked = _flaky(99)
+    clock = Clock()
+    entries = importer.select(_entries(), ["u2f-overview-1.0", "u2f-overview-1.2", "ctap-2.2"])
     outcomes = {
         o.doc: o
-        for o in importer.fetch_docs(entries, importer.new_fetcher(transport, interval=0), home=tmp_path).outcomes
+        for o in importer.fetch_docs(
+            entries,
+            importer.new_fetcher(transport, interval=0),
+            home=tmp_path,
+            retries=2,
+            clock=clock,
+            sleep=clock.sleep,
+        ).outcomes
     }
     assert [outcomes[d].status for d in ("u2f-overview-1.0", "u2f-overview-1.2", "ctap-2.2")] == [
         "failed",
@@ -283,7 +333,56 @@ def test_a_host_that_answers_429_is_not_asked_again_in_the_run(tmp_path: Path) -
         "imported",
     ]
     assert "run it again later" in outcomes["u2f-overview-1.2"].note
-    assert sum("web.archive.org" in u for u in asked) == 1
+    assert sum("web.archive.org" in u for u in asked) == 3  # the first try and two retries, none for the second page
+    assert 30.0 in clock.slept and 60.0 in clock.slept
+
+
+def test_a_retry_after_longer_than_the_backoff_is_honoured_and_an_absurd_one_is_not_waited_for(
+    tmp_path: Path,
+) -> None:
+    transport, _ = _flaky(1, "HTTP 503 (Retry-After: 200)")
+    clock = Clock()
+    entries = importer.select(_entries(), ["u2f-overview-1.0"])
+    importer.fetch_docs(
+        entries, importer.new_fetcher(transport, interval=0), home=tmp_path, clock=clock, sleep=clock.sleep
+    )
+    assert clock.slept[0] == 200.0
+    transport, asked = _flaky(99, "HTTP 429 (Retry-After: 86400)")
+    clock = Clock()
+    report = importer.fetch_docs(
+        entries, importer.new_fetcher(transport, interval=0), home=tmp_path / "other", clock=clock, sleep=clock.sleep
+    )
+    assert [o.status for o in report.outcomes] == ["failed"] and clock.slept == [] and len(asked) == 1
+    assert importer.retry_after("x: HTTP 429") is None and importer.retry_after("HTTP 429 (Retry-After: 7)") == 7.0
+
+
+def test_a_404_is_not_retried(tmp_path: Path) -> None:
+    clock = Clock()
+    entries = importer.select(_entries(), ["ctap-2.1"])
+    report = importer.fetch_docs(
+        entries, importer.new_fetcher(Site({}), interval=0), home=tmp_path, clock=clock, sleep=clock.sleep
+    )
+    assert [o.status for o in report.outcomes] == ["failed"] and clock.slept == []
+
+
+def test_the_pacer_adds_nothing_until_a_host_refuses_then_stretches_and_relaxes() -> None:
+    clock = Clock()
+    pacer = importer.Pacer(clock, clock.sleep)
+    pacer.wait("h")
+    pacer.wait("h")
+    assert clock.slept == [] and pacer.gap("h") == 0.0  # the fetcher's own 10 s is not doubled up here
+    pacer.refused("h")
+    assert pacer.gap("h") == 20.0
+    pacer.wait("h")
+    assert clock.slept == [20.0]
+    for _ in range(10):
+        pacer.refused("h")
+    assert pacer.gap("h") == importer.BACKOFF_CAP  # capped
+    pacer.served("h")
+    assert pacer.gap("h") == importer.BACKOFF_CAP * 0.75
+    for _ in range(40):
+        pacer.served("h")
+    assert pacer.gap("h") == 0.0 and pacer.gap("other") == 0.0  # back to the ordinary delay; hosts are independent
 
 
 def test_selection_by_id_family_status_and_current_and_unknown_names_say_what_to_run() -> None:

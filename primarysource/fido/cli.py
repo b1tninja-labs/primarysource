@@ -41,6 +41,10 @@ def _parser() -> argparse.ArgumentParser:
     fetch.add_argument("--current", action="store_true", help="only the newest Proposed Standard of each family")
     fetch.add_argument("--dry-run", action="store_true", help="say how many and how long, fetch nothing")
     fetch.add_argument("--force", action="store_true", help="fetch again what is already imported")
+    fetch.add_argument("--retries", type=int, default=importer.RETRIES, help="retries after a 429 or 503 (default 3)")
+    fetch.add_argument(
+        "--backoff", type=float, default=importer.BACKOFF, help="first retry wait in seconds, doubling"
+    )
     fetch.add_argument("--repin", action="store_true", help="accept a page whose sha256 differs from its pin")
     commands.add_parser("reparse", help="convert the stored pages again, with no request")
     commands.add_parser("index", help="rebuild the search index from what is imported")
@@ -112,7 +116,17 @@ def _fetch(args: argparse.Namespace, home: Path) -> int:
         return _out(f"would fetch up to {len(chosen)} documents: one request each, ~{minutes:.0f} min")
     print(f"{len(chosen)} documents, one request every {importer.CRAWL_DELAY:.0f} s", flush=True)
     with bulk_lock(home, "import"):
-        report = importer.fetch_docs(chosen, fetcher, home=home, force=args.force, repin=args.repin, progress=_show)
+        report = importer.fetch_docs(
+            chosen,
+            fetcher,
+            home=home,
+            force=args.force,
+            repin=args.repin,
+            progress=_show,
+            retries=args.retries,
+            backoff=args.backoff,
+            log=lambda line: print(line, flush=True),
+        )
     if report.indexed_sections:
         print(f"indexed {report.indexed_sections} sections into {home}")
     return 1 if any(o.status in ("failed", "changed", "skipped") for o in report.outcomes) else 0

@@ -143,6 +143,8 @@ Swift API and a URL scheme), which the reader rightly omits. No document produce
 **Not obtained: the 20 U2F documents** (and the AppID, glossary and security-reference 1.0 to 1.2 editions among them).
 Every request to web.archive.org answered `HTTP 429` from this machine (the response carries a rate-limit header and
 names a data-centre network), including the first, so this is the archive refusing this network, not pacing. They were
-not retried in a loop: after one `429` the importer skips that host for the rest of the run (`skipped`) and `fetch`
-exits non-zero; run `primarysource fido fetch u2f-overview-1.2 ...` from another network later. The U2F path is
-tested with a fake transport only.
+not hammered: a refusal is retried with exponential backoff (30 s, 60 s, 120 s, `--retries` and `--backoff` set it; a
+`Retry-After` is honoured, one over 15 minutes is not waited for), each refusal also doubles that host's spacing and
+each success relaxes it, and once the retries are spent the host is skipped for the rest of the run (`skipped`, exit
+status 1). The first live run predates the backoff and gave up after one refusal. Run
+`primarysource fido fetch u2f-overview-1.2 ...` from another network later. The U2F path is tested with a fake transport only.
