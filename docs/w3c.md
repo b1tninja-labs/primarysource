@@ -133,6 +133,15 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   stub, not a cover. Sections of different pages that share a number are suffixed and warned about. 19 documents
   carry repeated-heading warnings (suffixed ids) and 8 pages were read as windows-1252. Quality beyond WebAuthn and
   CSS2 was not sampled.
+- A sample of every stored document (a script over `install.json` and the extractions, not a test) after a third
+  `sync --force`: 44,649 sections in 316 documents. It found and led to three fixes: documents with no section numbers
+  fell from 131 to 6 (the number rule now takes `2 Introduction`), documents with no anchors on over 10% of sections from
+  165 to 46 (old pages write `<h2><a name=x/>1 Intro</h2>`, now read), and the longest block from 110,000 characters to
+  under 16,000 (long fences and tables are cut at line ends, each part a fence or a table with its header). What is left:
+  46 documents, mostly pre-2010, put the `<a name>` after the number or inside a link, so those sections have a number
+  and no anchor (`§1.1` works, `#x` does not); `wai-aria` is a stub; `ldp` has many empty sections because it writes each
+  requirement as a heading. `[image: alt]` blocks are the pages' alt text. Text read for quality was WebAuthn, CSS2 and
+  a handful of the rest; the sample measures structure, not wording.
 - Not run: a `sync` of everything but the Recommendations (two requests a document at one a second: about 11
   minutes and about an hour, by arithmetic, not by measurement); documents other than WebAuthn were not fetched, so Bikeshed and ReSpec output
   from other groups, very large pages (the converter's 4,000,000 character ceiling sets a `truncated` warning) and
