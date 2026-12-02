@@ -349,7 +349,7 @@ documents, the full catalogue) is measured in `docs/w3c.md` §4 and is not a tes
 | `w3c.mcp` | PLAN.md §5.9-5.12 | `[ok]` | five tools, text results, an error as `isError`: `tests/test_w3c.py::test_the_mcp_tools_are_the_five_prefixed_ones_and_answer_in_text` (skipped without `mcp`) |
 | `w3c.real_corpus` | docs/w3c.md §4 | `[part]` | the full catalogue (1,723) and `webauthn-1`, `-2`, `-3` fetched, searched ("attestation") and read (`§6.5.4`, `#enum-attestation-convey`) on 2026-12-02. Gap: no other document was fetched, so other groups' markup, very large pages and non-UTF-8 pages are covered by invented tests only |
 | `w3c.sync_everything` | docs/w3c.md §4 | `[ ]` | `sync --all` (1,723 specifications, about an hour at one request a second) and the default `sync` (318 Recommendations) have not been run; failures on old or odd pages are unknown |
-| `w3c.dfn_anchors` | docs/w3c.md §5 | `[ ]` | `<dfn id>` terms (`#authenticator`) are not addressable, only headings |
+| `w3c.dfn_anchors` | docs/w3c.md §5 | `[part]` | a linked-to `<dfn id>` reads the section that holds it: `tests/test_w3c.py::test_a_linked_term_id_reads_the_section_that_holds_it`. Gap: it reads the whole section, not the definition, and the cite names the section's anchor |
 | `w3c.editors_drafts` | docs/w3c.md §5 | `[ ]` | editor's drafts on `w3c.github.io` are not fetched; only dated TR versions |
 
 ## 5. Proposed collections, not started

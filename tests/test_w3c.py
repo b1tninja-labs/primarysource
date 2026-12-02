@@ -578,3 +578,11 @@ def test_the_mcp_tools_are_the_five_prefixed_ones_and_answer_in_text(home: Path)
     assert names == ["w3c_cite", "w3c_docs", "w3c_outline", "w3c_read", "w3c_search"]
     assert "makes the gadget hum" in text and not good_error
     assert bad_error
+
+
+def test_a_linked_term_id_reads_the_section_that_holds_it(home: Path) -> None:
+    found = extract.extract(fx.BIKESHED)
+    assert found.ids == {"dfn-gadget": "1.1"}, "only ids that something links to, and not the headings themselves"
+    assert library.read("w3c:widgets-2#dfn-gadget") == library.read("w3c:widgets-2§1.1")
+    with pytest.raises(LibError, match="no section"):
+        library.read("w3c:widgets-2#never-linked")

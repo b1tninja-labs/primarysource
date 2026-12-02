@@ -118,7 +118,9 @@ def fetch_version(home: Path, fetcher: Fetcher, shortname: str, date: str, *, fo
         warnings.append(f"the page at this dated address differs from the one imported on {held.get('fetched', '?')}")
     label = str(meta.get("status", ""))
     status = catalogue.refine_status(catalogue.status_slug(label), uri)
-    store.write_version(home, shortname, date, found.title or str(meta.get("title", shortname)), found.parts)
+    store.write_version(
+        home, shortname, date, found.title or str(meta.get("title", shortname)), found.parts, found.ids
+    )
     entry = record["documents"].setdefault(shortname, {"versions": {}})
     entry["versions"][date] = {
         "title": " ".join(str(meta.get("title") or found.title or shortname).split()),

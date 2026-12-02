@@ -41,6 +41,7 @@ class Version:
     title: str
     meta: dict[str, Any]
     parts: tuple[Part, ...]
+    ids: dict[str, str]
 
 
 def read_record(home: Path) -> dict[str, Any]:
@@ -67,9 +68,12 @@ def version_path(home: Path, shortname: str, date: str) -> Path:
     return home / VERSIONS / shortname / f"{date}.json"
 
 
-def write_version(home: Path, shortname: str, date: str, title: str, parts: tuple[Part, ...]) -> None:
+def write_version(
+    home: Path, shortname: str, date: str, title: str, parts: tuple[Part, ...], ids: dict[str, str] | None = None
+) -> None:
     stored = {
         "title": title,
+        "ids": ids or {},
         "sections": [
             {"id": p.id, "title": p.title, "anchor": p.anchor, "depth": p.depth, "blocks": list(p.blocks)}
             for p in parts
@@ -85,7 +89,8 @@ def load_version(home: Path, shortname: str, date: str, meta: dict[str, Any]) ->
             Part(str(s["id"]), str(s["title"]), str(s["anchor"]), int(s["depth"]), tuple(str(b) for b in s["blocks"]))
             for s in raw["sections"]
         )
-        return Version(shortname, date, str(raw["title"]), meta, parts)
+        ids = {str(k): str(v) for k, v in raw.get("ids", {}).items()}
+        return Version(shortname, date, str(raw["title"]), meta, parts, ids)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise LibError(
             f"the extraction of w3c:{shortname}@{date} is unreadable: {exc}",

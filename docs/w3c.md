@@ -130,9 +130,10 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
 
 ## 5. Not covered
 
-- **Terms and definitions.** Only headings (and bibliography entries) are addressable. A `<dfn id>` such as
-  `#authenticator` is not a section, so `w3c:webauthn-3#authenticator` is refused; read the heading that holds it.
-  Links inside the text keep their `#anchor` targets as markdown links.
+- **Terms and definitions** are not sections of their own. A `#id` that is not a heading but that something in the
+  page links to (a `<dfn id>` such as `#authenticator`) reads the section that holds it, whole: it cannot narrow to
+  the definition's paragraph, and its `cite:` names the section's anchor. An id nothing links to is refused. The map
+  is stored when a version is fetched, so versions fetched before it existed need `sync --force` to gain it.
 - **Editor's drafts** (`w3c.github.io`), other hosts and the W3C wiki are not fetched; only dated TR versions.
 - **Non-HTML versions.** An old Technical Report that is PDF or plain text has no headings to cut; `sync` is meant to
   report it `failed` (no test builds one).

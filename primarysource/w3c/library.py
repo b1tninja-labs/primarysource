@@ -90,10 +90,17 @@ def _resolve(token: str, home: Path) -> tuple[store.Version, bool]:
     return store.load_version(home, name, date, versions[date]), date == store.newest(documents[name])
 
 
-def _find(parts: tuple[Part, ...], section: str | None, anchor: str | None, label: str) -> int:
+def _find(
+    parts: tuple[Part, ...], section: str | None, anchor: str | None, label: str, ids: dict[str, str] | None = None
+) -> int:
     for position, part in enumerate(parts):
         if (anchor is not None and part.anchor == anchor) or (section is not None and part.id == section):
             return position
+    held = (ids or {}).get(anchor or section or "")
+    if held is not None:  # a term or other linked id: the section that holds it
+        for position, part in enumerate(parts):
+            if part.id == held:
+                return position
     if section is not None:  # a heading without a number is addressed by its anchor either way
         for position, part in enumerate(parts):
             if part.anchor == section:
@@ -128,7 +135,7 @@ def _select(ref_text: str, home: Path) -> tuple[store.Version, bool, Part | None
             units.append(f"§{part.id} {part.title}")
             units.extend(part.blocks)
         return version, is_newest, None, tuple(units), ref.para
-    position = _find(version.parts, ref.section, ref.anchor, label)
+    position = _find(version.parts, ref.section, ref.anchor, label, version.ids)
     return version, is_newest, version.parts[position], _span(version.parts, position), ref.para
 
 

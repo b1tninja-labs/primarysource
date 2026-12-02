@@ -18,7 +18,7 @@ Two things in W3C pages need care:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from primarysource.readers import html
 
@@ -27,6 +27,9 @@ _MAIN = re.compile(r"<(/?)main\b", re.IGNORECASE)
 # `1.`, `1.2`, `1.2.`, `A.`, `A.2`: a number carries a dot unless it is a lone digit run after which a dot was
 # written, so that `2024 changes` and `A Note` are titles, not numbered headings.
 _NUMBER = re.compile(r"(?P<num>\d+(?:\.\d+)+\.?|\d+\.|[A-Z](?:\.\d+)+\.?|[A-Z]\.)\s+(?P<title>\S.*)", re.DOTALL)
+_ID = re.compile(r"""\bid\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
+_LINKED = re.compile(r"""\bhref\s*=\s*(?:"#([^"]+)"|'#([^']+)')""", re.IGNORECASE)
+MAX_IDS = 100_000
 _UNSAFE = re.compile(r"[^0-9A-Za-z._-]+")
 
 
@@ -47,6 +50,8 @@ class Extraction:
     title: str
     parts: tuple[Part, ...]
     warnings: tuple[str, ...]
+    ids: dict[str, str] = field(default_factory=dict)
+    """Linked-to ids that are not headings (`dfn-…`, `authenticator`) -> the id of the section that holds them."""
 
 
 def split_number(text: str) -> tuple[str, str]:
@@ -89,4 +94,21 @@ def extract(page: str) -> Extraction:
         if head.kind == "heading":
             depth_above = depth
         parts.append(Part(ident, title, anchor, depth, blocks))
-    return Extraction(document.title, tuple(parts), tuple(warnings))
+    return Extraction(document.title, tuple(parts), tuple(warnings), _contained_ids(page, parts))
+
+
+def _contained_ids(page: str, parts: list[Part]) -> dict[str, str]:
+    """Each id that something links to (`href="#id"`) and that is not a heading, with the section it sits in: the
+    last heading whose id precedes it in the page. A term defined by `<dfn id>` is cited by its id, so a ref
+    `#authenticator` can read the section that defines it."""
+    by_anchor = {p.anchor: p.id for p in parts if p.anchor}
+    linked = {m[1] or m[2] for m in _LINKED.finditer(page)}
+    found: dict[str, str] = {}
+    current = ""
+    for match in _ID.finditer(page):
+        ident = match[1] or match[2]
+        if ident in by_anchor:
+            current = by_anchor[ident]
+        elif current and ident in linked and ident not in found and len(found) < MAX_IDS:
+            found[ident] = current
+    return found
