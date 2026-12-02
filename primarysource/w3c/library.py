@@ -169,7 +169,7 @@ def _where(version: store.Version, part: Part | None, para: int | str | None) ->
         out += f", §{part.id} {part.title}" if part.id != part.anchor else f", {part.title}"
     if para:
         out += f" ¶{para}"
-    link = str(version.meta.get("uri", ""))
+    link = str(version.meta.get("uri", "")) + (part.page if part is not None else "")
     if part is not None and part.anchor:
         link += f"#{part.anchor}"
     return f"{out}. {link} (W3C document license: {LICENCE})"

@@ -595,3 +595,59 @@ def test_unquoted_attribute_values_are_read_for_headings_and_term_ids() -> None:
     found = extract.extract(page)
     assert [(p.id, p.anchor) for p in found.parts] == [("1", "intro")]
     assert found.ids == {"term": "1"}
+
+
+def _multipage_world(missing: str = "") -> fx.FakeW3C:
+    web = _world()
+    web.put_json(
+        fx.version_url("multi", "20110607"),
+        fx.api_version("multi", "20110607", "Recommendation", fx.MULTI_URI, "Multi Page Spec"),
+    )
+    web.put(fx.MULTI_URI, fx.MULTI_COVER)
+    for n in (1, 2, 3):
+        if f"ch{n}.html" != missing:
+            web.put(f"{fx.MULTI_URI}ch{n}.html", fx.MULTI_CHAPTER.format(n=n))
+    return web
+
+
+def test_chapter_pages_are_the_sibling_files_a_cover_links_and_a_real_page_is_not_a_cover() -> None:
+    assert extract.chapter_pages(fx.MULTI_COVER) == ["ch1.html", "ch2.html", "ch3.html"]
+    cover = extract.extract(fx.MULTI_COVER)
+    assert extract.looks_multipage(cover, extract.chapter_pages(fx.MULTI_COVER))
+    assert not extract.looks_multipage(extract.extract(fx.BIKESHED), extract.chapter_pages(fx.BIKESHED))
+    assert extract.split_number("2 Introduction") == ("2", "Introduction")
+
+
+def test_a_multipage_specification_is_read_from_its_cover_and_every_chapter(tmp_path: Path) -> None:
+    web = _multipage_world()
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "multi", "20110607")
+    assert outcome.status == "imported" and outcome.sections == 9
+    assert [u for u in web.requests if u.startswith(fx.MULTI_URI)] == [
+        fx.MULTI_URI,
+        *[f"{fx.MULTI_URI}ch{n}.html" for n in (1, 2, 3)],
+    ]
+    parts = store.load_version(tmp_path, "multi", "20110607", {}).parts
+    assert [(p.id, p.page) for p in parts][3:] == [
+        ("1", "ch1.html"),
+        ("1.1", "ch1.html"),
+        ("2", "ch2.html"),
+        ("2.1", "ch2.html"),
+        ("3", "ch3.html"),
+        ("3.1", "ch3.html"),
+    ]
+    assert "title" not in [p.id for p in parts[3:]], "a chapter's own title heading is dropped"
+    text = library.read("w3c:multi§2.1", home=tmp_path)
+    assert "Sub text 2." in text
+    assert f"{fx.MULTI_URI}ch2.html#c2-1" in text, "the citation names the chapter's own page"
+
+
+def test_a_chapter_that_cannot_be_fetched_is_a_warning_and_the_rest_is_kept(tmp_path: Path) -> None:
+    outcome = importer.fetch_version(tmp_path, _fetcher(_multipage_world("ch2.html")), "multi", "20110607")
+    assert outcome.status == "imported" and "ch2.html not fetched" in outcome.note and outcome.sections == 7
+
+
+def test_a_chapter_that_is_the_cover_again_is_not_imported_twice(tmp_path: Path) -> None:
+    web = _multipage_world()
+    web.put(f"{fx.MULTI_URI}ch1.html", fx.MULTI_COVER)  # a cover.html that is the dated address itself
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "multi", "20110607")
+    assert outcome.sections == 7 and "taken" not in outcome.note

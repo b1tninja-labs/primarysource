@@ -24,9 +24,11 @@ from primarysource.readers import html
 
 MAX_SECTIONS = 20_000
 _MAIN = re.compile(r"<(/?)main\b", re.IGNORECASE)
-# `1.`, `1.2`, `1.2.`, `A.`, `A.2`: a number carries a dot unless it is a lone digit run after which a dot was
-# written, so that `2024 changes` and `A Note` are titles, not numbered headings.
-_NUMBER = re.compile(r"(?P<num>\d+(?:\.\d+)+\.?|\d+\.|[A-Z](?:\.\d+)+\.?|[A-Z]\.)\s+(?P<title>\S.*)", re.DOTALL)
+# `1.`, `1.2`, `1.2.`, `A.`, `A.2`, and a bare `2` of one or two digits (CSS 2.1's chapters): `2024 changes` and
+# `A Note` are titles, not numbered headings.
+_NUMBER = re.compile(
+    r"(?P<num>\d+(?:\.\d+)+\.?|\d+\.|\d{1,2}(?=\s)|[A-Z](?:\.\d+)+\.?|[A-Z]\.)\s+(?P<title>\S.*)", re.DOTALL
+)
 _ID = re.compile(r"""\bid\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
 _LINKED = re.compile(r"""\bhref\s*=\s*(?:"#([^"]+)"|'#([^']+)'|#([^\s"'>]+))""", re.IGNORECASE)
 MAX_IDS = 100_000
@@ -43,6 +45,8 @@ class Part:
     anchor: str
     depth: int
     blocks: tuple[str, ...]
+    page: str = ""
+    """The file of a multi-page specification this section is on, relative to the dated address; "" for page one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +56,57 @@ class Extraction:
     warnings: tuple[str, ...]
     ids: dict[str, str] = field(default_factory=dict)
     """Linked-to ids that are not headings (`dfn-…`, `authenticator`) -> the id of the section that holds them."""
+
+
+_HREF = re.compile(r"""\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
+_PAGE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*(?:/[0-9A-Za-z][0-9A-Za-z._-]*)*\.html?", re.IGNORECASE)
+MAX_CHAPTERS = 300
+MULTIPAGE_MAX_SECTIONS = 8
+MULTIPAGE_MIN_LINKS = 3
+
+
+def chapter_pages(page: str) -> list[str]:
+    """The other pages of the same directory a page links to, in order of first link: `intro.html`, not
+    `#anchor`, `../x.html`, `http://...` or `/x.html`. A multi-page specification's cover links its chapters
+    this way."""
+    found: list[str] = []
+    for match in _HREF.finditer(page):
+        target = (match[1] or match[2] or match[3] or "").split("#", 1)[0].strip()
+        if target and _PAGE.fullmatch(target) and target not in found:
+            found.append(target)
+    return found[:MAX_CHAPTERS]
+
+
+def looks_multipage(found: Extraction, pages: list[str]) -> bool:
+    """A page that has hardly any sections of its own but links several others is a cover, not a specification."""
+    return len(found.parts) <= MULTIPAGE_MAX_SECTIONS and len(pages) >= MULTIPAGE_MIN_LINKS
+
+
+def merge(cover: Extraction, chapters: list[tuple[str, Extraction]]) -> Extraction:
+    """The cover's sections followed by each chapter page's, every chapter section marked with its page. A chapter's
+    own title heading (`title`) is dropped, and an id already taken is addressed by its anchor or a suffix."""
+    parts = list(cover.parts)
+    used = {p.id for p in parts}
+    warnings = list(cover.warnings)
+    ids = dict(cover.ids)
+    for name, chapter in chapters:
+        warnings.extend(f"{name}: {w}" for w in chapter.warnings)
+        for part in chapter.parts:
+            if part.id == "title":
+                continue
+            ident = part.id
+            if ident in used:
+                ident = (
+                    part.anchor
+                    if part.anchor and part.anchor not in used
+                    else f"{ident}-{name.removesuffix('.html')}"
+                )
+                warnings.append(f"{name}: {part.title!r} is addressed as {ident!r}, its number is taken")
+            used.add(ident)
+            parts.append(Part(ident, part.title, part.anchor, part.depth, part.blocks, name))
+        for key, section in chapter.ids.items():
+            ids.setdefault(key, section)
+    return Extraction(cover.title, tuple(parts), tuple(warnings), ids)
 
 
 def split_number(text: str) -> tuple[str, str]:

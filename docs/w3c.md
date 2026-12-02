@@ -126,8 +126,11 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
 - `sync` of every Recommendation (318), run twice (the second with `--force`, after two reader fixes): 316 imported,
   32,987 sections indexed. `dom` and `html` are refused: their dated version points at `*.spec.whatwg.org`, outside the
   two allowed hosts. `css-fonts-3` first failed because its page has neither `</head>` nor `<body>`; fixed. Five
-  documents came out with only 4 sections (`CSS2`, `SMIL2`, `SMIL3`, `wai-aria`, `UAAG10`): they are multi-page
-  specifications whose dated address is a cover page, and following its table of contents is not done. 19 documents
+  documents first came out with only 4 sections (`CSS2`, `SMIL2`, `SMIL3`, `wai-aria`, `UAAG10`): multi-page
+  specifications whose dated address is a cover. A cover with at most 8 sections of its own that links at least 3 sibling
+  `.html` pages is now followed page by page (up to 300), each section remembering its page so a citation names it:
+  `CSS2` 838 sections, `SMIL2` 690, `SMIL3` 1,894, `UAAG10` 594. `wai-aria` stays at 4: its dated address is a short
+  stub, not a cover. Sections of different pages that share a number are suffixed and warned about. 19 documents
   carry repeated-heading warnings (suffixed ids) and 8 pages were read as windows-1252. Quality beyond WebAuthn and
   CSS2 was not sampled.
 - Not run: a `sync` of everything but the Recommendations (two requests a document at one a second: about 11

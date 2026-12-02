@@ -171,3 +171,20 @@ SERIES = f"{API}/specification-series?embed=1&items=1000&page=1"
 
 def version_url(shortname: str, date: str) -> str:
     return f"{API}/specifications/{shortname}/versions/{date}"
+
+
+MULTI_URI = "https://www.w3.org/TR/2011/REC-multi-20110607/"
+MULTI_COVER = """<!DOCTYPE html><html><head><title>Multi Page Spec</title></head><body>
+<h1>Multi Page Spec</h1>
+<h2 id="abstract">Abstract</h2><p>An invented specification in three files.</p>
+<h2 id="contents">Table of contents</h2>
+<ul><li><a href="ch1.html">1 First</a><li><a href="ch2.html#top">2 Second</a><li><a href="ch3.html">3 Third</a>
+<li><a href="../other/x.html">elsewhere</a><li><a href="https://example.invalid/y.html">away</a></ul>
+</body></html>
+"""
+MULTI_CHAPTER = """<!DOCTYPE html><html><head><title>Chapter {n}</title></head><body>
+<h1>Chapter {n}</h1>
+<h2 id="c{n}">{n} Chapter {n}</h2><p>The gizmo of chapter {n} spins.</p>
+<h3 id="c{n}-1">{n}.1 Part</h3><p>Sub text {n}.</p>
+</body></html>
+"""
