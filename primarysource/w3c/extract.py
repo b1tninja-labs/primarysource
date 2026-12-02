@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from html import unescape as html_unescape
 
 from primarysource.readers import html
 
@@ -39,6 +40,9 @@ _NUMBER = re.compile(
 _ID = re.compile(r"""\bid\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
 _LINKED = re.compile(r"""\bhref\s*=\s*(?:"#([^"]+)"|'#([^']+)'|#([^\s"'>]+))""", re.IGNORECASE)
 MAX_IDS = 100_000
+_HEADING = re.compile(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]>", re.IGNORECASE | re.DOTALL)
+_INNER = re.compile(r"""<a\b[^>]*?\b(?:name|id)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
+_TAG = re.compile(r"<[^>]*>")
 _UNSAFE = re.compile(r"[^0-9A-Za-z._-]+")
 
 
@@ -170,12 +174,16 @@ def extract(page: str) -> Extraction:
         warnings.append(f"{len(document.headings)} headings: only the first {MAX_SECTIONS} are kept")
     parts: list[Part] = []
     used: set[str] = set()
+    inner = _inner_anchors(page)
     depth_above = 1
     for position, head in enumerate(heads):
         end = heads[position + 1].block if position + 1 < len(heads) else len(document.blocks)
         blocks = tuple(c for b in document.blocks[head.block + 1 : end] if b.strip() for c in split_block(b))
         number, title = split_number(head.text) if head.kind == "heading" else ("", head.text)
         anchor = head.anchor
+        if not anchor and head.kind == "heading":
+            spare = inner.get(" ".join(head.text.split()))
+            anchor = spare.pop(0) if spare else ""
         ident = number or anchor or ("title" if head.level == 1 else _fallback(title, position))
         if ident in used:
             ident = anchor if anchor and anchor not in used else f"{ident}-{position}"
@@ -195,6 +203,19 @@ def _renamed_note(renamed: list[str]) -> str:
         f"{len(renamed)} headings repeat an earlier number or id and are addressed by their anchor or a suffix, "
         f"e.g. {renamed[0]}"
     )
+
+
+def _inner_anchors(page: str) -> dict[str, list[str]]:
+    """Heading text -> the anchors of `<a name>` / `<a id>` found inside such headings, in page order. Old pages
+    write `<h3>1.1 <a name="x">Title</a></h3>`, which the converter does not take for the heading's own id."""
+    found: dict[str, list[str]] = {}
+    for match in _HEADING.finditer(page):
+        inner = _INNER.search(match[1])
+        if inner is None:
+            continue
+        text = " ".join(html_unescape(_TAG.sub("", match[1])).split())
+        found.setdefault(text, []).append(inner[1] or inner[2] or inner[3])
+    return found
 
 
 def _contained_ids(page: str, parts: list[Part]) -> dict[str, str]:

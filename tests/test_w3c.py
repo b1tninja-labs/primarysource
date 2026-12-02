@@ -677,3 +677,12 @@ def test_repeated_numbers_give_one_summary_warning_not_one_per_heading() -> None
     found = extract.extract(page)
     assert len(found.warnings) == 1 and found.warnings[0].startswith("4 headings repeat an earlier number")
     assert len({p.id for p in found.parts}) == 5
+
+
+def test_an_anchor_after_the_number_inside_an_old_heading_is_found() -> None:
+    page = (
+        '<html><head><title>T</title><body><h3>1.1 <a name="scope">Scope</a></h3><p>A.</p>'
+        '<h3>1.2 <a name="scope">Scope</a></h3><p>B.</p><h3>1.3 Plain</h3><p>C.</p>'
+    )
+    found = extract.extract(page)
+    assert [(p.id, p.anchor) for p in found.parts] == [("1.1", "scope"), ("1.2", "scope"), ("1.3", "")]
