@@ -124,6 +124,10 @@ def convert(page: str) -> Extraction:
     if not heads:
         warnings.append("no headings: the document is one section")
         topics = [Topic("document", title or "Document", 1, "", tuple(parsed.blocks))]
+    if heads and title and not any(h.level == 1 for h in heads):
+        # The 2014 and 2017 pages (U2F, UAF) keep their title in a title block the reader does not carry over, so
+        # their first section would be "Abstract". The page's own <title> heads the document instead.
+        topics.insert(0, Topic(_unique("title", used), title, 1, "", (f"# {title}",)))
     return Extraction(title, tuple(t for t in topics if t.blocks), tuple(warnings))
 
 

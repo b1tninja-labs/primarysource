@@ -114,6 +114,15 @@ stripped first because the reader reads no body at all from a Bikeshed page that
 - **`<pre>` blocks** (CDDL, CBOR diagnostic notation, annotated hex dumps, WebIDL, JSON, Go) become fenced blocks whose
   text is unchanged, column alignment, trailing comments and the typographic quote in `h’…'` included.
   Pinned by `::test_cddl_cbor_diagnostic_and_hex_blocks_are_kept_character_for_character`.
+- **Figures are lost, captions are not.** A picture (the byte-layout diagrams of the older U2F pages are images)
+  becomes `[image]`; its caption (`Fig. 2 Registration Request Message`) and the text around it stay. Anything the
+  Alliance shows only in a figure is not in the corpus: read the HTML page or the PDF for it. Pinned by
+  `::test_a_figure_keeps_its_caption_and_loses_only_the_picture`.
+- **Older pages are headed by their page title.** The 2014 and 2017 pages (U2F, UAF) keep their title in a block the
+  reader does not carry over, so their first section would be "Abstract". A page with no level-1 heading gets a
+  section `title` made from its `<title>`; a Bikeshed page, which has its own, is left alone. Applies to documents
+  fetched after this change, or after `primarysource fido reparse`. Pinned by
+  `::test_an_older_page_with_no_title_heading_is_headed_by_its_page_title`.
 - A section is a heading and its own blocks; bibliography entries and definitions are text inside their section, not
   sections of their own.
 

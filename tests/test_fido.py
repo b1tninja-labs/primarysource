@@ -188,6 +188,31 @@ def test_cddl_cbor_diagnostic_and_hex_blocks_are_kept_character_for_character() 
     assert "   01                               # unsigned(1)" in inner[2]  # column alignment and comments intact
 
 
+OLD_PAGE = (
+    "<html><head><title>Gadget Overview</title></head><body>"
+    "<h2 id='abstract'>Abstract</h2><p>An invented abstract.</p><h2>1. Scope</h2><p>Invented scope.</p>"
+    "<figure><img src='layout.png' alt=''><figcaption>Fig. 2 Message layout</figcaption></figure></body></html>"
+)
+
+
+def test_an_older_page_with_no_title_heading_is_headed_by_its_page_title() -> None:
+    found = store.convert(OLD_PAGE)
+    assert [(t.id, t.title) for t in found.topics][:3] == [
+        ("title", "Gadget Overview"),
+        ("abstract", "Abstract"),
+        ("1", "Scope"),
+    ]
+    assert found.topics[0].blocks == ("# Gadget Overview",)
+    # a page that has its own h1 (Bikeshed) is left as it is: one title section, not two
+    assert [t.id for t in store.convert(fx.page().decode()).topics].count("title") == 1
+
+
+def test_a_figure_keeps_its_caption_and_loses_only_the_picture() -> None:
+    blocks = [b for t in store.convert(OLD_PAGE).topics for b in t.blocks]
+    assert any("Fig. 2 Message layout" in b for b in blocks)
+    assert not any("layout.png" in b for b in blocks)
+
+
 def test_a_page_with_no_headings_is_one_section_and_says_so() -> None:
     found = store.convert("<html><body><p>Only a paragraph.</p></body></html>")
     assert [t.id for t in found.topics] == ["document"] and "no headings" in found.warnings[0]
