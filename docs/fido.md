@@ -134,4 +134,15 @@ two pages are character-identical to the fenced blocks in the extraction. `fido 
 puts `fido:ctap-2.2§6.1#authenticatorMakeCredential` first among CTAP 2.2's hits; its field table and option table are
 intact. §6.1 itself has no CDDL block in CTAP 2.2: the CDDL there is in the extension sections (for example
 `fido:ctap-2.2§12.5`, the `minPinLength` and `pinComplexityPolicy` outputs), and the CBOR diagnostic and annotated hex examples are in §10.2 and §10.3 (interoperating with CTAP1/U2F) and §12.7.
-Not fetched: the other 57 documents.
+Then the rest, the same day: 38 documents from fidoalliance.org imported (CTAP 2.1 to 2.3.1 and the 2.1 errata, PXP,
+UAF 1.1 and 1.2, metadata statement and service 3.0 to 3.1.1, the convenience service, the registries, ECDAA, AppID,
+security reference, glossary; 2,333 sections indexed). Across all of them every `<pre>` block that is published
+text matches a fence; the only three that do not are inside HTML comments in the UAF 1.2 sources (a commented-out
+Swift API and a URL scheme), which the reader rightly omits. No document produced a conversion warning.
+
+**Not obtained: the 20 U2F documents** (and the AppID, glossary and security-reference 1.0 to 1.2 editions among them).
+Every request to web.archive.org answered `HTTP 429` from this machine (the response carries a rate-limit header and
+names a data-centre network), including the first, so this is the archive refusing this network, not pacing. They were
+not retried in a loop: after one `429` the importer skips that host for the rest of the run (`skipped`) and `fetch`
+exits non-zero; run `primarysource fido fetch u2f-overview-1.2 ...` from another network later. The U2F path is
+tested with a fake transport only.

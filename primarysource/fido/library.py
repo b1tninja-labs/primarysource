@@ -19,6 +19,16 @@ from primarysource.home import collection_home
 from primarysource.model import span_hash
 from primarysource.render import render
 
+_INDEXES = frozenset(
+    {
+        "idl index",
+        "index",
+        "references",
+        "normative references",
+        "informative references",
+        "terms defined by reference",
+    }
+)
 _PARENTHETICAL = re.compile(r"\s*\([^)]*\)\s*$")
 
 
@@ -27,6 +37,8 @@ def _named(hit: index.Hit, query: str) -> float:
     comes first, whatever else mentions the word more often; one whose title holds every query word comes next.
     Backticks and a trailing parenthetical such as the command code `(0x01)` are not part of the name."""
     title = _PARENTHETICAL.sub("", hit.title.replace("`", "")).casefold().strip()
+    if title in _INDEXES or title.startswith("terms defined by"):
+        return 0.4  # a back-of-the-book index or bibliography lists every term and defines none
     wanted = " ".join(query.replace("`", "").casefold().split())
     if wanted and title == wanted:
         return 6.0

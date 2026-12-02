@@ -8,7 +8,7 @@ from pathlib import Path
 import fidofixture as fx
 import pytest
 
-from primarysource import registry
+from primarysource import index, registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
 from primarysource.fido import catalogue, importer, library, store
@@ -262,6 +262,30 @@ def test_one_failure_is_reported_and_the_rest_go_on(tmp_path: Path) -> None:
     assert list(store.read_record(tmp_path)["documents"]) == ["ctap-2.2"]
 
 
+def test_a_host_that_answers_429_is_not_asked_again_in_the_run(tmp_path: Path) -> None:
+    pages = _site().pages
+    entries = importer.select(_entries(), ["u2f-overview-1.0", "u2f-overview-1.2", "ctap-2.2"])
+    asked: list[str] = []
+
+    def transport(url: str, limit: int) -> bytes:
+        asked.append(url)
+        if "web.archive.org" in url:
+            raise LibError(f"{url}: HTTP 429", "retry later")
+        return pages[url]
+
+    outcomes = {
+        o.doc: o
+        for o in importer.fetch_docs(entries, importer.new_fetcher(transport, interval=0), home=tmp_path).outcomes
+    }
+    assert [outcomes[d].status for d in ("u2f-overview-1.0", "u2f-overview-1.2", "ctap-2.2")] == [
+        "failed",
+        "skipped",
+        "imported",
+    ]
+    assert "run it again later" in outcomes["u2f-overview-1.2"].note
+    assert sum("web.archive.org" in u for u in asked) == 1
+
+
 def test_selection_by_id_family_status_and_current_and_unknown_names_say_what_to_run() -> None:
     entries = _entries()
     assert [e.doc_id for e in importer.select(entries, ["ctap"])] == [
@@ -347,6 +371,20 @@ def test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_fam
     assert first.startswith("fido:ctap-2.2§2.1#frobnicateWidget  ")  # the section the query names comes first
     assert library.search("nonexistentword", home=home).strip() == "no matches"
     assert "relaxed" in library.search("quokka nonexistentword", home=home)
+
+
+def test_an_index_section_never_outranks_the_section_that_defines_the_term(home: Path) -> None:
+    hits = [
+        line
+        for line in library.search("FrobInput", doc="ctap-2.2", home=home).splitlines()
+        if line.startswith("fido:")
+    ]
+    assert hits and hits[-1].startswith("fido:ctap-2.2§idl-index")  # the index lists the term and is read last
+    assert _named_factor("IDL Index", "fancy") < 1.0 < _named_factor("Frob Input", "frob input")
+
+
+def _named_factor(title: str, query: str) -> float:
+    return library._named(index.Hit("d", "s", "t", title, "", 1.0), query)
 
 
 def test_outline_cite_and_docs(home: Path) -> None:

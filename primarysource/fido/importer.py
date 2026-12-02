@@ -22,6 +22,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
@@ -35,7 +36,8 @@ MAX_PAGE = 8 * 1024 * 1024
 
 @dataclass(frozen=True, slots=True)
 class Outcome:
-    """One document's result: `imported`, `unchanged`, `changed`, `no-html` or `failed`."""
+    """One document's result: `imported`, `unchanged`, `changed`, `no-html`, `skipped` (its host had already
+    answered "too many requests" in this run) or `failed`."""
 
     doc: str
     status: str
@@ -126,6 +128,7 @@ def fetch_docs(
         if progress is not None:
             progress(outcome)
 
+    refused: set[str] = set()
     for entry in entries:
         held = record["documents"].get(entry.doc_id)
         if held is not None and not force and store.raw_path(home, entry.doc_id).is_file():
@@ -134,8 +137,17 @@ def fetch_docs(
         if not entry.html:
             done(Outcome(entry.doc_id, "no-html", note="the Alliance publishes this one only as a PDF"))
             continue
+        address = catalogue.archive_raw(entry.html)
+        host = urlsplit(address).hostname or ""
+        if host in refused:
+            done(
+                Outcome(
+                    entry.doc_id, "skipped", note=f"{host} answered HTTP 429 earlier in this run; run it again later"
+                )
+            )
+            continue
         try:
-            data = fetcher.get(catalogue.archive_raw(entry.html), store.MAX_HTML)
+            data = fetcher.get(address, store.MAX_HTML)
             digest = sha256(data)
             pinned = held.get("sha256") if held else None
             if pinned and pinned != digest and not repin:
@@ -153,6 +165,8 @@ def fetch_docs(
             note = "; ".join(result.warnings)
             done(Outcome(entry.doc_id, "imported", result.sections, note))
         except LibError as exc:
+            if "HTTP 429" in exc.message:
+                refused.add(host)  # a host that says "too many" is not asked again until the next run
             done(Outcome(entry.doc_id, "failed", note=f"{exc.message} ({exc.hint})" if exc.hint else exc.message))
     report.requests = fetcher.requests
     if changed:

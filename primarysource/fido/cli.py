@@ -115,7 +115,7 @@ def _fetch(args: argparse.Namespace, home: Path) -> int:
         report = importer.fetch_docs(chosen, fetcher, home=home, force=args.force, repin=args.repin, progress=_show)
     if report.indexed_sections:
         print(f"indexed {report.indexed_sections} sections into {home}")
-    return 1 if any(o.status in ("failed", "changed") for o in report.outcomes) else 0
+    return 1 if any(o.status in ("failed", "changed", "skipped") for o in report.outcomes) else 0
 
 
 def main(argv: Sequence[str]) -> int:
