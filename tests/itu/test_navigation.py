@@ -282,6 +282,18 @@ def test_numbered_paragraphs_are_accepted_only_as_successors() -> None:
     assert nums.count("8.1.2.1") == 1, "the pointer to 8.1.2.1 must not create a second one"
 
 
+def test_a_short_numbered_paragraph_is_kept_and_a_stray_number_is_not() -> None:
+    """Protocol recommendations have paragraphs like "13.3.2 LI See 13.2.1." and one-word sub-headings."""
+    source = (
+        "13.3 Connection Request TPDU 13.3.1 Structure The structure shall be as follows: 13.3.2 LI See 13.2.1. "
+        "13.3.3 Fixed part The structure of this part shall contain the fields. 13.3.4 A 13.3.5 Data TPDUs"
+    )
+    rows = _by_number(source, [("13.3", "Connection Request TPDU")])
+    assert rows["13.3.2"].body == "LI See 13.2.1."
+    assert "13.3.3" in rows and "13.3.5" in rows and rows["13.3.5"].body == "Data TPDUs"
+    assert "13.3.4" not in rows, "a one-letter body is a table cell, not a paragraph"
+
+
 def test_a_pointer_that_matches_a_listed_number_is_not_its_heading() -> None:
     text_with_pointer = "See 8.1 General rules for details. 8.1 General rules The real heading text goes here for it."
     rows = text.clauses(text_with_pointer, [("8.1", "General rules")])

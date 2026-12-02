@@ -51,7 +51,9 @@ def manifest_path() -> pathlib.Path:
     return home() / "manifest.json"
 
 
-def _record() -> dict[str, dict[str, object]]:
+def recorded() -> dict[str, dict[str, object]]:
+    """What the manifest says arrived: key -> sha256, octets, time and source. It is also the pin store for
+    editions admitted by series policy (`admit.py`), which carry no digest in the source."""
     path = manifest_path()
     if not path.is_file():
         return {}
@@ -104,10 +106,18 @@ def fetch(edition: Document, *, refresh: bool = False) -> pathlib.Path:
     if edition.sha256 and digest != edition.sha256:
         raise RuntimeError(
             f"{edition.key}: digest {digest} does not match the registered {edition.sha256}. "
-            f"ITU may have re-published the edition; re-verify before trusting any citation from it."
+            f"ITU may have re-published the edition; re-verify before trusting any citation from it. "
+            f"To accept the new bytes on purpose, delete the {edition.key} entry from {manifest_path()} first."
+        )
+    if not edition.sha256 and edition.octets and len(body) != edition.octets:
+        # Nothing pins this edition yet, so the size ITU's own page listed is the only check there is. Pinning
+        # bytes that disagree with it would make a truncated or substituted file the reference.
+        raise RuntimeError(
+            f"{edition.key}: {len(body)} octets arrived but ITU's page lists {edition.octets}, and no digest is "
+            "pinned to settle it. Refusing to pin it; retry, or re-sync the catalogue if ITU re-published it."
         )
     path.write_bytes(body)
-    records = _record()
+    records = recorded()
     records[edition.key] = {
         "sha256": digest,
         "octets": len(body),

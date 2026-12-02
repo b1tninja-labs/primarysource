@@ -10,7 +10,7 @@ from primarysource.registry import Collection
 # the extracted clause. The tools already carry the itu_ prefix.
 COLLECTION = Collection(
     name="itu",
-    title="ITU-T recommendations (the ASN.1 family X.680-X.697), fetched by the user",
+    title="ITU-T recommendations (series T and X in full; other series on request), fetched by the user",
     prefix="itu_",
     unit=Unit.SENTENCE,
     grammar=RefGrammar(r"[A-Z]\.\d+(?:\.\d+)?(?:#[\d-]+)?"),

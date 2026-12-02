@@ -96,6 +96,15 @@ _DOWNLOAD = re.compile(r'href="([^"]*dologin_pub\.asp\?[^"]*?id=([^"&]+)[^"]*)"'
 _STATIC = re.compile(r'href="(/dms_pubrec/[^"]+!!(SUM-HTM|TOC-HTM)-([A-Z])\.htm)"', re.I)
 
 
+def parse_component_id(component_id: str) -> tuple[str, str, str, str] | None:
+    """`T-REC-X.690-202102-I` as (rec, yyyymm, state letter, suffix), or None. The suffix is what follows a `!`
+    (`Err1`, `Amd1`) and is empty for an edition."""
+    match = _COMPONENT.match(component_id)
+    if match is None:
+        return None
+    return match.group(1), match.group(2), match.group(3), match.group(4) or ""
+
+
 def text_of(fragment: str) -> str:
     cleaned = html.unescape(_TAG.sub(" ", fragment)).replace("�", " ").replace("\xa0", " ")
     return _SPACE.sub(" ", cleaned).strip()
