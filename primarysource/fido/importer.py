@@ -94,7 +94,7 @@ def retry_after(message: str) -> float | None:
 
 @dataclass(frozen=True, slots=True)
 class Outcome:
-    """One document's result: `imported`, `unchanged`, `changed`, `no-html`, `skipped` (its host had already
+    """One document's result: `imported`, `unchanged`, `changed`, `skipped` (its host had already
     answered "too many requests" in this run) or `failed`."""
 
     doc: str
@@ -218,13 +218,13 @@ def fetch_docs(
 
     for entry in entries:
         held = record["documents"].get(entry.doc_id)
-        if held is not None and not force and store.raw_path(home, entry.doc_id).is_file():
+        if held is not None and not force and store.stored_path(home, entry.doc_id).is_file():
             done(Outcome(entry.doc_id, "unchanged", sections=int(held.get("sections", 0))))
             continue
-        if not entry.html:
-            done(Outcome(entry.doc_id, "no-html", note="the Alliance publishes this one only as a PDF"))
+        address = entry.html or entry.pdf  # the HTML edition when there is one: it keeps code and tables intact
+        if not address:
+            done(Outcome(entry.doc_id, "failed", note="the listing gives no address for this document"))
             continue
-        address = entry.html
         host = urlsplit(address).hostname or ""
         if host in refused:
             done(
@@ -277,7 +277,7 @@ def reparse(home: Path, progress: Callable[[Outcome], None] | None = None) -> Re
     report = Report()
     for doc, held in sorted(store.read_record(home)["documents"].items()):
         entry = entries.get(doc)
-        path = store.raw_path(home, doc)
+        path = store.stored_path(home, doc)
         try:
             if entry is None:
                 raise LibError(f"fido:{doc} is not in the catalogue", "primarysource fido catalogue")

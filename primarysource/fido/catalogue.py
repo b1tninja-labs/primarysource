@@ -66,6 +66,9 @@ _NAME = re.compile(
     r"-(?P<stage>wd|rd|id|ps|errata)-(?P<date>\d{8})$"
 )
 _DIR_VERSION = re.compile(r"-v(\d+(?:\.\d+)*)-(?:wd|rd|id|ps|errata)-\d{8}")
+# One PDF is published with no stage or date in its own name (FIDO-UAF-Errata-UAF-v1.1-Specification.pdf): the
+# directory it sits in carries them, and the word "errata" in the file name says what it is.
+_DIR = re.compile(r"/fido-(?P<family>[a-z0-9]+)-v(?P<version>\d+(?:\.\d+)*)-(?P<stage>wd|rd|id|ps)-(?P<date>\d{8})/")
 _ARCHIVE = re.compile(r"^(?P<head>https://web\.archive\.org/web/\d+)(?P<flag>[a-z_]*)/(?P<target>https://.*)$")
 
 _Key = tuple[str, str, str, str, bool]
@@ -124,6 +127,7 @@ def _title(raw: str) -> str:
         text = re.sub(r"\b(To|Of|And|The)\b(?!$)", lambda m: m[0].lower(), text.title())
         for acronym in acronyms:  # an acronym in parentheses stays in capitals
             text = text.replace(f"({acronym.title()})", f"({acronym})")
+        text = re.sub(r"\b(Fido|Uaf|U2f|Ctap)\b", lambda m: m[0].upper(), text)  # the Alliance's own names
     return text
 
 
@@ -160,6 +164,9 @@ def _read_name(href: str) -> tuple[str, str, str, str, str, bool] | None:
         return None
     named = _NAME.match(base)
     if named is None:
+        folder = _DIR.search(path)
+        if extension.lower() == "pdf" and folder is not None and "errata" in base.lower():
+            return folder["family"], folder["version"], "errata", folder["date"], "pdf", True
         return None
     version = named["version"] or ""
     if not version:
@@ -228,7 +235,7 @@ def parse_listing(page: str) -> list[Entry]:
                 version=version,
                 stage=stage_name,
                 date=date,
-                title=slot["title"] or family,
+                title=re.sub(r"\s+Errata$", "", slot["title"] or family) if errata else slot["title"] or family,
                 group=slot["group"],
                 html=slot.get("html", ""),
                 pdf=slot.get("pdf", ""),

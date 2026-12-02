@@ -445,10 +445,50 @@ def test_selection_by_id_family_status_and_current_and_unknown_names_say_what_to
         importer.select(entries, status="final")
 
 
-def test_a_pdf_only_document_is_reported_not_imported(tmp_path: Path) -> None:
-    pdf_only = catalogue.Entry("x-1.0", "x", "1.0", "id", "20170202", "X", "UAF", "", pdf=f"{fx.BASE}/x.pdf")
-    report = importer.fetch_docs([pdf_only], importer.new_fetcher(Site({}), interval=0), home=tmp_path)
-    assert [(o.status, "PDF" in o.note) for o in report.outcomes] == [("no-html", True)]
+URL_ERRATA = f"{fx.BASE}/fido-uaf-v1.1-id-20170202/FIDO-UAF-Errata-UAF-v1.1-Specification.pdf"
+
+
+def _errata_pdf() -> bytes:
+    from pdffixture import make_pdf
+
+    return make_pdf(
+        [
+            ["1 Notation", "The key words are read as in the base text."],
+            ["2 Gadget Errata", "The registry names a gadget twice. Remove the second name."],
+        ],
+        [("1 Notation", 0, 0), ("2 Gadget Errata", 1, 0)],
+        title="",
+    )
+
+
+def test_a_pdf_only_document_is_catalogued_from_its_folder_and_named_as_errata() -> None:
+    errata = {e.doc_id: e for e in _entries()}["uaf-1.1-errata"]
+    assert (errata.stage, errata.version, errata.date, errata.html) == ("errata", "1.1", "20170202", "")
+    assert errata.pdf == URL_ERRATA and errata.number == "FIDO UAF 1.1 Errata"
+
+
+def test_a_pdf_only_document_is_fetched_converted_and_served(tmp_path: Path) -> None:
+    pytest.importorskip("pypdf")
+
+    entry = {e.doc_id: e for e in _entries()}["uaf-1.1-errata"]
+    site = Site({URL_ERRATA: _errata_pdf()})
+    report = importer.fetch_docs([entry], importer.new_fetcher(site, interval=0), home=tmp_path)
+    assert [(o.status, o.sections) for o in report.outcomes] == [("imported", 2)]
+    assert store.pdf_path(tmp_path, "uaf-1.1-errata").read_bytes().startswith(b"%PDF-")
+    assert [t.title for t in store.load_topics(tmp_path, "uaf-1.1-errata")] == ["Notation", "Gadget Errata"]
+    again = importer.fetch_docs([entry], importer.new_fetcher(site, interval=0), home=tmp_path)
+    assert [o.status for o in again.outcomes] == ["unchanged"]
+    catalogue.write(tmp_path / "catalogue.json", _entries())
+    assert [o.status for o in importer.reparse(tmp_path).outcomes] == ["imported"]
+    assert "Remove the second name" in library.read("fido:uaf-1.1-errata§2", home=tmp_path)
+
+
+def test_a_pdf_that_cannot_be_read_leaves_nothing_behind(tmp_path: Path) -> None:
+    entry = {e.doc_id: e for e in _entries()}["uaf-1.1-errata"]
+    site = Site({URL_ERRATA: b"%PDF-1.4 not really"})
+    report = importer.fetch_docs([entry], importer.new_fetcher(site, interval=0), home=tmp_path)
+    assert [o.status for o in report.outcomes] == ["failed"]
+    assert not store.pdf_path(tmp_path, "uaf-1.1-errata").exists()
 
 
 def test_reparse_converts_the_stored_pages_again_with_no_request(home: Path) -> None:
@@ -576,7 +616,7 @@ def test_refs_parse_and_format() -> None:
             GRAMMAR.parse(bad)
 
 
-def test_the_collection_is_registered_and_needs_no_extra_dependency() -> None:
+def test_the_collection_is_registered() -> None:
     collection = registry.load("fido")
     assert collection.prefix == "fido_" and collection.unit.value == "block"
     assert collection.grammar.parse("fido:ctap-2.2§6.2").section == "6.2"
