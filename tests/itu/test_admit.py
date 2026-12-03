@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,7 @@ import pytest
 from primarysource.errors import LibError
 from primarysource.itu import admit, cli, corpus, mcp, sources
 
-BODY = b"%PDF-1.4 invented body"
+BODY = b"%PDF-1.4 invented body\n%%EOF\n"
 
 
 def _asset(fmt: str = "PDF", access: str = "free", size: int = len(BODY)) -> dict[str, object]:
@@ -268,4 +269,130 @@ def test_repin_accepts_new_bytes_for_an_admitted_edition_and_never_for_a_code_pi
     assert cli.main(["fetch", "T.9001", "--repin"]) == 0
     assert corpus.recorded()["T.9001#1998-02"]["sha256"] == hashlib.sha256(BODY + b"!").hexdigest()
     with pytest.raises(RuntimeError, match="registered in code"):
-        corpus.forget_pin(sources.resolve("X.690"))
+        corpus.fetch(sources.resolve("X.690"), repin=True)
+
+
+# --- fetch safety --------------------------------------------------------------------------------------------------
+
+
+def _pinned_t9001(home: Path, monkeypatch: Any) -> Path:
+    _serve(monkeypatch, BODY)
+    return corpus.fetch(sources.resolve("T.9001"))
+
+
+def test_a_failed_repin_leaves_the_old_pin_and_the_file(home: Path, monkeypatch: Any) -> None:
+    path = _pinned_t9001(home, monkeypatch)
+    pinned = hashlib.sha256(BODY).hexdigest()
+    _serve(monkeypatch, b"<html>login</html>")
+    assert cli.main(["fetch", "T.9001", "--repin"]) == 3
+    assert corpus.recorded()["T.9001#1998-02"]["sha256"] == pinned
+    assert path.read_bytes() == BODY and corpus.has(sources.resolve("T.9001"))
+    path.write_bytes(b"%PDF tampered\n%%EOF")
+    assert not corpus.has(sources.resolve("T.9001"))  # still verified against the old pin
+
+
+def test_a_repin_whose_size_check_refuses_keeps_the_old_pin(home: Path, monkeypatch: Any) -> None:
+    _pinned_t9001(home, monkeypatch)
+    _serve(monkeypatch, BODY + b"!")  # the catalogue still lists the old size
+    with pytest.raises(LibError, match="ITU's page lists"):
+        corpus.fetch(sources.resolve("T.9001"), repin=True)
+    assert corpus.recorded()["T.9001#1998-02"]["sha256"] == hashlib.sha256(BODY).hexdigest()
+
+
+def test_a_repin_of_a_code_pinned_edition_is_refused_before_any_request(home: Path, monkeypatch: Any) -> None:
+    asked = _serve(monkeypatch, BODY)
+    with pytest.raises(LibError, match="registered in code"):
+        corpus.fetch(sources.resolve("X.690"), repin=True)
+    assert asked == []
+
+
+def test_a_download_over_the_cap_is_stopped_and_leaves_nothing(home: Path, monkeypatch: Any) -> None:
+    _serve(monkeypatch, BODY)
+    monkeypatch.setattr(corpus, "MAX_FETCH_BYTES", 10)
+    with pytest.raises(LibError, match="cap"):
+        corpus.fetch(sources.resolve("T.9001"))
+    assert list((home / "corpus").iterdir()) == [] and "T.9001#1998-02" not in corpus.recorded()
+
+
+def test_a_body_without_an_eof_marker_is_refused_and_no_part_is_left(home: Path, monkeypatch: Any) -> None:
+    _serve(monkeypatch, b"%PDF-1.4 cut short " + b"x" * 20)
+    with pytest.raises(LibError, match="cut short"):
+        corpus.fetch(sources.resolve("T.9002"))
+    assert list((home / "corpus").iterdir()) == []
+
+
+def test_a_failed_manifest_write_keeps_the_old_manifest_and_leaves_no_temp(home: Path, monkeypatch: Any) -> None:
+    _pinned_t9001(home, monkeypatch)
+    before = corpus.manifest_path().read_text(encoding="utf-8")
+    _serve(monkeypatch, BODY)
+    real = os.replace
+
+    def replace(source: Any, target: Any) -> None:
+        if Path(target).name == "manifest.json":
+            raise OSError("disk full")
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+    with pytest.raises(OSError, match="disk full"):
+        corpus.fetch(sources.resolve("T.9002"))
+    assert corpus.manifest_path().read_text(encoding="utf-8") == before
+    assert [p.name for p in home.iterdir() if p.name.startswith("manifest")] == ["manifest.json"]
+
+
+def test_a_corrupt_manifest_is_an_error_with_the_remedy_and_hand_registered_editions_still_resolve(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus.manifest_path().write_text("{not json", encoding="utf-8")
+    with pytest.raises(LibError) as raised:
+        corpus.recorded()
+    assert "delete" in raised.value.action and "drops every pin" in raised.value.action and raised.value.hint
+    assert sources.resolve("X.690").key == "X.690#2021-02" and not corpus.has(sources.resolve("X.690"))
+    with pytest.raises(LibError):
+        sources.resolve("T.9001")  # admitted: needs the pin store
+    with pytest.raises(LibError):
+        mcp.itu_info("T.9001")
+    assert cli.main(["fetch", "T.9001"]) == 3
+    err = capsys.readouterr().err
+    assert "error:" in err and "action:" in err and "Traceback" not in err
+
+
+def test_a_manifest_that_is_not_an_object_is_an_error_too(home: Path) -> None:
+    corpus.manifest_path().write_text("[1, 2]", encoding="utf-8")
+    with pytest.raises(LibError, match="not a JSON object"):
+        corpus.recorded()
+
+
+def test_a_file_already_on_disk_is_pinned_on_first_use_and_a_wrong_size_is_not(home: Path, monkeypatch: Any) -> None:
+    _serve(monkeypatch, b"never asked")
+    path = corpus.pdf_path(sources.resolve("T.9001"))
+    path.parent.mkdir(parents=True)
+    path.write_bytes(BODY + b"!")  # the catalogue lists len(BODY)
+    with pytest.raises(LibError, match="ITU's page lists"):
+        corpus.fetch(sources.resolve("T.9001"))
+    assert "T.9001#1998-02" not in corpus.recorded()
+    path.write_bytes(BODY)
+    assert corpus.fetch(sources.resolve("T.9001")) == path
+    assert corpus.recorded()["T.9001#1998-02"]["sha256"] == hashlib.sha256(BODY).hexdigest()
+    path.write_bytes(BODY[:-1] + b"?")
+    assert not corpus.has(sources.resolve("T.9001"))  # the pin now bites
+
+
+def test_a_redirect_leaves_https_itu_only(home: Path) -> None:
+    handler = corpus._ItuOnly()
+    request = urllib.request.Request("https://www.itu.int/a")
+    for bad in ("http://www.itu.int/b", "https://evil.example/b", "https://www.itu.int.evil.example/b"):
+        with pytest.raises(LibError, match="may only come from"):
+            handler.redirect_request(request, io.BytesIO(), 302, "Found", {}, bad)
+    followed = handler.redirect_request(request, io.BytesIO(), 302, "Found", {}, "/c")
+    assert followed is not None and followed.full_url == "https://www.itu.int/c"
+
+
+def test_a_download_that_ended_on_another_host_is_refused_and_nothing_is_kept(home: Path, monkeypatch: Any) -> None:
+    class Elsewhere(_Response):
+        def geturl(self) -> str:
+            return "https://evil.example/x.pdf"
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda request, timeout=0: Elsewhere(BODY))
+    with pytest.raises(LibError, match="may only come from"):
+        corpus.fetch(sources.resolve("T.9001"))
+    assert list((home / "corpus").iterdir()) == [] and "T.9001#1998-02" not in corpus.recorded()

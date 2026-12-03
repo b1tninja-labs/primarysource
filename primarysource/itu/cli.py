@@ -49,10 +49,7 @@ def cmd_info(_args: argparse.Namespace) -> int:
 
 def cmd_fetch(args: argparse.Namespace) -> int:
     document = sources.resolve_document(args.target)
-    if args.repin:
-        corpus.forget_pin(document)
-        document = sources.resolve_document(args.target)  # now without the digest the manifest held
-    path = corpus.fetch(document, refresh=args.refresh or args.repin)
+    path = corpus.fetch(document, refresh=args.refresh or args.repin, repin=args.repin)
     print(f"fetched {document.key} -> {path} ({path.stat().st_size:,} B)")
     return 0
 
