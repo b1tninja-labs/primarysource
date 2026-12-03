@@ -63,9 +63,28 @@ WHATWG_ONLY = {
     "infra": ("Infra Standard", "https://infra.spec.whatwg.org/"),
     "streams": ("Streams Standard", "https://streams.spec.whatwg.org/"),
     "mimesniff": ("MIME Sniffing Standard", "https://mimesniff.spec.whatwg.org/"),
+    "webidl": ("Web IDL Standard", "https://webidl.spec.whatwg.org/"),
+    "urlpattern": ("URL Pattern Standard", "https://urlpattern.spec.whatwg.org/"),
+    "storage": ("Storage Standard", "https://storage.spec.whatwg.org/"),
+    "xhr": ("XMLHttpRequest Standard", "https://xhr.spec.whatwg.org/"),
+    "console": ("Console Standard", "https://console.spec.whatwg.org/"),
+    "quirks": ("Quirks Mode Standard", "https://quirks.spec.whatwg.org/"),
+    "compat": ("Compatibility Standard", "https://compat.spec.whatwg.org/"),
+    "compression": ("Compression Standard", "https://compression.spec.whatwg.org/"),
+    "cookiestore": ("Cookie Store API Standard", "https://cookiestore.spec.whatwg.org/"),
+    "fs": ("File System Standard", "https://fs.spec.whatwg.org/"),
+    "testutils": ("Test Utils Standard", "https://testutils.spec.whatwg.org/"),
+    "hid": ("WebHID API Standard", "https://hid.spec.whatwg.org/"),
+    "serial": ("Serial API Standard", "https://serial.spec.whatwg.org/"),
+    "whatwg-encoding": ("Encoding Standard", "https://encoding.spec.whatwg.org/"),
+    "whatwg-fullscreen": ("Fullscreen API Standard", "https://fullscreen.spec.whatwg.org/"),
+    "whatwg-notifications": ("Notifications API Standard", "https://notifications.spec.whatwg.org/"),
+    "whatwg-websockets": ("WebSockets Standard", "https://websockets.spec.whatwg.org/"),
 }
 """WHATWG Living Standards that W3C does not list at all, as shortname -> (title, living address). They join the
-catalogue when it is written, dated by the day they were listed, since a living text has no version of its own."""
+catalogue when it is written, dated by the day they were listed, since a living text has no version of its own.
+W3C does list `encoding`, `fullscreen`, `notifications` and `websockets`, but only as stale 2009-2014 drafts that keep
+those shortnames, so the living text of each is `whatwg-<name>`, beside the draft and not over it."""
 NOT_FETCHED = {"html-markup": "its 2013 Note now redirects to the HTML Standard, which is another document"}
 """Catalogued documents that are refused on purpose, with the reason."""
 

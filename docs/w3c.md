@@ -45,8 +45,8 @@ The fetched page itself is not kept. None of it is in this repository, a wheel o
   technical specification is expressly prohibited". Code Components (Web IDL in sections marked as Web IDL, and code
   marked as examples) fall under the W3C Software License instead.
 
-- **WHATWG** (`dom`, `html`, read 2026-12-02; `fetch`, `url`, `infra`, `streams`, `mimesniff`, read 2026-12-03, all
-  under `*.spec.whatwg.org`): `robots.txt` disallows only `/commit-snapshots/`, `/review-drafts/` and
+- **WHATWG** (`dom`, `html`, read 2026-12-02; and 22 more read 2026-12-03, all under `*.spec.whatwg.org`; the
+  page footer of `encoding` and `console` says CC BY 4.0, BSD 3-Clause for code, and each host's `robots.txt` was read): `robots.txt` disallows only `/commit-snapshots/`, `/review-drafts/` and
   `/branch-snapshots/` (the same three on all seven); the specifications are CC BY 4.0 (code
   portions BSD 3-Clause), which asks for attribution and bars no derivative. The fetcher does not read `robots.txt`
   itself, so the collection keeps to the allowed paths by construction (see Living standards, section 3).
@@ -111,8 +111,9 @@ records `living`, the W3C status and the fetch time; its status is `whatwg-livin
 site served that day. Every `cite:` says "WHATWG Living Standard fetched <date>" and names CC BY 4.0 instead of the
 W3C licence, and every read carries a warning that the standard changes without a new version and that W3C's
 Recommendation is a different text. A living document is fetched once; `sync --force` takes a fresh copy.
-Five more WHATWG standards that W3C does not list at all (`catalogue.WHATWG_ONLY`: `fetch`, `url`, `infra`, `streams`,
-`mimesniff`) are added to the catalogue when `fetch` writes it, dated by the day they were listed because a living
+Twenty-two more WHATWG standards (`catalogue.WHATWG_ONLY`: `fetch`, `url`, `infra`, `streams`, `mimesniff`, `webidl`,
+`urlpattern`, `storage`, `xhr`, `console`, `quirks`, `compat`, `compression`, `cookiestore`, `fs`, `testutils`, `hid`,
+`serial`, and `whatwg-encoding`, `whatwg-fullscreen`, `whatwg-notifications`, `whatwg-websockets`) are added to the catalogue when `fetch` writes it, dated by the day they were listed because a living
 text has no version of its own; they take no request to W3C's API, and their record has no W3C status, so the read
 warning does not mention a Recommendation. A later `fetch` and `sync` makes a new dated version beside the old one. `html-markup`
 stays refused: its 2013 Note now redirects to the HTML Standard, which is another document. The HTML Standard is one
@@ -191,6 +192,13 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   CSS draws, read as ordinary requirements (the label is now written in, `prepare_marks`). The last two apply to every
   document on its next sync; the other 1,720 were not re-fetched. Left as known: a `<pre>` in a table cell keeps a
   literal `<br>`, and a table cell of several blocks (`url` §1.1's validation errors) becomes one run-on string.
+- Seventeen more WHATWG standards (2026-12-03), every section anchored, 168,413 sections in the index: `webidl` 265,
+  `urlpattern` 39, `storage` 35, `xhr` 59, `console` 48, `quirks` 57, `compat` 100, `compression` 29, `cookiestore` 61,
+  `fs` 47, `testutils` 18, `hid` 60, `serial` 54, `whatwg-encoding` 84, `whatwg-fullscreen` 31,
+  `whatwg-notifications` 44, `whatwg-websockets` 31. W3C lists `encoding`, `fullscreen`, `notifications` and
+  `websockets` only as stale 2009-2014 drafts under those shortnames, so the living text of each is `whatwg-<name>`
+  and the draft stays as it was. Not added: `bluetooth` and `usb` (an empty `robots.txt` and a different page
+  template, a decision for the owner) and `nfc` (a stub).
 - `fetch`, `url`, `infra`, `streams`, `mimesniff` as WHATWG-only living standards (2026-12-03): 144, 69, 70, 156 and 56
   sections, every one with an anchor; the index then held 167,350 sections. Search for "host parser" lists `url§3`,
   and `cite w3c:fetch§4.1` gives `https://fetch.spec.whatwg.org/#main-fetch` with the CC BY 4.0 licence.

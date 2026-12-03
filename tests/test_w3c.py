@@ -811,7 +811,9 @@ def test_a_living_standard_is_refused_without_the_living_fetcher_and_never_throu
         importer.fetch_version(tmp_path, _fetcher(web), "dom", "20210928")
     with pytest.raises(LibError, match="refusing to fetch"):
         _fetcher(web).get(importer.LIVING["dom"], 1000)
-    assert set(importer.LIVING_HOSTS) == {f"{n}.spec.whatwg.org" for n in ("dom", "html", *catalogue.WHATWG_ONLY)}
+    assert set(importer.LIVING_HOSTS) == {
+        url.split("/")[2] for url in ("https://dom.spec.whatwg.org/", *(u for _, u in catalogue.WHATWG_ONLY.values()))
+    } | {"html.spec.whatwg.org"}
     assert all(h.endswith(".spec.whatwg.org") for h in importer.LIVING_HOSTS)
 
 
