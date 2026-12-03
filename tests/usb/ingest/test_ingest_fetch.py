@@ -68,9 +68,7 @@ def test_check_digest_rejects_mismatch_and_accepts_unrecorded() -> None:
 
 def test_parse_sources_reads_fields() -> None:
     (source,) = parse_sources(GOOD)
-    assert source == Source(
-        "a-1", "https://example.test/a.pdf", "NIST X 1", "T", "2024-07", "final", ""
-    )
+    assert source == Source("a-1", "https://example.test/a.pdf", "NIST X 1", "T", "2024-07", "final", "")
 
 
 @pytest.mark.parametrize(
@@ -101,6 +99,18 @@ def test_shipped_sources_toml_parses() -> None:
     by_id = {s.doc_id: s for s in sources}
     assert by_id["usb-ccid-1-1"].number == "USB-IF CCID Rev 1.1"
     assert by_id["usb-ccid-1-1"].date == "2005-04"
+
+
+def test_a_data_dir_without_its_own_sources_gets_both_shipped_lists(
+    tmp_path: Path,
+) -> None:
+    ids = {s.doc_id for s in fetch.default_sources(tmp_path)}
+    assert {"usb-ccid-1-1", "device-class-definition-hid-111", "hid-usage-tables-17"} <= ids
+
+
+def test_a_data_dir_with_its_own_sources_is_read_alone(tmp_path: Path) -> None:
+    (tmp_path / "sources.toml").write_text(GOOD, encoding="utf-8")
+    assert [s.doc_id for s in fetch.default_sources(tmp_path)] == ["a-1"]
 
 
 # --- index writer -------------------------------------------------------------------------------------
@@ -140,9 +150,7 @@ def test_read_index_tolerates_missing_corrupt_and_foreign_schema(
 
 
 def source(sha: str = "") -> Source:
-    return Source(
-        "a-1", "https://example.test/a.pdf", "NIST X 1", "T", "2024-07", "final", sha
-    )
+    return Source("a-1", "https://example.test/a.pdf", "NIST X 1", "T", "2024-07", "final", sha)
 
 
 def test_obtain_pdf_skips_download_when_present_and_hash_matches(
@@ -153,9 +161,7 @@ def test_obtain_pdf_skips_download_when_present_and_hash_matches(
     assert obtain_pdf(source(), tmp_path, sha256_bytes(PDF), None) == sha256_bytes(PDF)
 
 
-def test_obtain_pdf_redownloads_on_mismatch_and_verifies(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_obtain_pdf_redownloads_on_mismatch_and_verifies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "a-1.pdf").write_bytes(b"%PDF-stale")
     monkeypatch.setattr(fetch, "download", lambda url: PDF)
     digest = obtain_pdf(source(sha256_bytes(PDF)), tmp_path, sha256_bytes(PDF), None)
@@ -172,9 +178,7 @@ def test_obtain_pdf_refuses_download_with_wrong_digest_and_keeps_nothing(
     assert not (tmp_path / "a-1.pdf").exists()
 
 
-def test_obtain_pdf_from_file_needs_no_network(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_obtain_pdf_from_file_needs_no_network(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fetch, "download", lambda url: pytest.fail("must not download"))
     src = tmp_path / "mine.pdf"
     src.write_bytes(PDF)
@@ -206,19 +210,13 @@ def test_run_records_digest_and_writes_index(
     pdf = tmp_path / "mine.pdf"
     pdf.write_bytes(PDF)
     monkeypatch.setattr(fetch, "find_pdftotext", lambda: "pdftotext")
-    monkeypatch.setattr(
-        fetch, "extract_text", lambda _pdf: "1. Intro\nbody\n2. Next\nbody\n"
-    )
+    monkeypatch.setattr(fetch, "extract_text", lambda _pdf: "1. Intro\nbody\n2. Next\nbody\n")
     assert run(tmp_path, {"a-1": pdf}, []) == 0
     (indexed,) = read_index(tmp_path / "corpus" / "index.json")
     assert indexed.sha256 == sha256_bytes(PDF)
     assert indexed.text_file == "a-1.txt"
     assert [s.id for s in indexed.sections] == ["1", "2"]
-    assert (
-        (tmp_path / "corpus" / "a-1.txt")
-        .read_text(encoding="utf-8")
-        .startswith("1. Intro")
-    )
+    assert (tmp_path / "corpus" / "a-1.txt").read_text(encoding="utf-8").startswith("1. Intro")
     # A second run with a tampered PDF and no pinned digest redownloads against the recorded one and fails.
     (tmp_path / "corpus" / "a-1.pdf").write_bytes(b"%PDF-tampered")
     monkeypatch.setattr(fetch, "download", lambda url: b"%PDF-other")
@@ -236,9 +234,7 @@ def test_a_fetch_builds_the_search_index(
     pdf = tmp_path / "mine.pdf"
     pdf.write_bytes(PDF)
     monkeypatch.setattr(fetch, "find_pdftotext", lambda: "pdftotext")
-    monkeypatch.setattr(
-        fetch, "extract_text", lambda _pdf: "1. Intro\nbody\n2. Next\nwombat text\n"
-    )
+    monkeypatch.setattr(fetch, "extract_text", lambda _pdf: "1. Intro\nbody\n2. Next\nwombat text\n")
     assert run(tmp_path, {"a-1": pdf}, []) == 0
     assert "indexed 2 section(s)" in capsys.readouterr().out
     corpus = load_corpus(tmp_path / "corpus")

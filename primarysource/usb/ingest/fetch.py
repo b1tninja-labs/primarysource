@@ -5,7 +5,11 @@ This is the only module that touches the network, and only for URLs listed in so
 
 from __future__ import annotations
 
-from primarysource.usb.paths import data_dir as default_data_dir, sources_file
+from primarysource.usb.paths import (
+    PACKAGE_DATA,
+    data_dir as default_data_dir,
+    sources_file,
+)
 
 import argparse
 import os
@@ -54,9 +58,7 @@ def download(url: str, *, timeout: float = TIMEOUT_SECONDS) -> bytes:
 def check_digest(doc_id: str, actual: str, expected: str) -> None:
     """Raise FetchError when a recorded digest exists and differs from ``actual``."""
     if expected and actual != expected:
-        raise FetchError(
-            f"{doc_id}: sha256 {actual} does not match the recorded {expected}"
-        )
+        raise FetchError(f"{doc_id}: sha256 {actual} does not match the recorded {expected}")
 
 
 def _store(pdf: Path, data: bytes) -> None:
@@ -65,9 +67,7 @@ def _store(pdf: Path, data: bytes) -> None:
     os.replace(temp, pdf)
 
 
-def obtain_pdf(
-    source: Source, corpus: Path, recorded: str, from_file: Path | None
-) -> str:
+def obtain_pdf(source: Source, corpus: Path, recorded: str, from_file: Path | None) -> str:
     """Make ``corpus/<doc_id>.pdf`` exist with a matching digest and return that digest.
 
     ``recorded`` is the digest from sources.toml, or failing that the one recorded by an earlier run.
@@ -124,9 +124,27 @@ def parse_from_files(values: Sequence[str]) -> dict[str, Path]:
     return result
 
 
+def default_sources(data_dir: Path) -> tuple[Source, ...]:
+    """The data directory's own sources.toml alone, else the two lists the package ships.
+
+    `sources.toml` holds the CCID specification and `sources-usb.toml` the other class specifications and the HID
+    usage tables. Reading only the first left a fetch with the packaged defaults indexing CCID and dropping
+    every other document from the index.
+    """
+    chosen = sources_file(data_dir)
+    sources = load_sources(chosen)
+    if chosen.parent != PACKAGE_DATA:
+        return sources
+    extra = PACKAGE_DATA / "sources-usb.toml"
+    if not extra.is_file():
+        return sources
+    known = {s.doc_id for s in sources}
+    return sources + tuple(s for s in load_sources(extra) if s.doc_id not in known)
+
+
 def run(data_dir: Path, from_files: dict[str, Path], only: Sequence[str]) -> int:
     """Fetch, verify, extract and index. Returns the process exit code."""
-    sources = load_sources(sources_file(data_dir))
+    sources = default_sources(data_dir)
     known = {s.doc_id for s in sources}
     unknown = sorted((set(from_files) | set(only)) - known)
     if unknown:
@@ -154,9 +172,7 @@ def run(data_dir: Path, from_files: dict[str, Path], only: Sequence[str]) -> int
             failures += 1
             continue
         note = "" if source.sha256 else " (digest recorded in index.json)"
-        print(
-            f"{source.doc_id}: {len(document.sections)} sections, sha256 {digest[:12]}{note}"
-        )
+        print(f"{source.doc_id}: {len(document.sections)} sections, sha256 {digest[:12]}{note}")
         documents.append(document)
     write_index(index_path, documents)
     print(f"wrote {index_path} with {len(documents)} document(s)")
