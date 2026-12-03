@@ -510,9 +510,10 @@ def _toc(fetcher: Fetcher, url: str, *, required: bool, quick: bool) -> bytes | 
 
 
 def _prefer_title(titles: dict[str, str], doc: str, title: str) -> None:
+    """Keep the specification's own heading, `[MS-SMB2]: ...`, over any other page that merely names it."""
     current = titles.get(doc)
-    marked = f"[{doc}]" in title
-    if current is None or (marked and (f"[{doc}]" not in current or len(title) < len(current))):
+    root = title.startswith(f"[{doc}]")
+    if current is None or (root and (not current.startswith(f"[{doc}]") or len(title) < len(current))):
         titles[doc] = title
 
 

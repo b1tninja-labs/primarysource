@@ -81,10 +81,22 @@ def toc_of(page_url: str) -> str:
 
 
 def doc_id(url: str, title: str) -> str | None:
-    """`MS-SMB2` from a `[MS-SMB2]` title, else from the `ms-smb2` directory. None for a page that is neither."""
+    """The specification that owns `url`: the `ms-smb2` directory, else a `[MS-SMB2]` tag in the title.
+
+    The directory decides first. A page of one specification often names another in its title (`3.3.2 Using the
+    NTLM Protocol [MS-NLMP]` is a page of `ms-authsod`, and an errata page is titled for the document it
+    corrects), and a title tag must not move the page into the document it mentions. The tag is only the
+    fallback for a directory that is not an id (`ms-slxv-5`). None for a page that has neither.
+    """
+    slug = url_owner(url)
+    if slug is not None:
+        return slug
     tag = _TAG.search(title)
-    if tag:
-        return tag.group(1)
+    return tag.group(1) if tag else None
+
+
+def url_owner(url: str) -> str | None:
+    """`MS-SMB2` from the `ms-smb2` directory of a Learn page URL, None when the directory is not an id."""
     parts = [part for part in urllib.parse.urlsplit(url).path.split("/") if part]
     if len(parts) < 4 or parts[0] != "en-us" or parts[1] != "openspecs":
         return None
