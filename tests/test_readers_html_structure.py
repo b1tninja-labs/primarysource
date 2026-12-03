@@ -425,3 +425,13 @@ def test_the_generic_profile_keeps_a_td_first_row_as_the_header() -> None:
 def test_a_headerless_table_with_spans_gets_an_empty_header_row() -> None:
     rows = _profiled("<table><tr><td colspan=2>a<tr><td>1<td>2</table>", HEADERLESS)
     assert rows == ["|  |  |", "| --- | --- |", "| a | < |", "| 1 | 2 |"]
+
+
+def test_a_ruler_whose_tens_are_split_by_a_break_is_still_a_ruler_with_cell_breaks() -> None:
+    # With `cell_breaks` a `<br>` inside a cell is kept as `<br>`, so Learn's "1 0" arrives as "1<br>0".
+    cells = [c if c != "1 0" else "1<br>0" for c in _ruler_cells(16)]
+    cells = [f"{i // 10}<br>{i % 10}" if i and i % 10 == 0 else cells[i] for i in range(16)]
+    html = f"<table>{_row(cells)}{_row(['v'] * 16)}</table>"
+    rows = _profiled(html, Profile(cell_breaks=True))
+    assert rows[0] == "| Row | Bits | Field |"
+    assert rows[-1] == "| 1 | 15 | v |"

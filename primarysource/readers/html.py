@@ -1292,7 +1292,7 @@ def _ruler(cells: list[str]) -> bool:
     if len(cells) < 8:
         return False
     for index, text in enumerate(cells):
-        digits = "".join(text.split())
+        digits = "".join(text.replace("<br>", " ").split())
         if digits not in {str(index), str(index % 10)}:
             return False
     return True
