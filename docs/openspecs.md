@@ -6,6 +6,8 @@ primarysource openspecs sync                          # download every catalogue
 primarysource openspecs sync --only MS-SMB2           # one specification
 primarysource openspecs index                         # rebuild the index from pages already stored
 primarysource openspecs clean                         # strip Learn page furniture from stored pages, then reindex
+primarysource openspecs repair --dry-run              # print what a catalog repair would change
+primarysource openspecs repair                        # file pages under the specification their URL names, reindex
 primarysource openspecs read "openspecs:MS-SMB2§2.2.1¶2"
 primarysource mcp --collection openspecs              # openspecs_read, openspecs_search, openspecs_outline,
                                                       # openspecs_cite, openspecs_docs
@@ -108,3 +110,26 @@ old behaviour, because elsewhere a `<td>` first row is often a header in all but
 
 Pages stored before this change keep their old blocks. `sync` does not download a page it already holds, so to
 convert a document again, delete its `pages/<DOC>` folder and run `sync --only <DOC>`.
+
+## 5. Whose page is it: repairing a catalog
+
+A specification's table of contents can list a page of another specification: `3.3.2 Using the NTLM Protocol
+[MS-NLMP]` is a page of `ms-authsod`, and each `[MS-X]: ...` errata page sits under `ms-winerrata`. The first
+crawl read the `[MS-NLMP]` tag in the title before the URL, so that page became section 3.3.2 of MS-NLMP and the
+real `3.3.2 NTLM v2 Authentication` was pushed to `3.3.2-2`. A citer reading `openspecs:MS-NLMP§3.3.2` got
+another specification's text with no warning.
+
+The rule now is that the directory in the page URL (`ms-authsod`) names the specification; the title tag is only
+the fallback when the directory is not an id (`ms-slxv-5`). A foreign page is not dropped: it is filed under its
+owner, where it is genuine, and under the owner's own numbering. A section id is the number in the title, and
+`-2`, `-3` only separate two pages of one specification that share a number. A document's title is its own
+`[MS-X]: ...` heading, never a page that merely names it.
+
+`primarysource openspecs repair` applies the same rule to a catalog already on disk, with no network. It replays
+the rows in their stored order, so a number that only a foreign page was holding is the plain number again. It
+rewrites `catalog.json`, moves the stored `pages/<DOC>/<section>.json` files (a file is taken only if it holds
+the row's own URL, so an interrupted run is finished by the next one), repairs `documents` titles, drops a
+document left with no page, and rebuilds the index. A second run changes nothing. `--dry-run` prints the counts
+per document, the renames and the title changes and writes nothing. Run it after a `sync` has finished, not
+during one. A `crawl.json` checkpoint left by a `fetch` that ran before this change still holds the old ids:
+delete it and fetch again rather than resuming.

@@ -4,6 +4,7 @@ primarysource openspecs fetch
 primarysource openspecs sync [--only MS-SMB2]
 primarysource openspecs index
 primarysource openspecs clean [--only MS-SMB2]
+primarysource openspecs repair [--dry-run]
 primarysource openspecs docs
 primarysource openspecs outline <doc>
 primarysource openspecs read <ref> [--max-tokens N]
@@ -18,7 +19,7 @@ import sys
 from collections.abc import Sequence
 
 from primarysource.errors import LibError
-from primarysource.openspecs import library, sync
+from primarysource.openspecs import library, repair, sync
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -30,6 +31,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("index", help="rebuild the search index from pages already stored")
     cleaning = commands.add_parser("clean", help="strip page furniture from stored pages, then rebuild the index")
     cleaning.add_argument("--only", action="append", default=[], help="one specification id (repeatable)")
+    repairing = commands.add_parser(
+        "repair", help="file pages under the specification their URL names, renumber, then rebuild the index"
+    )
+    repairing.add_argument("--dry-run", action="store_true", help="print what would change and write nothing")
     listing = commands.add_parser("docs", help="the catalogued specifications")
     listing.add_argument("--start", type=int, default=0)
     listing.add_argument("--limit", type=int, default=50)
@@ -81,6 +86,13 @@ def main(argv: Sequence[str]) -> int:
                 f"{cleaned.changed} of {cleaned.pages} pages cleaned, {cleaned.blocks} blocks removed, "
                 f"{written} sections indexed"
             )
+        if args.command == "repair":
+            home = library.default_home()
+            repaired = repair.repair_catalog(home, dry_run=args.dry_run)
+            if args.dry_run:
+                return _out(repaired.report())
+            written = library.build_index(home)
+            return _out(f"{repaired.report()}\n{written} sections indexed")
         if args.command == "docs":
             return _out(library.docs(start=args.start, limit=args.limit))
         if args.command == "outline":
