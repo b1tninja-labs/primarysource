@@ -192,11 +192,20 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   CSS draws, read as ordinary requirements (the label is now written in, `prepare_marks`). The last two apply to every
   document on its next sync; the other 1,720 were not re-fetched. Left as known: a `<pre>` in a table cell keeps a
   literal `<br>`, and a table cell of several blocks (`url` §1.1's validation errors) becomes one run-on string.
+- Three audits of the seventeen (2026-12-03) found: a "Note:" label wrongly written on `div.domintro.note` boxes (20
+  sections of `fs`; now "For web developers (non-normative)", the text the page's CSS draws), subscripts and
+  `<sup>` of a variable run into the text (`m<sub>I</sub>` read mI; now `m_I`, `2^(bitLength − 1)`), and a code block in a
+  list item at the margin instead of under its item (core reader, fixed). All three fixes reach a document on its next sync.
+  Left as known, with the section they were seen in: table `colspan` is not expanded (`whatwg-encoding` §5); a paragraph
+  after a `dl.switch` is not told apart from the last case (`whatwg-encoding` §8.1.1); relative links in the title block
+  and `ipr` (`commit-snapshots/...`) stay relative; a `<dt id>` that ends a list starts a false section
+  (`storage` §3, a rule added for sentence-length terms); `<code> <a>` in a heading keeps a space inside the backticks
+  (`compat` §3.4.6).
 - Seventeen more WHATWG standards (2026-12-03), every section anchored, 168,413 sections in the index: `webidl` 265,
   `urlpattern` 39, `storage` 35, `xhr` 59, `console` 48, `quirks` 57, `compat` 100, `compression` 29, `cookiestore` 61,
   `fs` 47, `testutils` 18, `hid` 60, `serial` 54, `whatwg-encoding` 84, `whatwg-fullscreen` 31,
   `whatwg-notifications` 44, `whatwg-websockets` 31. W3C lists `encoding`, `fullscreen`, `notifications` and
-  `websockets` only as stale 2009-2014 drafts under those shortnames, so the living text of each is `whatwg-<name>`
+  `websockets` only as stale 2014-2021 drafts under those shortnames, so the living text of each is `whatwg-<name>`
   and the draft stays as it was. Not added: `bluetooth` and `usb` (an empty `robots.txt` and a different page
   template, a decision for the owner) and `nfc` (a stub).
 - `fetch`, `url`, `infra`, `streams`, `mimesniff` as WHATWG-only living standards (2026-12-03): 144, 69, 70, 156 and 56

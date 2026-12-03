@@ -974,6 +974,17 @@ def test_whatwg_only_standards_join_the_catalogue_dated_today_unless_w3c_lists_t
     assert catalogue.kind(added["fetch"].status) == "stable"
 
 
+def test_a_retired_draft_points_at_the_whatwg_text_kept_beside_it(tmp_path: Path, web: fx.FakeW3C) -> None:
+    web.put(importer.LIVING["whatwg-encoding"], fx.RESPEC)
+    importer.fetch_version(tmp_path, _fetcher(web), "whatwg-encoding", "20261203", living=_living(web))
+    version = store.Version(
+        "encoding", "20200602", "Encoding", {"status": "retired", "label": "Retired", "date": "20200602"}, (), {}
+    )
+    assert "w3c:whatwg-encoding" in library._warning(version, True, tmp_path)
+    other = store.Version("gizmo", "20200602", "Gizmo", {"status": "retired", "label": "Retired"}, (), {})
+    assert "whatwg" not in library._warning(other, True, tmp_path)
+
+
 def test_a_whatwg_only_standard_is_read_without_a_w3c_version_record(
     tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1003,3 +1014,30 @@ def test_a_stylesheet_label_and_an_exponent_are_written_into_the_text() -> None:
         "**Example:** Shown.",
         "**Warning:** Careful.",
     )
+
+
+def test_an_exponent_never_reaches_across_headings_to_a_later_closing_tag() -> None:
+    """A `<sup>` with no `</sup>` once swallowed the HTML Standard from there on: 226 sections of 1,497."""
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><p>x<sup>note</p><h2 id="b">2 B</h2><p>y.</p>'
+        '<h2 id="c">3 C</h2><p>z<sup>2</sup></p></body>'
+    )
+    assert [p.id for p in extract.extract(page).parts] == ["1", "2", "3"]
+
+
+def test_a_for_web_developers_box_is_labelled_as_that_and_not_as_a_note() -> None:
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><div class="domintro note"><dl><dt>x<dd>Y.</dl></div>'
+        '<dl class="domintro"><dt>z<dd>W.</dl><dl><dt>p<dd>Q.</dl></body>'
+    )
+    blocks = extract.extract(page).parts[0].blocks
+    assert blocks.count("**For web developers (non-normative):**") == 2
+    assert not any("Note" in b for b in blocks)
+
+
+def test_a_subscript_and_an_exponent_holding_a_variable_are_not_run_into_the_text() -> None:
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><p>m<sub>I</sub> and S<var><sub>j</sub></var>: '
+        "-2<sup><var>bitLength</var> &minus; 1</sup>, 4<sup>th</sup>.</p></body>"
+    )
+    assert extract.extract(page).parts[0].blocks == ("m_I and S_j: -2^(bitLength − 1), 4th.",)

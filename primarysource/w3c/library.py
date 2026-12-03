@@ -218,7 +218,11 @@ def _warning(version: store.Version, is_newest: bool, home: Path) -> str:
     if kind == "draft":
         notes.append(f"{_status_text(version.meta)}: still being edited, it may change or be dropped")
     elif kind == "retired":
-        notes.append(f"{_status_text(version.meta)}: W3C no longer recommends it")
+        note = f"{_status_text(version.meta)}: W3C no longer recommends it"
+        living = f"whatwg-{version.shortname}"
+        if living in store.read_record(home)["documents"]:
+            note += f"; the WHATWG Living Standard is w3c:{living}"
+        notes.append(note)
     if not is_newest:
         notes.append("an older dated version; the newest imported is not this one")
     entry = _catalogue(home).get(version.shortname)

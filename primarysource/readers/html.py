@@ -1069,7 +1069,11 @@ class _Builder(HTMLParser):
             self._pre = None
             self._pre_lang = ""
             if body.strip():
-                self._emit(_fenced(body, lang))
+                fence = _fenced(body, lang)
+                if self._lists:  # a block in a list item stays under its item, as a continuation of it
+                    pad = "  " * min(len(self._lists), MAX_INDENT)
+                    fence = "\n".join(pad + line if line else line for line in fence.split("\n"))
+                self._emit(fence)
         elif tag in {"ul", "ol"}:
             self._flush()
             if self._lists:

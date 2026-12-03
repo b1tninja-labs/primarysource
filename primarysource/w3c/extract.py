@@ -60,9 +60,20 @@ def prepare_furniture(page: str) -> str:
 
 _SUP = re.compile(r"<sup\b[^>]*>([0-9+\-−()ni]{1,12})</sup>", re.IGNORECASE)
 _SUPERSCRIPT = str.maketrans("0123456789+-−()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁽⁾ⁿⁱ")
-_ADMONITION = re.compile(r"<(p|div)\b[^>]*\bclass\s*=\s*[\"']([^\"']*)[\"'][^>]*>", re.IGNORECASE)
+_SUP_EXPR = re.compile(r"<sup\b[^>]*>((?:[^<]|</?(?:var|i|b|code|span)\b[^>]*>){1,80})</sup>", re.IGNORECASE)
+_SUB = re.compile(r"<sub\b[^>]*>((?:(?!</sub>).){1,40}?)</sub>", re.IGNORECASE | re.DOTALL)
+_ADMONITION = re.compile(r"<(p|div|dl)\b[^>]*\bclass\s*=\s*[\"']([^\"']*)[\"'][^>]*>", re.IGNORECASE)
+_DOMINTRO = "For web developers (non-normative)"
 _LABELS = {"note": "Note", "warning": "Warning", "example": "Example"}
 _HEAD_WINDOW = 400
+
+
+def _exponent(match: re.Match[str]) -> str:
+    """`2<sup><var>n</var> - 1</sup>` as `2^(n - 1)`; a `<sup>` of plain letters (`4<sup>th</sup>`) is left alone."""
+    inner = match[1]
+    if not re.search(r"<(?:var|i)\b|\s", inner.strip()):
+        return match[0]
+    return "^(" + _TAG.sub("", inner).strip() + ")"
 
 
 def prepare_marks(page: str) -> str:
@@ -71,22 +82,29 @@ def prepare_marks(page: str) -> str:
     "note">`, `warning` or `example` carries no "Note:" text, only a label the page's CSS draws; without it a
     non-normative note reads as a requirement, so the label is written in unless the block already begins with one."""
     page = _SUP.sub(lambda m: m[1].translate(_SUPERSCRIPT), page)
+    page = _SUP_EXPR.sub(_exponent, page)
+    page = _SUB.sub(lambda m: "_" + _TAG.sub("", m[1]).strip(), page)
     pieces: list[str] = []
     last = 0
     for match in _ADMONITION.finditer(page):
-        kinds = [_LABELS[token] for token in match[2].lower().split() if token in _LABELS]
-        if len(kinds) != 1:
+        tokens = match[2].lower().split()
+        # `div.domintro.note` is "For web developers", not a note
+        domintro = "domintro" in tokens
+        kinds = [_DOMINTRO] if domintro else [_LABELS[token] for token in tokens if token in _LABELS]
+        if len(kinds) != 1 or (match[1].lower() == "dl" and not domintro):
             continue
         ahead = " ".join(_TAG.sub(" ", page[match.end() : match.end() + _HEAD_WINDOW]).split()).lower()
         if ahead.startswith(kinds[0].lower()):
             continue
-        label = (
-            f"<strong>{kinds[0]}:</strong> "
-            if match[1].lower() == "p"
-            else f'<p class="admonition-title">{kinds[0]}</p>'
-        )
-        pieces.append(page[last : match.end()])
-        pieces.append(label)
+        tag = match[1].lower()
+        label = f'<p class="admonition-title">{kinds[0]}</p>' if tag != "p" else f"<strong>{kinds[0]}:</strong> "
+        if tag == "dl":  # the box is the list itself, so the label goes before it
+            pieces.append(page[last : match.start()])
+            pieces.append(label)
+            pieces.append(match[0])
+        else:
+            pieces.append(page[last : match.end()])
+            pieces.append(label)
         last = match.end()
     pieces.append(page[last:])
     return "".join(pieces)

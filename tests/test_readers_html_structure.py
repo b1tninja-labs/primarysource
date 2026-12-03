@@ -286,3 +286,9 @@ def test_a_definition_term_inside_a_list_item_is_indented_with_the_item() -> Non
     out = blocks(html)
     assert any(b.startswith("  **manual**") for b in out), out
     assert blocks("<dl><dt>manual<dd>Do it.</dl>")[0] == "**manual**"
+
+
+def test_a_code_block_in_a_list_item_stays_under_its_item() -> None:
+    out = blocks("<ol><li>One:<pre>x = 1\ny = 2</pre></li><li>Two.</li></ol>")
+    assert out == ["1. One:", "  ```\n  x = 1\n  y = 2\n  ```", "2. Two."]
+    assert blocks("<pre>x</pre>") == ["```\nx\n```"]

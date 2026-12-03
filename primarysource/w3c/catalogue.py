@@ -83,8 +83,8 @@ WHATWG_ONLY = {
 }
 """WHATWG Living Standards that W3C does not list at all, as shortname -> (title, living address). They join the
 catalogue when it is written, dated by the day they were listed, since a living text has no version of its own.
-W3C does list `encoding`, `fullscreen`, `notifications` and `websockets`, but only as stale 2009-2014 drafts that keep
-those shortnames, so the living text of each is `whatwg-<name>`, beside the draft and not over it."""
+W3C does list `encoding`, `fullscreen`, `notifications` and `websockets`, but only as stale drafts (2014 to 2021)
+that keep those shortnames, so the living text of each is `whatwg-<name>`, beside the draft and not over it."""
 NOT_FETCHED = {"html-markup": "its 2013 Note now redirects to the HTML Standard, which is another document"}
 """Catalogued documents that are refused on purpose, with the reason."""
 
