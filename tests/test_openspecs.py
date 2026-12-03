@@ -189,3 +189,95 @@ def test_the_fetch_command_prints_the_counts(
 
 def test_openspecs_is_a_collection() -> None:
     assert "openspecs" in available()
+
+
+def _learn(title: str, *paragraphs: str) -> bytes:
+    """An invented page with the same furniture Learn wraps around every page."""
+    notice = "<p>Access to this page requires authorization. You can try invented steps.</p>"
+    head = f"<p>Read in English</p><hr><hr><p>Note</p>{notice}{notice}"
+    tail = "<hr><p>Additional resources</p><hr><ul><li>Last updated on 2030-01-02</li></ul>"
+    body = "".join(f"<p>{text}</p>" for text in paragraphs)
+    return f"<main>{head}<h1>{title}</h1>{body}{tail}</main>".encode()
+
+
+def test_learn_furniture_is_not_stored_and_the_first_block_is_the_page_text(tmp_path: Path) -> None:
+    body = {**pages(), SECTION: _learn("1 The widget", "The widget token is aquamarine.", "Second paragraph.")}
+    sync.fetch_catalog(tmp_path, transport=transport(body), environ=ENV)
+    sync.sync_pages(tmp_path, transport=transport(body), environ=ENV)
+    stored = json.loads(sync.page_file(tmp_path, "MS-ZZZ", "1").read_text(encoding="utf-8"))
+    assert stored["blocks"] == ["The widget token is aquamarine.", "Second paragraph."]
+    assert "sha256" in stored
+    assert "aquamarine" in library.cite("openspecs:MS-ZZZ§1¶1", tmp_path)
+    assert "Additional resources" not in library.search("resources", tmp_path)
+    calls: list[str] = []
+
+    def counting(url: str, limit: int) -> bytes:
+        calls.append(url)
+        return transport(body)(url, limit)
+
+    sync.sync_pages(tmp_path, transport=counting, environ=ENV)
+    assert calls == []
+
+
+def _store_furnished(home: Path) -> Path:
+    body = pages()
+    sync.fetch_catalog(home, transport=transport(body), environ=ENV)
+    sync.sync_pages(home, transport=transport(body), environ=ENV)
+    path = sync.page_file(home, "MS-ZZZ", "1")
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    furniture = [
+        "Read in English  Edit",
+        "---",
+        "---",
+        "Note",
+        "Access to this page requires authorization. You can try invented steps.",
+        "Access to this page requires authorization. You can try other steps.",
+        "1 The widget",
+    ]
+    stored["blocks"] = [*furniture, "The widget token is aquamarine.", "---", "Additional resources", "---"]
+    stored["blocks"].append("- Last updated on 2030-01-02")
+    path.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    return path
+
+
+def test_clean_rewrites_stored_pages_without_the_network_and_is_idempotent(tmp_path: Path) -> None:
+    path = _store_furnished(tmp_path)
+    digest = json.loads(path.read_text(encoding="utf-8"))["sha256"]
+    first = sync.clean_pages(tmp_path)
+    assert (first.changed, first.blocks) == (1, 11)
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert stored["blocks"] == ["The widget token is aquamarine."]
+    assert stored["sha256"] == digest
+    again = sync.clean_pages(tmp_path)
+    assert again.changed == 0
+    assert json.loads(path.read_text(encoding="utf-8")) == stored
+    calls: list[str] = []
+
+    def counting(url: str, limit: int) -> bytes:
+        calls.append(url)
+        return transport(pages())(url, limit)
+
+    sync.sync_pages(tmp_path, transport=counting, environ=ENV)
+    assert calls == []
+
+
+def test_a_page_that_repeats_its_title_as_text_keeps_it_when_there_is_no_furniture() -> None:
+    from primarysource.openspecs.chrome import strip_chrome
+
+    assert strip_chrome(["1 The widget", "Text."], "1 The widget") == ["1 The widget", "Text."]
+    assert strip_chrome(["Note", "Real note text."], "T") == ["Note", "Real note text."]
+
+
+def test_the_clean_command_cleans_and_rebuilds_the_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource.openspecs import cli
+
+    _store_furnished(tmp_path)
+    monkeypatch.setattr(library, "default_home", lambda: tmp_path)
+    assert cli.main(["clean"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("1 of ")
+    assert "11 blocks removed" in out
+    assert "aquamarine" in library.cite("openspecs:MS-ZZZ§1¶1", tmp_path)
+    assert "Read in English" not in library.search("english", tmp_path)

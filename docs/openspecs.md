@@ -5,6 +5,7 @@ primarysource openspecs fetch                         # the Learn table-of-conte
 primarysource openspecs sync                          # download every catalogued page and index it
 primarysource openspecs sync --only MS-SMB2           # one specification
 primarysource openspecs index                         # rebuild the index from pages already stored
+primarysource openspecs clean                         # strip Learn page furniture from stored pages, then reindex
 primarysource openspecs read "openspecs:MS-SMB2§2.2.1¶2"
 primarysource mcp --collection openspecs              # openspecs_read, openspecs_search, openspecs_outline,
                                                       # openspecs_cite, openspecs_docs
@@ -34,7 +35,15 @@ downloads that one page and stores one section per chapter heading.
 
 `fetch` writes `catalog.json`: document id, section id, title, URL, depth. `sync` writes `pages/<DOC>/<section>.json`
 (the converted blocks and the sha256 of the HTML) and `sections.sqlite` (the FTS5 index). A page whose stored
-URL still matches the catalog is not downloaded again.
+URL still matches the catalog is not downloaded again. The sha256 is that of the HTML as fetched, and it is not
+compared on a later sync, so cleaning a stored page never makes it count as changed.
+
+Every Learn page wraps its text in furniture: the language and edit links, two rules, a "Note", two sign-in
+notices and the page's own title at the head; a rule, "Additional resources", a rule and the date of the last
+update at the tail. `sync` strips it at conversion (`primarysource/openspecs/chrome.py`), so `¶1` is the first
+paragraph of the page's text and the title is not a block. `primarysource openspecs clean` applies the same
+rule to pages already stored, with no network, and rebuilds the index; a second run changes nothing. A page
+without the head furniture is left alone, so a title repeated as text survives. `--only MS-SMB2` limits it.
 
 The documents are free to view and download. Many of them describe patented technology, some of it under the
 Open Specifications Promise or the Microsoft Community Promise and some of it under a separate licence. This

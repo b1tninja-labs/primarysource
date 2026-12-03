@@ -3,6 +3,7 @@
 primarysource openspecs fetch
 primarysource openspecs sync [--only MS-SMB2]
 primarysource openspecs index
+primarysource openspecs clean [--only MS-SMB2]
 primarysource openspecs docs
 primarysource openspecs outline <doc>
 primarysource openspecs read <ref> [--max-tokens N]
@@ -27,6 +28,8 @@ def _parser() -> argparse.ArgumentParser:
     refreshing = commands.add_parser("sync", help="download catalogued pages and index them")
     refreshing.add_argument("--only", action="append", default=[], help="one specification id (repeatable)")
     commands.add_parser("index", help="rebuild the search index from pages already stored")
+    cleaning = commands.add_parser("clean", help="strip page furniture from stored pages, then rebuild the index")
+    cleaning.add_argument("--only", action="append", default=[], help="one specification id (repeatable)")
     listing = commands.add_parser("docs", help="the catalogued specifications")
     listing.add_argument("--start", type=int, default=0)
     listing.add_argument("--limit", type=int, default=50)
@@ -68,6 +71,14 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "index":
             written = library.build_index()
             return _out(f"{written} sections")
+        if args.command == "clean":
+            home = library.default_home()
+            cleaned = sync.clean_pages(home, args.only or None)
+            written = library.build_index(home)
+            return _out(
+                f"{cleaned.changed} of {cleaned.pages} pages cleaned, {cleaned.blocks} blocks removed, "
+                f"{written} sections indexed"
+            )
         if args.command == "docs":
             return _out(library.docs(start=args.start, limit=args.limit))
         if args.command == "outline":
