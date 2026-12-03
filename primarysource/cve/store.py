@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS kernel_pair(
     cve TEXT NOT NULL, start TEXT NOT NULL, start_git TEXT, fix TEXT NOT NULL, fix_git TEXT
 );
 CREATE INDEX IF NOT EXISTS kernel_pair_cve ON kernel_pair(cve);
+CREATE TABLE IF NOT EXISTS kernel_file(cve TEXT PRIMARY KEY, digest TEXT NOT NULL) WITHOUT ROWID;
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
     title, description, products, files, content='record', content_rowid='rowid', tokenize='porter unicode61'
 );
@@ -197,13 +198,25 @@ def replace_epss(conn: sqlite3.Connection, rows: Iterable[tuple[str, float, floa
     conn.executemany("INSERT OR REPLACE INTO epss(cve, score, percentile) VALUES (?, ?, ?)", rows)
 
 
-def clear_kernel(conn: sqlite3.Connection) -> None:
-    conn.execute("DELETE FROM kernel_pair")
-    conn.execute("DELETE FROM record WHERE source='kernel'")
-    conn.execute("DELETE FROM metric WHERE source='kernel'")
+def kernel_digests(conn: sqlite3.Connection) -> dict[str, str]:
+    """`{cve: digest}` of the kernel files the index was last built from."""
+    return {row[0]: row[1] for row in conn.execute("SELECT cve, digest FROM kernel_file")}
+
+
+def set_kernel_digest(conn: sqlite3.Connection, cve: str, digest: str) -> None:
+    conn.execute("INSERT OR REPLACE INTO kernel_file(cve, digest) VALUES (?, ?)", (cve, digest))
+
+
+def drop_kernel_cve(conn: sqlite3.Connection, cve: str) -> None:
+    """Remove everything the kernel source holds for one CVE."""
+    conn.execute("DELETE FROM kernel_pair WHERE cve=?", (cve,))
+    conn.execute("DELETE FROM record WHERE cve=? AND source='kernel'", (cve,))
+    conn.execute("DELETE FROM metric WHERE cve=? AND source='kernel'", (cve,))
+    conn.execute("DELETE FROM kernel_file WHERE cve=?", (cve,))
 
 
 def put_pairs(conn: sqlite3.Connection, cve: str, pairs: list[Pair]) -> None:
+    conn.execute("DELETE FROM kernel_pair WHERE cve=?", (cve,))
     conn.executemany(
         "INSERT INTO kernel_pair(cve, start, start_git, fix, fix_git) VALUES (?, ?, ?, ?, ?)",
         [(cve, ".".join(map(str, p.start)), p.start_git, ".".join(map(str, p.fix)), p.fix_git) for p in pairs],

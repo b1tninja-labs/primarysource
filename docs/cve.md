@@ -69,7 +69,9 @@ $PRIMARYSOURCE_HOME/cve
 (a shallow sparse clone) live there. Point it at a large disk: a sync refuses to run when it would leave less than
 2 GB free (`CVELIB_MIN_FREE_GB`, or `--force`). Run `primarysource cve sync` daily; every tool reports a source as
 stale past its limit (3 to 7 days). Later syncs use the CVE List's `deltaLog.json`, a KEV ETag and a shallow
-kernel fetch.
+kernel fetch. The kernel tables are updated in place: a file whose digest is unchanged is skipped. The network
+and read-only settings (`CVELIB_NETWORK`, `PRIMARYSOURCE_CVE_NETWORK`, `..._READONLY`) are read at each sync;
+`offline` or read-only stops it before any request, and `--kernel-tree` / `--cvelist-zip` still load offline.
 
 ## 2. Kernel questions
 
