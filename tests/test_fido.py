@@ -954,3 +954,24 @@ def test_the_module_runs_from_the_command_line(tmp_path: Path) -> None:
         check=False,
     )
     assert done.returncode == 0 and "nothing imported" in done.stdout
+
+
+W3C_BIBLIO_PAGE = (
+    "<html><head><title>Gadget</title></head><body><main><h2>1. Scope</h2>"
+    "<p>See <a href='#biblio-widget'>[Widget]</a>, [<a href='#bib-draft'>Draft</a>] and "
+    "<a href='#biblio-other'>[Other]</a>.</p></main>"
+    "<dl><dt id='biblio-widget'>[Widget]<dd>An Author. <a href='https://www.w3.org/TR/Widget-2/'>Widgets</a>. "
+    "URL: <a href='https://www.w3.org/TR/Widget-2/'>https://www.w3.org/TR/Widget-2/</a>"
+    "<dt id='biblio-draft'>[Draft]<dd>An Author. URL: <a href='https://w3c.github.io/draft/'>x</a>"
+    "<dt id='biblio-other'>[Other]<dd>Someone. URL: <a href='https://example.test/o'>x</a></dl></body></html>"
+)
+
+
+def test_a_reference_to_a_w3c_report_names_the_w3c_ref_and_others_stay_plain() -> None:
+    blocks = [b for t in store.convert(W3C_BIBLIO_PAGE).topics for b in t.blocks]
+    assert any(b.startswith("See [Widget] (w3c:widget-2), [Draft] and [Other].") for b in blocks)
+
+
+def test_an_entry_without_a_url_does_not_borrow_the_next_entrys() -> None:
+    page = W3C_BIBLIO_PAGE.replace("URL: <a href='https://w3c.github.io/draft/'>x</a>", "no address")
+    assert store._w3c_targets(page) == {"widget": "w3c:widget-2"}
