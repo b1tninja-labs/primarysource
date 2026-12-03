@@ -73,6 +73,11 @@ CATALOGUE_X: dict[str, dict[str, object]] = {
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("ITULIB_HOME", str(tmp_path))
+    # These tests are about series admission with invented T.9xxx numbers; the real hand-pinned T and X.224
+    # editions would be listed and synced beside them, so they are taken out of the registry for the test.
+    bare = tuple(item for item in sources.IN_FORCE if item.rec not in ("T.125", "X.224"))
+    monkeypatch.setattr(sources, "IN_FORCE", bare)
+    monkeypatch.setattr(admit, "IN_FORCE", bare)
     (tmp_path / "catalog").mkdir()
     for letter, recs in (("T", CATALOGUE_T), ("X", CATALOGUE_X)):
         (tmp_path / "catalog" / f"series-{letter}.json").write_text(
@@ -137,7 +142,7 @@ def test_with_no_catalogue_nothing_is_admitted_and_the_error_names_the_sync(tmp_
     monkeypatch.setenv("ITULIB_HOME", str(tmp_path))
     with pytest.raises(KeyError, match="catalog sync T --details"):
         sources.resolve("T.9001")
-    assert admit.editions("T") == []
+    assert [item.key for item in admit.editions("T")] == ["T.125#1998-02"], "only the hand-pinned edition"
     assert sources.resolve("X.690").rec == "X.690"
 
 

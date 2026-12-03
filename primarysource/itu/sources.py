@@ -344,6 +344,32 @@ IN_FORCE: tuple[Edition, ...] = (
         note="X.500 catalog sync 2026-11-07: id read off the ITU component page, which lists this PDF as freely "
         "available at 675123 bytes; digest from the bytes downloaded.",
     ),
+    Edition(
+        key="T.125#1998-02",
+        rec="T.125",
+        edition="02/1998",
+        title="Multipoint communication service protocol specification",
+        status="in force",
+        artifact="T-REC-T.125-199802-I!!PDF-E",
+        sha256="8763da2122df4b28c93ebaba52676040258334baa241bfd6af3c1ff87750c837",
+        octets=677_658,
+        note="MCS, the multipoint communication service RDP carries its Connect-Initial and Connect-Response in. "
+        "Catalog sync 2026-12-02, digest from the first verified fetch 2026-12-02.",
+    ),
+    Edition(
+        key="X.224#1995-11",
+        rec="X.224",
+        edition="11/1995",
+        title="Information technology - Open Systems Interconnection - Protocol for providing the "
+        "connection-mode transport service",
+        status="in force",
+        artifact="T-REC-X.224-199511-I!!PDF-E",
+        sha256="dd9eedd3d1b9fc035fd2c2d93585ca54f92b7efc040a311cae2fa37b77638d14",
+        octets=682_025,
+        note="The OSI transport protocol whose Connection Request and Connection Confirm TPDUs RDP uses. "
+        "Catalog sync 2026-12-02, digest from the first verified fetch 2026-12-02. Amendment 1 (08/1997) "
+        "is registered separately.",
+    ),
 )
 
 SUPERSEDED: tuple[Edition, ...] = (
@@ -548,6 +574,18 @@ AMENDMENTS: tuple[Amendment, ...] = (
         artifact=None,
         note="Relevant to the UTCTime/GeneralizedTime rows: the time rules moved editions, so a row resolved "
         "against 02/2021 may not describe what an older decoder implemented.",
+    ),
+    Amendment(
+        key="X.224#1995-11!amd1",
+        rec="X.224",
+        label="Amendment 1 (08/1997) to Rec. X.224 (1995): Relaxation of class conformance requirements and "
+        "expedited data service feature negotiation",
+        status="in force",
+        artifact="T-REC-X.224-199708-I!Amd1!PDF-E",
+        note="Catalog sync 2026-12-02: listed In force on the X.224 page, PDF 64275 bytes as listed. "
+        "Not applied to the base text and not indexed; read it with `primarysource itu read X.224#1995-11!amd1`.",
+        sha256="506fccc00ace7e77aeb9b2eaeabb22b3dd83552bfdfdba5db53276a264b698cb",
+        octets=64_275,
     ),
 )
 
