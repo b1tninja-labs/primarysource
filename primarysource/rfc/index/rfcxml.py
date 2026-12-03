@@ -361,7 +361,13 @@ def parse(xml_text: str, doc_id: str) -> ParsedXml:
                     xrefs.append(XRef(pn, sec.sec_num, dst,
                                       x.get("section") or "", anchor, norm))
 
-    def walk(e: ET.Element, depth: int):
+    def _num(pn: str) -> int | None:
+        m = re.fullmatch(r"section-(\d+)", pn)
+        return int(m.group(1)) if m else None
+
+    prev_unnumbered: list[int | None] = [None]   # pn number of the unnumbered section just before
+
+    def walk(e: ET.Element, depth: int, parent_numbered: bool = True):
         for c in e:
             if c.tag not in ("section", "references"):
                 continue
@@ -371,12 +377,21 @@ def parse(xml_text: str, doc_id: str) -> ParsedXml:
             name = c.find("name")
             title = _ws(r.inline(name)) if name is not None else ""
             numbered = c.get("numbered", "true") != "false" and \
-                not pn.startswith("section-boilerplate")
+                not pn.startswith("section-boilerplate") and parent_numbered
+            # <references> has no `numbered` attribute: RFC 9694 prints "References" unnumbered
+            # after an unnumbered section whose pn number is one lower (section-6, then section-7).
+            before = prev_unnumbered[0]
+            if c.tag == "references" and before is not None and \
+                    _num(pn) == before + 1:
+                numbered = False
+            mine = _num(pn) if c.tag == "section" and \
+                c.get("numbered") == "false" else None
             sec = XSection(pn, c.get("anchor") or "",
                            sec_num_of(pn, numbered), title, depth)
             sections.append(sec)
             add_blocks(sec, list(c))
-            walk(c, depth + 1)
+            walk(c, depth + 1, numbered)
+            prev_unnumbered[0] = mine
 
     front = root.find("front")
     if front is not None:
