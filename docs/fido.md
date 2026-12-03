@@ -75,9 +75,7 @@ takes them from the folder it sits in (`fido-uaf-v1.1-id-20170202/`) and the wor
 headings) and `pdftotext` when that is on PATH, and keeps one sentence per block, the unit the other PDF collections
 cite. Figures and table columns are whatever the PDF's text layer gave, and the extraction says so as a warning. The
 reader is the core's `readers/pdf.py`, so it adds no second storage engine: the result is the same sections as a page's.
-Read on the real PDF (2 pages, 2026-12-02) it gives 5 sections; the contents rows and the references list fall into
-neighbouring sections, because the numbered-heading cut meets a contents list it cannot tell from headings, but every
-sentence of the errata text is there under `§2.1`. Without `pypdf` that one document is reported by `fetch` as failed, naming the extra, and the rest are unaffected.
+A PDF of three pages or fewer is not cut by the core's numbered-heading splitter, which took the contents rows for headings: `store._cut_short` reads its per-page lines, drops running headers and page numbers, treats a numbered line as a heading, and drops a heading line that appears again later (a contents row) and the line that opens the list. On the real PDF (2 pages, 2026-12-02) that gives 7 sections (front matter, 1, 1.1, 2, 2.1, A, A.1) where it gave 5 with the contents rows and the references list inside neighbouring sections; every sentence of the Android Key Attestation erratum is still the one block under `§2.1`. The references list is still one sentence per author initial, because the sentence splitter is the core's. Pinned by `tests/test_fido.py::test_a_short_pdf_drops_its_contents_rows_and_keeps_each_clause_under_its_number`. Without `pypdf` that one document is reported by `fetch` as failed, naming the extra, and the rest are unaffected.
 
 W3C Web Authentication is listed on the page but is the W3C's document, not the Alliance's; it belongs to the `w3c`
 collection. No CTAP 2.0 document is on the Alliance's pages today, so it is not in the catalogue.
@@ -120,10 +118,8 @@ stripped first because the reader reads no body at all from a Bikeshed page that
 - **`<pre>` blocks** (CDDL, CBOR diagnostic notation, annotated hex dumps, WebIDL, JSON, Go) become fenced blocks whose
   text is unchanged, column alignment, trailing comments and the typographic quote in `h’…'` included.
   Pinned by `::test_cddl_cbor_diagnostic_and_hex_blocks_are_kept_character_for_character`.
-- **Figures are lost, captions are not.** A picture (the byte-layout diagrams of the older U2F pages are images)
-  becomes `[image]`; its caption (`Fig. 2 Registration Request Message`) and the text around it stay. Anything the
-  Alliance shows only in a figure is not in the corpus: read the HTML page or the PDF for it. Pinned by
-  `::test_a_figure_keeps_its_caption_and_loses_only_the_picture`.
+- **Figures are lost, captions are not.** A picture (the byte-layout diagrams of the older U2F pages are images) becomes a line `[figure: <alt text>]` when it has alt text, placed just before its caption (`Fig. 2 Registration Request Message`), and `[image]` when it has none; nothing is invented. Anything the Alliance shows only in a figure is not in the corpus beyond its alt text: read the HTML page or the PDF for it. Pinned by `::test_a_figure_keeps_its_caption_and_loses_only_the_picture` and `::test_a_figure_with_alt_text_gets_a_marker_before_its_caption`.
+- **Bibliography links read as their name.** `[[WebAuthn]](#biblio-webauthn)` and `[[FIDOCTAP](#bib-FIDOCTAP)]` become `[WebAuthn]` and `[FIDOCTAP]`; no ref is made for the bibliography entry. A link with descriptive text (`[Common Criteria](#biblio-commoncriteria)`) is left as written, and a code block is never touched. Pinned by `::test_a_bibliography_link_reads_as_its_bracketed_name_and_code_is_untouched`. Applies after `primarysource fido reparse`.
 - **Older pages are headed by their page title.** The 2014 and 2017 pages (U2F, UAF) keep their title in a block the
   reader does not carry over, so their first section would be "Abstract". A page with no level-1 heading gets a
   section `title` made from its `<title>`; a Bikeshed page, which has its own, is left alone. Applies to documents
@@ -136,10 +132,29 @@ Verified on real pages of every family (below). A page with no headings becomes 
 
 ## Search
 
+A hit line shows the section's ref, its title and a snippet; a snippet that begins with the section's own heading has it removed (it repeats the title), unless the heading is all the snippet holds. The index is unchanged. `::test_a_search_line_does_not_open_with_the_sections_own_heading`. `python -m primarysource.fido.cli` runs the command line (`::test_the_module_runs_from_the_command_line`).
+
 BM25 over section title and body, keyword only (PLAN.md §5.7). One rank rule is this collection's own: a section whose
 title is the query (a command, a structure, an extension, the title without a trailing `(0x01)`) comes first, and one
 whose title holds every query word is lifted. Without it, `authenticatorMakeCredential` ranked its own section
 eleventh, behind sections that merely mention it. `::test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_family`.
+A section of a superseded version is also scored at 0.6, so the same command in CTAP 2.3 comes before the one in 2.1 and
+2.2 (before it, CTAP 2.1 came first). `::test_a_superseded_version_ranks_after_the_current_one_for_the_same_text`.
+
+## Comparing versions
+
+`fido_compare(a, b)` (CLI `fido compare A B`) takes two refs of one family: two documents (`fido:ctap-2.2`,
+`fido:ctap-2.3`) or a section in each (`fido:ctap-2.2#authenticatorGetInfo`, `fido:ctap-2.3#authenticatorGetInfo`).
+Sections are paired by the specification's own anchor, which survives renumbering; only where a heading has no anchor
+on one side are they paired by printed number. The result lists sections only in a, only in b, those that kept their
+anchor and changed number, and those whose text differs, each with the blocks added and removed (the number on the
+heading line is not counted as text). Two section refs compare the sections and what is nested under them and add a
+block-level unified diff (a changed table is one block, so it shows whole). `limit` caps each list and a `partial:`
+line says what was cut. Real corpus: CTAP 2.3 has 9 sections that the 2.3.1 working draft omits (7.6.1 to 7.6.3 and
+11.5.1 to 11.5.2, nested ones included).
+
+`search` takes `current` (`--current`): documents a later version supersedes are left out. A hit from a document that
+is not a current Proposed Standard ends with its status in brackets, for example `[working-draft, ahead of ctap-2.3]`.
 
 ## Real-corpus check, 2026-12-02
 
@@ -167,3 +182,12 @@ The importer is nevertheless polite to a host that refuses: a refusal is retried
 120 s; `--retries` and `--backoff` set it; a `Retry-After` is honoured, one over 15 minutes is not waited for), each
 refusal also doubles that host's spacing and each success relaxes it, and once the retries are spent the host is
 skipped for the rest of the run (`skipped`, exit status 1).
+
+## Checking for a new listing
+
+`primarysource fido check` reads the download page once (at the Crawl-delay pacing) and compares it with the cached
+`catalogue.json` and `install.json`, downloading no document and writing nothing. It reports new documents, documents
+gone from the listing, entries whose address, stage, date or title changed, and imported documents whose lineage state
+changed because of the new entries (a newer Proposed Standard makes an imported one `superseded by ...`). Exit status 0
+means nothing differs, 1 that something does. `--update` also writes the new catalogue; `fido fetch` then imports what
+is wanted. The comparison is `importer.compare`, a pure function.

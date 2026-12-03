@@ -1,6 +1,7 @@
 """`primarysource fido ...`.
 
 primarysource fido catalogue                      # read the Alliance's download page into the home (one request)
+primarysource fido check [--update]                # compare the listing with the cache (one request)
 primarysource fido list [--family F] [--status S] [--search W]
 primarysource fido fetch [DOC_OR_FAMILY ...] [--family F] [--status S] [--current] [--dry-run] [--force] [--repin]
 primarysource fido reparse                        # convert the stored pages again, no request
@@ -8,7 +9,8 @@ primarysource fido index
 primarysource fido docs
 primarysource fido outline <doc> [--start N] [--limit N]
 primarysource fido read <ref> [--max-tokens N]
-primarysource fido search <query> [--doc DOC] [--limit N] [--start N]
+primarysource fido search <query> [--doc DOC] [--limit N] [--start N] [--current]
+primarysource fido compare <ref-a> <ref-b> [--limit N]
 primarysource fido cite <ref>
 """
 
@@ -28,6 +30,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="primarysource fido", description="FIDO Alliance specifications")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("catalogue", help="read the Alliance's download page into the home")
+    check = commands.add_parser("check", help="compare the Alliance's listing with the cached catalogue")
+    check.add_argument("--update", action="store_true", help="also write the new catalogue (nothing is downloaded)")
     listing = commands.add_parser("list", help="show the cached catalogue")
     listing.add_argument("--family")
     listing.add_argument("--status", default="any", help=f"any (default) or {', '.join(catalogue.STATUSES)}")
@@ -61,6 +65,11 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--doc")
     search.add_argument("--limit", type=int, default=10)
     search.add_argument("--start", type=int, default=0)
+    search.add_argument("--current", action="store_true", help="leave out documents a later version supersedes")
+    compare = commands.add_parser("compare", help="how two versions of a specification differ")
+    compare.add_argument("a")
+    compare.add_argument("b")
+    compare.add_argument("--limit", type=int, default=50, help="rows shown per list")
     commands.add_parser("cite", help="the citation for a ref").add_argument("ref")
     return parser
 
@@ -90,6 +99,17 @@ def _catalogue(home: Path) -> int:
         kinds[entry.status] = kinds.get(entry.status, 0) + 1
     counts = ", ".join(f"{n} {s}" for s, n in sorted(kinds.items()))
     return _out(f"{len(entries)} documents ({counts}) -> {home}")
+
+
+def _check(args: argparse.Namespace, home: Path) -> int:
+    old = catalogue.read(home / "catalogue.json")
+    new = importer.read_listing(importer.new_fetcher())
+    drift = importer.compare(old, new, sorted(store.read_record(home)["documents"]))
+    _out(importer.describe(drift))
+    if args.update and drift:
+        catalogue.write(home / "catalogue.json", new)
+        _out(f"catalogue updated ({len(new)} documents); no document was downloaded")
+    return 1 if drift else 0
 
 
 def _list(args: argparse.Namespace, home: Path) -> int:
@@ -138,6 +158,8 @@ def main(argv: Sequence[str]) -> int:
     try:
         if args.command == "catalogue":
             return _catalogue(home)
+        if args.command == "check":
+            return _check(args, home)
         if args.command == "list":
             return _list(args, home)
         if args.command == "fetch":
@@ -156,8 +178,16 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "read":
             return _out(library.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "search":
-            return _out(library.search(args.query, doc=args.doc, limit=args.limit, start=args.start))
+            return _out(
+                library.search(args.query, doc=args.doc, limit=args.limit, start=args.start, current=args.current)
+            )
+        if args.command == "compare":
+            return _out(library.compare(args.a, args.b, limit=args.limit))
         return _out(library.cite(args.ref))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
         return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

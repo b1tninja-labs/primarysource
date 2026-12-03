@@ -43,6 +43,11 @@ _TITLE = re.compile(r"<title[^>]{0,200}>([^<]{0,500})</title>", re.IGNORECASE)
 _BODY = re.compile(r"<body\b", re.IGNORECASE)
 _MAIN = re.compile(r"</?main\b[^>]*>", re.IGNORECASE)
 _NUMBER = re.compile(r"^(?:Appendix\s+)?(?P<n>(?:\d+|[A-Z])(?:\.\d+)*)(?:[.:]|\s)\s*(?P<title>\S.*)$")
+# Bikeshed writes a reference as a link to its bibliography entry: [[WebAuthn]](#biblio-webauthn), or the brackets
+# outside the link, [[FIDOCTAP](#bib-FIDOCTAP)]. Either way the reader means `[WebAuthn]`.
+_BIBLIO_INSIDE = re.compile(r"\[(\[[^\[\]\s]+\])\]\(#bib(?:lio)?-[^)\s]*\)", re.IGNORECASE)
+_BIBLIO_OUTSIDE = re.compile(r"\[\[([^\[\]\s]+)\]\(#bib(?:lio)?-[^)\s]*\)\]", re.IGNORECASE)
+_IMAGE = re.compile(r"^\[image: (?P<alt>[^\]\n]+)\]$")
 _SLUG = re.compile(r"[^0-9A-Za-z._-]+")
 
 
@@ -82,6 +87,17 @@ def _unique(wanted: str, used: set[str]) -> str:
     return name
 
 
+def _tidy(block: str) -> str:
+    """A bibliography link reads as its bracketed name; an image the reader kept with its alt text becomes a
+    `[figure: alt]` line (the caption follows it as its own block). Fenced code is never touched."""
+    if block.startswith("```"):
+        return block
+    found = _IMAGE.match(block)
+    if found:
+        return f"[figure: {found['alt']}]"
+    return _BIBLIO_OUTSIDE.sub(lambda m: f"[{m[1]}]", _BIBLIO_INSIDE.sub(lambda m: m[1], block))
+
+
 def convert(page: str) -> Extraction:
     """A specification page as titled sections. Everything before `<body` is dropped first: the reader treats the
     `<head>` of a Bikeshed page as chrome and, with it present, reads no body at all (measured on CTAP 2.2)."""
@@ -91,6 +107,7 @@ def convert(page: str) -> Extraction:
     # The reader keeps only what is inside <main>. In a Bikeshed page that ends before the title block, the abstract,
     # the status of the document, the references and the IDL index, so without <main> the whole body is read.
     parsed = html.convert(_MAIN.sub("", body))
+    parsed.blocks[:] = [_tidy(b) for b in parsed.blocks]
     title = " ".join(unescape(declared[1]).split()) if declared else parsed.title
     warnings: list[str] = []
     if parsed.truncated:
@@ -186,13 +203,101 @@ def stored_path(home: Path, doc: str) -> Path:
     return page if page.is_file() or not pdf_path(home, doc).is_file() else pdf_path(home, doc)
 
 
+SHORT_PDF = 3  # pages; a document this short has a contents list that the numbered-heading cut mistakes for headings
+_HEADING_LINE = re.compile(r"^(?P<n>\d+(?:\.\d+)*\.?|[A-Z](?:\.\d+)+\.?|[A-Z]\.)\s+(?P<title>[A-Z]\S.{0,78})$")
+_PAGE_NUMBER = re.compile(r"^(?:page\s+)?\d+(?:\s+of\s+\d+)?$", re.IGNORECASE)
+_CONTENTS = re.compile(r"^(?:table of )?contents$", re.IGNORECASE)
+
+
+def _heading_of(line: str) -> tuple[str, str] | None:
+    """(number, title) when a line is a numbered heading. A line that ends in a full stop or holds a semicolon is
+    a sentence or a reference's author list (`J. Hodges.`), not a heading."""
+    found = _HEADING_LINE.match(line)
+    if not found or found["title"].endswith(".") or ";" in found["title"]:
+        return None
+    return found["n"].rstrip("."), found["title"].strip()
+
+
+def _cut_short(lines: list[str]) -> list[tuple[str, str, list[str]]]:
+    """Sections of a short PDF from its lines: (number, title, body lines), the first with number "" for what
+    precedes the first heading. A heading line that appears again later (the contents list, whose rows the body
+    then repeats) is dropped as a row, and so is the line that opens the list."""
+    marks = [(i, _heading_of(line)) for i, line in enumerate(lines)]
+    seen: set[tuple[str, str]] = set()
+    rows: set[int] = set()
+    for i, mark in reversed(marks):
+        if mark is None:
+            continue
+        if mark in seen:
+            rows.add(i)
+        seen.add(mark)
+    out: list[tuple[str, str, list[str]]] = [("", "", [])]
+    for i, line in enumerate(lines):
+        mark = dict(marks)[i]
+        if i in rows or _CONTENTS.match(line):
+            continue
+        if mark is not None:
+            out.append((mark[0], mark[1], []))
+        else:
+            out[-1][2].append(line)
+    return out
+
+
+def _convert_short_pdf(data: bytes, path: Path) -> Extraction | None:
+    """A PDF of `SHORT_PDF` pages or fewer cut at its own numbered headings with the contents rows removed, or None
+    when that finds fewer than two headings (the caller keeps the general cut)."""
+    from primarysource.readers import pdf
+    from primarysource.readers.bookmarks import split_sentences
+
+    pages = [
+        [line.strip() for line in str(section["text"]).splitlines() if line.strip()]
+        for section in pdf.extract(data, path, pages_per_section=1)["sections"]
+    ]
+    # Running headers and footers: a line every page repeats, and a bare page number. A heading line is never one.
+    repeated = set.intersection(*(set(page) for page in pages)) if len(pages) > 1 else set()
+    lines = [
+        line
+        for page in pages
+        for line in page
+        if not _PAGE_NUMBER.match(line) and (line not in repeated or _heading_of(line))
+    ]
+    cut = _cut_short(lines)
+    if sum(1 for number, _, _ in cut if number) < 2:
+        return None
+    topics: list[Topic] = []
+    used: set[str] = set()
+    for number, title, body in cut:
+        sentences = split_sentences(" ".join(body))
+        if not number:
+            if sentences:
+                topics.append(
+                    Topic(_unique("front-matter", used), "Front matter", 1, "", ("# Front matter", *sentences))
+                )
+            continue
+        depth = number.count(".") + 1
+        heading = "#" * min(depth, 6) + " " + title
+        topics.append(
+            Topic(
+                _unique(_SLUG.sub("-", number).strip("-") or "section", used), title, depth, "", (heading, *sentences)
+            )
+        )
+    return Extraction(
+        "", tuple(topics), ("read from a PDF: figures and table columns are whatever the text layer gave",)
+    )
+
+
 def convert_pdf(data: bytes, path: Path) -> Extraction:
     """Read a PDF (the Alliance's only-PDF documents, a few pages of errata) into sections: its bookmarks if it has
     any, else its numbered headings. One block is one sentence, the unit the other PDF collections cite. Needs
-    `pypdf` (the `[fido]` extra); the page text comes from `pdftotext` when that is on PATH."""
+    `pypdf` (the `[fido]` extra); the page text comes from `pdftotext` when that is on PATH. A PDF of `SHORT_PDF`
+    pages or fewer is cut by `_cut_short` instead, which leaves out its contents rows."""
     from primarysource.readers import pdf
 
     found = pdf.extract(data, path, numbered=True)
+    if int(found["pages"]) <= SHORT_PDF:
+        short = _convert_short_pdf(data, path)
+        if short is not None:
+            return Extraction(str(found["title"]), short.topics, short.warnings)
     topics: list[Topic] = []
     used: set[str] = set()
     for section in found["sections"]:

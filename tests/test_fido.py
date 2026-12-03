@@ -555,6 +555,15 @@ def test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_fam
     assert "relaxed" in library.search("quokka nonexistentword", home=home)
 
 
+def test_a_superseded_version_ranks_after_the_current_one_for_the_same_text(home: Path) -> None:
+    docs = [
+        line.split("§")[0].removeprefix("fido:")
+        for line in library.search("frobnicateWidget", home=home).splitlines()
+        if line.startswith("fido:")
+    ]
+    assert docs.index("ctap-2.2") < docs.index("ctap-2.1")  # 2.1 is superseded by 2.2, the same text
+
+
 def test_an_index_section_never_outranks_the_section_that_defines_the_term(home: Path) -> None:
     hits = [
         line
@@ -567,6 +576,121 @@ def test_an_index_section_never_outranks_the_section_that_defines_the_term(home:
 
 def _named_factor(title: str, query: str) -> float:
     return library._named(index.Hit("d", "s", "t", title, "", 1.0), query)
+
+
+def test_search_can_leave_out_superseded_documents_and_names_a_status_that_is_not_current(home: Path) -> None:
+    everything = library.search("quokka", home=home)
+    assert everything.count("fido:ctap-") == 3
+    assert "fido:ctap-2.1§2.2#unfrobnicateWidget" in everything
+    assert any(
+        line.startswith("fido:ctap-2.1§2.2#") and line.endswith("  [proposed-standard, superseded by ctap-2.2]")
+        for line in everything.splitlines()
+    )
+    assert any(
+        line.startswith("fido:ctap-2.3.1§2.2#") and line.endswith("  [working-draft, ahead of ctap-2.2]")
+        for line in everything.splitlines()
+    )
+    assert not any(
+        line.startswith("fido:ctap-2.2§") and line.endswith("]") for line in everything.splitlines()
+    )  # the current Proposed Standard carries no label
+    current = library.search("quokka", current=True, home=home)
+    assert "fido:ctap-2.1" not in current and "fido:ctap-2.2§2.2" in current and "fido:ctap-2.3.1§2.2" in current
+    assert library.search("quokka", doc="ctap-2.1", current=True, home=home).strip() == "no matches"
+
+
+def _variant() -> bytes:
+    """Version 2.3.1 of the invented page: a section dropped, one renumbered (anchor kept), one added, text changed"""
+    text = fx.page(version="2.3.1").decode()
+    start = text.index('<h3 class="heading settled" data-level="2.2"')
+    end = text.index('<h2 class="heading settled" data-level="A"')
+    moved = (
+        text[start:end]
+        .replace('data-level="2.2"', 'data-level="2.3"')
+        .replace("2.2. ", "2.3. ")
+        .replace("undoes the quokka operation.", "undoes the quokka operation. It is fast.")
+    )
+    added = (
+        '<h3 class="heading settled" data-level="2.2" id="refrobWidget"><span class="secno">2.2. </span>'
+        '<span class="content">refrobWidget (0x03)</span></h3><p>A brand new invented command.</p>\n'
+    )
+    text = text[:start] + added + moved + text[end:]
+    text = text.replace("MUST check the zebra setting", "MUST check the walrus setting")
+    gone = text.index('<h2 class="heading settled" data-level="A"')
+    return (text[:gone] + text[text.index("</main>") :]).encode()
+
+
+@pytest.fixture
+def versions(tmp_path: Path) -> Path:
+    home = tmp_path / "versions"
+    site = _site()
+    site.pages[URL_231] = _variant()
+    fetcher = importer.new_fetcher(site, interval=0)
+    entries = importer.refresh_catalogue(home, fetcher)
+    importer.fetch_docs(importer.select(entries, ["ctap-2.2", "ctap-2.3.1"]), fetcher, home=home)
+    return home
+
+
+def test_compare_reports_sections_in_one_version_renumbered_and_changed(versions: Path) -> None:
+    text = library.compare("fido:ctap-2.2", "fido:ctap-2.3.1", versions)
+    rows = text.splitlines()
+    assert "only in a (1)" in rows and "only in b (1)" in rows and "renumbered (1)" in rows
+    assert "  fido:ctap-2.2§A#appendix-examples  Examples" in rows  # dropped, matched by its anchor
+    assert "  fido:ctap-2.3.1§2.2#refrobWidget  refrobWidget (0x03)" in rows  # a number reused by a new section
+    assert "  #unfrobnicateWidget  2.2 -> 2.3  unfrobnicateWidget (0x02)" in rows
+    assert any(r.endswith("unfrobnicateWidget (0x02)  +1 -1 blocks") for r in rows)  # the number alone is no change
+    assert any(
+        r.startswith("  fido:ctap-2.2§2.1.1#sctn-frob-alg -> fido:ctap-2.3.1§2.1.1#sctn-frob-alg") for r in rows
+    )
+    assert "warning: fido:ctap-2.3.1 is a working draft, not a Proposed Standard" in rows
+    assert "--- " not in text  # no unified diff for whole documents
+
+
+def test_compare_of_a_section_pair_adds_a_block_level_diff(versions: Path) -> None:
+    text = library.compare("fido:ctap-2.2#frobnicateWidget", "fido:ctap-2.3.1§2.1", versions)
+    assert "a: fido:ctap-2.2  " in text and "matched 2 sections" in text and "text differs (1)" in text
+    assert "--- fido:ctap-2.2§2.1#frobnicateWidget\n+++ fido:ctap-2.3.1§2.1#frobnicateWidget" in text
+    assert "- The gadget MUST check the zebra setting before it frobnicates." in text
+    assert "+ The gadget MUST check the walrus setting before it frobnicates." in text
+    moved = library.compare("fido:ctap-2.2#unfrobnicateWidget", "fido:ctap-2.3.1#unfrobnicateWidget", versions)
+    assert "renumbered (1)" in moved and "- This command undoes the quokka operation." in moved
+
+
+def test_compare_falls_back_to_the_printed_number_only_where_a_heading_has_no_anchor() -> None:
+    def topic(number: str, anchor: str) -> store.Topic:
+        return store.Topic(number, "T", 1, anchor, ("# T",))
+
+    old = (topic("1", ""), topic("2", "kept"), topic("3", "gone"), topic("4", "x"))
+    new = (topic("1", ""), topic("2", "kept"), topic("3", "fresh"), topic("4", ""))
+    pairs, only_old, only_new = library._match(old, new)
+    assert [(a.id, b.id) for a, b in pairs] == [("2", "2"), ("1", "1"), ("4", "4")]
+    assert [t.id for t in only_old] == ["3"] and [t.anchor for t in only_new] == ["fresh"]  # two anchors never merge
+
+
+def test_compare_limits_each_list_and_says_what_it_cut(versions: Path) -> None:
+    text = library.compare("fido:ctap-2.2", "fido:ctap-2.3.1", versions, limit=1)
+    assert "text differs (3)" in text and "partial: 2 more text differs not shown; raise limit" in text
+
+
+def test_compare_refuses_what_it_cannot_compare_and_names_the_remedy(versions: Path) -> None:
+    with pytest.raises(LibError, match="not one of each") as mixed:
+        library.compare("fido:ctap-2.2", "fido:ctap-2.3.1§2.1", versions)
+    assert "both" in mixed.value.hint
+    with pytest.raises(LibError, match="both refs name fido:ctap-2.2") as same:
+        library.compare("fido:ctap-2.2", "fido:ctap", versions)  # the bare family is the current 2.2
+    assert "fido_docs" in same.value.hint
+    with pytest.raises(LibError, match="no section"):
+        library.compare("fido:ctap-2.2§9.9", "fido:ctap-2.3.1§9.9", versions)
+
+
+def test_compare_refuses_two_different_families(tmp_path: Path) -> None:
+    home = tmp_path / "two"
+    site = _site()
+    fetcher = importer.new_fetcher(site, interval=0)
+    entries = importer.refresh_catalogue(home, fetcher)
+    importer.fetch_docs(importer.select(entries, ["ctap-2.2", "u2f-overview-1.0"]), fetcher, home=home)
+    with pytest.raises(LibError, match="different specifications") as different:
+        library.compare("fido:ctap-2.2", "fido:u2f-overview-1.0", home)
+    assert "two versions of one family" in different.value.hint
 
 
 def test_outline_cite_and_docs(home: Path) -> None:
@@ -623,17 +747,12 @@ def test_the_collection_is_registered() -> None:
     assert "fido" in registry.available()
 
 
-def test_the_mcp_tools_are_the_five_named_ones() -> None:
+def test_the_mcp_tools_are_the_six_named_ones() -> None:
     pytest.importorskip("mcp")
     from primarysource.fido import server
 
-    assert [t.__name__ for t in (server.read, server.search, server.outline, server.cite, server.docs)] == [
-        "read",
-        "search",
-        "outline",
-        "cite",
-        "docs",
-    ]
+    tools = (server.read, server.search, server.outline, server.cite, server.docs, server.compare)
+    assert [t.__name__ for t in tools] == ["read", "search", "outline", "cite", "docs", "compare"]
     assert "fido_read" in server._INSTRUCTIONS or "fido_search" in server._INSTRUCTIONS
 
 
@@ -658,8 +777,180 @@ def test_the_command_line(
     assert "imported  ctap-2.2" in capsys.readouterr().out
     assert main(["search", "quokka"]) == 0
     assert "fido:ctap-2.2§2.2" in capsys.readouterr().out
+    assert main(["search", "quokka", "--current"]) == 0
+    assert "fido:ctap-2.2§2.2" in capsys.readouterr().out
+    assert main(["compare", "fido:ctap-2.2", "fido:ctap-2.2"]) == 1
+    assert "both refs name" in capsys.readouterr().err
     assert main(["read", "fido:ctap#sctn-frob-alg"]) == 0
     assert "zebra" in capsys.readouterr().out
     assert main(["read", "fido:missing"]) == 1
     assert "error:" in capsys.readouterr().err
     assert main(["fetch", "nope"]) == 1
+
+
+# --- check ---------------------------------------------------------------------------------------------------
+
+_V24_ROW = (
+    "<p><strong>2.4 Proposed Standard: </strong>"
+    f'<a href="{fx.BASE}/fido-v2.4-ps-20261101/{CTAP}-v2.4-ps-20261101.html">'
+    "HTML</a><br />\n"
+)
+_V21_ROW = f'<p><strong>2.1 Proposed Standard: </strong><a href="{URL_21}">HTML</a><br />\n'
+
+
+def _newer(listing: str) -> list[catalogue.Entry]:
+    return catalogue.parse_listing(listing)
+
+
+def test_an_unchanged_listing_has_no_drift() -> None:
+    drift = importer.compare(_entries(), _entries(), ["ctap-2.2"])
+    assert not drift
+    assert importer.describe(drift) == "the listing matches the cached catalogue"
+
+
+def test_a_new_standard_is_reported_and_supersedes_what_is_imported() -> None:
+    marker = f'<p><strong>2.2 Proposed Standard: </strong><a href="{URL_22}">HTML</a>'
+    listing = fx.listing()
+    assert marker in listing
+    drift = importer.compare(_entries(), _newer(listing.replace(marker, _V24_ROW + marker)), ["ctap-2.2", "ctap-2.1"])
+    assert drift.added == ("ctap-2.4",) and not drift.removed and not drift.changed
+    assert ("ctap-2.2", "current", "superseded by ctap-2.4") in drift.lineage
+    assert ("ctap-2.1", "superseded by ctap-2.2", "superseded by ctap-2.2") not in drift.lineage
+    assert "new: ctap-2.4" in importer.describe(drift)
+
+
+def test_a_document_gone_from_the_listing_is_reported() -> None:
+    listing = fx.listing()
+    assert _V21_ROW in listing
+    drift = importer.compare(_entries(), _newer(listing.replace(_V21_ROW, "")), ["ctap-2.1"])
+    assert drift.removed == ("ctap-2.1",) and not drift.added
+    assert drift.lineage == (("ctap-2.1", "superseded by ctap-2.2", "not listed"),)
+
+
+def test_a_moved_address_stage_or_date_is_reported_field_by_field() -> None:
+    drift = importer.compare(_entries(), _newer(fx.listing().replace("ps-20250714", "ps-20250715")), ["ctap-2.2"])
+    assert not drift.added and not drift.removed and not drift.lineage
+    fields = dict(drift.changed)["ctap-2.2"]
+    assert any(f.startswith("date: 20250714 -> 20250715") for f in fields)
+    assert any(f.startswith("html: ") for f in fields)
+
+
+def test_check_reports_without_downloading_or_overwriting_and_update_writes_only_the_catalogue(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_FIDO_HOME", str(home))
+    marker = f'<p><strong>2.2 Proposed Standard: </strong><a href="{URL_22}">HTML</a>'
+    site = _site()
+    monkeypatch.setattr(
+        importer, "new_fetcher", lambda *a, **k: Fetcher(catalogue.HOSTS, site, min_interval=0, collection="fido")
+    )
+    before = (home / "catalogue.json").read_bytes()
+    assert main(["check"]) == 0
+    assert "matches" in capsys.readouterr().out
+    site.pages[catalogue.LISTING_URL] = fx.listing().replace(marker, _V24_ROW + marker).encode()
+    site.asked.clear()
+    assert main(["check"]) == 1
+    out = capsys.readouterr().out
+    assert "new: ctap-2.4" in out and "lineage of imported ctap-2.2: current -> superseded by ctap-2.4" in out
+    assert site.asked == [catalogue.LISTING_URL]  # one request, no document
+    assert (home / "catalogue.json").read_bytes() == before
+    assert main(["check", "--update"]) == 1
+    assert "catalogue updated" in capsys.readouterr().out
+    assert "ctap-2.4" in {e.doc_id for e in catalogue.read(home / "catalogue.json")}
+    assert main(["check"]) == 0
+    assert site.asked == [catalogue.LISTING_URL] * 3
+
+
+# --- presentation polish -------------------------------------------------------------------------------------
+
+
+def test_a_search_line_does_not_open_with_the_sections_own_heading(home: Path) -> None:
+    line = next(x for x in library.search("quokka", home=home).splitlines() if x.startswith("fido:ctap-2.2§2.2"))
+    assert line.endswith(": This command undoes the quokka operation.") and "###" not in line
+    # a snippet that is only the heading is left whole rather than emptied
+    topic = store.Topic("9", "Name", 1, "", ("# 9 Name", "text"))
+    assert library._snippet("# 9 Name", topic) == "# 9 Name"
+    assert library._snippet("# 9 Name text more", topic) == "text more"
+    assert library._snippet("some ... # 9 Name", topic) == "some ... # 9 Name"
+
+
+BIBLIO_PAGE = (
+    "<html><head><title>Gadget</title></head><body><h2>1. Scope</h2>"
+    "<p>See <a href='#biblio-widget'>[Widget]</a>, [<a href='#bib-FROB'>FROB</a>] and "
+    "<a href='https://example.test/x'>[Plain]</a>.</p>"
+    "<figure><img src='layout.png' alt='Frame   layout of the gadget'><figcaption>Fig. 1 Frame</figcaption></figure>"
+    "<figure><img src='x.png'><figcaption>Fig. 2 Bare</figcaption></figure>"
+    "<pre>[[Widget]](#biblio-widget)</pre></body></html>"
+)
+
+
+def test_a_bibliography_link_reads_as_its_bracketed_name_and_code_is_untouched() -> None:
+    blocks = [b for t in store.convert(BIBLIO_PAGE).topics for b in t.blocks]
+    assert any(b.startswith("See [Widget], [FROB] and ") for b in blocks)
+    assert not any("](#biblio-widget)" in b for b in blocks if not b.startswith("```"))
+    assert "```\n[[Widget]](#biblio-widget)\n```" in blocks  # a code block is character for character
+    assert any("example.test/x" in b for b in blocks)  # an ordinary link keeps its address
+
+
+def test_a_figure_with_alt_text_gets_a_marker_before_its_caption() -> None:
+    blocks = [b for t in store.convert(BIBLIO_PAGE).topics for b in t.blocks]
+    at = blocks.index("[figure: Frame layout of the gadget]")
+    assert blocks[at + 1] == "Fig. 1 Frame"
+    assert "[image]" in blocks and "[figure: ]" not in blocks  # no alt text: nothing invented
+
+
+def _short_pdf() -> bytes:
+    from pdffixture import make_pdf
+
+    return make_pdf(
+        [
+            [
+                "Invented Errata",
+                "Status of this note.",
+                "Contents",
+                "1. Notation",
+                "2. Gadget Errata",
+                "2.1 Registry",
+            ],
+            [
+                "1. Notation",
+                "Names are written as code.",
+                "2. Gadget Errata",
+                "This section is normative.",
+                "2.1 Registry",
+                "The registry names a gadget twice. Remove the second name.",
+                "A. References",
+                "[QUUX] An invented entry.",
+            ],
+        ],
+        [],
+        title="",
+    )
+
+
+def test_a_short_pdf_drops_its_contents_rows_and_keeps_each_clause_under_its_number(tmp_path: Path) -> None:
+    pytest.importorskip("pypdf")
+    path = tmp_path / "e.pdf"
+    path.write_bytes(_short_pdf())
+    found = store.convert_pdf(path.read_bytes(), path)
+    assert [t.id for t in found.topics] == ["front-matter", "1", "2", "2.1", "A"]
+    by_id = {t.id: t for t in found.topics}
+    assert not any("Notation" in b for b in by_id["front-matter"].blocks)  # the contents rows are gone
+    assert "Remove the second name." in by_id["2.1"].blocks
+    assert by_id["2.1"].depth == 2 and by_id["2.1"].blocks[0] == "## Registry"
+    assert by_id["1"].blocks[1] == "Names are written as code."
+
+
+def test_the_module_runs_from_the_command_line(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    import sys
+
+    done = subprocess.run(
+        [sys.executable, "-m", "primarysource.fido.cli", "docs"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PRIMARYSOURCE_FIDO_HOME": str(tmp_path)},
+        check=False,
+    )
+    assert done.returncode == 0 and "nothing imported" in done.stdout
