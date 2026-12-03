@@ -22,6 +22,7 @@ class Corpus(_shared.Corpus):
             documents,
             defaults or {},
             SPEC.alias,
+            pin=SPEC.pin,
             fetch_command=SPEC.fetch_command,
             index_command=SPEC.index_command,
             prefix=f"{SPEC.name}_",

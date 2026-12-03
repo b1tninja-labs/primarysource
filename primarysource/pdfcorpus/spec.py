@@ -7,6 +7,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from primarysource.pdfcorpus.models import Document
+
 
 @dataclass(frozen=True)
 class CorpusSpec:
@@ -30,6 +32,10 @@ class CorpusSpec:
     cite_example: str
     read_defaults: Callable[[Path], Mapping[str, str]] | None = None
     alias: Callable[[str], str] | None = None
+    pin: Callable[[str, tuple[Document, ...], Mapping[str, str]], Document | None] | None = None
+    """Picks one document by an edition named in the query ("800-53 rev 4"): given the normalised reference, the
+    corpus's documents and its defaults, the document, None when the reference names no edition, or a `LibError`
+    when it names one the corpus does not hold."""
     index_command: str = ""
     ref_prefix: str = ""
     """A prefix a ref may carry and the tools drop (`gm:` in `gm:mode6-can§01-02`); empty for none."""

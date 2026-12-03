@@ -54,6 +54,8 @@ def resolve_doc(corpus: Corpus, doc: str) -> Document:
             for d in corpus.documents:
                 if d.doc_id == wanted:
                     return d
+    if corpus.pin is not None and (pinned := corpus.pin(key, corpus.documents, corpus.defaults)) is not None:
+        return pinned
     known = ", ".join(d.doc_id for d in corpus.documents) or "none"
     raise ToolError(f"unknown document {doc!r} (known doc_ids: {known})", f"{corpus.tool('search')}('<words>')")
 
