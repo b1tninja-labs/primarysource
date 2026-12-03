@@ -283,11 +283,13 @@ def cmd_links(args: argparse.Namespace) -> int:
 
 def cmd_grep(args: argparse.Namespace) -> int:
     edition = sources.resolve(args.edition)
-    hits, more = index.grep(edition, args.pattern, start=args.start, max_tokens=args.max_tokens)
+    hits, more, partial = index.grep(edition, args.pattern, start=args.start, max_tokens=args.max_tokens)
     for hit in hits:
         print(f"{index.citation(edition, hit.number)}\n    {hit.excerpt}\n")
     if more is not None:
         print(f"[cut by --max-tokens; continue with --start {more}, or narrow the pattern]", file=sys.stderr)
+    if partial:
+        print(f"[partial: {partial}]", file=sys.stderr)
     return 0 if hits else 1
 
 

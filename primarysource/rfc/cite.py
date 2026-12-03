@@ -20,8 +20,11 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
+
+from primarysource.cite import Citation, render_citation
 
 from . import query as q
 from .index import search as _s
@@ -151,18 +154,23 @@ def cite(conn: sqlite3.Connection, doc_id: str, section: str | None = None,
     title = meta.get("title") or ""
     date = (meta.get("pub_date") or "")[:7]
     url = q.anchor_url(meta, sp.get("frag") or "", q.resolve(conn, doc_id))
-    secpart = f" \u00a7{sec}" + (f' "{sp["sec_title"]}"'
-                                 if sp.get("sec_title") else "")
-    linepart = (f" lines {sp['start_line']}-{sp['end_line']}" if lines else "")
     status = meta.get("current_status") or meta.get("status") or ""
     successor = ", ".join(meta["relations"].get("obsoleted_by", []))
-    state = "current" if meta["is_current"] else \
-        f"OBSOLETE by {successor or 'unknown'}"
+    record = Citation(
+        label=label(doc_id),
+        section=sec,
+        section_title=sp.get("sec_title", ""),
+        lines=(sp["start_line"], sp["end_line"]) if lines else None,
+        title=title,
+        date=date,
+        status=status,
+        current=bool(meta["is_current"]),
+        successor=successor,
+        url=url,
+    )
 
-    if style == "short":
-        return f"{label(doc_id)}{secpart}{linepart}"
-    if style == "markdown":
-        return f"[{label(doc_id)}{secpart}{linepart}]({url})"
+    if style in ("short", "markdown"):
+        return render_citation(record, style)
     if style == "bibtex":
         num = re.sub(r"\D", "", doc_id)
         series = ("Request for Comments" if doc_id.startswith("RFC")
@@ -191,14 +199,7 @@ def cite(conn: sqlite3.Connection, doc_id: str, section: str | None = None,
     if mirror_root is not None and (sec or lines):
         body, _ = span_text(conn, doc_id, mirror_root=mirror_root,
                             section=section, lines=lines)
-        sha = f" | span sha256:{q.span_hash(body)}"
-    tail = (f"{label(doc_id)}{secpart}{linepart} — {title} ({date}, "
-            f"{status}, {state})\n{url} | "
-            f"{errata_note(conn, doc_id, sec)}{sha}")
-    if style == "comment":
-        return "\n".join(("# " + ln) if ln else "#" for ln in tail.split("\n"))
-    if not meta["is_current"]:
-        tail += (f"\nWARNING: {label(doc_id)} is obsolete"
-                 + (f"; cite {successor} instead" if successor else ""))
-    return tail
-
+        sha = q.span_hash(body)
+    record = replace(record, note=errata_note(conn, doc_id, sec),
+                     span=f"sha256:{sha}" if sha else "")
+    return render_citation(record, "comment" if style == "comment" else "verbose")

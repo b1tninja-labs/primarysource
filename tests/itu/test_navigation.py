@@ -118,11 +118,11 @@ def test_links_reports_unresolved_clause_numbers(home: Path, monkeypatch: pytest
 
 
 def test_grep_is_budgeted_and_says_when_it_stopped(home: Path) -> None:
-    hits, more = index.grep(SYNTHETIC, "gadget", max_tokens=10)
+    hits, more, _partial = index.grep(SYNTHETIC, "gadget", max_tokens=10)
     assert len(hits) == 1 and more == 1, "the budget stopped it, and next is where the rest starts"
-    rest, more = index.grep(SYNTHETIC, "gadget", start=1, max_tokens=10)
+    rest, more, _partial = index.grep(SYNTHETIC, "gadget", start=1, max_tokens=10)
     assert [h.number for h in rest] == ["1.2"] and more == 2
-    hits, more = index.grep(SYNTHETIC, "gadget", max_tokens=5000)
+    hits, more, _partial = index.grep(SYNTHETIC, "gadget", max_tokens=5000)
     assert len(hits) == 3 and more is None
 
 
