@@ -68,3 +68,77 @@ def test_indexing_starts_at_the_first_dash_one_control() -> None:
     sections = split_control_sections(text)
     assert [s.id for s in sections] == ["ac-1", "au-4"]
     assert sections[1].heading == "AUDIT LOG STORAGE CAPACITY"
+
+
+# --- ids and titles taken from an OSCAL catalogue (invented text) ---------------------------------------
+
+REQUIREMENTS = [
+    ("03.01", "Access Control"),
+    ("03.01.01", "Account Management"),
+    ("03.01.02", "Access Enforcement of Remote Sessions"),
+    ("03.99.01", "Printed Only In The Catalogue"),
+]
+HDR = "This publication is available free of charge from: https://doi.org/10.6028/NIST.SP.800-999  "
+
+
+def test_without_a_catalogue_requirement_ids_index_nothing() -> None:
+    text = "03.01.01  Account Management\nprose\n03.01.02  Access Enforcement of Remote Sessions\n"
+    assert split_control_sections(text) == ()
+
+
+def test_a_catalogue_locates_ids_the_pattern_cannot_read() -> None:
+    text = "\n".join(
+        [
+            "Contents",
+            "03.01.01  Account Management ........................ 4",
+            "03.01.02  Access Enforcement of Remote Sessions   5",
+            "",
+            "03.01 Access Control",
+            "intro prose",
+            "03.01.01  Account Management",
+            "body",
+            "See 03.01.02 for remote sessions.",
+            HDR + "03.01.02",
+            "Access Enforcement of Remote Sessions",
+            "body two",
+        ]
+    )
+    got = split_control_sections(text, REQUIREMENTS)
+    assert [(s.id, s.start_line, s.end_line) for s in got] == [
+        ("03.01", 5, 6),
+        ("03.01.01", 7, 9),
+        ("03.01.02", 10, 12),
+    ]
+    assert got[2].heading == "Access Enforcement of Remote Sessions"
+
+
+def test_the_catalogue_title_replaces_a_title_the_pdf_cut_short() -> None:
+    text = "AC-1 POLICY AND PROCEDURES\nbody\nAC-2 ACCOUNT\nMANAGEMENT AND MORE\nbody\n"
+    catalogue = [("ac-1", "Policy and Procedures"), ("ac-2", "Account Management and More")]
+    got = split_control_sections(text, catalogue)
+    assert [(s.id, s.heading, s.start_line) for s in got] == [
+        ("ac-1", "Policy and Procedures", 1),
+        ("ac-2", "Account Management and More", 3),
+    ]
+
+
+def test_a_title_in_parentheses_is_read_by_the_pattern() -> None:
+    text = "AC-1 POLICY AND PROCEDURES (ORGANIZATION-LEVEL)\nbody\n"
+    assert split_control_sections(text)[0].heading == "POLICY AND PROCEDURES (ORGANIZATION-LEVEL)"
+
+
+def test_task_ids_with_a_dot_for_the_dash_and_enhancements_printed_in_parentheses() -> None:
+    text = "PO.1.1 Define Security Requirements\nbody\nAC-2(1) Automated Management\nbody\n"
+    catalogue = [
+        ("po-1.1", "Define Security Requirements"),
+        ("ac-2", "Account Management"),
+        ("ac-2.1", "Automated Management"),
+    ]
+    got = split_control_sections(text, catalogue)
+    assert [s.id for s in got] == ["po-1.1", "ac-2.1"]
+
+
+def test_an_id_the_text_does_not_print_is_skipped_and_prose_mentions_are_not_headings() -> None:
+    text = "03.01.01  Account Management\nbody mentioning 03.99.01 Printed Only In The Catalogue\n"
+    got = split_control_sections(text, REQUIREMENTS)
+    assert [s.id for s in got] == ["03.01.01"]

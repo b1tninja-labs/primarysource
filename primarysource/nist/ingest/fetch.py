@@ -22,10 +22,11 @@ from primarysource.nist.ingest.extract import (
     split_sections,
 )
 from primarysource.nist.ingest.controls import split_control_sections
+from primarysource.nist.ingest.oscal import DOC_ID_SUFFIX, OscalError, catalog_controls, parse_catalog
 from primarysource.nist.ingest.prose_layouts import detect_layout, split_for_layout
 from primarysource.nist.ingest.index import read_index, sha256_bytes, sha256_file, write_index
 from primarysource.nist.ingest.sources import Source, SourcesError, load_sources
-from primarysource.nist.models import Document
+from primarysource.nist.models import Document, Section
 from primarysource.nist.spec import SPEC
 from primarysource.pdfcorpus.fts import build_after_fetch
 
@@ -97,19 +98,57 @@ def obtain_pdf(
     return digest
 
 
+def oscal_catalogue(corpus: Path, doc_id: str) -> list[tuple[str, str]] | None:
+    """(id, title) of the controls in ``corpus/<doc_id>-oscal.xml`` when it was fetched, else None.
+
+    ``primarysource nist oscal`` writes that file; a PDF fetched before it simply gets the scan alone, and
+    fetching the PDF again afterwards adds the OSCAL ids and titles.
+    """
+    path = corpus / f"{doc_id}{DOC_ID_SUFFIX}.xml"
+    if not path.is_file():
+        return None
+    try:
+        return catalog_controls(parse_catalog(path.read_bytes()))
+    except (OscalError, OSError):
+        return None
+
+
+def coverage(sections: Sequence[Section]) -> tuple[int, int]:
+    """How much structure a split recovered: (top-level sections, all sections).
+
+    Both splitters accept a heading only as the next child of a parent already seen, so every section either
+    one reports is a real step down a numbered outline. More chapters means more of the document is reachable
+    by number, and the total breaks a tie.
+    """
+    top = sum(1 for s in sections if "." not in s.id and "-" not in s.id)
+    return top, len(sections)
+
+
+def split_prose(text: str) -> tuple[Section, ...]:
+    """Split a prose document with the generic splitter and with the best layout, and keep the better.
+
+    The layout result replaces the generic one only when its ``coverage`` is strictly greater, so a document the
+    generic splitter reads well is never changed, and a tie stays generic. The generic splitter can find three
+    or more sections and still miss most of a document (chapters glued behind a running header, sp800-128), which
+    a "fewer than three" test never noticed.
+    """
+    generic = tuple(split_sections(text))
+    layout = detect_layout(text)
+    if layout is None:
+        return generic
+    alternative = split_for_layout(text, layout)
+    return alternative if coverage(alternative) > coverage(generic) else generic
+
+
 def build_document(source: Source, corpus: Path, digest: str) -> Document:
     """Extract text for ``source`` into the corpus and return its index entry."""
     text = extract_text(corpus / f"{source.doc_id}.pdf")
     text_name = f"{source.doc_id}.txt"
     (corpus / text_name).write_text(text, encoding="utf-8", newline="")
     if source.splitter == "controls":
-        sections = split_control_sections(text)
+        sections = split_control_sections(text, oscal_catalogue(corpus, source.doc_id))
     else:
-        sections = split_sections(text)
-        # Prose layouts the generic splitter cannot read (heading glued to a page header, "SECTION 1:",
-        # "CHAPTER ONE"). Used only when the generic splitter finds fewer than three sections.
-        if len(sections) < 3 and (layout := detect_layout(text)):
-            sections = split_for_layout(text, layout)
+        sections = split_prose(text)
     return Document(
         doc_id=source.doc_id,
         number=source.number,

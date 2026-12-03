@@ -38,6 +38,7 @@ class Corpus:
     documents: tuple[Document, ...]
     defaults: Mapping[str, str] = dataclasses.field(default_factory=dict)
     alias: Callable[[str], str] | None = None
+    pin: Callable[[str, tuple[Document, ...], Mapping[str, str]], Document | None] | None = None
     fetch_command: str = ""
     index_command: str = ""
     prefix: str = ""
@@ -159,6 +160,7 @@ def load_corpus(spec: CorpusSpec, root: Path | None = None) -> Corpus:
         documents=documents,
         defaults=defaults,
         alias=spec.alias,
+        pin=spec.pin,
         fetch_command=fetch,
         index_command=spec.index_command or fetch,
         prefix=f"{spec.name}_",

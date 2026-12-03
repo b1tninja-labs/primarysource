@@ -104,3 +104,46 @@ def test_baseline_and_framework_aliases_are_defaults() -> None:
         framework="CSF",
     )
     assert compute_defaults([low, csf]) == {"800-53 low": "sp800-53r5-low-oscal", "csf": "csf2-oscal"}
+
+
+def test_a_framework_name_with_its_version_resolves() -> None:
+    from primarysource.nist.ingest.status import compute_defaults, version_names
+    from primarysource.nist.spec import publication_name
+
+    csf = DocumentStatus(
+        doc_id="csf2-oscal",
+        csrc_number=None,
+        csrc_status=None,
+        csrc_current=False,
+        latest_release=None,
+        pdf_marked_draft=None,
+        oscal_status="final",
+        framework="CSF",
+        version="2.0.0",
+    )
+    defaults = compute_defaults([csf])
+    assert defaults == {"csf": "csf2-oscal", "csf 2.0": "csf2-oscal", "csf 2": "csf2-oscal"}
+    for written in ("nist csf 2.0", "csf v2.0", "csf version 2.0", "nist csf 2"):
+        assert defaults[publication_name(written)] == "csf2-oscal"
+    assert "csf 1.1" not in defaults
+    assert version_names("2.1.3") == ["2.1"]
+    assert version_names("draft") == []
+
+
+def test_a_bare_framework_version_resolves_through_the_server() -> None:
+    from pathlib import Path
+
+    import pytest
+
+    from primarysource.nist.models import Document
+    from primarysource.nist.server.corpus import Corpus
+    from primarysource.nist.server.tools import ToolError, resolve_doc
+
+    doc = Document(
+        "csf2-oscal", "NIST CSF 2.0 (OSCAL)", "t", "2024-02", "final", "https://x.invalid/", "0" * 64, "a.txt", ()
+    )
+    corpus = Corpus(Path("."), (doc,), {"csf": "csf2-oscal", "csf 2.0": "csf2-oscal"})
+    assert resolve_doc(corpus, "CSF 2.0").doc_id == "csf2-oscal"
+    assert resolve_doc(corpus, "NIST CSF v2.0").doc_id == "csf2-oscal"
+    with pytest.raises(ToolError):
+        resolve_doc(corpus, "CSF 1.1")

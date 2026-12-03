@@ -26,7 +26,8 @@ def test_spec_names_this_collection() -> None:
 
 def test_tool_surface() -> None:
     names = {t.name for t in asyncio.run(server_mcp.mcp.list_tools())}
-    assert names == {"search", "read", "outline", "info", "cite"}
+    # The five corpus tools, and `status` (ns.status_served), which reads the packaged CSRC listing instead.
+    assert names == {"search", "read", "outline", "info", "cite", "status"}
 
 
 def test_server_reads_the_corpus_named_by_the_env_var(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -51,6 +51,7 @@ class DocumentStatus:
     oscal_status: str | None  # the catalogue's own publication-status prop, lowercased; None when absent
     framework: str | None = None  # the catalogue's framework-identifier prop, lowercased ("csf")
     variant: str | None = None  # a baseline profile's name ("low"), None for the main catalogue
+    version: str | None = None  # the catalogue's own metadata version ("2.0.0"), for "csf 2.0"
 
 
 _VARIANT = re.compile(r"^sp\d+-\d+[a-z]?(?:r\d+)?-([a-z]+)-oscal$")
@@ -121,6 +122,31 @@ def oscal_publication_status(root: ET.Element) -> str | None:
     return oscal_prop(root, "publication-status")
 
 
+def oscal_version(root: ET.Element) -> str | None:
+    """The catalogue's own ``metadata/version``, or None."""
+    text = (root.findtext(f"{OSCAL_NS}metadata/{OSCAL_NS}version") or "").strip()
+    return text or None
+
+
+def version_names(version: str) -> list[str]:
+    """The ways a framework's version is written after its name: ``2.0.0`` -> ``2.0`` and ``2``.
+
+    Only the leading numeric components count; a patch of zero is dropped, and so is a minor of zero for the
+    bare major, so "csf 2" and "csf 2.0" both name version 2.0 and "csf 1.1" names nothing here.
+    """
+    parts = re.match(r"^\d+(?:\.\d+)*", version.strip())
+    if parts is None:
+        return []
+    numbers = parts.group(0).split(".")
+    if len(numbers) == 1:
+        numbers.append("0")
+    major, minor = numbers[0], numbers[1]
+    names = [f"{major}.{minor}"]
+    if minor == "0":
+        names.append(major)
+    return names
+
+
 def latest_release(root: ET.Element) -> Release | None:
     releases = oscal_releases(root)
     return releases[-1] if releases else None
@@ -143,11 +169,13 @@ def document_status(
     release = None
     oscal_status = None
     framework = None
+    version = None
     if oscal_path is not None:
         root = ET.parse(oscal_path).getroot()
         release = latest_release(root)
         oscal_status = oscal_publication_status(root)
         framework = oscal_prop(root, "framework-identifier")
+        version = oscal_version(root)
     variant = _VARIANT.match(doc_id)
     return DocumentStatus(
         doc_id=doc_id,
@@ -159,6 +187,7 @@ def document_status(
         oscal_status=oscal_status,
         framework=framework,
         variant=variant.group(1) if variant else None,
+        version=version,
     )
 
 
@@ -176,7 +205,12 @@ def compute_defaults(statuses: Iterable[DocumentStatus]) -> dict[str, str]:
     # A document with no CSRC number (CSF 2.0, a CSWP) is named by its framework, and is its own default.
     for s in statuses:
         if s.csrc_number is None and s.oscal_status == "final":
-            mapping.setdefault((s.framework or s.doc_id).lower(), s.doc_id)
+            name = (s.framework or s.doc_id).lower()
+            mapping.setdefault(name, s.doc_id)
+            # "csf 2.0" names this document; "csf" alone is whichever is first, and a version never stated
+            # here (csf 1.1) stays unknown rather than resolving to a different edition.
+            for written in version_names(s.version) if s.version and s.framework else []:
+                mapping.setdefault(f"{name} {written}", s.doc_id)
     return dict(sorted(mapping.items()))
 
 
