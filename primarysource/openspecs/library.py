@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Sequence
 from pathlib import Path
 
 from primarysource import budget, cursor
@@ -130,18 +131,44 @@ def search(query: str, home: Path | None = None, *, doc: str | None = None, limi
 
 
 def cite(ref: str, home: Path | None = None) -> str:
-    """The citation for one block, and the sha256 prefix of that exact text."""
+    """The citation for one block, and the sha256 prefix of that exact text. A section ref without `¶n` cites the
+    section's first body block, skipping empty blocks and the block that only repeats the section title, and the
+    `cite:` line says which block that was."""
     home = home or default_home()
     parsed = parse_ref(ref)
-    if not parsed.doc or not parsed.section or parsed.para is None:
-        raise LibError(f"cite names one block: {ref!r}", "use a ref such as MS-SMB2§2.2.1¶1")
+    if not parsed.doc or not parsed.section:
+        raise LibError(f"cite needs a section: {ref!r}", "use a ref such as MS-SMB2§2.2.1¶1")
     page = _page(home, parsed.doc, parsed.section)
     blocks = _blocks(home, page)
-    if parsed.para > len(blocks):
+    para = parsed.para
+    if para is None:
+        para = _first_body(page, blocks)
+        if para is None:
+            raise LibError(
+                f"{_ref(page)} has no body paragraph to cite",
+                f"cite a section with text, or see {_ref(page)}¶1 if it has blocks"
+                if blocks
+                else f"the stored page is empty; run {SYNC} --only {page.doc}",
+            )
+    elif para > len(blocks):
         raise LibError(f"{_ref(page)} has {len(blocks)} blocks", f"use ¶1 to ¶{len(blocks)}" if blocks else "")
-    text = blocks[parsed.para - 1]
-    named = f"{_ref(page)}¶{parsed.para}"
+    text = blocks[para - 1]
+    named = f"{_ref(page)}¶{para}"
     return render(text, {"cite": named, "unit": "block", "span": span_hash(text)})
+
+
+def _first_body(page: Page, blocks: Sequence[str]) -> int | None:
+    """The 1-based number of the first block with text that is not just the section's own title."""
+    titles = {_squash(page.title), _squash(f"{page.section} {page.title}")}
+    for number, block in enumerate(blocks, 1):
+        flat = _squash(block)
+        if flat and flat not in titles:
+            return number
+    return None
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split()).casefold()
 
 
 def build_index(home: Path | None = None) -> int:
