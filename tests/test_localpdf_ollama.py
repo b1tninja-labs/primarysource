@@ -66,6 +66,39 @@ def test_vectors_build_status_and_a_hybrid_search(
         hybrid = capsys.readouterr().out
     assert "gasket" in hybrid.lower()
     assert "warning:" not in hybrid
+    assert "engine: hybrid fake-embed" in hybrid.splitlines()
+
+
+def test_a_hybrid_search_says_which_engine_answered(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["can", "import"]) == 0
+    with serve() as fake:
+        monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", fake.url)
+        assert cli.main(["can", "vectors", "build", "--model", "fake-embed"]) == 0
+        capsys.readouterr()
+        assert cli.main(["can", "search", "gasket", "--hybrid"]) == 0
+        lines = capsys.readouterr().out.splitlines()
+    assert lines.count("engine: hybrid fake-embed") == 1
+    assert not any(line.startswith("warning:") for line in lines)
+
+
+def test_a_plain_search_has_no_engine_line(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["can", "import"]) == 0
+    capsys.readouterr()
+    assert cli.main(["can", "search", "gasket"]) == 0
+    assert "engine:" not in capsys.readouterr().out
+
+
+def test_a_fallback_says_keyword_with_its_warning(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["can", "import"]) == 0
+    capsys.readouterr()
+    assert cli.main(["can", "search", "gasket", "--hybrid"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "engine: keyword (hybrid unavailable)" in lines
+    assert lines.index("engine: keyword (hybrid unavailable)") < next(
+        n for n, line in enumerate(lines) if line.startswith("warning: searched by keyword only")
+    )
 
 
 def test_a_hybrid_search_without_vectors_returns_the_keyword_result_with_a_warning(

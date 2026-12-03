@@ -207,7 +207,7 @@ def search(
         raise LibError(exc.message, "", spec.rebuild_command) from exc
     if hybrid is None:
         hybrid = (environ if environ is not None else os.environ).get(HYBRID_VARIABLE, "").lower() in _TRUE
-    note = ""
+    note = engine = ""
     try:
         if hybrid:
             from primarysource import vectors
@@ -222,6 +222,7 @@ def search(
                 limit=SEARCH_WINDOW,
             )
             found, note = mixed.result, (f"searched by keyword only: {mixed.note}" if mixed.note else "")
+            engine = f"hybrid {mixed.model}" if mixed.engine == "hybrid" else "keyword (hybrid unavailable)"
         else:
             found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
     finally:
@@ -233,7 +234,12 @@ def search(
     lines = [
         f"{spec.name}:{hit.doc_id}§{hit.section_id}  {hit.title}: {' '.join(hit.snippet.split())}" for hit in shown
     ]
-    footer = {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else "", "warning": note}
+    footer = {
+        "next": nxt,
+        "relaxed": "only some query words matched" if found.relaxed else "",
+        "engine": engine,
+        "warning": note,
+    }
     return render("\n".join(lines), footer)
 
 

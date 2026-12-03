@@ -297,11 +297,13 @@ def fuse(rankings: Sequence[Sequence[Any]], weights: Sequence[float], k: int = R
 
 @dataclass(frozen=True, slots=True)
 class HybridResult:
-    """`engine` is `hybrid` when vectors voted and `keyword` when they did not; then `note` says why, in one line."""
+    """`engine` is `hybrid` when vectors voted (`model` names the embedding model) and `keyword` when they did
+    not; then `note` says why, in one line."""
 
     result: index.SearchResult
     engine: str
     note: str = ""
+    model: str = ""
 
 
 _QUOTED = re.compile(r'(?<!\w)"[^"]+"(?!\w)')
@@ -349,7 +351,8 @@ def search(
             )
     page = tuple(hits[start : start + limit])
     more = len(hits) > start + limit
-    return HybridResult(index.SearchResult(page, keyword.relaxed, start + len(page) if more else None), "hybrid")
+    found = index.SearchResult(page, keyword.relaxed, start + len(page) if more else None)
+    return HybridResult(found, "hybrid", model=sidecar.model)
 
 
 def _dense_only(conn: sqlite3.Connection, key: tuple[str, str]) -> index.Hit | None:
