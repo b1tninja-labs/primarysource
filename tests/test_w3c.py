@@ -852,3 +852,110 @@ def test_a_search_hit_names_the_sections_anchor_when_it_differs_from_its_id(home
     lines = [line for line in library.search("sprocket").splitlines() if line.startswith("w3c:")]
     numbered = next(line for line in lines if line.startswith("w3c:widgets-2§1.1"))
     assert " #terms [recommendation]: " in numbered
+
+
+def test_a_syntax_box_written_with_line_breaks_inside_code_keeps_its_lines_and_indentation() -> None:
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Syntax</h2>"
+        "<p><code>&lt;xsl:element<br>&nbsp;&nbsp;<b>name</b> = { qname }<br>&nbsp;&nbsp;use = string&gt;</code></p>"
+        "<p>Plain <code>inline</code> code stays inline.</p>"
+    )
+    blocks = [b for p in extract.extract(page).parts for b in p.blocks]
+    assert blocks[0] == "```\n<xsl:element\n  name = { qname }\n  use = string>\n```"
+    assert blocks[1] == "Plain `inline` code stays inline."
+
+
+def test_a_pre_with_a_line_break_after_the_tag_and_before_the_end_has_no_blank_first_or_last_line() -> None:
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Contents</h2>"
+        "<pre>\r\nEMPTY\r\n</pre><pre>  two\r\n  lines\r\n</pre>"
+    )
+    blocks = [b for p in extract.extract(page).parts for b in p.blocks]
+    assert blocks == ["```\nEMPTY\n```", "```\n  two\n  lines\n```"]
+
+
+def test_a_table_of_previous_next_and_top_links_is_dropped_but_a_data_table_is_kept() -> None:
+    nav = (
+        '<table><tr><td><a href="s1.html">Previous</a></td><td><a href="#Top">Top</a></td>'
+        '<td><a href="s3.html">Next</a></td></tr></table>'
+    )
+    data = '<table><tr><th>Name</th><th>Next</th></tr><tr><td><a href="x.html">Alpha</a></td><td>2</td></tr></table>'
+    page = f"<html><head><title>T</title><body><h2 id=a>1. Intro</h2><p>Text.</p>{nav}{data}"
+    blocks = [b for p in extract.extract(page).parts for b in p.blocks]
+    assert blocks == ["Text.", "| Name | Next |\n| --- | --- |\n| [Alpha](x.html) | 2 |"]
+    assert extract.is_navigation("| [Next](a.html) | [Top](#t) |\n| --- | --- |")
+    assert not extract.is_navigation("| [Next steps](a.html) |\n| --- |")
+
+
+# --- findings of the audits ------------------------------------------------------------------------------------
+
+
+def test_respec_idl_label_and_issue_backlinks_are_page_furniture() -> None:
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Types</h2>"
+        '<pre class="idl"><span class="idlHeader">WebIDL</span>interface Thing {};</pre>'
+        '<p>Open question <a href="#issue-1">↵</a> and <a href="#issue-2">&crarr;</a> here.</p>'
+    )
+    blocks = [b for p in extract.extract(page).parts for b in p.blocks]
+    assert blocks[0] == "```\ninterface Thing {};\n```"
+    assert "↵" not in blocks[1] and "↵" not in blocks[1] and blocks[1].startswith("Open question")
+
+
+def test_a_term_whose_id_is_a_whole_sentence_gets_a_short_title_and_keeps_the_sentence() -> None:
+    sentence = (
+        "If `options.mediation` is `conditional` and the user interacts with an `input` or `textarea` form control "
+        'with an `autocomplete` attribute whose non-autofill credential type is `"webauthn"`,'
+    )
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Steps</h2><dl>"
+        f'<dt id="step-conditional">{sentence}</dt><dd>Then do the thing.</dd></dl>'
+    )
+    found = extract.extract(page)
+    step = next(p for p in found.parts if p.anchor == "step-conditional")
+    assert len(step.title) <= extract.MAX_TERM_TITLE and step.title.endswith("…") and not step.title.endswith(",…")
+    assert step.blocks[0] == sentence and "Then do the thing." in step.blocks
+
+
+def test_a_bibliography_entry_ranks_below_the_section_it_only_cites(tmp_path: Path, web: fx.FakeW3C) -> None:
+    uri = "https://www.w3.org/TR/2026/NOTE-regtest-20260101/"
+    page = (
+        "<html><head><title>Reg</title><body>"
+        '<h2 id="biblio-gadget-registry">[GADGET-REGISTRY] Gadget Registry</h2><p>Gadget registry.</p>'
+        '<h2 id="real">1. Gadget registry</h2><p>The gadget registry is a list.</p>'
+    )
+    web.put_json(fx.version_url("regtest", "20260101"), fx.api_version("regtest", "20260101", "Note", uri, "Reg"))
+    web.put(uri, page)
+    importer.fetch_version(tmp_path, _fetcher(web), "regtest", "20260101")
+    store.rebuild_index(tmp_path)
+    lines = [ln for ln in library.search("gadget registry", home=tmp_path).splitlines() if ln.startswith("w3c:")]
+    assert lines[0].startswith("w3c:regtest§1") and lines[1].startswith("w3c:regtest§biblio-gadget-registry")
+
+
+def test_errors_list_valid_statuses_and_do_not_print_every_imported_name(home: Path) -> None:
+    with pytest.raises(LibError, match="not a status W3C uses") as bad:
+        library.search("sprocket", status="banana", home=home)
+    assert "recommendation" in bad.value.hint and "whatwg-living-standard" in bad.value.hint
+    with pytest.raises(LibError, match="not a status W3C uses"):
+        library.docs(status="banana", home=home)
+    with pytest.raises(LibError, match="w3c:widgets-22 is not a W3C shortname I know") as unknown:
+        library.read("w3c:widgets-22", home=home)
+    assert "did you mean: widgets-2" in unknown.value.hint and "gadgets" not in unknown.value.message
+    with pytest.raises(LibError, match="is a section number, not a document") as number:
+        library.read("7.1", home=home)
+    assert "w3c:webauthn-3§7.1" in number.value.hint
+
+
+def test_a_refused_document_names_its_reason_and_a_living_standard_has_no_dated_versions(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_W3C_HOME", str(tmp_path))
+    _living_world(web)
+    importer.fetch_version(tmp_path, _fetcher(web), "dom", "20210928", living=_living(web))
+    store.rebuild_index(tmp_path)
+    with pytest.raises(LibError, match="WHATWG Living Standard: only the copy fetched") as dated:
+        library.read("w3c:dom@20230101§1.1", home=tmp_path)
+    assert dated.value.action == "" and "--force" in dated.value.hint
+    listing = library.docs(home=tmp_path)
+    assert "[whatwg-living-standard] fetched 20" in listing and "2021-09-28" not in listing
+    assert "WHATWG Living Standard fetched 20" in library.outline("dom", home=tmp_path)
+    assert "html-markup" in catalogue.NOT_FETCHED

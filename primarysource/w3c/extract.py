@@ -24,6 +24,7 @@ from html import unescape as html_unescape
 from primarysource.readers import html
 
 MAX_SECTIONS = 20_000
+MAX_TERM_TITLE = 90
 MAX_BLOCK_CHARS = 16_000
 """A block is the paging unit and is never cut by the pager, so a 110,000 character schema or a 70,000 character table
 would come back whole whatever `max_tokens` said. A fenced block or a table longer than this is cut at line
@@ -42,7 +43,57 @@ def whole_page(page: str) -> str:
     a ReSpec page may wrap one `<article>` around a fragment, so the whole page is the content."""
     page = _REGION_TAG.sub(r"<\1div", page)
     page = _REGION_ATTR.sub(lambda m: (m[1] or m[2]) + "x", page)
-    return prepare_headings(page)
+    return prepare_furniture(prepare_code(prepare_headings(page)))
+
+
+_IDL_HEADER = re.compile(
+    r"""<(span|div)\b[^>]*\bclass\s*=\s*["'][^"']*\bidlHeader\b[^"']*["'][^>]*>.*?</\1>""", re.IGNORECASE | re.DOTALL
+)
+_BACKLINK = re.compile(r"<a\b[^>]*>\s*(?:&crarr;|&#8629;|&#x21b5;|↵)\s*</a>", re.IGNORECASE)
+
+
+def prepare_furniture(page: str) -> str:
+    """ReSpec's "WebIDL" label (`<span class="idlHeader">`), which the converter glues to the first line of the
+    interface, and the `↵` link that Bikeshed and ReSpec put after each issue and reference, are page furniture."""
+    return _BACKLINK.sub("", _IDL_HEADER.sub("", page))
+
+
+_SYNTAX_BOX = re.compile(r"<p\b[^>]*>\s*<code>((?:(?!</code>).)*?<br\b(?:(?!</code>).)*)</code>\s*</p>", re.I | re.S)
+_BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_PRE_OPEN = re.compile(r"(<pre\b[^>]*>)[ \t]*\n+", re.IGNORECASE)
+_PRE_CLOSE = re.compile(r"\n+[ \t]*(</pre>)", re.IGNORECASE)
+
+
+def prepare_code(page: str) -> str:
+    """Two habits of older pages in code. XSLT 1.1 and VML write a syntax box as `<p><code>line<br>&nbsp;&nbsp;line
+    </code></p>`, which the converter reads as one inline run with its line breaks lost, so such a box becomes a
+    `<pre>` that keeps them and the indentation; and a `<pre>` that starts and ends with a line break (CRLF in the
+    source) gets no blank first and last line."""
+
+    def box(match: re.Match[str]) -> str:
+        body = _BR.sub("\n", match[1]).replace("&nbsp;", " ")
+        return "<pre>" + _TAG.sub("", body) + "</pre>"
+
+    page = page.replace("\r\n", "\n")
+    page = _SYNTAX_BOX.sub(box, page)
+    return _PRE_CLOSE.sub(r"\1", _PRE_OPEN.sub(r"\1", page))
+
+
+_NAV_WORDS = frozenset(
+    {"previous", "prev", "next", "top", "up", "home", "back", "contents", "table of contents", "index", "toc"}
+)
+_LINK_CELL = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+
+def is_navigation(block: str) -> bool:
+    """A table that is only links to Previous, Next, Top and the contents: the header or footer of one page of a
+    multi-page specification, which the merged document does not need on every section."""
+    lines = block.split("\n")
+    if len(lines) < 2 or not lines[0].startswith("|") or not set(lines[1]) <= set("|- :"):
+        return False
+    cells = [cell.strip() for row in (lines[0], *lines[2:]) for cell in row.strip("|").split("|")]
+    links = [_LINK_CELL.fullmatch(cell) for cell in cells if cell]
+    return bool(links) and all(m is not None and m[1].strip(" <>«»←→↑").lower() in _NAV_WORDS for m in links)
 
 
 _BEFORE = re.compile(
@@ -217,7 +268,12 @@ def extract(page: str, max_chars: int | None = None) -> Extraction:
     depth_above = 1
     for position, head in enumerate(heads):
         end = heads[position + 1].block if position + 1 < len(heads) else len(document.blocks)
-        blocks = tuple(c for b in document.blocks[head.block + 1 : end] if b.strip() for c in split_block(b))
+        blocks = tuple(
+            c
+            for b in document.blocks[head.block + 1 : end]
+            if b.strip() and not is_navigation(b)
+            for c in split_block(b)
+        )
         number, title = split_number(head.text) if head.kind == "heading" else ("", head.text)
         anchor = head.anchor
         if not anchor and head.kind == "heading":
@@ -231,6 +287,11 @@ def extract(page: str, max_chars: int | None = None) -> Extraction:
         depth = head.level if head.kind == "heading" else min(depth_above + 1, 7)
         if head.kind == "heading":
             depth_above = depth
+        if head.kind != "heading" and len(title) > MAX_TERM_TITLE:
+            # An algorithm step or a long definition whose `<dt id>` is its whole sentence: the sentence stays as the
+            # first block and the title is its start, so an outline and a hit line stay readable.
+            blocks = (title, *blocks)
+            title = title[: MAX_TERM_TITLE - 1].rsplit(" ", 1)[0].rstrip(" ,.;:`") + "…"
         parts.append(Part(ident, title, anchor, depth, blocks))
     if not parts and document.blocks:  # an Internet-Draft in HTML, or any page with no headings: one section
         text = tuple(c for b in document.blocks if b.strip() for c in split_block(b))

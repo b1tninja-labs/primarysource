@@ -55,6 +55,11 @@ DRAFT = frozenset(
 RETIRED = frozenset({"retired", "superseded", "obsolete", "rescinded"})
 """Statuses of a document W3C no longer stands behind."""
 
+LIVING_STATUS = "whatwg-living-standard"
+"""The status of a document read from a WHATWG living address, whatever W3C's own record says."""
+NOT_FETCHED = {"html-markup": "its 2013 Note now redirects to the HTML Standard, which is another document"}
+"""Catalogued documents that are refused on purpose, with the reason."""
+
 _SHORTNAME = re.compile(r"[0-9A-Za-z][0-9A-Za-z._+-]*")
 _DATE = re.compile(r"[0-9]{8}")
 
