@@ -7,6 +7,7 @@ bytes because the index only hashes the file. That is what lets these run withou
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import sqlite3
 import stat
@@ -237,3 +238,27 @@ def test_mcp_without_the_extra_exits_2_with_the_install_hint(
     monkeypatch.setitem(sys.modules, "mcp.server.mcpserver", None)
     assert cli.main(["mcp"]) == 2
     assert "primarysource[mcp]" in capsys.readouterr().err
+
+
+def _mangled_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        text, "pages", lambda _path: ["3.1 Marker segme nt codes carry a length counted in whole octets and bits.\n"]
+    )
+    monkeypatch.setattr(text, "headings", lambda _path, _pages=None: [("3.1", "Marker segment codes")])
+
+
+def test_a_policy_admitted_edition_splits_loosely_and_a_registered_key_strictly(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _mangled_pages(monkeypatch)
+    index.build(SYNTHETIC)
+    admitted = index.read(SYNTHETIC, "3.1")
+    assert admitted is not None and admitted.title == "Marker segment codes"
+    registered = sources.IN_FORCE[0]
+    frozen = dataclasses.replace(SYNTHETIC, key=registered.key)
+    pdf = corpus.pdf_path(frozen)
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    pdf.write_bytes(b"first edition")
+    index.build(frozen)
+    strict = index.read(frozen, "3.1")
+    assert strict is None or strict.title != "Marker segment codes", "the registered edition keeps the strict split"

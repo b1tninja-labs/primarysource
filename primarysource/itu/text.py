@@ -231,8 +231,42 @@ def _title_pattern(title: str) -> re.Pattern[str] | None:
     return re.compile(r"\s*".join(re.escape(word) for word in words), re.IGNORECASE)
 
 
-def _locate(flat: str, listed: list[tuple[str, str]]) -> list[tuple[str, str, int, int]]:
+def _loose_pattern(title: str, limit: int | None = None, *, lead: bool = True) -> re.Pattern[str] | None:
+    """The title as its ASCII letters and digits only, with anything (or nothing) between them (and before the first,
+    for a quote that opens the title). `lead=False` is for a search, where that would start a match inside the
+    previous sentence's full stop. The extractor splits
+    words ("segme nt"), spaces them ("APP 0") and swaps quotes, dashes and glyphs; none of that survives this."""
+    chars = re.findall(r"[A-Za-z0-9]", tidy(title))
+    if limit:
+        chars = chars[:limit]
+    if len(chars) < 4:
+        return None
+    gap = r"[^A-Za-z0-9]*"
+    return re.compile((gap if lead else "") + gap.join(re.escape(c) for c in chars), re.IGNORECASE)
+
+
+# What follows the title of a top-level annex whose "Annex X" label did not survive extraction.
+_ANNEX_SIGNATURE = re.compile(r"\s*\((?:This annex|normative|informative)", re.IGNORECASE)
+
+
+def _loose_annex(flat: str, title: str, cursor: int) -> re.Match[str] | None:
+    pattern = _loose_pattern(title, lead=False)
+    if pattern is None:
+        return None
+    for match in pattern.finditer(flat, cursor):
+        before = flat[: match.start()].rstrip()
+        if (not before or before[-1] in ".:;)") and _ANNEX_SIGNATURE.match(flat, match.end()):
+            return match
+    return None
+
+
+def _locate(flat: str, listed: list[tuple[str, str]], loose: bool = False) -> list[tuple[str, str, int, int]]:
     """Find each listed heading in the text, in order: (number, title, start, end-of-title).
+
+    `loose` adds two fallbacks for a title the extractor mangled (see `_loose_pattern`): the title's alphanumerics
+    only, then the first 20 of them, and for a top-level annex with no findable label the title on its own where
+    "(This annex" or "(normative" follows it. It is off by default because the hand-registered editions were
+    measured and cited with the strict matcher, and a heading found later would change their clause sets.
 
     The number alone is not enough (every pointer to "8.1" matches it), so the title has to follow, and the search
     only moves forward, so a heading cannot be satisfied by an earlier cross-reference.
@@ -246,20 +280,40 @@ def _locate(flat: str, listed: list[tuple[str, str]]) -> list[tuple[str, str, in
         pattern = None if titleless else _title_pattern(title)
         label = r"Annex\s+" + number + r"[\s\-–—:.]*" if number.isalpha() else re.escape(number) + r"\s+"
         head = re.compile(r"(?<![\w.])" + label, re.IGNORECASE if number.isalpha() else 0)
-        for match in head.finditer(flat, cursor):
-            # A heading that follows the previous heading's title with nothing between is not a pointer, whatever
-            # that title ends in ("15 The renames clause 15.1 Explicitly ...").
-            adjacent = not flat[cursor : match.start()].strip()
-            if not adjacent and _is_reference(flat, match.start()):
-                continue
-            tail = match if titleless else (pattern.match(flat, match.end()) if pattern else None)
-            if tail is None and pattern is not None:
-                short = _title_pattern(" ".join(title.split()[:4]))
-                tail = short.match(flat, match.end()) if short else None
-            if tail is not None:
-                out.append((number, title, match.start(), tail.end()))
-                cursor = tail.end()
+        found = False
+        # The loose pass runs only when no strict match exists anywhere ahead: a contents line without dot leaders
+        # also matches loosely, and taking it would send the cursor into the contents (X.408 lost 70 clauses).
+        for relaxed in (False, True) if loose else (False,):
+            for match in head.finditer(flat, cursor):
+                # A heading that follows the previous heading's title with nothing between is not a pointer,
+                # whatever that title ends in ("15 The renames clause 15.1 Explicitly ...").
+                adjacent = not flat[cursor : match.start()].strip()
+                if not adjacent and _is_reference(flat, match.start()):
+                    continue
+                if relaxed:
+                    tail = None
+                    if pattern is not None:
+                        for fallback in (_loose_pattern(title), _loose_pattern(title, 20)):
+                            tail = fallback.match(flat, match.end()) if fallback else None
+                            if tail is not None:
+                                break
+                else:
+                    tail = match if titleless else (pattern.match(flat, match.end()) if pattern else None)
+                    if tail is None and pattern is not None:
+                        short = _title_pattern(" ".join(title.split()[:4]))
+                        tail = short.match(flat, match.end()) if short else None
+                if tail is not None:
+                    out.append((number, title, match.start(), tail.end()))
+                    cursor = tail.end()
+                    found = True
+                    break
+            if found:
                 break
+        if loose and not found and number.isalpha() and not titleless:
+            annex = _loose_annex(flat, title, cursor)
+            if annex is not None:
+                out.append((number, title, annex.start(), annex.end()))
+                cursor = annex.end()
     return out
 
 
@@ -267,13 +321,15 @@ def _body_after_title(flat: str, start: int, stop: int) -> str:
     return flat[start:stop].strip()
 
 
-def clauses(source: list[str] | str, listed: list[tuple[str, str]] | None = None) -> tuple[Clause, ...]:
+def clauses(
+    source: list[str] | str, listed: list[tuple[str, str]] | None = None, *, loose: bool = False
+) -> tuple[Clause, ...]:
     """Split recommendation text into clauses.
 
     With `listed` (the recommendation's own headings, from `headings`) the structure comes from the document:
     every listed heading found in order becomes a clause with its exact title, headings with no text of their
     own included, and numbered paragraphs inside it are accepted only as strict successors. Without it, the
-    older heuristic applies: any dotted number that is not a pointer.
+    older heuristic applies: any dotted number that is not a pointer. `loose` is passed to `_locate`.
     """
     raw = source if isinstance(source, str) else "\n".join(source)
     # Contents lines are dropped whole. Stripping the dot leaders instead leaves "11.2 Unused bits 20" behind,
@@ -282,7 +338,7 @@ def clauses(source: list[str] | str, listed: list[tuple[str, str]] | None = None
     kept = [line for line in raw.splitlines() if not LEADER.search(line)]
     flat = tidy("\n".join(kept))
     if listed:
-        return _clauses_from_headings(flat, listed)
+        return _clauses_from_headings(flat, listed, loose)
     marks = [
         (match.group(1), match.start(), match.end())
         for match in CLAUSE_NUMBER.finditer(flat)
@@ -379,8 +435,8 @@ def _paragraph_marks(
     return marks
 
 
-def _clauses_from_headings(flat: str, listed: list[tuple[str, str]]) -> tuple[Clause, ...]:
-    located = _locate(flat, listed)
+def _clauses_from_headings(flat: str, listed: list[tuple[str, str]], loose: bool = False) -> tuple[Clause, ...]:
+    located = _locate(flat, listed, loose)
     found: list[Clause] = []
     taken = frozenset(number for number, *_ in located)
     for index, (number, title, _start, title_end) in enumerate(located):

@@ -40,9 +40,12 @@ from primarysource.errors import LibError
 from primarysource.model import Document, Section, Unit
 
 from . import corpus, text
-from .sources import Amendment, Edition
+from .sources import IN_FORCE, SUPERSEDED, Amendment, Edition
 
-SCHEMA = "6"  # this collection's layout on the core schema; the core's own version is its PRAGMA user_version
+# This collection's layout on the core schema; the core's own version is its PRAGMA user_version. "7": policy-admitted
+# editions are split with the loose title matcher (`text._locate`), so their clause sets differ from "6" and their
+# indexes must rebuild. Hand-registered editions split strictly and come out the same.
+SCHEMA = "7"
 META_ID = "~edition"
 CANDIDATES = 150
 DEMOTION = 0.6  # score multiplier for clauses that are rarely the answer; flat optimum between 0.4 and 0.8
@@ -110,7 +113,8 @@ def build(edition: Edition) -> int:
     stat = pdf.stat()
     digest = _sha256(pdf)
     extracted = text.pages(pdf)
-    rows = text.clauses(extracted, text.headings(pdf, extracted))
+    registered = edition.key in {known.key for known in (*IN_FORCE, *SUPERSEDED)}
+    rows = text.clauses(extracted, text.headings(pdf, extracted), loose=not registered)
     structure = "clauses"
     if not rows:
         rows = text.unnumbered(extracted)
