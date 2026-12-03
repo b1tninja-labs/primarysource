@@ -449,9 +449,10 @@ def test_tool_surface() -> None:
 def test_primarysource_mcp_serves_nist_and_usb_tools_prefixed() -> None:
     for name in ("nist", "usb"):
         served = {t.name for t in cli.build_server([name])._tool_manager.list_tools()}
-        assert served == {f"{name}_{tool}" for tool in ("search", "read", "outline", "info", "cite")}
+        tools = {"search", "read", "outline", "info", "cite"} | ({"status"} if name == "nist" else set())
+        assert served == {f"{name}_{tool}" for tool in tools}
         bare = {t.name for t in cli.build_server([name], bare=True)._tool_manager.list_tools()}
-        assert bare == {"search", "read", "outline", "info", "cite"}
+        assert bare == tools
 
 
 def test_mcp_tool_maps_errors_and_serves(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
