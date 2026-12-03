@@ -405,7 +405,8 @@ def test_label_ending_in_a_colon_under_a_shallow_chapter_is_kept() -> None:
 
 
 def test_a_missed_heading_does_not_drop_its_later_siblings_listed_in_the_contents() -> None:
-    # 2.2's title starts lowercase, so it is not read as a heading. Before the fix, 2.3 was then never "next"
+    # 2.2's title starts with a parenthesis, so it is not read as a heading (a lowercase title is one since
+    # us.splitter_titles_chapter). Before the fix, 2.3 was then never "next"
     # and was dropped with everything after it (docs/validation.md, usb: 1,485 of 1,749 misses). The contents
     # lists 2.3 and 2.4, so they are admitted, and the sequence resumes after them.
     text = "\n".join(
@@ -414,7 +415,7 @@ def test_a_missed_heading_does_not_drop_its_later_siblings_listed_in_the_content
             "1 Scope ................................ 1",
             "2 Widgets .............................. 2",
             "2.1 Round Widgets ...................... 2",
-            "2.2 square widgets ..................... 3",
+            "2.2 (reserved) ..................... 3",
             "2.3 Oval Widgets ....................... 4",
             "2.4 Flat Widgets ....................... 5",
             "",
@@ -424,7 +425,7 @@ def test_a_missed_heading_does_not_drop_its_later_siblings_listed_in_the_content
             "Widgets are invented.",
             "2.1 Round Widgets",
             "Round.",
-            "2.2 square widgets",
+            "2.2 (reserved)",
             "Square.",
             "2.3 Oval Widgets",
             "Oval.",
@@ -554,3 +555,56 @@ def test_header_repeated_behind_one_chapter_number_is_not_a_footer() -> None:
         ]
     )
     assert [s.id for s in split_sections(text)] == ["1", "1.1", "2"]
+
+
+def _ids(text: str) -> list[str]:
+    return [s.id for s in split_sections(text)]
+
+
+def test_lowercase_digit_and_quote_titles_are_headings_when_the_id_is_expected() -> None:
+    text = "\n".join(
+        [
+            "1. Overview",
+            "Prose.",
+            "1.1 e-marker cables",
+            "More prose.",
+            "1.2 3D widget handling",
+            "1.3 “quoted” term",
+            "1.4 Plain heading",
+        ]
+    )
+    assert _ids(text) == ["1", "1.1", "1.2", "1.3", "1.4"]
+    assert [s.heading for s in split_sections(text)][1] == "e-marker cables"
+
+
+def test_a_lowercase_title_out_of_sequence_is_not_a_heading() -> None:
+    text = "\n".join(["1. Overview", "1.1 first part", "text", "7.9 mm clearance is required", "1.2 Second"])
+    assert _ids(text) == ["1", "1.1", "1.2"]
+
+
+def test_a_lowercase_title_the_contents_lists_is_admitted_after_a_gap() -> None:
+    text = "\n".join(
+        [
+            "Contents",
+            "1. Overview.......................1",
+            "1.1 Purpose.......................2",
+            "1.2 widget limits..................3",
+            "1.3 other.........................4",
+            "",
+            "1. Overview",
+            "1.1 Purpose",
+            "1.3 other",
+            "1.2 widget limits",
+        ]
+    )
+    assert "1.3" in _ids(text)
+
+
+def test_a_bare_chapter_number_with_a_lowercase_title_stays_a_step() -> None:
+    text = "\n".join(["1. Overview", "1.1 Purpose", "2 verify that the link is up"])
+    assert _ids(text) == ["1", "1.1"]
+
+
+def test_a_decimal_run_together_or_a_title_without_letters_is_not_split_into_id_and_title() -> None:
+    text = "\n".join(["1. Overview", "1.1 Purpose", "1.25", "1.2 5 V", "1.2 (3)"])
+    assert _ids(text) == ["1", "1.1", "1.2"]
