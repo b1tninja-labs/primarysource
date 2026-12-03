@@ -137,35 +137,66 @@ def existing_updated(conn: sqlite3.Connection, source: str) -> dict[str, str]:
     return {row[0]: row[1] or "" for row in conn.execute("SELECT cve, updated FROM record WHERE source=?", (source,))}
 
 
+_INSERT_RECORD = (
+    "INSERT INTO record(cve, source, state, assigner, assigner_org, published, updated, title, description, "
+    "products, files, cwes, refs, affected, ssvc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+_SELECT_RECORD = (
+    "SELECT cve, source, state, assigner, assigner_org, published, updated, title, description, products, files, "
+    "cwes, refs, affected, ssvc FROM record WHERE cve=? AND source=?"
+)
+
+
+def _record_row(source: str, record: Record) -> tuple[Any, ...]:
+    products = " ".join(sorted({f"{a.get('vendor', '')} {a.get('product', '')}".strip() for a in record.affected}))
+    return (
+        record.cve,
+        source,
+        record.state,
+        record.assigner,
+        record.assigner_org,
+        record.published,
+        record.updated,
+        record.title,
+        record.description,
+        products,
+        " ".join(record.program_files),
+        json.dumps(record.cwes),
+        json.dumps(record.references),
+        json.dumps(record.affected, separators=(",", ":")),
+        json.dumps(record.ssvc) if record.ssvc else None,
+    )
+
+
+def _metric_rows(source: str, record: Record) -> list[tuple[Any, ...]]:
+    return [(record.cve, source, m.label, m.version, m.vector, m.score, m.severity) for m in record.metrics]
+
+
 def put_record(conn: sqlite3.Connection, source: str, record: Record) -> None:
     conn.execute("DELETE FROM record WHERE cve=? AND source=?", (record.cve, source))
     conn.execute("DELETE FROM metric WHERE cve=? AND source=?", (record.cve, source))
-    products = " ".join(sorted({f"{a.get('vendor', '')} {a.get('product', '')}".strip() for a in record.affected}))
-    conn.execute(
-        "INSERT INTO record(cve, source, state, assigner, assigner_org, published, updated, title, description, "
-        "products, files, cwes, refs, affected, ssvc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            record.cve,
-            source,
-            record.state,
-            record.assigner,
-            record.assigner_org,
-            record.published,
-            record.updated,
-            record.title,
-            record.description,
-            products,
-            " ".join(record.program_files),
-            json.dumps(record.cwes),
-            json.dumps(record.references),
-            json.dumps(record.affected, separators=(",", ":")),
-            json.dumps(record.ssvc) if record.ssvc else None,
-        ),
-    )
+    conn.execute(_INSERT_RECORD, _record_row(source, record))
     conn.executemany(
         "INSERT INTO metric(cve, source, label, version, vector, score, severity) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [(record.cve, source, m.label, m.version, m.vector, m.score, m.severity) for m in record.metrics],
+        _metric_rows(source, record),
     )
+
+
+def put_record_if_changed(conn: sqlite3.Connection, source: str, record: Record) -> bool:
+    """`put_record`, but a record whose stored row and metrics are already exactly what would be written is left
+    alone, so the index (and its FTS rows) are untouched. Returns whether anything was written."""
+    row = _record_row(source, record)
+    stored = conn.execute(_SELECT_RECORD, (record.cve, source)).fetchone()
+    if stored is not None and tuple(stored) == row:
+        metrics = conn.execute(
+            "SELECT cve, source, label, version, vector, score, severity FROM metric WHERE cve=? AND source=? "
+            "ORDER BY rowid",
+            (record.cve, source),
+        ).fetchall()
+        if [tuple(m) for m in metrics] == _metric_rows(source, record):
+            return False
+    put_record(conn, source, record)
+    return True
 
 
 def replace_kev(conn: sqlite3.Connection, entries: list[KevEntry]) -> None:
@@ -208,6 +239,34 @@ def put_pairs(conn: sqlite3.Connection, cve: str, pairs: list[Pair]) -> None:
         "INSERT INTO kernel_pair(cve, start, start_git, fix, fix_git) VALUES (?, ?, ?, ?, ?)",
         [(cve, ".".join(map(str, p.start)), p.start_git, ".".join(map(str, p.fix)), p.fix_git) for p in pairs],
     )
+
+
+def put_pairs_if_changed(conn: sqlite3.Connection, cve: str, pairs: list[Pair]) -> bool:
+    """Make `cve`'s kernel pairs exactly `pairs`, in order, writing only if they differ. Says whether it did."""
+    wanted = [(".".join(map(str, p.start)), p.start_git, ".".join(map(str, p.fix)), p.fix_git) for p in pairs]
+    stored = [
+        tuple(r)
+        for r in conn.execute(
+            "SELECT start, start_git, fix, fix_git FROM kernel_pair WHERE cve=? ORDER BY rowid", (cve,)
+        )
+    ]
+    if stored == wanted:
+        return False
+    conn.execute("DELETE FROM kernel_pair WHERE cve=?", (cve,))
+    put_pairs(conn, cve, pairs)
+    return True
+
+
+def drop_kernel_except(conn: sqlite3.Connection, keep: set[str]) -> int:
+    """Delete every kernel record, its metrics and its pairs whose CVE is not in `keep`. Returns how many records."""
+    present = {row[0] for row in conn.execute("SELECT cve FROM record WHERE source='kernel'")}
+    present |= {row[0] for row in conn.execute("SELECT DISTINCT cve FROM kernel_pair")}
+    gone = sorted(present - keep)
+    for cve in gone:
+        conn.execute("DELETE FROM kernel_pair WHERE cve=?", (cve,))
+        conn.execute("DELETE FROM record WHERE cve=? AND source='kernel'", (cve,))
+        conn.execute("DELETE FROM metric WHERE cve=? AND source='kernel'", (cve,))
+    return len(gone)
 
 
 def row_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
