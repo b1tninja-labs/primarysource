@@ -22,6 +22,8 @@ from primarysource.nist.ingest.extract import (
     split_sections,
 )
 from primarysource.nist.ingest.controls import split_control_sections
+from primarysource.nist.ingest.oscal import OscalError
+from primarysource.nist.ingest.oscal_controls import catalogue_from_oscal, locate_controls
 from primarysource.nist.ingest.prose_layouts import detect_layout, split_for_layout
 from primarysource.nist.ingest.index import read_index, sha256_bytes, sha256_file, write_index
 from primarysource.nist.ingest.sources import Source, SourcesError, load_sources
@@ -103,13 +105,27 @@ def build_document(source: Source, corpus: Path, digest: str) -> Document:
     text_name = f"{source.doc_id}.txt"
     (corpus / text_name).write_text(text, encoding="utf-8", newline="")
     if source.splitter == "controls":
-        sections = split_control_sections(text)
+        sections = ()
+        catalogue_file = corpus / f"{source.doc_id}-oscal.xml"
+        if catalogue_file.is_file():
+            # The publication's own OSCAL catalogue names every control exactly; the PDF only places it.
+            try:
+                catalogue = catalogue_from_oscal(catalogue_file.read_bytes())
+            except OscalError:
+                catalogue = ()
+            sections = locate_controls(text, catalogue)
+        if not sections:
+            sections = split_control_sections(text)
+        if not sections:
+            sections = split_sections(text)
     else:
         sections = split_sections(text)
         # Prose layouts the generic splitter cannot read (heading glued to a page header, "SECTION 1:",
-        # "CHAPTER ONE"). Used only when the generic splitter finds fewer than three sections.
-        if len(sections) < 3 and (layout := detect_layout(text)):
-            sections = split_for_layout(text, layout)
+        # "CHAPTER ONE"). A detected layout is always tried, and kept only when it finds more sections.
+        if layout := detect_layout(text):
+            by_layout = split_for_layout(text, layout)
+            if len(by_layout) > len(sections):
+                sections = by_layout
     return Document(
         doc_id=source.doc_id,
         number=source.number,

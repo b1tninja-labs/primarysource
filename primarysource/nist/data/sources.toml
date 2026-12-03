@@ -1154,6 +1154,7 @@ title = "Protecting Controlled Unclassified Information in Nonfederal Systems an
 date = "2024-05"
 status = "final"
 url = "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171r3.pdf"
+splitter = "controls"
 
 [[source]]
 doc_id = "sp800-172ar3"
@@ -1170,6 +1171,7 @@ title = "Enhanced Security Requirements for Protecting Controlled Unclassified I
 date = "2026-05"
 status = "final"
 url = "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-172r3.pdf"
+splitter = "controls"
 
 [[source]]
 doc_id = "sp800-175a"
@@ -1490,6 +1492,7 @@ title = "Secure Software Development Framework (SSDF) Version 1.1: Recommendatio
 date = "2022-02"
 status = "final"
 url = "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-218.pdf"
+splitter = "controls"
 
 [[source]]
 doc_id = "sp800-218a"
