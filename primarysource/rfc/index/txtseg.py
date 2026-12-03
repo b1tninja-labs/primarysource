@@ -52,6 +52,7 @@ _TOC_NUM = re.compile(rf"^\s*{_LABEL}\.?[:]?\s+(?P<title>\S.*?)"
                       rf"(?:{_LEADER}{_PAGE})?\s*$")
 _TOC_UNNUM = re.compile(rf"^\s*(?P<title>[A-Z][A-Za-z'’()/,&\- ]{{2,70}}?)"
                         rf"{_LEADER}{_PAGE}\s*$")
+_TOC_NUM_BARE = re.compile(rf"^\s*{_LABEL}\.?[:]?\s+(?P<title>\S.*?)\s*$")
 _TOC_HEAD = re.compile(r"^\s*(table\s+of\s+contents|contents)\s*:?\s*$", re.I)
 _HEAD = re.compile(rf"^(?P<ind> {{0,4}}){_LABEL}\.?[:]?\s+(?P<title>\S.*)$")
 _ABNF = re.compile(r"^\s*[A-Za-z][\w\-]*\s*=/?\s*\S")
@@ -137,12 +138,67 @@ def _furniture(ln: str) -> bool:
 # --------------------------------------------------------------------------
 # table of contents
 
+def _toc_has_pages(lines: list[str], start: int) -> bool:
+    """True when the contents lists page numbers (every RFC before 8650), False when it does not.
+
+    Counts the numbered rows up to the first unindented row that carries no page number, which is
+    where a page-less contents hands over to the body.
+    """
+    paged = bare = 0
+    for ln in lines[start + 1 : start + 600]:
+        ln = ln.replace("\f", "")
+        if not ln.strip() or _furniture(ln):
+            continue
+        m = _TOC_NUM.match(ln)
+        if m and m.group("page") is not None:
+            paged += 1
+            continue
+        if not ln.startswith(" "):
+            break
+        if m:
+            bare += 1
+    return paged > bare
+
+
+def _parse_pageless_toc(lines: list[str], start: int) -> tuple[list[TocEntry], int]:
+    """Entries and last line of a contents without page numbers (RFC 8650 onward).
+
+    A row is numbered when it starts with a label, a continuation of the previous title when it
+    sits deeper than that entry, and an unnumbered entry otherwise. The contents ends at the
+    first line back at the left margin.
+    """
+    entries: list[TocEntry] = []
+    last = start
+    for i in range(start + 1, len(lines)):
+        ln = lines[i].replace("\f", "")
+        if not ln.strip() or _furniture(ln):
+            continue
+        if not ln.startswith(" "):
+            break
+        deeper = bool(entries) and _indent(ln) > _indent(lines[entries[-1].line - 1])
+        m = _TOC_NUM_BARE.match(ln)
+        if m:
+            title = re.sub(r"[\s.]+$", "", m.group("title")).strip()
+            entries.append(TocEntry(canon(m.group("lab")), title, i + 1))
+        elif deeper:
+            entries[-1].title += " " + ln.strip()
+        else:
+            entries.append(TocEntry("", ln.strip(), i + 1))
+        last = i
+    return entries, last
+
+
 def parse_toc(lines: list[str]) -> tuple[list[TocEntry], int, int]:
     """(entries, first line, last line) of the ToC, or ([], 0, 0)."""
     limit = min(len(lines), max(400, len(lines) // 5))
     start = next((i for i in range(limit) if _TOC_HEAD.match(lines[i])), -1)
     if start < 0:
         return [], 0, 0
+    if not _toc_has_pages(lines, start):
+        entries, last = _parse_pageless_toc(lines, start)
+        if entries:
+            _unnumber_quoted(entries, lines)
+            return entries, start + 1, last + 1
     entries: list[TocEntry] = []
     misses, last = 0, start
     for i in range(start + 1, len(lines)):
