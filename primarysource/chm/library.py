@@ -12,6 +12,7 @@ from typing import Any
 from primarysource import budget, cursor, index
 from primarysource.chm import store
 from primarysource.chm.refs import GRAMMAR
+from primarysource.cite import cite_result, cited_units
 from primarysource.errors import LibError
 from primarysource.home import collection_home
 from primarysource.model import span_hash
@@ -149,13 +150,9 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
 def cite(ref_text: str, home: Path | None = None) -> str:
     """The citation string for a ref, with the span hash of the exact text cited."""
     doc, entry, topic, units, para = _select(ref_text, home or default_home())
-    if para is not None:
-        if para > len(units):
-            raise LibError(f"{ref_text}: the span has {len(units)} {UNIT}s", f"use ¶1 to ¶{len(units)}")
-        units = (units[para - 1],)
+    units = cited_units(units, para, ref_text, UNIT)
     label = f"chm:{doc}" + (f"§{topic.id}" if topic else "") + (f"¶{para}" if para else "")
-    footer = {"cite": _cite_text(entry, topic, para), "unit": UNIT, "span": span_hash("\n\n".join(units))}
-    return render(label, footer)
+    return cite_result(label, _cite_text(entry, topic, para), units, unit=UNIT)
 
 
 def docs(home: Path | None = None) -> str:

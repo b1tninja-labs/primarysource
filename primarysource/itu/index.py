@@ -35,6 +35,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from primarysource import grep as bounded
 from primarysource import index as core
 from primarysource.errors import LibError
 from primarysource.model import Document, Section, Unit
@@ -375,28 +376,40 @@ def grep(
     Returns (hits, next start): matching clauses from the 0-based `start`, and the `start` of the rest when the
     budget stopped the listing, or None when it is complete. At least one hit is returned when any remain.
     """
-    try:
-        compiled = re.compile(pattern, re.IGNORECASE)
-    except re.error as error:
-        raise LibError(f"{pattern!r} is not a regular expression: {error}", "itu_search takes plain words") from None
+    hits, more, _state = grep_scan(edition, pattern, start=start, max_tokens=max_tokens, context=context)
+    return hits, more
+
+
+def grep_scan(
+    edition: Edition,
+    pattern: str,
+    *,
+    start: int = 0,
+    max_tokens: int = 2000,
+    context: int = 120,
+    seconds: float = bounded.DEFAULT_SECONDS,
+) -> tuple[tuple[GrepHit, ...], int | None, bounded.GrepScan]:
+    """`grep` with a bounded scan (`primarysource/grep.py`): the pattern is checked, long clauses are capped and a
+    wall-clock deadline stops the scan between clauses. The third value says whether it stopped early."""
+    compiled = bounded.compile_pattern(pattern)
     if start < 0:
         raise LibError(f"start={start} is negative", "start is a 0-based offset; pass the value of next:")
     budget, used, seen = max(max_tokens, 1) * CHARS_PER_TOKEN, 0, 0
     hits: list[GrepHit] = []
-    for number, _title, body in _rows(edition):
-        match = compiled.search(body)
-        if not match:
-            continue
+    state = bounded.GrepScan()
+    for (number, _title, body), match in bounded.scan(
+        _rows(edition), compiled, lambda row: row[2], state, seconds=seconds
+    ):
         seen += 1
         if seen <= start:
             continue
         excerpt = body[max(match.start() - context, 0) : match.end() + context]
         cost = len(excerpt) + len(number) + 20
         if hits and used + cost > budget:
-            return tuple(hits), start + len(hits)
+            return tuple(hits), start + len(hits), state
         used += cost
         hits.append(GrepHit(number, excerpt))
-    return tuple(hits), None
+    return tuple(hits), None, state
 
 
 def _points_at(body: str, number: str) -> bool:
