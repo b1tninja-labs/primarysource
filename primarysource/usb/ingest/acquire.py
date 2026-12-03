@@ -6,7 +6,8 @@ Input: data/usb-catalog.json (from discover_usb). Output, under the data directo
   acquired.json            per file: url, path, size, sha256, and for ZIPs the member list
 
 Only PDFs and ZIPs are kept. Each download goes to a .part file and is renamed only when complete.
-Extraction is safe: members with absolute paths or ".." are refused, and only PDF members are written.
+Extraction is safe: members with absolute paths or ".." are left out, only PDF members are written, and the ZIP is
+read through `primarysource.readers.zipstream`, which bounds member count, sizes and expansion ratio.
 Requests are throttled to one per second. Pass --dry-run to print the plan and the total size first.
 """
 
@@ -21,9 +22,10 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import zipfile
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
+
+from primarysource.readers import zipstream
 
 USER_AGENT = "usblib-acquire/0.1 (documentation corpus)"
 DELAY = 1.0
@@ -66,13 +68,14 @@ def _safe_member(name: str) -> bool:
 def _extract_pdfs(archive: Path, out_dir: Path) -> list[str]:
     written: list[str] = []
     out_dir.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(archive) as zf:
-        for info in zf.infolist():
-            if info.is_dir() or not _safe_member(info.filename):
+    with archive.open("rb") as fh, zipstream.open_zip(fh, skip_unsafe=True) as zr:
+        for member in zr.members():
+            if not _safe_member(member.name):
                 continue
-            target = out_dir / PurePosixPath(info.filename).name
-            with zf.open(info) as src, target.open("wb") as dst:
-                dst.write(src.read())
+            target = out_dir / PurePosixPath(member.name).name
+            with target.open("wb") as dst:
+                for chunk in zr.stream(member.name):
+                    dst.write(chunk)
             written.append(target.name)
     return written
 
