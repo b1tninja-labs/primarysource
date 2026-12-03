@@ -447,9 +447,9 @@ def test_an_index_from_an_older_schema_is_refused_with_the_remedy(home: Path) ->
 
     db = index._db_path(SYNTHETIC)
     with sqlite3.connect(db) as connection:
-        (meta,) = connection.execute("SELECT title FROM documents WHERE doc_id = ?", (index.META_ID,)).fetchone()
+        (meta,) = connection.execute("SELECT value FROM meta WHERE key = ?", (index.META_KEY,)).fetchone()
         older = json.dumps({**json.loads(meta), "schema": "3"})
-        connection.execute("UPDATE documents SET title = ? WHERE doc_id = ?", (older, index.META_ID))
+        connection.execute("UPDATE meta SET value = ? WHERE key = ?", (older, index.META_KEY))
     with pytest.raises(LibError, match="older itulib") as refused:
         index.search(SYNTHETIC, "widgets")
     assert refused.value.action == "primarysource itu index T.0#0000-00"

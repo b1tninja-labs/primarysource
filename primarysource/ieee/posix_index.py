@@ -9,8 +9,8 @@ The index is one file beside the edition, `<home>/posix/<edition>.sqlite` (the e
 whole by a re-import, so it cannot hold the index). It is rebuilt atomically by `build`, which runs at the end of
 `primarysource posix import` and as `primarysource posix index`.
 
-**Staleness.** The sha256 of the edition's `install.json` is a sentinel document (`SOURCE_ID`, title = digest, no
-sections, never a hit), written in the same atomic rebuild. A re-import changes the record, so an index built from
+**Staleness.** The sha256 of the edition's `install.json` is recorded in the core `meta` table (`SOURCE_KEY`),
+written in the same atomic rebuild. A re-import changes the record, so an index built from
 the earlier import is refused with the command that rebuilds it.
 """
 
@@ -31,7 +31,7 @@ from primarysource.ieee.posix import VOLUMES, _plain, _ref_text, installed, load
 from primarysource.model import Document, Section, Unit
 from primarysource.render import next_start, render
 
-SOURCE_ID = "#source"
+SOURCE_KEY = "source"
 INDEX_COMMAND = "primarysource posix index"
 MAX_QUERY = 500
 MAX_HITS = 50
@@ -72,11 +72,12 @@ def build(*, edition: Edition = POSIX_2024, home: Path | None = None) -> int:
     root = installed(edition, home)
     digest = _digest(root)
 
-    def everything() -> Iterator[Document]:
-        yield from _documents(edition, home)
-        yield Document(SOURCE_ID, digest, Unit.BLOCK)
-
-    return index.rebuild(index_path(edition, home), everything(), rebuild_command=INDEX_COMMAND)
+    return index.rebuild(
+        index_path(edition, home),
+        _documents(edition, home),
+        rebuild_command=INDEX_COMMAND,
+        meta={SOURCE_KEY: digest},
+    )
 
 
 def open_index(*, edition: Edition = POSIX_2024, home: Path | None = None) -> sqlite3.Connection:
@@ -90,11 +91,11 @@ def open_index(*, edition: Edition = POSIX_2024, home: Path | None = None) -> sq
     except LibError as error:
         raise LibError(error.message, "", INDEX_COMMAND) from None
     try:
-        row = conn.execute("SELECT title FROM documents WHERE doc_id = ?", (SOURCE_ID,)).fetchone()
+        recorded = index.read_meta(conn).get(SOURCE_KEY)
     except sqlite3.DatabaseError as error:
         conn.close()
         raise LibError(f"{path} is not a readable search index: {error}", "", INDEX_COMMAND) from None
-    if row is None or row[0] != _digest(root):
+    if recorded != _digest(root):
         conn.close()
         raise LibError(
             f"the search index at {path} is stale: {edition.id} was imported again since it was built",

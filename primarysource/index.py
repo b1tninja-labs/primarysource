@@ -4,6 +4,8 @@ One database per collection. Its shape:
 
 - `documents`: one row per document (id, title, declared unit, section count).
 - `sections`: one row per section, in reading order, with the section's units joined into a body.
+- `meta`: key/value text a collection records about what the index was built from (a source digest, a build
+  record), written by `rebuild` in the same transaction as the documents and read back by `read_meta`.
 - `sections_fts`: an external-content FTS5 table over `sections` (document title, section title, body), kept in
   step by triggers, tokenized `porter unicode61` so `encoded` finds `encoding` and `resume` finds `résumé`.
 
@@ -14,8 +16,8 @@ How it is opened is the point of most of this module:
 - **Writers** (`open_write`) use WAL and a busy timeout, and `index_document` holds `BEGIN IMMEDIATE` around each
   document, so two writers queue for the lock up front instead of failing half-way through.
 - **Both** check `PRAGMA user_version` against `SCHEMA_VERSION` and refuse a mismatch with a `LibError` whose
-  hint is the collection's rebuild command. There are no migrations: an index is derived data, rebuilt from the
-  corpus.
+  `action` is the collection's rebuild command (PLAN.md §5.10: a command a human must run). There are no
+  migrations: an index is derived data, rebuilt from the corpus.
 - **A rebuild** (`rebuild`) writes a temporary file in the same directory and `os.replace`s it over the old index,
   so a reader sees the old index or the new one, never a half-built one.
 
@@ -29,14 +31,14 @@ import os
 import re
 import sqlite3
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from primarysource.errors import LibError
 from primarysource.model import Document
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 BUSY_TIMEOUT_MS = 15_000
 
 # Statements, not one script: `executescript` commits first, and the schema is created inside the writer's
@@ -48,6 +50,7 @@ _SCHEMA = (
     "id INTEGER PRIMARY KEY, doc_id TEXT NOT NULL, section_id TEXT NOT NULL, ord INTEGER NOT NULL, "
     "depth INTEGER NOT NULL, doc_title TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL)",
     "CREATE INDEX sections_doc ON sections(doc_id, ord)",
+    "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "CREATE VIRTUAL TABLE sections_fts USING fts5("
     "doc_title, title, body, content='sections', content_rowid='id', tokenize='porter unicode61')",
     "CREATE TRIGGER sections_ai AFTER INSERT ON sections BEGIN "
@@ -69,20 +72,16 @@ _SCHEMA = (
 # --- opening ---------------------------------------------------------------------------------------------------
 
 
-def _remedy(rebuild_command: str) -> str:
-    return f"run: {rebuild_command}"
-
-
 def _check_version(conn: sqlite3.Connection, path: Path, rebuild_command: str) -> None:
     """Refuse an index built by another schema version, or a file that is not an index at all."""
     try:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
     except sqlite3.DatabaseError as error:
-        raise LibError(f"{path} is not a readable index: {error}", _remedy(rebuild_command)) from error
+        raise LibError(f"{path} is not a readable index: {error}", action=rebuild_command) from error
     if version != SCHEMA_VERSION:
         raise LibError(
             f"the index at {path} has schema version {version}; this primarysource reads version {SCHEMA_VERSION}",
-            _remedy(rebuild_command),
+            action=rebuild_command,
         )
 
 
@@ -93,13 +92,13 @@ def open_read(path: Path, *, rebuild_command: str, busy_timeout_ms: int = BUSY_T
     created on the spot. A reader still waits up to `busy_timeout_ms` for a writer.
     """
     if not path.is_file():
-        raise LibError(f"no index at {path}", _remedy(rebuild_command))
+        raise LibError(f"no index at {path}", action=rebuild_command)
     try:
         conn = sqlite3.connect(
             f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=busy_timeout_ms / 1000, isolation_level=None
         )
     except sqlite3.Error as error:
-        raise LibError(f"cannot open the index at {path}: {error}", _remedy(rebuild_command)) from error
+        raise LibError(f"cannot open the index at {path}: {error}", action=rebuild_command) from error
     try:
         conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)}")
         _check_version(conn, path, rebuild_command)
@@ -132,7 +131,7 @@ def open_write(path: Path, *, rebuild_command: str, busy_timeout_ms: int = BUSY_
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("BEGIN IMMEDIATE")
         except sqlite3.DatabaseError as error:
-            raise LibError(f"{path} is not a writable index: {error}", _remedy(rebuild_command)) from error
+            raise LibError(f"{path} is not a writable index: {error}", action=rebuild_command) from error
         try:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             if version == 0 and not _has_tables(conn):
@@ -232,7 +231,8 @@ def _quiesce(path: Path, rebuild_command: str, busy_timeout_ms: int) -> None:
     if busy:
         raise LibError(
             f"the index at {path} is being read, so its write-ahead log cannot be emptied before the rebuild",
-            f"retry when it is idle, or stop the servers reading it and run: {rebuild_command}",
+            "retry when it is idle, or stop the servers reading it",
+            rebuild_command,
         )
 
 
@@ -242,8 +242,12 @@ def rebuild(
     *,
     rebuild_command: str,
     busy_timeout_ms: int = BUSY_TIMEOUT_MS,
+    meta: Mapping[str, str] | None = None,
 ) -> int:
     """Build a fresh index from `documents` and swap it in atomically; returns the number of sections.
+
+    `meta` is written to the `meta` table inside the same transaction as the documents, so a reader never sees
+    sections without the record of what they were built from.
 
     The new index is written to a temporary file beside `path` and moved over it with `os.replace`, so readers see
     the old index or the new one and never a partial one. If building fails, the old index is left as it was and
@@ -261,6 +265,7 @@ def rebuild(
             for statement in _SCHEMA:
                 conn.execute(statement)
             written = sum(_write_document(conn, document) for document in documents)
+            conn.executemany("INSERT INTO meta(key, value) VALUES (?, ?)", sorted((meta or {}).items()))
             conn.execute("INSERT INTO sections_fts(sections_fts) VALUES ('optimize')")
             conn.execute("COMMIT")
         finally:
@@ -271,13 +276,19 @@ def rebuild(
         except PermissionError as error:
             raise LibError(
                 f"cannot replace the index at {path} while another process has it open: {error}",
-                f"stop the servers reading it, then run: {rebuild_command}",
+                "stop the servers reading it",
+                rebuild_command,
             ) from error
     except BaseException:
         temporary.unlink(missing_ok=True)
         Path(f"{temporary}-journal").unlink(missing_ok=True)
         raise
     return written
+
+
+def read_meta(conn: sqlite3.Connection) -> dict[str, str]:
+    """What `rebuild` recorded in `meta`, or an empty dict when it recorded nothing."""
+    return {key: value for key, value in conn.execute("SELECT key, value FROM meta ORDER BY key")}
 
 
 # --- querying --------------------------------------------------------------------------------------------------
@@ -398,14 +409,35 @@ class SearchResult:
     next_start: int | None
 
 
-def _match(conn: sqlite3.Connection, expression: str, ranking: Ranking, fetch: int) -> list[Hit]:
+def _like_prefix(prefix: str) -> str:
+    """A LIKE pattern matching ids that start with `prefix`, with `!` as the escape character."""
+    return prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+
+
+def _match(
+    conn: sqlite3.Connection,
+    expression: str,
+    ranking: Ranking,
+    fetch: int,
+    doc_id: str | None = None,
+    doc_prefix: str | None = None,
+) -> list[Hit]:
     order = ranking.bm25()
+    where = "sections_fts MATCH ?"
+    params: list[object] = [expression]
+    if doc_id is not None:
+        where += " AND s.doc_id = ?"
+        params.append(doc_id)
+    if doc_prefix is not None:
+        where += " AND s.doc_id LIKE ? ESCAPE '!'"
+        params.append(_like_prefix(doc_prefix))
+    params.append(fetch)
     rows = conn.execute(
         "SELECT s.doc_id, s.section_id, s.doc_title, s.title, "  # noqa: S608 - only formatted floats are interpolated
         f"snippet(sections_fts, 2, '', '', ' … ', 24), {order} "
         "FROM sections_fts JOIN sections AS s ON s.id = sections_fts.rowid "
-        f"WHERE sections_fts MATCH ? ORDER BY {order}, s.id LIMIT ?",
-        (expression, fetch),
+        f"WHERE {where} ORDER BY {order}, s.id LIMIT ?",
+        params,
     ).fetchall()
     return [Hit(row[0], row[1], row[2], row[3], row[4] or row[3], -row[5]) for row in rows]
 
@@ -417,8 +449,13 @@ def search(
     ranking: Ranking | None = None,
     limit: int = 8,
     start: int = 0,
+    doc_id: str | None = None,
+    doc_prefix: str | None = None,
 ) -> SearchResult:
     """The best sections for `query`, best first, `limit` from `start`.
+
+    `doc_id` restricts the search to one document and `doc_prefix` to documents whose id starts with it (both
+    together must hold). The strict-then-relaxed decision is taken within the restriction, not across the index.
 
     Every term is required first. If no section holds them all and there is more than one term, any term will do
     and the result says `relaxed`. `ranking.adjust`, when given, rescales each candidate and the candidates are
@@ -427,12 +464,12 @@ def search(
     ranking = ranking or Ranking()
     fetch = start + limit + ranking.candidates
     strict = fts_query(query)
-    hits = _match(conn, strict, ranking, fetch)
+    hits = _match(conn, strict, ranking, fetch, doc_id, doc_prefix)
     relaxed = False
     if not hits:
         loose = fts_query(query, any_term=True)
         if loose != strict:
-            hits = _match(conn, loose, ranking, fetch)
+            hits = _match(conn, loose, ranking, fetch, doc_id, doc_prefix)
             relaxed = bool(hits)
     if ranking.adjust is not None:
         adjust = ranking.adjust

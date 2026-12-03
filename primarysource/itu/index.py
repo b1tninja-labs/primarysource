@@ -14,7 +14,7 @@ How a clause sits in the core's schema, chosen so itulib's measured BM25 weights
   is then the first sentence, derived from the body). It is weighted 15.0 as itulib's `head` column was;
 - the section's one unit is the clause body, weighted 1.0. ¶n is still the nth sentence of that body.
 
-One more document, `~edition`, has no sections and holds what the index was built from as JSON in its title: the
+The core's `meta` table (key `edition`) holds what the index was built from as JSON: the
 collection's own schema, the edition key and the PDF's sha256, size and modification time. The index refuses to
 serve when the PDF no longer matches. That is the difference between "this clause says X in the edition you
 hold" and a stale table that reports the same confident answer after ITU republished something - a gate that
@@ -43,7 +43,7 @@ from . import corpus, text
 from .sources import Amendment, Edition
 
 SCHEMA = "6"  # this collection's layout on the core schema; the core's own version is its PRAGMA user_version
-META_ID = "~edition"
+META_KEY = "edition"
 CANDIDATES = 150
 DEMOTION = 0.6  # score multiplier for clauses that are rarely the answer; flat optimum between 0.4 and 0.8
 _INFORMATIVE = re.compile(r"does not form an integral part", re.IGNORECASE)
@@ -92,8 +92,7 @@ def _sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def _documents(rows: tuple[text.Clause, ...], meta: dict[str, object]) -> Iterator[Document]:
-    yield Document(META_ID, json.dumps(meta, sort_keys=True), Unit.SENTENCE)
+def _documents(rows: tuple[text.Clause, ...]) -> Iterator[Document]:
     for ordinal, row in enumerate(rows):
         section = Section(
             id=row.number,
@@ -126,7 +125,12 @@ def build(edition: Edition) -> int:
         "pdf_mtime_ns": stat.st_mtime_ns,
         "clauses": len(rows),
     }
-    core.rebuild(_db_path(edition), _documents(rows, meta), rebuild_command=index_command(edition))
+    core.rebuild(
+        _db_path(edition),
+        _documents(rows),
+        rebuild_command=index_command(edition),
+        meta={META_KEY: json.dumps(meta, sort_keys=True)},
+    )
     _VERIFIED.pop(pdf, None)
     return len(rows)
 
@@ -168,11 +172,11 @@ def _open(edition: Edition) -> Iterator[sqlite3.Connection]:
         raise LibError(f"{edition.key}: no index", "itu_info shows which editions are fetched", sync_command(edition))
     try:
         connection = core.open_read(path, rebuild_command=index_command(edition))
-    except LibError as error:  # the core names the command in `hint`; here it is a human's to run, so `action`
+    except LibError as error:  # the core already names the rebuild command in `action`
         raise LibError(error.message, "", index_command(edition)) from None
     try:
-        row = connection.execute("SELECT title FROM documents WHERE doc_id = ?", (META_ID,)).fetchone()
-        meta = json.loads(row[0]) if row else {}
+        recorded = core.read_meta(connection).get(META_KEY)
+        meta = json.loads(recorded) if recorded else {}
         if not isinstance(meta, dict) or meta.get("schema") != SCHEMA:
             raise LibError(
                 f"{edition.key}: the index was built by an older itulib or primarysource", "", index_command(edition)

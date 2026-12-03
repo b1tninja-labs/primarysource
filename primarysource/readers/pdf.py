@@ -30,7 +30,8 @@ from primarysource.readers.bookmarks import Outline, cut, cut_numbered, cut_page
 MAX_BYTES = 64 * 1024 * 1024
 MAX_PAGES = 2000
 MAX_OUTLINE = 6000
-INSTALL_HINT = 'pip install "primarysource[ecma]"  (or [bbf], [ieee], [itu], [iso]); each brings pypdf'
+INSTALL_ACTION = 'pip install "primarysource[ecma]"'
+INSTALL_HINT = "the [bbf], [ieee], [itu] and [iso] extras each bring pypdf too"
 
 _PDFTOTEXT_VERSION = re.compile(rb"pdftotext\s+version\s+(\S+)", re.IGNORECASE)
 
@@ -50,7 +51,7 @@ def _pypdf() -> ModuleType:
     try:
         import pypdf
     except ImportError as exc:  # ModuleNotFoundError, or None in sys.modules
-        raise LibError("reading a PDF needs pypdf, which is not installed", INSTALL_HINT) from exc
+        raise LibError("reading a PDF needs pypdf, which is not installed", INSTALL_HINT, INSTALL_ACTION) from exc
     return pypdf
 
 
