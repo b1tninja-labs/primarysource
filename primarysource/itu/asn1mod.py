@@ -82,6 +82,8 @@ class Module:
     iri: str | None = None
     edition_note: str | None = None
     source: str = ""
+    encoding_instructions: str | None = None  # `XER INSTRUCTIONS` in the header: the reference, `XER`
+    link_definitions: bool = False  # a `LINK-DEFINITIONS` module rather than a `DEFINITIONS` one
     warnings: list[str] = field(default_factory=list)
 
     def assignment(self, name: str) -> Assignment | None:
@@ -343,19 +345,34 @@ def parse_modules(text: str, *, limits: Limits = DEFAULT_LIMITS) -> list[Module]
         if j < n and tokens[j].text.startswith('"'):  # an IRI value after the OID (X.680 module header)
             iri = tokens[j].text
             j += 1
-        if not (j < n and tokens[j].text in {"DEFINITIONS", "ENCODING-DEFINITIONS"}):
+        if not (
+            j < n
+            and tokens[j].text
+            in {
+                "DEFINITIONS",
+                "ENCODING-DEFINITIONS",
+                "LINK-DEFINITIONS",
+            }
+        ):
             i += 1
             continue
+        link = tokens[j].text == "LINK-DEFINITIONS"
         j += 1
         tagging = None
         implied = False
+        instructions: str | None = None
         while j < n and tokens[j].text != "::=":
             word = tokens[j].text
             if word in {"EXPLICIT", "IMPLICIT", "AUTOMATIC"}:
                 tagging = word
             elif word == "EXTENSIBILITY":
                 implied = True
-            elif word not in {"TAGS", "IMPLIED"}:
+            elif word == "INSTRUCTIONS" and j > 0 and tokens[j - 1].text[:1].isupper():
+                # `XER INSTRUCTIONS`: the encoding reference was read as the previous word
+                instructions = tokens[j - 1].text
+            elif word not in {"TAGS", "IMPLIED"} and not (
+                j + 1 < n and tokens[j + 1].text == "INSTRUCTIONS" and word[:1].isupper()
+            ):
                 raise ModuleError(f"module header: unexpected {word!r} (line {tokens[j].line})")
             j += 1
         if not (j + 1 < n and tokens[j].text == "::=" and tokens[j + 1].text == "BEGIN"):
@@ -388,6 +405,8 @@ def parse_modules(text: str, *, limits: Limits = DEFAULT_LIMITS) -> list[Module]
             raise ModuleError(f"module {name}: no END")
         module = _parse_body(name, oid_text, tagging, implied, tokens[body_start:end_index], text, limits)
         module.iri = iri
+        module.encoding_instructions = instructions
+        module.link_definitions = link
         if unbalanced:
             module.warnings.append(
                 "unbalanced brackets in the published text; later assignments may be merged into one section"
@@ -476,3 +495,59 @@ def _parse_body(
         imports=tuple(imports),
         assignments=tuple(assignments),
     )
+
+
+# ------------------------------------------------------------------------------------------------ import graph
+
+
+@dataclass(frozen=True)
+class ResolvedImport:
+    """One imported symbol and where it was found among the modules given."""
+
+    symbol: str
+    module: str
+    oid_text: str | None
+    defined_in: str | None  # name of the module that defines it; None when it was not found
+    reason: str | None  # why `defined_in` is None: the module is absent, or present without the symbol
+
+
+def _symbol_name(symbol: str) -> str:
+    return symbol.split("{", 1)[0]
+
+
+def resolve_imports(module: Module, available: list[Module]) -> list[ResolvedImport]:
+    """Resolve every imported symbol of `module` against `available`.
+
+    A symbol resolves when a module of the imported name defines an assignment of that name. A symbol the
+    module only re-imports is reported as not found there: following re-exports is not done.
+    When two available modules carry the imported name, the one whose OID text matches the import's
+    wins; otherwise the first. Nothing is guessed: an absent module and a present module without the
+    symbol are reported apart.
+    """
+    by_name: dict[str, list[Module]] = {}
+    for other in available:
+        by_name.setdefault(other.name, []).append(other)
+
+    def pick(name: str, oid_text: str | None) -> Module | None:
+        found = by_name.get(name, [])
+        if oid_text:
+            wanted = "".join(oid_text.split())
+            for candidate in found:
+                if candidate.oid_text and "".join(candidate.oid_text.split()) == wanted:
+                    return candidate
+        return found[0] if found else None
+
+    result: list[ResolvedImport] = []
+    for clause in module.imports:
+        target = pick(clause.module, clause.oid_text)
+        for raw in clause.symbols:
+            name = _symbol_name(raw)
+            if target is None:
+                result.append(ResolvedImport(name, clause.module, clause.oid_text, None, "module not available"))
+            elif target.assignment(name) is not None:
+                result.append(ResolvedImport(name, clause.module, clause.oid_text, target.name, None))
+            else:
+                result.append(
+                    ResolvedImport(name, clause.module, clause.oid_text, None, "module has no such assignment")
+                )
+    return result

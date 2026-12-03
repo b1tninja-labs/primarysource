@@ -401,3 +401,39 @@ def test_encoding_definitions_modules_and_iri_headers_are_read() -> None:
     assert ecn.imports[0].symbols == ("#A",) and ecn.assignment("X") is not None
     iri = asn1mod.parse_modules('M {2 1} "/ASN.1/M" DEFINITIONS AUTOMATIC TAGS ::= BEGIN A ::= NULL END')[0]
     assert iri.iri == '"/ASN.1/M"' and iri.tagging == "AUTOMATIC"
+
+
+def test_encoding_instructions_and_link_definitions_headers_are_read() -> None:
+    text = (
+        "Inst-Mod {1 3 9 1} DEFINITIONS XER INSTRUCTIONS AUTOMATIC TAGS ::= BEGIN\n"
+        "Thing ::= INTEGER\nEND\n"
+        "Links-Mod LINK-DEFINITIONS ::= BEGIN\nLinkThing ::= BOOLEAN\nEND\n"
+    )
+    first, second = asn1mod.parse_modules(text)
+    assert (first.encoding_instructions, first.tagging, first.link_definitions) == ("XER", "AUTOMATIC", False)
+    assert [a.name for a in first.assignments] == ["Thing"]
+    assert (second.name, second.link_definitions, second.encoding_instructions) == ("Links-Mod", True, None)
+    assert [a.name for a in second.assignments] == ["LinkThing"]
+
+
+def test_an_unknown_header_word_is_still_refused() -> None:
+    with pytest.raises(asn1mod.ModuleError):
+        asn1mod.parse_modules("M DEFINITIONS bogus ::= BEGIN\nA ::= INTEGER\nEND\n")
+
+
+def test_imports_resolve_to_defining_modules_and_say_why_not() -> None:
+    base = asn1mod.parse_modules("Base {1 2 3} DEFINITIONS ::= BEGIN\nKnob ::= INTEGER\nEND\n")[0]
+    other = asn1mod.parse_modules("Base {1 2 4} DEFINITIONS ::= BEGIN\nKnob ::= BOOLEAN\nDial ::= NULL\nEND\n")[0]
+    user = asn1mod.parse_modules(
+        "User DEFINITIONS ::= BEGIN\n"
+        "IMPORTS Knob, Missing, Gadget{} FROM Base {1 2 4}\n  Far FROM Absent;\nU ::= Knob\nEND\n"
+    )[0]
+    resolved = {r.symbol: r for r in asn1mod.resolve_imports(user, [base, other])}
+    assert resolved["Knob"].defined_in == "Base" and resolved["Knob"].reason is None
+    assert resolved["Missing"].defined_in is None and resolved["Missing"].reason == "module has no such assignment"
+    assert resolved["Gadget"].reason == "module has no such assignment"
+    assert resolved["Far"].reason == "module not available"
+    # the OID text picks the second Base: Dial exists only there
+    dial = asn1mod.parse_modules("D DEFINITIONS ::= BEGIN\nIMPORTS Dial FROM Base {1 2 4};\nEND\n")[0]
+    assert asn1mod.resolve_imports(dial, [base, other])[0].defined_in == "Base"
+    assert asn1mod.resolve_imports(dial, [base])[0].reason == "module has no such assignment"
