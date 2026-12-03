@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from primarysource.errors import LibError
 from primarysource.usb.ingest.acquire import _extract_pdfs, _safe_member
 
 
@@ -42,3 +43,14 @@ def test_extract_creates_the_target_directory(tmp_path: Path) -> None:
     out = tmp_path / "raw" / "slug" / "pdf"
     assert _extract_pdfs(archive, out) == ["spec.pdf"]
     assert (out / "spec.pdf").read_bytes() == b"%PDF-1.4 spec"
+
+
+def test_extract_refuses_a_zip_bomb_and_writes_nothing(tmp_path: Path) -> None:
+    """The unpacking goes through the core bounded reader, so a package that expands absurdly is refused."""
+    archive = tmp_path / "bomb.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("big.pdf", b"A" * (8 << 20))
+    out = tmp_path / "pdf"
+    with pytest.raises(LibError, match="zip bomb"):
+        _extract_pdfs(archive, out)
+    assert not list(out.iterdir())

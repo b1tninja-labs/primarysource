@@ -29,33 +29,35 @@ synthetic paragraph numbers are as stable as the RFC Editor's pn ids.
 
 Quality is recorded per document (ToC entries matched, method), so weak
 segmentations are visible instead of silent.
+
+The layout reading itself, the part that knows nothing of RFCs, is `primarysource.readers.text`; this module
+adds the RFC profile (page furniture, boilerplate headings), the paragraph numbers and the citations.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
 
-from .chunker import _UNNUMBERED, _clean_title
-from .rfcxml import _FURNITURE, Block, ParsedXml, XRef, XSection, _toks
+from primarysource.readers import text as _text
+from primarysource.readers.text import Quality, TocEntry, canon, kind_of
+from primarysource.readers.text import toks as _toks
+
+from .chunker import _UNNUMBERED
+from .rfcxml import _FURNITURE, Block, ParsedXml, XRef, XSection
+
+__all__ = [
+    "Quality",
+    "TocEntry",
+    "VERSION",
+    "canon",
+    "find_headings",
+    "paragraphs",
+    "parse_toc",
+    "segment",
+]
 
 VERSION = "2"
 
-# Up to 8 levels: RFC 8878 numbers sections to depth 7 (3.1.1.3.2.1.1).
-_NUM = r"\d{1,3}(?:\.\d{1,3}){0,7}"
-_APPX = r"(?:Appendix|APPENDIX|Annex)\s+[A-Z](?:\.\d{1,3})*"
-_LETTER = r"[A-Z](?:\.\d{1,3})+|[A-Z](?=\.)"
-_LABEL = rf"(?P<lab>{_APPX}|{_LETTER}|{_NUM})"
-_LEADER = r"(?:\s*\.(?:\s?\.)+\s*|\s{2,}|\s(?=\d+\s*$))"
-_PAGE = r"(?P<page>\d{1,3}|[ivxlc]{1,7})"     # 4 digits is a year
-_TOC_NUM = re.compile(rf"^\s*{_LABEL}\.?[:]?\s+(?P<title>\S.*?)"
-                      rf"(?:{_LEADER}{_PAGE})?\s*$")
-_TOC_UNNUM = re.compile(rf"^\s*(?P<title>[A-Z][A-Za-z'’()/,&\- ]{{2,70}}?)"
-                        rf"{_LEADER}{_PAGE}\s*$")
-_TOC_HEAD = re.compile(r"^\s*(table\s+of\s+contents|contents)\s*:?\s*$", re.I)
-_HEAD = re.compile(rf"^(?P<ind> {{0,4}}){_LABEL}\.?[:]?\s+(?P<title>\S.*)$")
-_ABNF = re.compile(r"^\s*[A-Za-z][\w\-]*\s*=/?\s*\S")
-_ART = re.compile(r"[+|]-{2,}|-{2,}[+|]|^\s*\|.*\|\s*$|\s{6,}\S.*\s{6,}\S")
 _REF_LABEL = re.compile(r"^\s*\[([^\]]{1,40})\]")
 _SERIES = re.compile(r"\b(RFC|BCP|STD|FYI)[\s\-]?(\d{1,5})\b")
 _NORM = re.compile(r"\b(MUST NOT|MUST|SHALL NOT|SHALL|SHOULD NOT|SHOULD|"
@@ -67,51 +69,32 @@ _LAB_SEC = re.compile(
     r"\[(?P<lab>[^\]]{1,40})\],?\s+[Ss]ection\s+"
     r"(?P<sec>\d{1,3}(?:\.\d{1,3})*|[A-Z](?:\.\d{1,3})+)")
 _LAB = re.compile(r"\[(?P<lab>[^\]]{1,40})\]")
-_SENT_END = re.compile(r"[.:;!?)\]>\"]\s*$")
+
+_KNOWN_UNNUMBERED = frozenset(u.lower() for u in _UNNUMBERED) | {
+    "status of this memo",
+    "acknowledgements",
+    "authors' addresses",
+    "author's address",
+    "intellectual property",
+    "full copyright statement",
+    "index",
+}
+PROFILE = _text.TextProfile(furniture=tuple(_FURNITURE), unnumbered=frozenset(_KNOWN_UNNUMBERED))
 
 
-@dataclass
-class TocEntry:
-    sec_num: str          # canonical, chunks vocabulary
-    title: str
-    line: int             # 1-based ToC line
+def parse_toc(lines: list[str]) -> tuple[list[TocEntry], int, int]:
+    """(entries, first line, last line) of the ToC, or ([], 0, 0)."""
+    return _text.parse_toc(lines, PROFILE)
 
 
-@dataclass
-class Quality:
-    method: str           # toc | scan
-    toc_entries: int = 0
-    matched: int = 0      # ToC entries located in the body
-    extra: int = 0        # headings found that the ToC did not list
-    headings: int = 0
-    notes: list[str] = field(default_factory=list)
-
-    @property
-    def score(self) -> float | None:
-        if self.method == "toc" and self.toc_entries:
-            return round(self.matched / self.toc_entries, 3)
-        return None
+def find_headings(lines: list[str]) -> tuple[list[tuple[int, str, str]], Quality, tuple[int, int]]:
+    """[(line, sec_num, title)] in document order, quality, ToC span."""
+    return _text.find_headings(lines, PROFILE)
 
 
-# --------------------------------------------------------------------------
-# labels
-
-def canon(label: str) -> str:
-    """ToC/heading label -> chunks sec_num: '3.3.3', 'Appendix A', 'A.1'."""
-    lab = label.strip().rstrip(".:")
-    m = re.fullmatch(r"(?:Appendix|APPENDIX|Annex)\s+([A-Z])((?:\.\d+)*)", lab)
-    if m:
-        return f"Appendix {m.group(1)}" if not m.group(2) else \
-            m.group(1) + m.group(2)
-    if re.fullmatch(r"[A-Z]", lab):
-        return f"Appendix {lab}"
-    return lab
-
-
-def _depth(sec: str) -> int:
-    if sec.startswith("Appendix"):
-        return 1
-    return sec.count(".") + 1 if sec else 1
+def paragraphs(lines: list[str], a: int, b: int) -> list[tuple[int, int]]:
+    """(start, end) line spans of blank-separated paragraphs in [a, b], re-joined across page breaks."""
+    return _text.paragraphs(lines, a, b, PROFILE)
 
 
 def _pn(sec: str, title: str, used: set[str]) -> str:
@@ -130,408 +113,29 @@ def _pn(sec: str, title: str, used: set[str]) -> str:
     return pn
 
 
-def _furniture(ln: str) -> bool:
-    return any(p.search(ln) for p in _FURNITURE)
-
-
-# --------------------------------------------------------------------------
-# table of contents
-
-def parse_toc(lines: list[str]) -> tuple[list[TocEntry], int, int]:
-    """(entries, first line, last line) of the ToC, or ([], 0, 0)."""
-    limit = min(len(lines), max(400, len(lines) // 5))
-    start = next((i for i in range(limit) if _TOC_HEAD.match(lines[i])), -1)
-    if start < 0:
-        return [], 0, 0
-    entries: list[TocEntry] = []
-    misses, last = 0, start
-    for i in range(start + 1, len(lines)):
-        ln = lines[i].replace("\f", "")
-        if not ln.strip() or _furniture(ln):
-            continue
-        m = _TOC_NUM.match(ln)
-        if m and m.group("page") is None and entries and \
-                not ln.startswith(" "):
-            break   # page-less ToCs are indented; a margin heading = body
-        if m:
-            title = re.sub(r"[\s.]+$", "", m.group("title")).strip()
-            entries.append(TocEntry(canon(m.group("lab")), title, i + 1))
-            misses, last = 0, i
-            continue
-        wrapped = entries and _indent(ln) > _indent(lines[entries[-1].line - 1])
-        m = _TOC_UNNUM.match(ln)
-        if m and not wrapped:
-            entries.append(TocEntry("", m.group("title").strip(), i + 1))
-            misses, last = 0, i
-            continue
-        if wrapped and re.search(rf"{_LEADER}{_PAGE}\s*$", ln):
-            # second line of a wrapped title: "...Interaction with" /
-            # "      Proxies ........ 12"
-            entries[-1].title += " " + re.sub(rf"{_LEADER}{_PAGE}\s*$", "",
-                                              ln).strip()
-            misses, last = 0, i
-            continue
-        misses += 1
-        if misses >= 3:
-            break
-    _unnumber_quoted(entries, lines)
-    return entries, start + 1, last + 1
-
-
-def _unnumber_quoted(entries: list[TocEntry], lines: list[str]) -> None:
-    """Numeric entries indented under an "Appendix X" entry belong to a quoted document.
-
-    RFC 9592's Appendix A reprints the last edition of the Tao, whose own "1 Introduction ...
-    2.2.1" numbering the ToC lists beneath the appendix; the RFCXML marks those sections
-    unnumbered. An RFC's own numbered sections never sit inside an appendix, so the label is
-    dropped and the entry is kept as an unnumbered one. Scoped by indentation: a numeric entry
-    back at the appendix's indent (or shallower) ends the quoted span.
-    """
-    app_ind: int | None = None
-    for e in entries:
-        ln = lines[e.line - 1].replace("\f", "")
-        ind = _indent(ln)
-        if re.match(r"(?:Appendix|APPENDIX|Annex)\s", ln.strip()):
-            app_ind = ind
-            continue
-        if app_ind is not None and ind <= app_ind:
-            app_ind = None
-        if app_ind is not None and re.fullmatch(r"\d+(?:\.\d+)*", e.sec_num):
-            e.sec_num = ""
-
-
-# --------------------------------------------------------------------------
-# headings
-
-def _heading_tokens(sec: str, title: str) -> list[tuple[list[str],
-                                                         list[str]]]:
-    """(label tokens, full title tokens) a body heading may start with."""
-    tt = _toks(title)
-    if sec.startswith("Appendix"):
-        letter = sec.split()[1].lower()
-        return [(["appendix", letter], tt), ([letter], tt)]
-    if sec[:1].isalpha():              # 'F.1' may be written 'Appendix F.1.'
-        return [(_toks(sec), tt), (["appendix"] + _toks(sec), tt)]
-    return [(_toks(sec), tt)]
-
-
-def _indent(line: str) -> int:
-    return len(line) - len(line.lstrip(" "))
-
-
-def _margin(line: str) -> bool:
-    """At the left margin, or centered (RFC 791-era top-level headings);
-    body prose sits at a 3-space indent and never qualifies."""
-    ind = _indent(line)
-    return ind <= 1 or (ind >= 10 and len(line.strip()) <= 60
-                        and abs((80 - len(line.rstrip())) - ind) <= 12)
-
-
-def _matches(line: str, wants, numbered: bool) -> bool:
-    """Left-margin line that starts with the label and the title's first
-    words (case/punctuation-insensitive; a wrapped title may stop early)."""
-    if not line.strip():
-        return False
-    if re.search(r"(\.\s?){4,}\s*\d+\s*$", line):      # ToC leader line
-        return False
-    deep = _indent(line) > 4 and not _margin(line)
-    lt = _toks(line)
-    for lab, tt in wants:
-        if not lab:     # unnumbered: whole title, at the margin
-            if tt and lt[:len(tt)] == tt and len(lt) <= len(tt) + 2 and \
-                    _margin(line):
-                return True
-            continue
-        if lt[:len(lab)] != lab:
-            continue
-        rest = lt[len(lab):]
-        if deep:        # indented by level (RFC 1122): the exact heading only
-            if tt and rest == tt and _indent(line) <= 16:
-                return True
-            continue
-        tt = tt[:4]
-        n = min(len(rest), len(tt))
-        if not tt:
-            return bool(numbered and lab)
-        if n and rest[:n] == tt[:n] and (n >= min(2, len(tt))
-                                         or n == len(rest)):
-            if numbered or len(lt) <= len(lab) + len(tt) + 6:
-                return True
-    return False
-
-
-def _successor(prev: str, cand: str) -> bool:
-    """cand can follow prev in an outline: a first child, the next sibling
-    of prev or of an ancestor (small gaps tolerated), or the first
-    appendix."""
-    if not prev:
-        return bool(re.fullmatch(r"[12](?:\.1)?", cand))
-    if cand.startswith("Appendix") or (cand[:1].isalpha()):
-        return True
-    if prev.startswith("Appendix") or prev[:1].isalpha():
-        return False
-    p = [int(x) for x in prev.split(".")]
-    c = [int(x) for x in cand.split(".")]
-    if len(c) == len(p) + 1 and c[:-1] == p and 1 <= c[-1] <= 2:
-        return True
-    for k in range(1, len(p) + 1):          # next sibling at level k
-        if len(c) in (k, k + 1) and c[:k - 1] == p[:k - 1] and \
-                p[k - 1] < c[k - 1] <= p[k - 1] + 3:
-            return len(c) == k or c[k] == 1
-    return False
-
-
-def _followed_by_body(lines: list[str], i: int, label: str = "") -> bool:
-    """True when the heading at ``i`` is followed by body text, or directly by its own first child.
-
-    A heading followed straight by its child ("3.5.1" then "3.5.1.1") used to read as a run of numbers, so it
-    was rejected and, with it, every descendant, since none of them was a successor any more
-    (docs/validation.md, rfc: 41 such headings and 194 descendants, e.g. rfc9288 line 338)."""
-    for j in range(i + 1, min(len(lines), i + 12)):
-        s = lines[j].strip()
-        if not s or _furniture(lines[j]):
-            continue
-        m = _HEAD.match(lines[j])
-        if m and label and canon(m.group("lab")).startswith(label + "."):
-            return True
-        return not m or lines[j].startswith(" ")
-    return False
-
-
-def _scan_candidates(lines: list[str], lo: int, hi: int,
-                     indent: int = 0) -> list[tuple[int, str, str]]:
-    out = []
-    for i in range(lo, min(hi, len(lines))):
-        ln = lines[i]
-        m = _HEAD.match(ln)
-        if not m or len(m.group("ind")) > indent:
-            continue
-        if re.search(r"(\.\s?){4,}\s*\d+\s*$", ln):
-            continue
-        # Both callers keep only structural successors of the previous heading
-        # (and, here, headings followed by body text), which is what makes the
-        # wider title rules below safe on this path and nowhere else.
-        lab = canon(m.group("lab"))
-        title = _clean_title(m.group("title"), allow_lowercase=True)
-        if title is None:
-            title = _guarded_title(m.group("title"), lab)
-        if not title:
-            continue
-        out.append((i + 1, lab, title))
-    return out
-
-
-# A relaxed title that ends on one of these is a wrapped line of prose.
-_CONNECTIVE = frozenset(
-    "and or but the a an of to in for with is are by as on that which where".split())
-
-
-def _guarded_title(raw: str, lab: str) -> str | None:
-    """Titles `_clean_title` refuses that are real when the number is structurally sound.
-
-    - An XML element or similar led by '<' (RFC 9022 4.6.2.1 "<rdeCsv:csv> Element").
-    - A comma title under a multi-level number (RFC 9788 C.1.2.1). Single-level numbers are
-      excluded: in old RFCs without a ToC they are numbered prose lists ("2. Any mapping of
-      COTS onto X.25 (usually X.25(80)), where X.25 is" in RFC 1277), which would otherwise take
-      a real heading's place in the successor chain.
-    A trailing connective means the line wrapped mid-sentence, so it is prose either way.
-    """
-    t = re.split(r"\s{2,}", raw.strip())[0].strip()
-    if not t or t.endswith(",") or re.search(r"\.\d{1,3}$", t):
-        return None
-    words = t.split()
-    if words[-1].lower() in _CONNECTIVE:
-        return None
-    if len(words) > 16 or (len(words) > 1 and t.endswith(".")):
-        return None
-    if t.startswith("<"):
-        return t
-    multi = "." in lab and not lab.startswith("Appendix")
-    if "," in t and multi:
-        return t
-    return None
-
-
-def find_headings(lines: list[str]) -> tuple[list[tuple[int, str, str]],
-                                              Quality, tuple[int, int]]:
-    """[(line, sec_num, title)] in document order, quality, ToC span."""
-    toc, t0, t1 = parse_toc(lines)
-    heads: list[tuple[int, str, str]] = []
-    numbered = [e for e in toc if e.sec_num]
-    q = Quality("toc" if len(numbered) >= 3 else "scan",
-                toc_entries=len(toc) if len(numbered) >= 3 else 0)
-    body0 = t1 if t1 else 0
-
-    if q.method == "toc":
-        at = body0
-        anchor: dict[int, int] = {}            # toc index -> line
-        for k, e in enumerate(toc):
-            if not e.sec_num:
-                continue
-            wants = _heading_tokens(e.sec_num, e.title)
-            for i in range(at, len(lines)):
-                if _matches(lines[i], wants, True):
-                    anchor[k] = i + 1
-                    at = i + 1
-                    break
-        for k, e in enumerate(toc):             # unnumbered, between anchors
-            if e.sec_num:
-                continue
-            lo = max([anchor[j] for j in anchor if j < k], default=body0)
-            hi = min([anchor[j] for j in anchor if j > k],
-                     default=len(lines) + 1)
-            wants = [([], _toks(e.title))]
-            for i in range(lo, hi - 1):
-                if _matches(lines[i], wants, False):
-                    anchor[k] = i + 1
-                    break
-        q.matched = len(anchor)
-        heads = sorted((anchor[k], toc[k].sec_num, toc[k].title)
-                       for k in anchor)
-        # deeper headings the ToC omitted: structural successors only
-        extra = []
-        bounds = [h[0] for h in heads] + [len(lines) + 1]
-        for idx, (ln, sec, _t) in enumerate(heads):
-            if not sec or sec.startswith("Appendix"):
-                continue
-            prev = sec
-            for cl, cs, ct in _scan_candidates(lines, ln, bounds[idx + 1] - 1):
-                if cs.startswith(sec + ".") and _successor(prev, cs) and \
-                        _followed_by_body(lines, cl - 1, cs):
-                    extra.append((cl, cs, ct))
-                    prev = cs
-        q.extra = len(extra)
-        heads = sorted(heads + extra)
-    else:
-        prev = ""
-        for cl, cs, ct in _scan_candidates(lines, body0, len(lines)):
-            if _successor(prev, cs) and _followed_by_body(lines, cl - 1, cs):
-                heads.append((cl, cs, ct))
-                prev = cs
-        q.notes.append("no usable ToC; left-margin successor scan")
-
-    # unnumbered boilerplate / back matter at the left margin: before the
-    # ToC (Abstract, Status of This Memo) and after the last numbered one
-    known = {u.lower() for u in _UNNUMBERED} | {
-        "status of this memo", "acknowledgements", "authors' addresses",
-        "author's address", "intellectual property", "full copyright statement",
-        "index"}
-    have = {h[0] for h in heads}
-    last_num = max((h[0] for h in heads if h[1]), default=body0)
-    for i, ln in enumerate(lines):
-        if i + 1 in have or not ln or ln[0] == " ":
-            continue
-        s = ln.strip().rstrip(".:")
-        if s.lower() not in known or s.lower() == "table of contents":
-            continue
-        if (t0 and i + 1 < t0) or i + 1 > last_num:
-            heads.append((i + 1, "", s))
-    heads.sort()
-    q.headings = len(heads)
-    return heads, q, (t0, t1)
-
-
-# --------------------------------------------------------------------------
-# paragraphs
-
-def _kind(chunk: list[str]) -> tuple[str, str]:
-    body = [ln for ln in chunk if ln.strip()]
-    if not body:
-        return "t", ""
-    abnf = sum(1 for ln in body if _ABNF.match(ln))
-    if abnf and abnf >= max(1, len(body) // 3) and any(
-            re.search(r"=\s*\S.*(/|\*|%x|\"|\()", ln)
-            or re.match(r"\s*;", ln) for ln in body):
-        return "sourcecode", "abnf"
-    art = sum(1 for ln in body if _ART.search(ln))
-    alpha = sum(sum(ch.isalpha() for ch in ln) for ln in body)
-    chars = sum(len(ln.strip()) for ln in body) or 1
-    if (len(body) >= 2 and art >= max(1, len(body) // 3)) or \
-            (len(body) >= 3 and alpha / chars < 0.45):
-        return "artwork", ""
-    return "t", ""
-
-
-def paragraphs(lines: list[str], a: int, b: int) -> list[tuple[int, int]]:
-    """(start, end) line spans of blank-separated paragraphs in [a, b];
-    a paragraph broken by a page break (furniture + blanks, previous line
-    not ending a sentence) is re-joined."""
-    spans: list[list[int]] = []
-    cur: list[int] | None = None
-    gap_furn = False
-    for n in range(a, b + 1):
-        ln = lines[n - 1].replace("\f", "")
-        if _furniture(ln) or lines[n - 1].startswith("\f"):
-            gap_furn = True
-            if cur:
-                spans.append(cur)
-                cur = None
-            continue
-        if not ln.strip():
-            if cur:
-                spans.append(cur)
-                cur = None
-            continue
-        if cur is None:
-            if gap_furn and spans and not _SENT_END.search(
-                    lines[spans[-1][1] - 1]) and ln.startswith(" "):
-                cur = spans.pop()       # continue the paragraph split by a page
-            else:
-                cur = [n, n]
-            gap_furn = False
-        cur[1] = n
-    if cur:
-        spans.append(cur)
-    return [(s, e) for s, e in spans]
-
-
-def _text(lines: list[str], s: int, e: int, kind: str) -> str:
-    rows = [lines[n - 1].replace("\f", "").rstrip() for n in range(s, e + 1)
-            if not _furniture(lines[n - 1])]
-    rows = [r for r in rows if r.strip()]
-    if kind in ("artwork", "sourcecode"):
-        ind = min((len(r) - len(r.lstrip()) for r in rows), default=0)
-        return "\n".join(r[ind:] for r in rows)
-    return re.sub(r"\s+", " ", " ".join(r.strip() for r in rows)).strip()
-
-
-# --------------------------------------------------------------------------
-# document
 
 def segment(txt: str, doc_id: str) -> tuple[ParsedXml, Quality]:
-    lines = txt.lstrip("﻿").splitlines()
-    heads, q, (t0, t1) = find_headings(lines)
-    if not heads:   # early RFCs without any structure: one body section
-        heads = [(1, "", "Entire document")]
-        q.notes.append("no headings found; single body section")
+    lines = txt.lstrip("\ufeff").splitlines()
+    found, q, _span = _text.sections_of(lines, PROFILE)
     used: set[str] = set()
     sections: list[XSection] = []
-    for k, (ln, sec, title) in enumerate(heads):
-        nxt = heads[k + 1][0] if k + 1 < len(heads) else len(lines) + 1
-        end = nxt - 1
-        if t0 and ln < t0 <= end:          # the ToC belongs to no section
-            end = t0 - 2
-        # a heading may wrap onto the next line (indented continuation)
-        body0 = ln + 1
-        if body0 <= end and lines[body0 - 1].startswith("    ") and \
-                not lines[body0 - 1].strip().endswith(".") and \
-                len(lines[body0 - 1].strip()) < 60 and \
-                lines[ln - 1].rstrip()[-1:].isalpha() and \
-                body0 + 1 <= end and not lines[body0].strip():
-            title = f"{title} {lines[body0 - 1].strip()}"
-            body0 += 1
-        x = XSection(_pn(sec, title, used), "", sec, title, _depth(sec),
-                     head_line=ln, end_line=max(ln, end))
-        for s, e in paragraphs(lines, body0, x.end_line):
-            kind, lang = _kind([lines[n - 1] for n in range(s, e + 1)])
-            text = _text(lines, s, e, kind)
-            if not text:
-                continue
-            x.blocks.append(Block(f"{x.pn}-{len(x.blocks) + 1}", kind, text,
-                                  sorted(set(_NORM.findall(text)),
-                                         key=text.find)
-                                  if kind == "t" else [], lang, s, e,
-                                  exact=True))
+    for s in found:
+        x = XSection(
+            _pn(s.sec_num, s.title, used), "", s.sec_num, s.title, s.depth, head_line=s.head_line, end_line=s.end_line
+        )
+        for b in s.blocks:
+            x.blocks.append(
+                Block(
+                    f"{x.pn}-{len(x.blocks) + 1}",
+                    b.kind,
+                    b.text,
+                    sorted(set(_NORM.findall(b.text)), key=b.text.find) if b.kind == "t" else [],
+                    b.lang,
+                    b.start_line,
+                    b.end_line,
+                    exact=True,
+                )
+            )
         sections.append(x)
     px = ParsedXml(doc_id, sections, [], {})
     px.xrefs = _xrefs(px)
