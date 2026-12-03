@@ -555,6 +555,15 @@ def test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_fam
     assert "relaxed" in library.search("quokka nonexistentword", home=home)
 
 
+def test_a_superseded_version_ranks_after_the_current_one_for_the_same_text(home: Path) -> None:
+    docs = [
+        line.split("§")[0].removeprefix("fido:")
+        for line in library.search("frobnicateWidget", home=home).splitlines()
+        if line.startswith("fido:")
+    ]
+    assert docs.index("ctap-2.2") < docs.index("ctap-2.1")  # 2.1 is superseded by 2.2, the same text
+
+
 def test_an_index_section_never_outranks_the_section_that_defines_the_term(home: Path) -> None:
     hits = [
         line

@@ -47,6 +47,23 @@ def _named(hit: index.Hit, query: str) -> float:
 
 
 RANKING = index.Ranking(doc_title=2.0, title=4.0, body=1.0, adjust=_named)
+SUPERSEDED = 0.6
+
+
+def _ranking(states: dict[str, catalogue.State]) -> index.Ranking:
+    """`RANKING`, with a section of a superseded version below the same section of a later one: a question about a
+    command should meet the current text first, the older editions after it."""
+    old = {doc for doc, state in states.items() if state.name == "superseded"}
+    if not old:
+        return RANKING
+    return index.Ranking(
+        doc_title=RANKING.doc_title,
+        title=RANKING.title,
+        body=RANKING.body,
+        adjust=lambda hit, query: _named(hit, query) * (SUPERSEDED if hit.doc_id in old else 1.0),
+    )
+
+
 SEARCH_WINDOW = 500
 UNIT = "block"
 
@@ -212,7 +229,7 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     try:
-        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
+        found = index.search(conn, query, ranking=_ranking(_states(home)), limit=SEARCH_WINDOW)
     finally:
         conn.close()
     hits = [h for h in found.hits if wanted is None or h.doc_id in wanted]

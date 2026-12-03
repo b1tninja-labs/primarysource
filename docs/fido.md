@@ -140,6 +140,8 @@ BM25 over section title and body, keyword only (PLAN.md §5.7). One rank rule is
 title is the query (a command, a structure, an extension, the title without a trailing `(0x01)`) comes first, and one
 whose title holds every query word is lifted. Without it, `authenticatorMakeCredential` ranked its own section
 eleventh, behind sections that merely mention it. `::test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_family`.
+A section of a superseded version is also scored at 0.6, so the same command in CTAP 2.3 comes before the one in 2.1 and
+2.2 (before it, CTAP 2.1 came first). `::test_a_superseded_version_ranks_after_the_current_one_for_the_same_text`.
 
 ## Real-corpus check, 2026-12-02
 
