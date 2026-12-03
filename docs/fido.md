@@ -169,3 +169,12 @@ The importer is nevertheless polite to a host that refuses: a refusal is retried
 120 s; `--retries` and `--backoff` set it; a `Retry-After` is honoured, one over 15 minutes is not waited for), each
 refusal also doubles that host's spacing and each success relaxes it, and once the retries are spent the host is
 skipped for the rest of the run (`skipped`, exit status 1).
+
+## Checking for a new listing
+
+`primarysource fido check` reads the download page once (at the Crawl-delay pacing) and compares it with the cached
+`catalogue.json` and `install.json`, downloading no document and writing nothing. It reports new documents, documents
+gone from the listing, entries whose address, stage, date or title changed, and imported documents whose lineage state
+changed because of the new entries (a newer Proposed Standard makes an imported one `superseded by ...`). Exit status 0
+means nothing differs, 1 that something does. `--update` also writes the new catalogue; `fido fetch` then imports what
+is wanted. The comparison is `importer.compare`, a pure function.

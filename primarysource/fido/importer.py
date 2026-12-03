@@ -120,8 +120,8 @@ def new_fetcher(
     return Fetcher(catalogue.HOSTS, transport, min_interval=interval, clock=clock, sleep=sleep, collection="fido")
 
 
-def refresh_catalogue(home: Path, fetcher: Fetcher) -> list[Entry]:
-    """Read the Alliance's listing and cache it as `catalogue.json`. Refuses a page that lists nothing."""
+def read_listing(fetcher: Fetcher) -> list[Entry]:
+    """Read the Alliance's listing (one request) and parse it. Refuses a page that lists nothing. Writes nothing."""
     page = fetcher.get(catalogue.LISTING_URL, MAX_PAGE).decode("utf-8", errors="replace")
     entries = catalogue.parse_listing(page)
     if not entries:
@@ -129,8 +129,72 @@ def refresh_catalogue(home: Path, fetcher: Fetcher) -> list[Entry]:
             "the download page listed no specifications, so its layout has changed",
             "the parser in primarysource/fido/catalogue.py needs updating; nothing was written",
         )
+    return entries
+
+
+def refresh_catalogue(home: Path, fetcher: Fetcher) -> list[Entry]:
+    """Read the Alliance's listing and cache it as `catalogue.json`. Refuses a page that lists nothing."""
+    entries = read_listing(fetcher)
     catalogue.write(home / "catalogue.json", entries)
     return entries
+
+
+@dataclass(frozen=True, slots=True)
+class Drift:
+    """What differs between the cached catalogue and a fresh reading of the listing."""
+
+    added: tuple[str, ...] = ()
+    removed: tuple[str, ...] = ()
+    changed: tuple[tuple[str, tuple[str, ...]], ...] = ()  # (doc_id, "field: old -> new" ...)
+    lineage: tuple[tuple[str, str, str], ...] = ()  # (imported doc_id, state before, state after)
+
+    def __bool__(self) -> bool:
+        return bool(self.added or self.removed or self.changed or self.lineage)
+
+
+_WATCHED = ("html", "pdf", "stage", "date", "title")
+
+
+def compare(old: Sequence[Entry], new: Sequence[Entry], imported: Sequence[str] = ()) -> Drift:
+    """Compare a cached catalogue with a fresh one, with no I/O. `imported` is the ids held in the home: for those,
+    the lineage state (current, superseded by ..., ahead of ...) before and after is compared too, which is how a
+    newer Proposed Standard shows up as superseding an imported document."""
+    before = {e.doc_id: e for e in old}
+    after = {e.doc_id: e for e in new}
+    changed = []
+    for doc_id in sorted(before.keys() & after.keys()):
+        diffs = tuple(
+            f"{name}: {getattr(before[doc_id], name) or '-'} -> {getattr(after[doc_id], name) or '-'}"
+            for name in _WATCHED
+            if getattr(before[doc_id], name) != getattr(after[doc_id], name)
+        )
+        if diffs:
+            changed.append((doc_id, diffs))
+    states_before = catalogue.annotate(list(old))
+    states_after = catalogue.annotate(list(new))
+    lineage = []
+    for doc_id in sorted(set(imported)):
+        was = str(states_before[doc_id]) if doc_id in states_before else "not listed"
+        now = str(states_after[doc_id]) if doc_id in states_after else "not listed"
+        if was != now:
+            lineage.append((doc_id, was, now))
+    return Drift(
+        added=tuple(sorted(after.keys() - before.keys())),
+        removed=tuple(sorted(before.keys() - after.keys())),
+        changed=tuple(changed),
+        lineage=tuple(lineage),
+    )
+
+
+def describe(drift: Drift) -> str:
+    """The drift as lines of text; says so when nothing differs."""
+    if not drift:
+        return "the listing matches the cached catalogue"
+    lines = [f"new: {d}" for d in drift.added]
+    lines += [f"gone from the listing: {d}" for d in drift.removed]
+    lines += [f"changed: {d}  {'; '.join(diffs)}" for d, diffs in drift.changed]
+    lines += [f"lineage of imported {d}: {was} -> {now}" for d, was, now in drift.lineage]
+    return "\n".join(lines)
 
 
 def select(

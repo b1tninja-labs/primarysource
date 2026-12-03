@@ -672,3 +672,76 @@ def test_the_command_line(
     assert main(["read", "fido:missing"]) == 1
     assert "error:" in capsys.readouterr().err
     assert main(["fetch", "nope"]) == 1
+
+
+# --- check ---------------------------------------------------------------------------------------------------
+
+_V24_ROW = (
+    "<p><strong>2.4 Proposed Standard: </strong>"
+    f'<a href="{fx.BASE}/fido-v2.4-ps-20261101/{CTAP}-v2.4-ps-20261101.html">'
+    "HTML</a><br />\n"
+)
+_V21_ROW = f'<p><strong>2.1 Proposed Standard: </strong><a href="{URL_21}">HTML</a><br />\n'
+
+
+def _newer(listing: str) -> list[catalogue.Entry]:
+    return catalogue.parse_listing(listing)
+
+
+def test_an_unchanged_listing_has_no_drift() -> None:
+    drift = importer.compare(_entries(), _entries(), ["ctap-2.2"])
+    assert not drift
+    assert importer.describe(drift) == "the listing matches the cached catalogue"
+
+
+def test_a_new_standard_is_reported_and_supersedes_what_is_imported() -> None:
+    marker = f'<p><strong>2.2 Proposed Standard: </strong><a href="{URL_22}">HTML</a>'
+    listing = fx.listing()
+    assert marker in listing
+    drift = importer.compare(_entries(), _newer(listing.replace(marker, _V24_ROW + marker)), ["ctap-2.2", "ctap-2.1"])
+    assert drift.added == ("ctap-2.4",) and not drift.removed and not drift.changed
+    assert ("ctap-2.2", "current", "superseded by ctap-2.4") in drift.lineage
+    assert ("ctap-2.1", "superseded by ctap-2.2", "superseded by ctap-2.2") not in drift.lineage
+    assert "new: ctap-2.4" in importer.describe(drift)
+
+
+def test_a_document_gone_from_the_listing_is_reported() -> None:
+    listing = fx.listing()
+    assert _V21_ROW in listing
+    drift = importer.compare(_entries(), _newer(listing.replace(_V21_ROW, "")), ["ctap-2.1"])
+    assert drift.removed == ("ctap-2.1",) and not drift.added
+    assert drift.lineage == (("ctap-2.1", "superseded by ctap-2.2", "not listed"),)
+
+
+def test_a_moved_address_stage_or_date_is_reported_field_by_field() -> None:
+    drift = importer.compare(_entries(), _newer(fx.listing().replace("ps-20250714", "ps-20250715")), ["ctap-2.2"])
+    assert not drift.added and not drift.removed and not drift.lineage
+    fields = dict(drift.changed)["ctap-2.2"]
+    assert any(f.startswith("date: 20250714 -> 20250715") for f in fields)
+    assert any(f.startswith("html: ") for f in fields)
+
+
+def test_check_reports_without_downloading_or_overwriting_and_update_writes_only_the_catalogue(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_FIDO_HOME", str(home))
+    marker = f'<p><strong>2.2 Proposed Standard: </strong><a href="{URL_22}">HTML</a>'
+    site = _site()
+    monkeypatch.setattr(
+        importer, "new_fetcher", lambda *a, **k: Fetcher(catalogue.HOSTS, site, min_interval=0, collection="fido")
+    )
+    before = (home / "catalogue.json").read_bytes()
+    assert main(["check"]) == 0
+    assert "matches" in capsys.readouterr().out
+    site.pages[catalogue.LISTING_URL] = fx.listing().replace(marker, _V24_ROW + marker).encode()
+    site.asked.clear()
+    assert main(["check"]) == 1
+    out = capsys.readouterr().out
+    assert "new: ctap-2.4" in out and "lineage of imported ctap-2.2: current -> superseded by ctap-2.4" in out
+    assert site.asked == [catalogue.LISTING_URL]  # one request, no document
+    assert (home / "catalogue.json").read_bytes() == before
+    assert main(["check", "--update"]) == 1
+    assert "catalogue updated" in capsys.readouterr().out
+    assert "ctap-2.4" in {e.doc_id for e in catalogue.read(home / "catalogue.json")}
+    assert main(["check"]) == 0
+    assert site.asked == [catalogue.LISTING_URL] * 3

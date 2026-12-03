@@ -1,6 +1,7 @@
 """`primarysource fido ...`.
 
 primarysource fido catalogue                      # read the Alliance's download page into the home (one request)
+primarysource fido check [--update]                # compare the listing with the cache (one request)
 primarysource fido list [--family F] [--status S] [--search W]
 primarysource fido fetch [DOC_OR_FAMILY ...] [--family F] [--status S] [--current] [--dry-run] [--force] [--repin]
 primarysource fido reparse                        # convert the stored pages again, no request
@@ -28,6 +29,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="primarysource fido", description="FIDO Alliance specifications")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("catalogue", help="read the Alliance's download page into the home")
+    check = commands.add_parser("check", help="compare the Alliance's listing with the cached catalogue")
+    check.add_argument("--update", action="store_true", help="also write the new catalogue (nothing is downloaded)")
     listing = commands.add_parser("list", help="show the cached catalogue")
     listing.add_argument("--family")
     listing.add_argument("--status", default="any", help=f"any (default) or {', '.join(catalogue.STATUSES)}")
@@ -92,6 +95,17 @@ def _catalogue(home: Path) -> int:
     return _out(f"{len(entries)} documents ({counts}) -> {home}")
 
 
+def _check(args: argparse.Namespace, home: Path) -> int:
+    old = catalogue.read(home / "catalogue.json")
+    new = importer.read_listing(importer.new_fetcher())
+    drift = importer.compare(old, new, sorted(store.read_record(home)["documents"]))
+    _out(importer.describe(drift))
+    if args.update and drift:
+        catalogue.write(home / "catalogue.json", new)
+        _out(f"catalogue updated ({len(new)} documents); no document was downloaded")
+    return 1 if drift else 0
+
+
 def _list(args: argparse.Namespace, home: Path) -> int:
     entries = catalogue.read(home / "catalogue.json")
     states = catalogue.annotate(entries)
@@ -138,6 +152,8 @@ def main(argv: Sequence[str]) -> int:
     try:
         if args.command == "catalogue":
             return _catalogue(home)
+        if args.command == "check":
+            return _check(args, home)
         if args.command == "list":
             return _list(args, home)
         if args.command == "fetch":
