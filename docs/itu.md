@@ -46,7 +46,11 @@ before it asks `admit`, so X.660, X.680-X.697 and X.500-X.530 keep their code-pi
 An admitted edition has no digest in the source. The first `fetch` checks the size against what ITU's page listed
 (refusing to pin bytes that disagree), then records the digest in `manifest.json`. From then on `resolve` returns the
 edition carrying that digest, `corpus.has` verifies the file against it, and `fetch --refresh` refuses bytes that
-differ; `fetch <edition> --repin` accepts the new bytes on purpose (digests written in code are never re-pinned). This is trust on first use, as nistlib and usblib do. It
+differ; `fetch <edition> --repin` accepts the new bytes on purpose (digests written in code are never re-pinned, and a
+failed repin leaves the old pin in place). A file already on disk with no pin is hashed and pinned by the next `fetch`.
+A download streams into a `.part` capped at 256 MiB, must come from https www.itu.int (redirects included) and end in
+`%%EOF`, and is renamed into place only when complete. An unreadable `manifest.json` is an error, never an empty pin
+store: restore it, or delete it and refetch (which drops the pins). This is trust on first use, as nistlib and usblib do. It
 detects tampering and silent re-publication after the first fetch; it does not detect either before it, and no
 digests for the admitted editions are shipped. Shipping a generated digest file for T and X is possible later and would
 close that gap for people who fetch after a re-publication.
