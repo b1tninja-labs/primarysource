@@ -241,11 +241,25 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
     for h in shown:
         if h.doc_id not in topics_by_doc:
             topics_by_doc[h.doc_id] = store.load_topics(home, h.doc_id)
-        anchor = next((t.anchor for t in topics_by_doc[h.doc_id] if t.id == h.section_id), "")
+        topic = next((t for t in topics_by_doc[h.doc_id] if t.id == h.section_id), None)
+        anchor = topic.anchor if topic else ""
         label = f"fido:{h.doc_id}§{h.section_id}" + (f"#{anchor}" if anchor and anchor != h.section_id else "")
-        lines.append(f"{label}  {h.title}: {' '.join(h.snippet.split())}")
+        lines.append(f"{label}  {h.title}: {_snippet(h.snippet, topic)}")
     footer = {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else ""}
     return render("\n".join(lines), footer)
+
+
+def _snippet(snippet: str, topic: store.Topic | None) -> str:
+    """The snippet on one line, without the section's own heading when that is how it begins: the heading repeats
+    the title the line already shows. Left whole when the heading is all the snippet holds."""
+    flat = " ".join(snippet.split())
+    if topic is None or not topic.blocks:
+        return flat
+    heading = " ".join(topic.blocks[0].split())
+    if heading.startswith("#") and flat.startswith(heading):
+        rest = flat[len(heading) :].lstrip()
+        return rest or flat
+    return flat
 
 
 def cite(ref_text: str, home: Path | None = None) -> str:
