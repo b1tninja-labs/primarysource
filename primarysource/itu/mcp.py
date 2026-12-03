@@ -50,6 +50,8 @@ READ_ONLY_HINTS = {
     "destructive_hint": False,
     "open_world_hint": False,
 }
+DEFAULT_EDITION = "X.690"
+DEFAULT_COMPARE = ("X.690#2008-11", "X.690#2021-02")
 REF_SHAPES = "refs look like X.690§11.6, X.690§11.6¶2 or X.690#2008-11§8.1"
 
 
@@ -74,12 +76,20 @@ def _doc(item: sources.Edition) -> str:
         return item.key
 
 
-def _target(ref: str, edition: str) -> tuple[sources.Edition, text.Target]:
+def _defaulted(flag: bool) -> str:
+    """The `defaulted:` footer value: the caller named no edition, so the collection chose one. An empty value is
+    dropped by `render`, so a reply that did not default carries no such line."""
+    return "true" if flag else ""
+
+
+def _target(ref: str, edition: str) -> tuple[sources.Edition, text.Target, bool]:
+    """(edition, parsed ref, whether the edition was defaulted). A ref that names its recommendation, or an explicit
+    `edition`, never defaults."""
     try:
         target = text.parse_target(ref)
     except ValueError as error:
         raise LibError(str(error), REF_SHAPES) from None
-    return _edition(target.rec or edition), target
+    return _edition(target.rec or edition or DEFAULT_EDITION), target, not (target.rec or edition)
 
 
 def _no_clause(item: sources.Edition, number: str) -> LibError:
@@ -98,6 +108,11 @@ def _fragments_warning(item: sources.Edition, number: str) -> str:
         "row the splitter could not tell from a heading); this is the first. Check the PDF before relying on it "
         "for a normative claim."
     )
+
+
+def _clause_warning(item: sources.Edition, number: str) -> str:
+    """The `warning:` value for a clause read: duplicate fragments, and a clause that may have swallowed another."""
+    return " ".join(part for part in (_fragments_warning(item, number), index.merge_suspect(item, number)) if part)
 
 
 def _budget_lines(entries: list[str], max_tokens: int) -> list[str]:
@@ -144,13 +159,13 @@ def itu_info(rec: str = "") -> str:
     return render("\n".join(lines), {})
 
 
-def itu_search(query: str, edition: str = "X.690", limit: int = 8, start: int = 0, max_tokens: int = 1500) -> str:
+def itu_search(query: str, edition: str = "", limit: int = 8, start: int = 0, max_tokens: int = 1500) -> str:
     """Full-text clause search, best first. One hit per entry: '<ref>  <title>  (<citation>)' and an excerpt.
     Every term is required first; 'relaxed:' says no clause held them all and these hold some. A 'next: start=N'
     footer means more hits: call again with start=N (0-based). No hits means nothing matched."""
     if limit < 1:
         raise LibError(f"limit={limit}", "limit is the number of hits per page, at least 1")
-    item = _edition(edition)
+    item = _edition(edition or DEFAULT_EDITION)
     doc = _doc(item)
     found = index.search(item, query, limit, start)
     entries = [
@@ -161,20 +176,20 @@ def itu_search(query: str, edition: str = "X.690", limit: int = 8, start: int = 
     more = start + len(kept) if len(kept) < len(entries) else found.next_start
     body = "\n".join(kept) if kept else f"no clause of {item.key} matches {query!r}"
     relaxed = "no clause holds every term; these hold some of them" if found.relaxed and kept else ""
-    return render(body, {"next": next_start(more), "relaxed": relaxed})
+    return render(body, {"next": next_start(more), "relaxed": relaxed, "defaulted": _defaulted(not edition)})
 
 
-def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str = "text") -> str:
+def itu_read(ref: str, edition: str = "", max_tokens: int = 2000, view: str = "text") -> str:
     """Read a clause by ref: 'X.690§11.6', '11.6' (in `edition`), one sentence 'X.690§11.6¶2', or the clause from
     a sentence on 'X.690§11.6¶5-'. Long clauses are paged: a 'next:' footer is the ref to pass back as `ref`.
     view: text | normative (shall/should/must/may sentences) | refs (what it points at and what points at it).
     ¶n is the nth sentence of the extracted clause."""
     if view not in {"text", "normative", "refs"}:
         raise LibError(f"view={view!r}", "view is text, normative or refs")
-    item, target = _target(ref, edition)
+    item, target, defaulted = _target(ref, edition)
     doc, number = _doc(item), target.number
     if view == "refs":
-        return itu_links(f"{doc}§{number}", edition)
+        return itu_links(ref, edition)
     if view == "normative":
         found = index.normative_statements(item, number)
         if found is None:
@@ -182,7 +197,7 @@ def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str
         body = "\n".join(f"{doc}§{number}¶{n}  {sentence}" for n, sentence in found)
         return render(
             body or f"§{number} has no sentence with shall, should, must or may",
-            {"cite": index.citation(item, number), "unit": "sentence"},
+            {"cite": index.citation(item, number), "unit": "sentence", "defaulted": _defaulted(defaulted)},
         )
     if target.para is not None and not target.onward:
         one = index.sentence(item, number, target.para)
@@ -194,7 +209,8 @@ def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str
             "cite": index.citation(item, number, target.para),
             "unit": "sentence",
             "span": span_hash(one),
-            "warning": _fragments_warning(item, number),
+            "defaulted": _defaulted(defaulted),
+            "warning": _clause_warning(item, number),
         }
         return render(one, footer)
     page = index.page(item, number, start=target.para or 1, max_tokens=max_tokens)
@@ -202,27 +218,28 @@ def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str
         kids = index.children(item, number)
         if kids:
             body = f"§{number}: a heading with no text of its own; read a subclause:\n" + "\n".join(_rows(kids, doc))
-            return render(body, {"cite": index.citation(item, number)})
+            return render(body, {"cite": index.citation(item, number), "defaulted": _defaulted(defaulted)})
         if page is None:
             raise _no_clause(item, number)
         return render(
             f"§{number} {page.title}: a heading with no text of its own and no indexed subclauses",
-            {"cite": index.citation(item, number)},
+            {"cite": index.citation(item, number), "defaulted": _defaulted(defaulted)},
         )
     footer = {
         "cite": index.citation(item, page.number),
         "unit": "sentence",
         "next": f"{doc}§{page.number}¶{page.next}-" if page.next is not None else "",
-        "warning": _fragments_warning(item, number),
+        "defaulted": _defaulted(defaulted),
+        "warning": _clause_warning(item, number),
     }
     head = f"§{page.number} {page.title}  [¶{page.first}-{page.last} of {page.total}]"
     return render(f"{head}\n\n{page.text}", footer)
 
 
-def itu_cite(ref: str, edition: str = "X.690") -> str:
+def itu_cite(ref: str, edition: str = "") -> str:
     """The citation string for a clause or sentence, built from the registry, with the edition's digest. Its
     'span:' line is the sha256 prefix of the exact text cited. Refuses a clause or ¶ that is not there."""
-    item, target = _target(ref, edition)
+    item, target, defaulted = _target(ref, edition)
     number, para = target.number, target.para
     clause = index.read(item, number)
     if clause is None:
@@ -236,14 +253,15 @@ def itu_cite(ref: str, edition: str = "X.690") -> str:
         cited = one
     cite = index.citation(item, number, para)
     body = f"{cite}\nedition sha256: {item.sha256 or 'not registered'}"
-    return render(body, {"cite": cite, "unit": "sentence" if para else "", "span": span_hash(cited)})
+    footer = {"cite": cite, "unit": "sentence" if para else "", "span": span_hash(cited)}
+    return render(body, {**footer, "defaulted": _defaulted(defaulted)})
 
 
-def itu_links(ref: str, edition: str = "X.690") -> str:
+def itu_links(ref: str, edition: str = "") -> str:
     """References of a clause: same-document clauses it points at, other recommendations, ISO/IEC and RFC
     citations, and which clauses of this edition cite it. 'unresolved' clause numbers were pointed at but are not
     in the index (an extraction gap, or a clause of another document)."""
-    item, target = _target(ref, edition)
+    item, target, defaulted = _target(ref, edition)
     number = target.number
     found = index.links(item, number)
     if found is None:
@@ -260,7 +278,7 @@ def itu_links(ref: str, edition: str = "X.690") -> str:
         f"standards: {', '.join(found.standards) or '-'}",
         f"cited by: {refs(found.cited_by)}",
     ]
-    return render("\n".join(lines), {"cite": index.citation(item, number)})
+    return render("\n".join(lines), {"cite": index.citation(item, number), "defaulted": _defaulted(defaulted)})
 
 
 def itu_browse(path: str = "", depth: int = 2, start: int = 0, max_tokens: int = 1500) -> str:
@@ -312,13 +330,12 @@ def itu_catalog(
     return render("\n".join([head, *lines]), {"next": next_start(more)})
 
 
-def itu_compare(
-    number: str, edition_a: str = "X.690#2008-11", edition_b: str = "X.690#2021-02", max_tokens: int = 2000
-) -> str:
+def itu_compare(number: str, edition_a: str = "", edition_b: str = "", max_tokens: int = 2000) -> str:
     """Compare one clause between two editions, by sentence: '- [¶n]' lines were removed from a, '+ [¶n]' lines
     added in b. Numbering can differ between editions, so a clause missing from one may have moved, not gone.
     Matching ignores case, whitespace, punctuation and symbols: a change of a symbol alone is not reported."""
-    first, second = _edition(edition_a), _edition(edition_b)
+    first, second = _edition(edition_a or DEFAULT_COMPARE[0]), _edition(edition_b or DEFAULT_COMPARE[1])
+    defaulted = _defaulted(not (edition_a and edition_b))
     try:
         _rec, clause_number, _para = text.parse_ref(number)
     except ValueError as error:
@@ -328,10 +345,10 @@ def itu_compare(
     if not (result.in_a and result.in_b):
         missing = " or ".join(e.key for e, present in ((first, result.in_a), (second, result.in_b)) if not present)
         lines.append(f"§{clause_number} is not in {missing}; the rule may have moved rather than gone")
-        return render("\n".join(lines), {})
+        return render("\n".join(lines), {"defaulted": defaulted})
     if result.same:
         lines.append("identical, ignoring case, whitespace, punctuation and symbols")
-        return render("\n".join(lines), {})
+        return render("\n".join(lines), {"defaulted": defaulted})
     budget = max(max_tokens, 1) * index.CHARS_PER_TOKEN
     left: list[str] = []
     for sign, rows in (("-", result.removed), ("+", result.added)):
@@ -343,26 +360,27 @@ def itu_compare(
             used += len(sentence)
             lines.append(f"{sign} [¶{para}] {sentence}")
     warning = f"cut at max_tokens: {' and '.join(left)} sentence(s) not shown; raise max_tokens" if left else ""
-    return render("\n".join(lines), {"warning": warning})
+    return render("\n".join(lines), {"defaulted": defaulted, "warning": warning})
 
 
-def itu_outline(
-    edition: str = "X.690", prefix: str = "", depth: int = 0, start: int = 0, max_tokens: int = 1500
-) -> str:
+def itu_outline(edition: str = "", prefix: str = "", depth: int = 0, start: int = 0, max_tokens: int = 1500) -> str:
     """Clause outline of an edition: one ref and title per line, no bodies. `prefix` limits it to one subtree
     ('8.1'); `depth` caps the numbering depth (0 = all). Paged: a 'next: start=N' footer means call again with
     start=N."""
-    item = _edition(edition)
+    item = _edition(edition or DEFAULT_EDITION)
+    defaulted = _defaulted(not edition)
     rows = index.outline(item)
     if prefix:
         rows = tuple(r for r in rows if r[0] == prefix or r[0].startswith(prefix + "."))
     if depth:
         rows = tuple(r for r in rows if r[0].count(".") + 1 <= depth)
     if not rows:
-        return render(f"no clause of {item.key} is under {prefix!r} at depth {depth or 'any'}", {})
+        return render(
+            f"no clause of {item.key} is under {prefix!r} at depth {depth or 'any'}", {"defaulted": defaulted}
+        )
     shown, more = index.slice_rows(rows, start, max_tokens)
     head = f"{item.key}: {len(rows)} clauses"
-    return render("\n".join([head, *_rows(shown, _doc(item))]), {"next": next_start(more)})
+    return render("\n".join([head, *_rows(shown, _doc(item))]), {"next": next_start(more), "defaulted": defaulted})
 
 
 def itu_grep(pattern: str, edition: str = "X.690", start: int = 0, max_tokens: int = 1500) -> str:
@@ -375,11 +393,13 @@ def itu_grep(pattern: str, edition: str = "X.690", start: int = 0, max_tokens: i
     return render(body or f"no clause of {item.key} matches /{pattern}/", {"next": next_start(more)})
 
 
-def itu_errata(rec: str = "X.690") -> str:
+def itu_errata(rec: str = "") -> str:
     """Errata, amendments and corrigenda registered against a recommendation, with the text of each fetched one."""
+    defaulted = _defaulted(not rec)
+    rec = rec or DEFAULT_EDITION
     items = [item for item in sources.AMENDMENTS if item.rec == rec]
     if not items:
-        return render(f"nothing is registered against {rec}", {})
+        return render(f"nothing is registered against {rec}", {"defaulted": defaulted})
     lines: list[str] = []
     for item in items:
         if not item.artifact:
@@ -391,7 +411,7 @@ def itu_errata(rec: str = "X.690") -> str:
     caveat = next((item.note for item in items if item.note), "")
     if caveat:
         lines.append(f"note: {caveat}")
-    return render("\n".join(lines), {})
+    return render("\n".join(lines), {"defaulted": defaulted})
 
 
 TOOLS = (

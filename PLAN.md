@@ -86,10 +86,11 @@ Backends give different text, so the backend name and version are part of an ind
 
 ## 5. Decisions already made
 
-1. **Tool results are text**, with `cite:`, `unit:`, `span:`, `next:`, `relaxed:`, `confidence:`, `partial:`, `warning:` footer lines
+1. **Tool results are text**, with `cite:`, `unit:`, `span:`, `next:`, `relaxed:`, `confidence:`, `partial:`, `defaulted:`, `warning:` footer lines
    in that order (`primarysource/render.py`). `partial:` names the sources a multi-source answer could not consult or
    found stale (one line, gaps joined by ` | `), so an absence is read with its limit; the cve collection uses it
-   and a collection with one source never does. The passage dominates the tokens and JSON escapes every newline in it; `rfclib`,
+   and a collection with one source never does. `defaulted: true` says the caller named no edition and the
+   collection chose one (the itu tools default to X.690), so a reply about the wrong document is visible as such. The passage dominates the tokens and JSON escapes every newline in it; `rfclib`,
    the only published library, already returns text. Structured content can be added later without breaking text
    readers. Measured on 2026-11-13; the figures are in item 9.
 2. **`¶n` keeps its per-library unit, and the unit is declared** (`primarysource/model.py::Unit`). RFCs have real

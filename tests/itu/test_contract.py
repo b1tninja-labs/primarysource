@@ -249,3 +249,71 @@ def test_a_bare_recommendation_number_is_refused_rather_than_split_into_a_shorte
     assert text.parse_target("T.123§1") == text.Target("T.123", "1", None, False)
     assert text.parse_target("X.690 11.6") == text.Target("X.690", "11.6", None, False)
     assert text.parse_target("A.1") == text.Target(None, "A.1", None, False)
+
+
+# --- ia.default_edition_silent -----------------------------------------------------------------------------------
+
+
+def test_a_tool_that_chose_the_edition_says_defaulted_true(server: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from primarysource.itu import mcp
+
+    monkeypatch.setattr(mcp, "DEFAULT_EDITION", "T.0")
+    for name, arguments in (
+        ("itu_read", {"ref": "1.2"}),
+        ("itu_read", {"ref": "1.2¶1"}),
+        ("itu_read", {"ref": "1.2", "view": "refs"}),
+        ("itu_cite", {"ref": "1.2¶1"}),
+        ("itu_links", {"ref": "1.2"}),
+        ("itu_search", {"query": "gadgets"}),
+        ("itu_outline", {}),
+    ):
+        assert _footer(_text(server, name, **arguments)).get("defaulted") == "true", (name, arguments)
+
+
+def test_a_named_edition_is_not_reported_as_defaulted(server: Any) -> None:
+    for name, arguments in (
+        ("itu_read", {"ref": "T.0§1.2"}),
+        ("itu_read", {"ref": "1.2", "edition": "T.0"}),
+        ("itu_read", {"ref": "T.0§1.2", "view": "refs"}),
+        ("itu_cite", {"ref": "T.0§1.2¶1"}),
+        ("itu_links", {"ref": "1.2", "edition": "T.0"}),
+        ("itu_search", {"query": "gadgets", "edition": "T.0"}),
+        ("itu_outline", {"edition": "T.0"}),
+    ):
+        assert "defaulted" not in _footer(_text(server, name, **arguments)), (name, arguments)
+
+
+def test_errata_and_compare_say_when_they_chose_the_recommendation_or_editions(server: Any) -> None:
+    assert _footer(_text(server, "itu_errata")).get("defaulted") == "true"
+    assert "defaulted" not in _footer(_text(server, "itu_errata", rec="X.690"))
+    named = _text(server, "itu_compare", number="1.2", edition_a="T.0", edition_b="T.0#1111-11")
+    assert "defaulted" not in _footer(named)
+
+
+# --- ia.silent_merge_warning -------------------------------------------------------------------------------------
+
+
+def test_a_clause_that_swallowed_an_annex_heading_carries_a_warning(
+    server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pages = [
+        "1.1 Widgets are counted whole and the rule goes on for a while in plain words.\n"
+        "1.2 Gadgets are ordered by colour. Annex J Tenth things (This annex forms an integral part.) "
+        "The tenth things are listed here without any numbered paragraph at all.\n"
+    ]
+    monkeypatch.setattr(text, "pages", lambda _path: pages)
+    index.build(SYNTHETIC)
+    warned = _footer(_text(server, "itu_read", ref="T.0§1.2"))
+    assert "contains the heading of annex J" in warned["warning"]
+    assert "warning" not in _footer(_text(server, "itu_read", ref="T.0§1.1"))
+
+
+def test_a_clause_far_longer_than_its_siblings_carries_a_warning(
+    server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    short = "".join(f"2.{n} A short rule of a few words only, kept brief on purpose.\n" for n in range(1, 5))
+    big = "2.5 " + "A long rule with many words in it that goes on and on. " * 200 + "\n"
+    monkeypatch.setattr(text, "pages", lambda _path: [short + big])
+    index.build(SYNTHETIC)
+    assert "median" in _footer(_text(server, "itu_read", ref="T.0§2.5", max_tokens=100))["warning"]
+    assert "warning" not in _footer(_text(server, "itu_read", ref="T.0§2.1"))

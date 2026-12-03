@@ -384,8 +384,10 @@ ANNEXED = (
 
 def test_annex_paragraphs_are_found_when_the_bookmarks_skip_the_annex_heading() -> None:
     numbers = [c.number for c in text.clauses(ANNEXED, [("5", "Last clause")])]
-    # B has no numbered paragraphs and is skipped; the preamble before C.1 does not stop it either.
-    assert numbers == ["5", "5.1", "A.1", "A.2", "C.1"]
+    # Each annex's own heading is a clause now (ia.annex_headings), so the list gains A, B and C; the paragraph
+    # numbers are the same as before, so refs issued to A.1, A.2 and C.1 stay valid. B has no numbered paragraphs
+    # and the preamble before C.1 does not stop it either.
+    assert numbers == ["5", "5.1", "A", "A.1", "A.2", "B", "C", "C.1"]
 
 
 def test_an_annex_shaped_number_without_the_annex_heading_is_not_a_paragraph() -> None:
@@ -569,3 +571,84 @@ def test_informative_annexes_are_demoted(home: Path, monkeypatch: pytest.MonkeyP
     hits = index.search(SYNTHETIC, "widgets").hits
     assert hits[0].number == "1", "a normative clause beats an informative annex that repeats the word more often"
     assert {h.number for h in hits} >= {"A", "A.1"}, "the annex is demoted, not hidden"
+
+
+def test_an_unbookmarked_annex_heading_is_its_own_clause_and_leaves_the_previous_clause() -> None:
+    rows = _by_number(ANNEXED, [("5", "Last clause")])
+    assert rows["5.1"].body == "The final rule of the last clause is long enough to be kept."
+    assert rows["A"].title == "Useful things" and rows["A"].heading
+    assert rows["A"].body.startswith("(This annex forms an integral part")
+    assert rows["B"].title == "Notes" and "does not form an integral part" in rows["B"].body
+
+
+def test_an_annex_pointer_without_the_notice_does_not_open_a_clause() -> None:
+    source = "5 Last clause 5.1 The final rule is stated in Annex B and in Annex C (see below) as well as here."
+    assert [c.number for c in text.clauses(source, [("5", "Last clause")])] == ["5", "5.1"]
+
+
+def test_a_bookmark_that_is_only_the_annex_label_takes_its_title_from_the_printed_heading() -> None:
+    source = (
+        "5 Last clause 5.1 The final rule of the last clause is long enough to be kept. "
+        "Annex A Useful things (This annex forms an integral part of this Recommendation.) A.1 The rule in the annex."
+    )
+    rows = _by_number(source, [("5", "Last clause"), ("A", "Annex A")])
+    assert rows["A"].title == "Useful things" and rows["A"].body.startswith("(This annex")
+    assert rows["A.1"].body == "The rule in the annex."
+
+
+LATE = (
+    "9 Last clause 9.1 The final rule of the last clause is long enough to be kept. "
+    "Annex I Ninth things (This annex forms an integral part of this Recommendation.) I.1 The ninth annex rule here. "
+    "Annex J Tenth things (This annex forms an integral part of this Recommendation.) J.1 The tenth annex rule here. "
+    "J.2 The second tenth annex rule is here. Annex K Eleventh things (This annex does not form an integral part.) "
+    "K.1 The eleventh annex rule here. See G.711 for the codec. G.7 Not a clause of this document at all."
+)
+
+
+def test_annex_letters_past_i_are_clauses_when_the_document_lists_them() -> None:
+    bookmarked = _by_number(LATE, [("9", "Last clause"), ("I", "Ninth things"), ("J", "Tenth things")])
+    assert [n for n in bookmarked if n[0] in "IJK"] == ["I", "I.1", "J", "J.1", "J.2", "K", "K.1"]
+    assert bookmarked["K"].title == "Eleventh things", "K is found from its printed heading although unbookmarked"
+    assert "G.711" not in bookmarked and "G.7" not in bookmarked, "an unlisted letter stays out"
+    assert bookmarked["J.2"].body.startswith("The second tenth")
+
+
+def test_bookmarks_for_annex_letters_past_i_are_headings(tmp_path: Path) -> None:
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(100, 100)
+    for title in ("Annex J Tenth things", "J.1 First tenth rule", "Annex L", "T.125 is not an annex"):
+        writer.add_outline_item(title, 0)
+    path = tmp_path / "x.pdf"
+    with path.open("wb") as handle:
+        writer.write(handle)
+    assert text.headings(path, []) == [("J", "Tenth things"), ("J.1", "First tenth rule"), ("L", "Annex L")]
+
+
+def test_a_ref_may_name_an_annex_clause_past_i_but_t_and_x_stay_recommendations() -> None:
+    assert text.parse_target("X.680§J.1") == text.Target("X.680", "J.1", None, False)
+    assert text.parse_target("K.2¶3") == text.Target(None, "K.2", 3, False)
+    assert text.refs("as specified in clause J.2 and L.1.3").clauses == ("J.2", "L.1.3")
+    with pytest.raises(ValueError, match="names a recommendation"):
+        text.parse_target("X.680")
+
+
+def test_etc_ends_a_sentence_and_an_opening_quote_starts_one() -> None:
+    assert text.sentences("Use tags, lengths, etc. The next rule follows. See e.g. this one.") == (
+        "Use tags, lengths, etc.",
+        "The next rule follows.",
+        "See e.g. this one.",
+    )
+    assert text.sentences('The term is defined as follows. "Widget" means a small thing. “Gadget” too.') == (
+        "The term is defined as follows.",
+        '"Widget" means a small thing.',
+        "“Gadget” too.",
+    )
+
+
+def test_a_colon_still_ends_a_sentence_so_a_definition_term_is_its_own_paragraph() -> None:
+    assert text.sentences("Canonical form: A form chosen to be unique.") == (
+        "Canonical form:",
+        "A form chosen to be unique.",
+    )
