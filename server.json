@@ -1,0 +1,99 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.b1tninja-labs/primarysource",
+  "title": "primarysource",
+  "description": "Citable primary-source libraries (RFCs, NIST, USB-IF, ITU-T and more): search, read and cite by ref.",
+  "repository": {
+    "url": "https://github.com/b1tninja-labs/primarysource",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "primarysource",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--from",
+          "value": "primarysource[mcp,rfc]",
+          "description": "Install the MCP server extra and the RFC collection"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "named",
+          "name": "--collection",
+          "value": "rfc",
+          "description": "Collection to serve; repeat the flag for more (install their extras too)"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PRIMARYSOURCE_HOME",
+          "description": "Directory that holds every collection's library; default is the per-user data directory"
+        },
+        {
+          "name": "PRIMARYSOURCE_NETWORK",
+          "description": "auto fetches on first read; offline never touches the network",
+          "default": "auto",
+          "choices": ["auto", "on-demand", "offline"]
+        },
+        {
+          "name": "PRIMARYSOURCE_READONLY",
+          "description": "Set to 1 to open the library read-only and never fetch"
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/b1tninja-labs/primarysource:0.1.0",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:8765/mcp"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-p",
+          "value": "127.0.0.1:8765:8765",
+          "description": "Publish the server on loopback only: it has no authentication"
+        },
+        {
+          "type": "named",
+          "name": "-v",
+          "value": "primarysource-data:/data",
+          "description": "Named volume that holds the library (not a bind mount of a host folder)"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PRIMARYSOURCE_TRANSPORT",
+          "description": "The image default is stdio; this package is the shared streamable-HTTP server",
+          "value": "http"
+        },
+        {
+          "name": "PRIMARYSOURCE_COLLECTIONS",
+          "description": "Space-separated collections to serve (the image installs the rfc extra)",
+          "default": "rfc"
+        },
+        {
+          "name": "PRIMARYSOURCE_NETWORK",
+          "description": "auto fetches on first read; offline never touches the network",
+          "default": "auto",
+          "choices": ["auto", "on-demand", "offline"]
+        }
+      ]
+    }
+  ]
+}

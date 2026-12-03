@@ -1,0 +1,30 @@
+# The image needs pyproject.toml, README.md, LICENSE, NOTICE, primarysource/ and docker/. Keep everything else,
+# above all a local library or corpus, out of the build context.
+.git
+.github
+.claude
+.venv
+.env
+.env.*
+.mcp.json
+**/__pycache__
+*.pyc
+**/*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.idea
+.vscode
+data
+*.db
+*.db-wal
+*.db-shm
+*.pdf
+*.zim
+docs
+scripts
+tools
+tests
+dist
+build
+*.log

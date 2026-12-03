@@ -1,3 +1,7 @@
 # RFC fixtures are byte-exact copies (sha256s, line numbers, form feeds):
 # never convert their line endings.
 tests/rfc/fixtures/** -text
+
+# Shell scripts and the Dockerfile run in a Linux container: never CRLF.
+*.sh text eol=lf
+Dockerfile text eol=lf
