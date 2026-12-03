@@ -756,3 +756,12 @@ def test_only_a_level_below_an_imported_stable_level_is_ranked_down() -> None:
     assert library._older_levels(entries, record) == {"gizmo-1"}
     assert library._older_levels(entries, {"gizmo-1": {}, "gizmo-4": {}}) == {"gizmo-1"}
     assert library._older_levels(entries, {"gizmo-3": {}}) == set()
+
+
+def test_an_anchor_inside_a_heading_with_inline_code_is_still_found() -> None:
+    page = (
+        '<html><head><title>T</title><body><h3>2.1 <a id="sec-simple" name="sec-simple">Simple Example</a> '
+        "(<code>Signature</code>, <code>SignedInfo</code>)</h3><p>A.</p>"
+    )
+    found = extract.extract(page)
+    assert [(p.id, p.anchor) for p in found.parts] == [("2.1", "sec-simple")]

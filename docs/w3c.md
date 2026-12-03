@@ -149,10 +149,10 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
 - Unanchored sections, after `sync --all`: 280 documents re-synced with two more heading habits read. An anchor
   placed just before a heading (`<a name=x></a><h2>`, as the RIF, OWL 2 and XForms specifications write it) becomes the
   heading's id, and an icon image inside a heading (ITS's "back to contents") no longer becomes part of its title.
-  Sections with no anchor are now 5,061 of 165,240 (the count before was not taken). The 40 documents that still have numbered but
+  Sections with no anchor are now 5,033 of 165,240 (the count before was not taken); 1,330 of them have a number. The 39 documents that still have numbered but
   unanchored sections (`XFDL`, `ice`, `CCPP-ra`, the `voice-*` requirements) were checked in the live pages for the
   first two and write plain `<H2>1 Title</H2>` with no anchor anywhere: there is nothing to address, so `§1.1` is the
-  only ref. The rest were not each opened.
+  only ref. All 40 were then fetched and their headings read: all but `xmldsig-core` write plain headings with no anchor near them (eight have no anchors in the page at all), and `xmldsig-core` was a matching bug (its heading holds `<code>`, which the converter writes as backticks), now fixed. `acdi` and `CCPP-ra` anchor only some headings.
 - `sync --all` (1,723 specifications, 2026-12-02, about 50 minutes): 1,720 imported, 165,136 sections indexed, 3
   refused (`dom`, `html`, `html-markup`: their versions point at `*.spec.whatwg.org`). It found three more defects, all
   fixed: 22 old versions have dated addresses outside `/TR/` (`/1998/10/WD-…`), which the address check rejected; a

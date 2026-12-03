@@ -78,6 +78,7 @@ MAX_IDS = 100_000
 _HEADING = re.compile(r"<h[1-6]\b[^>]*>(.*?)</h[1-6]>", re.IGNORECASE | re.DOTALL)
 _INNER = re.compile(r"""<a\b[^>]*?\b(?:name|id)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
 _TAG = re.compile(r"<[^>]*>")
+_NOT_ALNUM = re.compile(r"[\W_]+")
 _UNSAFE = re.compile(r"[^0-9A-Za-z._-]+")
 
 
@@ -218,7 +219,7 @@ def extract(page: str) -> Extraction:
         number, title = split_number(head.text) if head.kind == "heading" else ("", head.text)
         anchor = head.anchor
         if not anchor and head.kind == "heading":
-            spare = inner.get(" ".join(head.text.split()))
+            spare = inner.get(_squash(head.text))
             anchor = spare.pop(0) if spare else ""
         ident = number or anchor or ("title" if head.level == 1 else _fallback(title, position))
         if ident in used:
@@ -244,6 +245,12 @@ def _renamed_note(renamed: list[str]) -> str:
     )
 
 
+def _squash(text: str) -> str:
+    """`text` with everything but letters and digits removed: the converter writes `<code>` as backticks, so a
+    heading's raw markup and its converted text only agree once punctuation is ignored."""
+    return _NOT_ALNUM.sub("", text).lower()
+
+
 def _inner_anchors(page: str) -> dict[str, list[str]]:
     """Heading text -> the anchors of `<a name>` / `<a id>` found inside such headings, in page order. Old pages
     write `<h3>1.1 <a name="x">Title</a></h3>`, which the converter does not take for the heading's own id."""
@@ -252,7 +259,7 @@ def _inner_anchors(page: str) -> dict[str, list[str]]:
         inner = _INNER.search(match[1])
         if inner is None:
             continue
-        text = " ".join(html_unescape(_TAG.sub("", match[1])).split())
+        text = _squash(html_unescape(_TAG.sub("", match[1])))
         found.setdefault(text, []).append(inner[1] or inner[2] or inner[3])
     return found
 
