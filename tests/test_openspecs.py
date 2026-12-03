@@ -312,6 +312,34 @@ def test_a_section_with_only_a_title_has_no_body_to_cite(tmp_path: Path) -> None
     assert caught.value.hint
 
 
+def _add_child(home: Path, child: str) -> None:
+    """Catalogue a section directly below MS-ZZZ§1, after it in table-of-contents order."""
+    path = home / "catalog.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    parent = next(p for p in data["pages"] if p["doc"] == "MS-ZZZ" and p["section"] == "1")
+    entry = {**parent, "section": child, "title": "Child", "depth": parent["depth"] + 1}
+    data["pages"].insert(data["pages"].index(parent) + 1, entry)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_a_heading_only_section_with_children_is_a_container(tmp_path: Path) -> None:
+    _stored_blocks(tmp_path, b"<main><h1>1 The widget</h1></main>")
+    _add_child(tmp_path, "1.1")
+    with pytest.raises(LibError) as caught:
+        library.cite("openspecs:MS-ZZZ§1", tmp_path)
+    assert "container" in str(caught.value)
+    assert "openspecs:MS-ZZZ§1.1" in caught.value.hint
+    assert "sync" not in caught.value.hint
+
+
+def test_an_empty_page_without_children_still_says_to_sync(tmp_path: Path) -> None:
+    _stored_blocks(tmp_path, b"<main></main>")
+    with pytest.raises(LibError) as caught:
+        library.cite("openspecs:MS-ZZZ§1", tmp_path)
+    assert "no body paragraph" in str(caught.value)
+    assert "sync" in caught.value.hint
+
+
 def test_a_ref_without_a_section_cannot_be_cited(tmp_path: Path) -> None:
     with pytest.raises(LibError, match="needs a section"):
         library.cite("openspecs:MS-ZZZ", tmp_path)

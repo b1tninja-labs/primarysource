@@ -111,6 +111,9 @@ class Profile:
     - `plain_blockquote`: `<blockquote>` is indentation, not quotation, so its blocks get no `> ` mark. The Open
       Group wraps the body of every section in one.
     - `rules`: an `<hr>` becomes a `---` block. Off for POSIX, where every rule is page furniture.
+    - `headerless_tables`: a table with no `<th>` has no header row, so a pipe table gets an empty one instead of
+      taking its first data row for the header. Microsoft Learn writes every real header as `<th>`; elsewhere a
+      `<td>` first row is often a header in all but name, so this is off in `GENERIC`.
     """
 
     chrome_classes: frozenset[str] = frozenset()
@@ -118,6 +121,7 @@ class Profile:
     small_print_centre: bool = False
     plain_blockquote: bool = False
     rules: bool = True
+    headerless_tables: bool = False
 
 
 GENERIC = Profile()
@@ -702,10 +706,19 @@ class _Builder(HTMLParser):
             return
         if _is_box(rows):
             self._emit_box(rows, pres)
-        elif any(c > 1 or r > 1 for row in spans for c, r in row):
-            self._emit(_render_spanned([[_gfm_cell(cell, pres) for cell in row] for row in rows], spans))
         else:
-            self._emit(_render_table([[_gfm_cell(cell, pres) for cell in row] for row in rows]))
+            cells = [[_gfm_cell(cell, pres) for cell in row] for row in rows]
+            grid = _expand(cells, spans)
+            if _has_ruler(grid):
+                self._emit(_render_bits(grid))
+                return
+            if self.profile.headerless_tables and not self._header_row:
+                cells.insert(0, [""] * max(len(row) for row in cells))
+                spans = [[(1, 1)] * len(cells[0]), *spans]
+            if any(c > 1 or r > 1 for row in spans for c, r in row):
+                self._emit(_render_spanned(cells, spans))
+            else:
+                self._emit(_render_table(cells))
 
     def _emit_box(self, rows: list[list[str]], pres: list[tuple[str, str]]) -> None:
         """A layout table (see `_is_box`): its cells become ordinary blocks, in reading order."""
@@ -1231,10 +1244,17 @@ def _ruler(cells: list[str]) -> bool:
     if len(cells) < 8:
         return False
     for index, text in enumerate(cells):
-        digits = text.replace(" ", "")
+        digits = "".join(text.split())
         if digits not in {str(index), str(index % 10)}:
             return False
     return True
+
+
+def _has_ruler(grid: list[list[tuple[str, int, int, int, int]]]) -> bool:
+    """Is the first row of a table with a second row a ruler made of single, whole cells? Spans or a short first row
+    (a slot no cell covers) mean it is not. The rule is the same for a table with spans and one without."""
+    first = grid[0]
+    return len(grid) > 1 and all(slot[1:] == (1, 1, 0, 0) for slot in first) and _ruler([slot[0] for slot in first])
 
 
 def _render_spanned(rows: list[list[str]], spans: list[list[tuple[int, int]]]) -> str:
@@ -1244,8 +1264,7 @@ def _render_spanned(rows: list[list[str]], spans: list[list[tuple[int, int]]]) -
     a backslash. Repeating the text instead would cost tokens and look like several cells that happen to agree. A
     table whose first row is a bit ruler is rendered by `_render_bits`."""
     grid = _expand(rows, spans)
-    first = grid[0]
-    if len(grid) > 1 and all(slot[1:] == (1, 1, 0, 0) for slot in first) and _ruler([slot[0] for slot in first]):
+    if _has_ruler(grid):
         return _render_bits(grid)
 
     def slot_text(slot: tuple[str, int, int, int, int]) -> str:

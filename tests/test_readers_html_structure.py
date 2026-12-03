@@ -5,7 +5,7 @@ The HTML is invented, in the shape the generators emit; none of it is upstream t
 
 from __future__ import annotations
 
-from primarysource.readers.html import convert, fence_language
+from primarysource.readers.html import GENERIC, Profile, convert, fence_language
 
 
 def blocks(html: str) -> list[str]:
@@ -349,3 +349,79 @@ def test_the_ruler_may_spell_tens_as_two_digits() -> None:
 def test_a_row_of_other_numbers_is_not_a_ruler() -> None:
     cells = "".join(f"<td>{i + 1}</td>" for i in range(8))
     assert _table(f"<table><tr>{cells}</tr><tr><td colspan=8>x</td></tr></table>")[0].startswith("| 1 | 2 |")
+
+
+def _ruler_cells(count: int, *, nbsp: str = " ") -> list[str]:
+    """Ruler cells as Microsoft prints them: the tens digit, a space, the units digit, then bare units."""
+    cells = []
+    for i in range(count):
+        cells.append(f"{i // 10}{nbsp}{i % 10}" if i and i % 10 == 0 else str(i % 10 if i >= 10 else i))
+    return cells
+
+
+def _row(cells: list[str], tag: str = "td") -> str:
+    return "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>"
+
+
+def test_a_ruler_without_spans_is_a_bit_diagram_16_wide() -> None:
+    data = _row(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"])
+    rows = _table(f"<table>{_row(_ruler_cells(16))}{data}</table>")
+    assert rows[:3] == ["| Row | Bits | Field |", "| --- | --- | --- |", "| 1 | 0 | a |"]
+    assert rows[-1] == "| 1 | 15 | p |"
+    assert len(rows) == 2 + 16
+
+
+def test_a_ruler_without_spans_is_a_bit_diagram_32_wide() -> None:
+    rows = _table(f"<table>{_row(_ruler_cells(32))}{_row(['x'] * 32)}</table>")
+    assert rows[-1] == "| 1 | 31 | x |"
+
+
+def test_a_ruler_in_header_cells_or_with_non_breaking_spaces_is_still_a_ruler() -> None:
+    header = _row(_ruler_cells(16, nbsp=" "), "th")
+    rows = _table(f"<table>{header}{_row(['v'] * 16)}</table>")
+    assert rows[0] == "| Row | Bits | Field |"
+
+
+def test_a_ruler_with_a_spanned_cell_is_not_a_ruler() -> None:
+    cells = _ruler_cells(8)
+    row = "".join(f"<td>{c}</td>" for c in cells[:-2]) + "<td colspan=2>6</td>"
+    rows = _table(f"<table><tr>{row}</tr><tr><td colspan=8>x</td></tr></table>")
+    assert rows[0].startswith("| 0 | 1 |")
+
+
+def test_a_ruler_with_a_leading_label_cell_or_a_gap_is_not_a_ruler() -> None:
+    label = _row(["bit", *_ruler_cells(8)])
+    assert _table(f"<table>{label}{_row(['x'] * 9)}</table>")[0].startswith("| bit |")
+    gap = _row(["0", "1", "2", "4", "5", "6", "7", "8"])
+    assert _table(f"<table>{gap}{_row(['x'] * 8)}</table>")[0].startswith("| 0 | 1 |")
+
+
+def test_a_ruler_with_nothing_below_it_stays_a_table() -> None:
+    assert _table(f"<table>{_row(_ruler_cells(8))}</table>")[0].startswith("| 0 | 1 |")
+
+
+HEADERLESS = Profile(headerless_tables=True)
+
+
+def _profiled(html: str, profile: Profile) -> list[str]:
+    return [b for b in convert(html, "", profile).blocks if b.startswith("|")][0].splitlines()
+
+
+def test_a_table_without_th_gets_an_empty_header_row_under_the_profile() -> None:
+    rows = _profiled("<table><tr><td>a<td>b<tr><td>1<td>2</table>", HEADERLESS)
+    assert rows == ["|  |  |", "| --- | --- |", "| a | b |", "| 1 | 2 |"]
+
+
+def test_a_table_with_th_keeps_its_header_under_the_profile() -> None:
+    rows = _profiled("<table><tr><th>a<th>b<tr><td>1<td>2</table>", HEADERLESS)
+    assert rows == ["| a | b |", "| --- | --- |", "| 1 | 2 |"]
+
+
+def test_the_generic_profile_keeps_a_td_first_row_as_the_header() -> None:
+    rows = _profiled("<table><tr><td>a<td>b<tr><td>1<td>2</table>", GENERIC)
+    assert rows[0] == "| a | b |"
+
+
+def test_a_headerless_table_with_spans_gets_an_empty_header_row() -> None:
+    rows = _profiled("<table><tr><td colspan=2>a<tr><td>1<td>2</table>", HEADERLESS)
+    assert rows == ["|  |  |", "| --- | --- |", "| a | < |", "| 1 | 2 |"]
