@@ -42,7 +42,11 @@ def cmd_info(_args: argparse.Namespace) -> int:
     for letter in sorted(admit.ADMITTED_SERIES):
         listed = admit.editions(letter)
         have = sum(1 for item in listed if corpus.has(item))
-        print(f"series {letter}: {len(listed)} in-force editions admitted by policy, {have} fetched")
+        by_hand = sum(1 for item in listed if item in sources.IN_FORCE)
+        print(
+            f"series {letter}: {by_hand} hand-registered, {len(listed) - by_hand} policy-admitted "
+            f"in-force editions, {have} fetched"
+        )
     print(f"corpus home: {corpus.home()}")
     return 0
 
@@ -247,6 +251,12 @@ def cmd_catalog_sync(args: argparse.Namespace) -> int:
                 progress=lambda message: print("  " + message, flush=True),
             )
             print(f"series {letter}: {done} recommendations detailed, {pages} component pages read")
+        hidden = admit.shadowed(letter)
+        if hidden:
+            print(
+                f"series {letter}: {len(hidden)} hand-registered edition(s) hide a newer catalogue edition: "
+                f"{', '.join(hidden)}"
+            )
     print(f"{fetcher.requests} request(s) made to itu.int")
     return 0
 
