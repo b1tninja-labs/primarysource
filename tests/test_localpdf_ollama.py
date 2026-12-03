@@ -90,3 +90,15 @@ def test_a_model_that_is_not_pulled_fails_the_build_with_the_pull_command(
         capsys.readouterr()
         assert cli.main(["can", "vectors", "build", "--model", "nope"]) == 1
     assert "action: ollama pull nope" in capsys.readouterr().err
+
+
+def test_the_environment_turns_hybrid_on_for_a_search_that_does_not_ask(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["can", "import"]) == 0
+    capsys.readouterr()
+    assert cli.main(["can", "search", "gasket"]) == 0
+    assert "warning:" not in capsys.readouterr().out
+    monkeypatch.setenv("PRIMARYSOURCE_HYBRID", "1")  # what a server operator sets for the MCP tool
+    assert cli.main(["can", "search", "gasket"]) == 0
+    assert "searched by keyword only: no vectors" in capsys.readouterr().out

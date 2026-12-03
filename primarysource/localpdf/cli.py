@@ -68,6 +68,7 @@ def _parser(spec: LocalPdfSpec) -> argparse.ArgumentParser:
     search.add_argument(
         "--hybrid",
         action="store_true",
+        default=None,
         help="rank by BM25 and Ollama vectors together; falls back to BM25 with a warning",
     )
     commands.add_parser("cite", help="the citation for a ref").add_argument("ref")
