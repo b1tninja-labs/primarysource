@@ -27,6 +27,7 @@ TOOLS = {
     "zim_links",
     "zim_cite",
     "zim_available",
+    "zim_docs_plan",
 }
 
 

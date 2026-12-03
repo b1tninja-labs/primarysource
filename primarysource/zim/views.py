@@ -228,3 +228,42 @@ def available(payload: dict[str, Any]) -> str:
         f"({payload['matches']} matches; snapshot of {snap['fetched_at']}, {snap['age_days']} days old, offline)"
     )
     return render("\n".join(lines), {"next": next_start(payload.get("next"))})
+
+
+def docs_plan(payload: dict[str, Any]) -> str:
+    lines = [f"{payload['purl']}  [{'offline' if payload['offline'] else 'resolver used'}]"]
+    for row in payload["installed"]:
+        lines.append(f"INSTALLED: {row['name']} (edition {row['date'] or 'undated'}, version {row['version']})")
+    for entry in payload["installed_pkgdocs"]:
+        lines.append(f"INSTALLED: package docs {entry}")
+    for row in payload["other_versions_installed"]:
+        lines.append(f"other version installed: {row['name']} (version {row['version'] or 'unknown'})")
+    for option in payload["options"]:
+        state = "" if option["status"] == "available" else f" [{option['status'].upper()}: {option['reason']}]"
+        lines.append(f"{option['tier']}  {option['kind']}{state}")
+        lines.append(f"    {option['summary']}")
+        runs = "yes" if option["executes_code"] else "no"
+        lines.append(
+            f"    cost: {option['cost'] or 'none'}; needs: {option['needs']}; runs package code: {runs}; "
+            f"evidence: {option['evidence']}"
+        )
+        if option["command"] and option["status"] == "available":
+            lines.append(f"    command (for the user; not built yet): {option['command']}")
+    if not payload["options"]:
+        lines.append("no option")
+    return render("\n".join(lines), {"warning": _warn(*payload["notes"])})
+
+
+def sbom_docs(payload: dict[str, Any]) -> str:
+    lines = [f"{payload['file']}  [{payload['format']}]"]
+    for row in payload["components"]:
+        label = f"{row['name']} {row['version']}".strip() or "(unnamed)"
+        extra = f"; {row['cost']}" if row["cost"] else ""
+        detail = f"  ({row['why']}{extra})" if row["why"] else ""
+        lines.append(f"{label}  {row['purl'] or '-'}  docs: {row['docs']}{detail}")
+    counts = payload["counts"]
+    lines.append(
+        f"({len(payload['components'])} components: {counts['installed']} installed, "
+        f"{counts['buildable']} buildable, {counts['none']} none)"
+    )
+    return render("\n".join(lines), {"warning": "component list cut" if payload["truncated"] else ""})
