@@ -313,3 +313,38 @@ def test_a_composed_server_without_completions_does_not_offer_them() -> None:
     source.prompt(name="plain")(plain)
     server = scaffold.compose([_served("demo", server=source)])
     assert server._lowlevel_server.get_request_handler("completion/complete") is None
+
+
+def test_an_unexpected_exception_still_names_its_type_and_a_remedy() -> None:
+    """An exception that is not a `LibError` and carries no message used to reach the client as
+    `Error executing tool x:` and nothing else, which names no remedy."""
+
+    def blank(ref: str) -> str:
+        raise MemoryError
+
+    def moved(ref: str) -> str:
+        raise ModuleNotFoundError("No module named 'demo.lazy'")
+
+    server = scaffold.compose([_served("demo", scaffold.guard(blank), scaffold.guard(moved))])
+    for name, expected in (
+        ("demo_blank", "MemoryError (the exception carried no message)"),
+        ("demo_moved", "demo.lazy"),
+    ):
+        result = _call(server, name, {"ref": "D1"})
+        assert result.is_error is True
+        lines = result.content[0].text.splitlines()
+        assert lines[0].startswith(f"Error executing tool {name}")
+        assert any(line.startswith("error: ") and expected in line for line in lines)
+        assert any(line.startswith("action: ") for line in lines)
+
+
+def test_a_tool_error_the_tool_raised_is_not_rewrapped() -> None:
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    def refuse(ref: str) -> str:
+        raise ToolError("plain refusal")
+
+    result = _call(scaffold.compose([_served("demo", scaffold.guard(refuse))]), "demo_refuse", {"ref": "x"})
+    assert result.is_error is True
+    assert "plain refusal" in result.content[0].text
+    assert "unexpected failure" not in result.content[0].text
