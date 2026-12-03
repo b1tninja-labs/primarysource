@@ -69,7 +69,7 @@ def test_a_server_error_is_reported_with_its_message() -> None:
     with serve() as fake:
         fake.fail_embed = True
         with pytest.raises(LibError) as caught:
-            Ollama(fake.url).embed("fake-embed", ["x"])
+            Ollama(fake.url, retries=0).embed("fake-embed", ["x"])
     assert "500" in caught.value.message
     assert "stopped" in caught.value.message
 
@@ -84,3 +84,43 @@ def test_read_image_sends_the_picture_base64_at_temperature_zero() -> None:
     assert body["options"]["temperature"] == 0
     assert body["stream"] is False
     assert body["messages"][0]["images"][0] == base64.b64encode(picture).decode()
+
+
+def test_embed_repeats_a_transient_failure_then_succeeds() -> None:
+    with serve() as fake:
+        fake.fail_embed_times = 2
+        vectors = Ollama(fake.url, retries=3, backoff=0).embed("fake-embed", ["x"])
+        posts = [path for path, _ in fake.calls if path == "/api/embed"]
+    assert len(vectors) == 1
+    assert len(posts) == 3
+
+
+def test_embed_gives_up_after_its_retries_and_reports_the_last_error() -> None:
+    with serve() as fake:
+        fake.fail_embed = True
+        with pytest.raises(LibError) as caught:
+            Ollama(fake.url, retries=2, backoff=0).embed("fake-embed", ["x"])
+        posts = [path for path, _ in fake.calls if path == "/api/embed"]
+    assert "500" in caught.value.message
+    assert len(posts) == 3
+
+
+def test_a_client_error_is_not_repeated() -> None:
+    with serve() as fake, pytest.raises(LibError):
+        Ollama(fake.url, retries=3, backoff=0).embed("nope", ["x"])
+    assert [path for path, _ in fake.calls].count("/api/embed") == 1
+
+
+def test_a_bad_request_that_reports_eof_is_repeated() -> None:
+    with serve() as fake:
+        fake.fail_embed_times = 1
+        fake.fail_embed_code = 400
+        Ollama(fake.url, retries=1, backoff=0).embed("fake-embed", ["x"])
+        assert [path for path, _ in fake.calls].count("/api/embed") == 2
+
+
+def test_image_reading_is_not_repeated() -> None:
+    with serve() as fake:
+        fake.fail_embed_times = 0
+        Ollama(fake.url, retries=3, backoff=0).read_image("fake-vision", b"\xff\xd8\xffx", "p")
+        assert [path for path, _ in fake.calls].count("/api/chat") == 1

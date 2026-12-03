@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
@@ -45,12 +46,23 @@ def _pull_hint(model: str) -> str:
     return f"ollama pull {model}"
 
 
+class _Transient(Exception):  # noqa: N818 - internal signal, not an error type
+    """A failure worth repeating; carries the `LibError` to raise if the repeats run out."""
+
+    def __init__(self, error: LibError) -> None:
+        super().__init__(error.message)
+        self.error = error
+
+
 @dataclass(frozen=True, slots=True)
 class Ollama:
-    """One server. `timeout` is seconds per request; a first call may be slow while the model loads."""
+    """One server. `timeout` is seconds per request; a first call may be slow while the model loads. `retries` and
+    `backoff` govern how embeddings are repeated after a transient failure (`_request`)."""
 
     url: str = DEFAULT_URL
     timeout: float = 120.0
+    retries: int = 3
+    backoff: float = 2.0
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str] | None = None, *, timeout: float = 120.0) -> Ollama:
@@ -58,7 +70,22 @@ class Ollama:
 
     # --- transport -----------------------------------------------------------------------------------------
 
-    def _request(self, path: str, body: Mapping[str, Any] | None, *, model: str = "") -> dict[str, Any]:
+    def _request(
+        self, path: str, body: Mapping[str, Any] | None, *, model: str = "", retry: bool = False
+    ) -> dict[str, Any]:
+        """One call. With `retry`, a failure that a runner restart explains (a 5xx, or a 400 that reports the
+        runner's `EOF`) is repeated up to `retries` more times, waiting `backoff` seconds, then twice that, and so on.
+        Only idempotent calls ask for it; a server that is not running at all is not retried."""
+        for attempt in range(self.retries + 1 if retry else 1):
+            try:
+                return self._send(path, body, model)
+            except _Transient as transient:
+                if attempt >= self.retries:
+                    raise transient.error from None
+                time.sleep(self.backoff * 2**attempt)
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _send(self, path: str, body: Mapping[str, Any] | None, model: str) -> dict[str, Any]:
         data = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(  # noqa: S310 - the scheme is checked in __post_init__
             self.url + path,
@@ -70,7 +97,10 @@ class Ollama:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - see above
                 raw = response.read()
         except urllib.error.HTTPError as error:
-            raise self._http_error(error, model) from error
+            failure, detail = self._http_error(error, model)
+            if error.code >= 500 or (error.code == 400 and "EOF" in detail):
+                raise _Transient(failure) from error
+            raise failure from error
         except (urllib.error.URLError, OSError) as error:
             raise LibError(
                 f"Ollama did not answer at {self.url}: {getattr(error, 'reason', error)}",
@@ -85,14 +115,14 @@ class Ollama:
             raise LibError(f"Ollama at {self.url} answered with {type(answer).__name__}, not an object", "")
         return answer
 
-    def _http_error(self, error: urllib.error.HTTPError, model: str) -> LibError:
+    def _http_error(self, error: urllib.error.HTTPError, model: str) -> tuple[LibError, str]:
         try:
             detail = str(json.loads(error.read().decode("utf-8")).get("error", ""))
         except (ValueError, AttributeError, OSError):
             detail = ""
         if error.code == 404 and model:
-            return LibError(f"Ollama does not have the model {model!r}", "pull it first", _pull_hint(model))
-        return LibError(f"Ollama answered {error.code}{': ' + detail if detail else ''}", "")
+            return LibError(f"Ollama does not have the model {model!r}", "pull it first", _pull_hint(model)), detail
+        return LibError(f"Ollama answered {error.code}{': ' + detail if detail else ''}", ""), detail
 
     def __post_init__(self) -> None:
         if not self.url.startswith(("http://", "https://")):
@@ -133,7 +163,7 @@ class Ollama:
         body: dict[str, Any] = {"model": model, "input": list(texts), "truncate": True}
         if num_ctx:
             body["options"] = {"num_ctx": int(num_ctx)}
-        answer = self._request("/api/embed", body, model=model)
+        answer = self._request("/api/embed", body, model=model, retry=True)
         vectors = answer.get("embeddings")
         if not isinstance(vectors, list) or len(vectors) != len(texts):
             got = len(vectors) if isinstance(vectors, list) else 0

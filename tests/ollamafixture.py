@@ -37,6 +37,8 @@ class FakeOllama:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.image_answers: list[str] = []
         self.fail_embed = False
+        self.fail_embed_times = 0
+        self.fail_embed_code = 500
         self.url = ""
 
 
@@ -70,7 +72,10 @@ def serve() -> Iterator[FakeOllama]:
             if body.get("model") not in MODELS:
                 self._send(404, {"error": f"model '{body.get('model')}' not found"})
             elif self.path == "/api/embed":
-                if state.fail_embed:
+                if state.fail_embed_times > 0:
+                    state.fail_embed_times -= 1
+                    self._send(state.fail_embed_code, {"error": 'Post "http://127.0.0.1/tokenize": EOF'})
+                elif state.fail_embed:
                     self._send(500, {"error": "the model runner has unexpectedly stopped"})
                 else:
                     self._send(200, {"embeddings": [vector(text) for text in body["input"]]})
