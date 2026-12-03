@@ -43,7 +43,10 @@ from primarysource.model import Document, Section, Unit
 from . import corpus, text
 from .sources import Amendment, Edition
 
-SCHEMA = "6"  # this collection's layout on the core schema; the core's own version is its PRAGMA user_version
+# This collection's layout on the core schema; the core's own version is its PRAGMA user_version. It is also the
+# version of the clause parser: "7" is the first with annex letters past I, unbookmarked annex clauses and kept short
+# headings, so an index built by "6" has other clause counts and is refused until rebuilt.
+SCHEMA = "7"
 META_KEY = "edition"
 CANDIDATES = 150
 DEMOTION = 0.6  # score multiplier for clauses that are rarely the answer; flat optimum between 0.4 and 0.8
@@ -321,6 +324,46 @@ def fragments(edition: Edition, number: str) -> int:
     with _open(edition) as connection:
         row = connection.execute("SELECT count(*) FROM sections WHERE section_id = ?", (number,)).fetchone()
     return int(row[0])
+
+
+# A clause is "far longer than its siblings" past this many characters and this multiple of their median.
+MERGE_MIN_CHARS = 8000
+MERGE_FACTOR = 10
+MERGE_MIN_SIBLINGS = 3
+
+
+def merge_warning(edition: Edition, number: str) -> str:
+    """Why a clause may have swallowed its neighbour, or "". Two signs: an annex heading printed inside its body,
+    and a body far longer than its siblings' (same parent), which is what a lost heading looks like from outside.
+    Both are heuristics; a long clause can be honestly long, which is why this is a warning and not a refusal."""
+    parent = number.rpartition(".")[0]
+    with _open(edition) as connection:
+        row = connection.execute(
+            "SELECT body FROM sections WHERE section_id = ? ORDER BY id LIMIT 1", (number,)
+        ).fetchone()
+        if row is None:
+            return ""
+        lengths = [
+            size
+            for (other, size) in connection.execute("SELECT section_id, length(body) FROM sections")
+            if other != number and other.rpartition(".")[0] == parent
+        ]
+    letters = text.merged_annexes(row[0])
+    if letters:
+        names = ", ".join(f"Annex {letter}" for letter in dict.fromkeys(letters))
+        return (
+            f"the text of §{number} contains the heading of {names}, which the extraction did not split into a "
+            "clause of its own; that annex is reachable only by reading this one. Check the PDF."
+        )
+    if len(lengths) >= MERGE_MIN_SIBLINGS:
+        median = sorted(lengths)[len(lengths) // 2]
+        size = len(row[0])
+        if size >= MERGE_MIN_CHARS and size > MERGE_FACTOR * max(median, 1):
+            return (
+                f"§{number} is {size} characters, over {MERGE_FACTOR} times the median of its {len(lengths)} "
+                "siblings; a heading inside it may have been missed. Check the PDF."
+            )
+    return ""
 
 
 def sentence(edition: Edition, number: str, para: int) -> str | None:

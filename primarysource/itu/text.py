@@ -13,6 +13,7 @@ index whose top hit for "BOOLEAN" is a contents entry answers no question.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 # pypdf (the [itu] extra) is imported where a PDF is opened, not here: the collection and its server import
@@ -163,9 +164,13 @@ def _plausible_heading(flat: str, start: int, number: str) -> bool:
     return not before or before[-1] in ".:;)"
 
 
-_HEADING_TITLE = re.compile(r"^((?:\d{1,2}|[A-I])(?:\.\d{1,2})*)\s+(\S.*)$")
-_ANNEX_TITLE = re.compile(r"^Annex\s+([A-I])\b\s*[-\u2013\u2014:.]*\s*(.*)$")
-_TOC_LINE = re.compile(r"^\s*((?:\d{1,2}|[A-I])(?:\.\d{1,2})*)\s+(.*?)[\s.]*\.{3,}[\s.\d]*$")
+# A bookmark or contents line names the annex letter itself, so here the letters are not limited to A-I: X.680 has
+# annexes up to L. A letter past I needs a dotted number (J.1) to be read as a heading; a bare "J" is only an annex
+# when it is spelled "Annex J".
+_HEADING_NUMBER = r"(?:\d{1,2}|[A-I]|[J-Z](?=\.\d))(?:\.\d{1,2})*"
+_HEADING_TITLE = re.compile(rf"^({_HEADING_NUMBER})\s+(\S.*)$")
+_ANNEX_TITLE = re.compile(r"^Annex\s+([A-Z])\b\s*[-\u2013\u2014:.]*\s*(.*)$")
+_TOC_LINE = re.compile(rf"^\s*({_HEADING_NUMBER})\s+(.*?)[\s.]*\.{{3,}}[\s.\d]*$")
 
 
 def headings(path: object, page_text: list[str] | None = None) -> list[tuple[str, str]]:
@@ -177,24 +182,11 @@ def headings(path: object, page_text: list[str] | None = None) -> list[tuple[str
     """
     found: list[tuple[str, str]] = []
 
-    def walk(items: list[object]) -> None:
-        for item in items:
-            if isinstance(item, list):
-                walk(item)
-                continue
-            title = SPACE.sub(" ", str(getattr(item, "title", ""))).strip()
-            match = _HEADING_TITLE.match(title)
-            annex = _ANNEX_TITLE.match(title)
-            if match:
-                found.append((match.group(1), tidy(match.group(2))))
-            elif annex:
-                found.append((annex.group(1), tidy(annex.group(2)) or f"Annex {annex.group(1)}"))
-
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
 
     try:
-        walk(list(PdfReader(str(path)).outline))
+        found.extend(outline_headings(list(PdfReader(str(path)).outline)))
     except (PdfReadError, ValueError, OSError):
         found.clear()  # not a readable PDF: fall through to the contents lines
     if found:
@@ -203,6 +195,40 @@ def headings(path: object, page_text: list[str] | None = None) -> list[tuple[str
         toc = _TOC_LINE.match(line)
         if toc:
             found.append((toc.group(1), tidy(toc.group(2))))
+    return found
+
+
+def _outline_title(item: object) -> str:
+    return SPACE.sub(" ", str(getattr(item, "title", ""))).strip()
+
+
+def outline_headings(items: Sequence[object]) -> list[tuple[str, str]]:
+    """(number, title) of every numbered or annex bookmark in a pypdf outline, in document order.
+
+    A bookmark that is only "Annex A" has no title of its own; when the next sibling is a bookmark that is neither
+    numbered nor an annex, that sibling is the annex's title and is consumed. Otherwise the title is "Annex A".
+    """
+    found: list[tuple[str, str]] = []
+    position = 0
+    while position < len(items):
+        item = items[position]
+        position += 1
+        if isinstance(item, list):
+            found.extend(outline_headings(item))
+            continue
+        title = _outline_title(item)
+        match = _HEADING_TITLE.match(title)
+        annex = _ANNEX_TITLE.match(title)
+        if match:
+            found.append((match.group(1), tidy(match.group(2))))
+        elif annex:
+            name = tidy(annex.group(2))
+            if not name and position < len(items) and not isinstance(items[position], list):
+                sibling = _outline_title(items[position])
+                if sibling and not _HEADING_TITLE.match(sibling) and not _ANNEX_TITLE.match(sibling):
+                    name = tidy(sibling)
+                    position += 1
+            found.append((annex.group(1), name or f"Annex {annex.group(1)}"))
     return found
 
 
@@ -240,26 +266,69 @@ def _locate(flat: str, listed: list[tuple[str, str]]) -> list[tuple[str, str, in
     out: list[tuple[str, str, int, int]] = []
     cursor = 0
     for number, title in listed:
-        # A top-level annex is bookmarked as "A" but printed as "Annex A" ("ANNEX A" in older editions). When the
-        # bookmark carries no title of its own (`headings` supplies "Annex A"), the label is all there is to find.
-        titleless = number.isalpha() and title == f"Annex {number}"
-        pattern = None if titleless else _title_pattern(title)
-        label = r"Annex\s+" + number + r"[\s\-–—:.]*" if number.isalpha() else re.escape(number) + r"\s+"
-        head = re.compile(r"(?<![\w.])" + label, re.IGNORECASE if number.isalpha() else 0)
-        for match in head.finditer(flat, cursor):
-            # A heading that follows the previous heading's title with nothing between is not a pointer, whatever
-            # that title ends in ("15 The renames clause 15.1 Explicitly ...").
-            adjacent = not flat[cursor : match.start()].strip()
-            if not adjacent and _is_reference(flat, match.start()):
+        found = _find_heading(flat, cursor, number, title)
+        if found is None and number.isalpha() and title != f"Annex {number}":
+            # An annex title taken from a sibling bookmark may not be what is printed after "Annex A": the label
+            # alone still locates the annex.
+            found = _find_heading(flat, cursor, number, f"Annex {number}")
+        if found is not None:
+            out.append((number, title, *found))
+            cursor = found[1]
+    return out
+
+
+def _find_heading(flat: str, cursor: int, number: str, title: str) -> tuple[int, int] | None:
+    """(start, end of title) of the heading `number title` at or after `cursor`, or None."""
+    # A top-level annex is bookmarked as "A" but printed as "Annex A" ("ANNEX A" in older editions). When the
+    # bookmark carries no title of its own (`headings` supplies "Annex A"), the label is all there is to find.
+    titleless = number.isalpha() and title == f"Annex {number}"
+    pattern = None if titleless else _title_pattern(title)
+    label = r"Annex\s+" + number + r"[\s\-–—:.]*" if number.isalpha() else re.escape(number) + r"\s+"
+    head = re.compile(r"(?<![\w.])" + label, re.IGNORECASE if number.isalpha() else 0)
+    for match in head.finditer(flat, cursor):
+        # A heading that follows the previous heading's title with nothing between is not a pointer, whatever
+        # that title ends in ("15 The renames clause 15.1 Explicitly ...").
+        adjacent = not flat[cursor : match.start()].strip()
+        if not adjacent and _is_reference(flat, match.start()):
+            continue
+        tail = match if titleless else (pattern.match(flat, match.end()) if pattern else None)
+        if tail is None and pattern is not None:
+            short = _title_pattern(" ".join(title.split()[:4]))
+            tail = short.match(flat, match.end()) if short else None
+        if tail is not None:
+            return match.start(), tail.end()
+    return None
+
+
+# A standalone annex heading as the extractor prints it: "Annex B", its title, and the status line every annex
+# carries ("(This annex forms an integral part of ..." or "(This annex does not form ..."). PDF bookmarks sometimes
+# skip the annex itself and list only its numbered subclauses, or nothing at all; this line is what is left to find
+# it by.
+_ANNEX_SIGNATURE = re.compile(
+    r"(?<![\w.])(?:Annex|ANNEX)\s+([A-Z])\s+([^()]{3,150}?)\s*\(This annex (?:forms|does not form)\b"
+)
+
+
+def merged_annexes(body: str) -> tuple[str, ...]:
+    """Letters of the annex headings printed inside `body`: text that should have been a clause of its own."""
+    return tuple(match.group(1) for match in _ANNEX_SIGNATURE.finditer(body))
+
+
+def _with_unbookmarked_annexes(
+    flat: str, located: list[tuple[str, str, int, int]]
+) -> list[tuple[str, str, int, int]]:
+    """Add a clause for each annex heading found inside another heading's region whose letter has no entry yet."""
+    taken = {number for number, *_ in located}
+    out: list[tuple[str, str, int, int]] = []
+    for index, entry in enumerate(located):
+        out.append(entry)
+        stop = located[index + 1][2] if index + 1 < len(located) else len(flat)
+        for match in _ANNEX_SIGNATURE.finditer(flat, entry[3], stop):
+            letter = match.group(1)
+            if letter in taken or _is_reference(flat, match.start()):
                 continue
-            tail = match if titleless else (pattern.match(flat, match.end()) if pattern else None)
-            if tail is None and pattern is not None:
-                short = _title_pattern(" ".join(title.split()[:4]))
-                tail = short.match(flat, match.end()) if short else None
-            if tail is not None:
-                out.append((number, title, match.start(), tail.end()))
-                cursor = tail.end()
-                break
+            taken.add(letter)
+            out.append((letter, tidy(match.group(2)), match.start(), match.end(2)))
     return out
 
 
@@ -336,8 +405,18 @@ def _is_annex_entry(
     return re.search(rf"Annex\s+{letter}\b", flat[floor:at]) is not None
 
 
+_DEFAULT_LETTERS = frozenset("ABCDEFGHI")
+_ANY_LETTER_NUMBER = re.compile(CLAUSE_NUMBER.pattern.replace("[A-I]", "[A-Z]"))
+_HEADING_LIKE = re.compile(r"[A-Z][A-Za-z-]{1,}(?: [A-Za-z-]+){0,3}")
+
+
 def _paragraph_marks(
-    flat: str, number: str, start: int, stop: int, taken: frozenset[str] = frozenset()
+    flat: str,
+    number: str,
+    start: int,
+    stop: int,
+    taken: frozenset[str] = frozenset(),
+    letters: frozenset[str] = _DEFAULT_LETTERS,
 ) -> list[tuple[str, int, int]]:
     """Numbered paragraphs inside one heading's region, accepted only as successors of the previous one.
 
@@ -348,11 +427,12 @@ def _paragraph_marks(
     marks: list[tuple[str, int, int]] = []
     last = _key(number)
     floor = start
-    for match in CLAUSE_NUMBER.finditer(flat, start, stop):
+    for match in _ANY_LETTER_NUMBER.finditer(flat, start, stop):
         candidate = match.group(1)
         key = _key(candidate)
         if (
-            candidate not in taken
+            (candidate[0].isdigit() or candidate[0] in letters)
+            and candidate not in taken
             and (_is_successor(last, key) or _is_annex_entry(flat, last, key, match.start(), floor))
             and not candidate.endswith(".0")
             # nothing between the heading's title and the number: a paragraph, whatever the title ends in
@@ -366,12 +446,14 @@ def _paragraph_marks(
 
 
 def _clauses_from_headings(flat: str, listed: list[tuple[str, str]]) -> tuple[Clause, ...]:
-    located = _locate(flat, listed)
+    located = _with_unbookmarked_annexes(flat, _locate(flat, listed))
     found: list[Clause] = []
     taken = frozenset(number for number, *_ in located)
+    # Annex letters come from the document's own headings: a paragraph "J.1" is accepted only when an annex J exists.
+    letters = _DEFAULT_LETTERS | {number[0] for number in taken if number[0].isalpha()}
     for index, (number, title, _start, title_end) in enumerate(located):
         region_end = located[index + 1][2] if index + 1 < len(located) else len(flat)
-        marks = _paragraph_marks(flat, number, title_end, region_end, taken)
+        marks = _paragraph_marks(flat, number, title_end, region_end, taken, frozenset(letters))
         first_stop = marks[0][1] if marks else region_end
         found.append(
             Clause(number=number, title=title, body=_body_after_title(flat, title_end, first_stop), heading=True)
@@ -381,6 +463,10 @@ def _clauses_from_headings(flat: str, listed: list[tuple[str, str]]) -> tuple[Cl
             body = flat[end:stop].strip()
             if len(body) >= PARAGRAPH_MIN and not HISTORY_ROW.match(body):
                 found.append(Clause(number=candidate, title=first_sentence(body), body=body))
+            elif _HEADING_LIKE.fullmatch(body):
+                # A strict successor whose whole text is a word or two ("8.1.2 Data") is a sub-heading, not a
+                # stray number: kept as a heading clause with no body, as a bookmarked heading would be.
+                found.append(Clause(number=candidate, title=body, body="", heading=True))
     return tuple(found)
 
 
@@ -500,10 +586,14 @@ def fts_query(raw: str, *, any_term: bool = False) -> str:
 
 # --- segmenting, normative statements and references -------------------------------------------------------
 
-_ABBREVIATIONS = ("Rec.", "e.g.", "i.e.", "No.", "Fig.", "Figs.", "Tab.", "etc.", "cf.", "vs.", "ITU-T.")
-_SENTENCE_BREAK = re.compile(r"(?<=[.;:])\s+(?=[A-Z(])")
+# "etc." is not here: it ends sentences about as often as it sits inside one, and keeping it merged ten pairs of
+# sentences in the 02/2021 X.690 and X.680 text. A colon is not a boundary either: it ended 21% of the old
+# boundaries and made ¶1 of every definition ("canonical encoding:") the term alone. A sentence may open with a
+# quotation mark as well as a capital or a bracket.
+_ABBREVIATIONS = ("Rec.", "e.g.", "i.e.", "No.", "Fig.", "Figs.", "Tab.", "cf.", "vs.", "ITU-T.")
+_SENTENCE_BREAK = re.compile(r"(?<=[.;])\s+(?=[A-Z(\"\u201c\u2018])")
 _NORMATIVE = re.compile(r"\b(shall(?: not)?|should(?: not)?|must(?: not)?|may)\b")
-_N = r"(?:\d{1,2}|[A-I])(?:\.\d{1,2})+"
+_N = r"(?:\d{1,2}|[A-Z])(?:\.\d{1,2})+"
 _INTERNAL = re.compile(rf"(?:clauses?|sub-?clauses?|§)\s*({_N}(?:\s*(?:,|and|or|to)\s*{_N})*)")
 _NUMBER_AT = re.compile(rf"(?<![\w.])({_N})(?![\d.]*\d)")
 _NUMBER = re.compile(_N)
@@ -584,7 +674,7 @@ def refs(body: str) -> Refs:
     return Refs(tuple(seen), tuple(bare), tuple(recs), tuple(standards), tuple(foreign))
 
 
-_REF = re.compile(r"\s*(?:([A-Z]\.\d+(?:#[\d-]+)?)\s*)?§?\s*((?:\d{1,2}|[A-I])(?:\.\d+)*)(?:\s*¶\s*(\d+)(-)?)?\s*")
+_REF = re.compile(r"\s*(?:([A-Z]\.\d+(?:#[\d-]+)?)\s*)?§?\s*((?:\d{1,2}|[A-Z])(?:\.\d+)*)(?:\s*¶\s*(\d+)(-)?)?\s*")
 
 
 # A recommendation number alone. The letters A-I also open an annex clause (`A.1`), so only a series outside them

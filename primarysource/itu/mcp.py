@@ -103,12 +103,13 @@ def _no_clause(item: sources.Edition, number: str) -> LibError:
 
 def _fragments_warning(item: sources.Edition, number: str) -> str:
     extra = index.fragments(item, number) - 1
+    merged = index.merge_warning(item, number)
     if not extra:
-        return ""
+        return merged
     return (
         f"{extra} other extracted fragment(s) carry the number {number} (a numbered sub-item, table cell or history "
         "row the splitter could not tell from a heading); this is the first. Check the PDF before relying on it "
-        "for a normative claim."
+        "for a normative claim." + (f" Also: {merged}" if merged else "")
     )
 
 
