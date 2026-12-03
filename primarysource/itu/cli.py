@@ -57,6 +57,14 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def _unstructured(edition: sources.Edition) -> bool:
+    """Only labels a line of the sync report, so an index that cannot be opened reads as the usual unit."""
+    try:
+        return bool(index.unstructured(edition))
+    except LibError:
+        return False
+
+
 def cmd_sync(args: argparse.Namespace) -> int:
     """Fetch and index each in-force edition. One failure is reported and does not stop the rest, and the exit
     status is non-zero if any failed, because a sync that quietly skips reports the same green as one that ran."""
@@ -77,7 +85,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
         try:
             corpus.fetch(edition)
             count = index.build(edition)
-            print(f"{edition.key:16} ok  {count:>5} clauses")
+            unit = "pages (unstructured)" if _unstructured(edition) else "clauses"
+            print(f"{edition.key:16} ok  {count:>5} {unit}")
         except LibError as error:
             failed.append(edition.key)
             print(f"{edition.key:16} FAILED  {error.as_text()}", file=sys.stderr)
@@ -89,7 +98,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 def cmd_index(args: argparse.Namespace) -> int:
     edition = sources.resolve(args.edition)
-    print(f"{edition.key}: {index.build(edition)} clauses indexed")
+    count = index.build(edition)
+    if index.unstructured(edition):
+        print(f"{edition.key}: {count} pages indexed, one clause each (no numbered clauses found)")
+    else:
+        print(f"{edition.key}: {count} clauses indexed")
     return 0
 
 
@@ -106,6 +119,8 @@ def cmd_search(args: argparse.Namespace) -> int:
         print(f"{index.citation(edition, hit.number)}  {hit.title}\n    {hit.excerpt}\n")
     if found.next_start is not None:
         print(f"[more: continue with --start {found.next_start}]")
+    if flat := index.unstructured(edition):
+        print(f"warning: {flat}", file=sys.stderr)
     return 0
 
 
@@ -157,6 +172,8 @@ def cmd_read(args: argparse.Namespace) -> int:
         print(
             f"\n[¶{page.first}-{page.last} of {page.total}; continue with: read '{doc}§{page.number}¶{page.next}-']"
         )
+    if flat := index.unstructured(edition):
+        print(f"\nwarning: {flat}", file=sys.stderr)
     extra = index.fragments(edition, number) - 1
     if extra:
         print(

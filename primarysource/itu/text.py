@@ -300,6 +300,20 @@ def clauses(source: list[str] | str, listed: list[tuple[str, str]] | None = None
     return tuple(found)
 
 
+def unnumbered(pages: list[str]) -> tuple[Clause, ...]:
+    """One clause per page for a recommendation the splitter found no numbered clauses in (a table of codes, a
+    few pages of prose with unnumbered headings). The number is `0.<page>` with the page counted in the PDF, so
+    it parses as a ref and never collides with a clause the document has: ITU numbers from 1. A page with no
+    text layer is skipped, and `heading` is set because the title ("page 3") is ours, not the document's."""
+    found: list[Clause] = []
+    for number, raw in enumerate(pages, start=1):
+        kept = [line for line in raw.splitlines() if not LEADER.search(line)]
+        body = tidy("\n".join(kept)).strip()
+        if len(body) >= 20:
+            found.append(Clause(number=f"0.{number}", title=f"page {number}", body=body, heading=True))
+    return tuple(found)
+
+
 # Words that can follow a pointer ("applying 13.4 to the set", "then 16.8 to 16.11 apply") and never open a
 # numbered paragraph or a definition entry. A definition's term is lowercase too ("3.1 canonical encoding:"), which
 # is why this is a list of function words and not "anything lowercase": of the 276 accepted paragraphs that began
