@@ -134,6 +134,10 @@ _TOC_UNNUM = re.compile(
     rf"^\s*(?P<title>[A-Z][A-Za-z'’()/,&\- ]{{2,70}}?)"
     rf"{_LEADER}{_PAGE}\s*$"
 )
+# A contents without page numbers (every RFC from 8650): the title runs to the end of the line.
+_TOC_NUM_NOPAGE = re.compile(rf"^\s*{_LABEL}\.?[:]?\s+(?P<title>\S.*?)\s*$")
+_TOC_UNNUM_NOPAGE = re.compile(r"^\s+(?P<title>[A-Z][A-Za-z'’()/,&\- ]{2,70}?)\s*$")
+_PAGED = re.compile(rf"{_LEADER}{_PAGE}\s*$")
 _TOC_HEAD = re.compile(r"^\s*(table\s+of\s+contents|contents)\s*:?\s*$", re.I)
 _HEAD = re.compile(rf"^(?P<ind> {{0,4}}){_LABEL}\.?[:]?\s+(?P<title>\S.*)$")
 _ABNF = re.compile(r"^\s*[A-Za-z][\w\-]*\s*=/?\s*\S")
@@ -221,6 +225,44 @@ def _furniture(ln: str, profile: TextProfile) -> bool:
 # table of contents
 
 
+def _has_page_numbers(lines: list[str], start: int, profile: TextProfile) -> bool:
+    """Whether the contents after `start` ends its numbered entries in page numbers.
+
+    A leader of dots or two spaces is required, so a title ending "Version 1" is not a page.
+    """
+    paged = total = 0
+    for ln in lines[start + 1 : start + 250]:
+        ln = ln.replace("\f", "")
+        if not ln.strip() or _furniture(ln, profile):
+            continue
+        m = _TOC_NUM_NOPAGE.match(ln)
+        if m and not ln.startswith(" "):
+            break
+        if m:
+            total += 1
+            paged += bool(_PAGED.search(ln) and re.search(r"\.\s*\.|\s{2,}\S+\s*$", ln))
+    return total == 0 or paged * 2 > total
+
+
+def _toc_nopage_line(entries: list[TocEntry], lines: list[str], i: int, ln: str) -> bool:
+    """Take one line of a contents without page numbers; False when it is not an entry."""
+    if not ln.startswith(" "):
+        return False  # a margin line is the body, whatever it looks like
+    m = _TOC_NUM_NOPAGE.match(ln)
+    if m:
+        title = re.sub(r"[\s.]+$", "", m.group("title")).strip()
+        entries.append(TocEntry(canon(m.group("lab")), title, i + 1))
+        return True
+    if entries and _indent(ln) > _indent(lines[entries[-1].line - 1]):
+        entries[-1].title += " " + ln.strip()  # a wrapped title's later line
+        return True
+    m = _TOC_UNNUM_NOPAGE.match(ln)
+    if m:
+        entries.append(TocEntry("", m.group("title").strip(), i + 1))
+        return True
+    return False
+
+
 def parse_toc(lines: list[str], profile: TextProfile = GENERIC) -> tuple[list[TocEntry], int, int]:
     """(entries, first line, last line) of the ToC, or ([], 0, 0)."""
     limit = min(len(lines), max(400, len(lines) // 5))
@@ -229,9 +271,20 @@ def parse_toc(lines: list[str], profile: TextProfile = GENERIC) -> tuple[list[To
         return [], 0, 0
     entries: list[TocEntry] = []
     misses, last = 0, start
+    paged = _has_page_numbers(lines, start, profile)
     for i in range(start + 1, len(lines)):
         ln = lines[i].replace("\f", "")
         if not ln.strip() or _furniture(ln, profile):
+            continue
+        if not paged:
+            if _toc_nopage_line(entries, lines, i, ln):
+                misses, last = 0, i
+                continue
+            if entries and not ln.startswith(" "):
+                break
+            misses += 1
+            if misses >= 3:
+                break
             continue
         m = _TOC_NUM.match(ln)
         if m and m.group("page") is None and entries and not ln.startswith(" "):
