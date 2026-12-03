@@ -45,8 +45,9 @@ The fetched page itself is not kept. None of it is in this repository, a wheel o
   technical specification is expressly prohibited". Code Components (Web IDL in sections marked as Web IDL, and code
   marked as examples) fall under the W3C Software License instead.
 
-- **WHATWG** (`dom.spec.whatwg.org`, `html.spec.whatwg.org`, read 2026-12-02): `robots.txt` disallows only
-  `/commit-snapshots/`, `/review-drafts/` and (`dom`) `/branch-snapshots/`; the specifications are CC BY 4.0 (code
+- **WHATWG** (`dom`, `html`, read 2026-12-02; `fetch`, `url`, `infra`, `streams`, `mimesniff`, read 2026-12-03, all
+  under `*.spec.whatwg.org`): `robots.txt` disallows only `/commit-snapshots/`, `/review-drafts/` and
+  `/branch-snapshots/` (the same three on all seven); the specifications are CC BY 4.0 (code
   portions BSD 3-Clause), which asks for attribution and bars no derivative. The fetcher does not read `robots.txt`
   itself, so the collection keeps to the allowed paths by construction (see Living standards, section 3).
 
@@ -109,7 +110,11 @@ hosts only, so that no W3C address can redirect into WHATWG. The version keeps W
 records `living`, the W3C status and the fetch time; its status is `whatwg-living-standard` and its text is what the
 site served that day. Every `cite:` says "WHATWG Living Standard fetched <date>" and names CC BY 4.0 instead of the
 W3C licence, and every read carries a warning that the standard changes without a new version and that W3C's
-Recommendation is a different text. A living document is fetched once; `sync --force` takes a fresh copy. `html-markup`
+Recommendation is a different text. A living document is fetched once; `sync --force` takes a fresh copy.
+Five more WHATWG standards that W3C does not list at all (`catalogue.WHATWG_ONLY`: `fetch`, `url`, `infra`, `streams`,
+`mimesniff`) are added to the catalogue when `fetch` writes it, dated by the day they were listed because a living
+text has no version of its own; they take no request to W3C's API, and their record has no W3C status, so the read
+warning does not mention a Recommendation. A later `fetch` and `sync` makes a new dated version beside the old one. `html-markup`
 stays refused: its 2013 Note now redirects to the HTML Standard, which is another document. The HTML Standard is one
 16 MB page, so the converter's text ceiling is raised for it (`readers.html.Profile.max_chars`, 12,000,000), and MDN's
 browser-support boxes (`mdn-anno`) are dropped as page furniture.
@@ -180,6 +185,9 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   of its text. Documents that could have been truncated by the second defect were picked by a low text-to-size ratio or
   a handful of sections and re-fetched (158); most were genuine stubs and did not change, but a document the ratio did
   not flag could still be affected.
+- `fetch`, `url`, `infra`, `streams`, `mimesniff` as WHATWG-only living standards (2026-12-03): 144, 69, 70, 156 and 56
+  sections, every one with an anchor; the index then held 167,350 sections. Search for "host parser" lists `url§3`,
+  and `cite w3c:fetch§4.1` gives `https://fetch.spec.whatwg.org/#main-fetch` with the CC BY 4.0 licence.
 - `dom` and `html` as living standards (2026-12-03 UTC, after the change): `dom` 119 sections, 541,986 characters; `html`
   1,496 sections, 6,213,952 characters, read to its last section ("Intellectual property rights") and 0 MDN boxes left
   (the first run, at the old 4,000,000 character ceiling, would have cut it); search for "MutationObserver mutation

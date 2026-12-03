@@ -207,11 +207,14 @@ def _warning(version: store.Version, is_newest: bool, home: Path) -> str:
     status = str(version.meta.get("status", ""))
     kind = cat.kind(status)
     if version.meta.get("living"):
-        notes.append(
+        w3c = str(version.meta.get("w3c_status", ""))
+        note = (
             f"{_status_text(version.meta)} as fetched {_fetched(version)}: it changes without a new version, so "
-            f"the text may differ from what it says now; W3C's {version.meta.get('w3c_status', 'record')} of "
-            f"{version.meta.get('date') or version.date} is a different text"
+            "the text may differ from what it says now"
         )
+        if w3c:
+            note += f"; W3C's {w3c} of {version.meta.get('date') or version.date} is a different text"
+        notes.append(note)
     if kind == "draft":
         notes.append(f"{_status_text(version.meta)}: still being edited, it may change or be dropped")
     elif kind == "retired":

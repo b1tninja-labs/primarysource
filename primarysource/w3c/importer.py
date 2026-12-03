@@ -29,11 +29,15 @@ CRAWL_DELAY = 1.0
 MAX_LISTING = 16 * 1024 * 1024
 MAX_RECORD = 1024 * 1024
 MAX_PAGE = 64 * 1024 * 1024
-LIVING = {"dom": "https://dom.spec.whatwg.org/", "html": "https://html.spec.whatwg.org/"}
+LIVING = {
+    "dom": "https://dom.spec.whatwg.org/",
+    "html": "https://html.spec.whatwg.org/",
+    **{name: url for name, (_, url) in catalogue.WHATWG_ONLY.items()},
+}
 """W3C Recommendations whose text is a WHATWG Living Standard. W3C's dated address for each redirects into
 `/review-drafts/`, which WHATWG's `robots.txt` disallows, so the living address (allowed) is read instead and the
 record says so. `html-markup` is not here: its Note now redirects to the HTML Standard, which is another document."""
-LIVING_HOSTS = tuple(url.split("/")[2] for url in LIVING.values())
+LIVING_HOSTS = tuple(dict.fromkeys(url.split("/")[2] for url in LIVING.values()))
 LIVING_MAX_CHARS = 12_000_000
 LIVING_LABEL = "WHATWG Living Standard"
 TR_PREFIX = "https://www.w3.org/"  # older versions live outside /TR/, e.g. /1998/10/WD-rdf-syntax-19981008
@@ -83,6 +87,7 @@ def refresh_catalogue(home: Path, fetcher: Fetcher) -> list[Entry]:
     for page in _listing(fetcher, "specification-series"):
         current.update(catalogue.parse_series(page))
     entries = catalogue.with_current(entries, current)
+    entries = [*entries, *catalogue.whatwg_entries(entries)]
     catalogue.write(home / store.CATALOGUE_FILE, entries)
     return entries
 
@@ -124,7 +129,10 @@ def fetch_version(
     held = record["documents"].get(shortname, {}).get("versions", {}).get(date)
     if held and not force:
         return Outcome(shortname, date, "skipped", "already imported")
-    meta = _json(fetcher, f"{catalogue.API}/specifications/{shortname}/versions/{date}", MAX_RECORD)
+    if shortname in catalogue.WHATWG_ONLY:
+        meta: dict[str, Any] = {"title": catalogue.WHATWG_ONLY[shortname][0], "date": date}
+    else:
+        meta = _json(fetcher, f"{catalogue.API}/specifications/{shortname}/versions/{date}", MAX_RECORD)
     uri = str(meta.get("uri", ""))
     if shortname in LIVING:
         if living is None:

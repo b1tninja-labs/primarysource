@@ -4,6 +4,7 @@ here needs a corpus or the network."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -194,7 +195,7 @@ def test_the_catalogue_is_fetched_in_pages_and_cached(tmp_path: Path, web: fx.Fa
         fx.spec_page([("gadgets", "Gadget Registry", "gadgets", "20250303", "Working Draft")], page=2, pages=2),
     )
     entries = importer.refresh_catalogue(tmp_path, _fetcher(web))
-    assert [e.shortname for e in entries] == ["widgets-1", "gadgets"]
+    assert [e.shortname for e in entries[:2]] == ["widgets-1", "gadgets"]
     assert catalogue.read(tmp_path / store.CATALOGUE_FILE) == entries
     assert all(url.startswith("https://api.w3.org/") for url in web.requests)
 
@@ -204,7 +205,7 @@ def test_an_empty_listing_does_not_replace_a_good_catalogue(tmp_path: Path, web:
     web.put_json(fx.LISTING, fx.spec_page([]))
     with pytest.raises(LibError, match="empty"):
         importer.refresh_catalogue(tmp_path, _fetcher(web))
-    assert len(catalogue.read(tmp_path / store.CATALOGUE_FILE)) == 4
+    assert len(catalogue.read(tmp_path / store.CATALOGUE_FILE)) == 4 + len(catalogue.WHATWG_ONLY)
 
 
 def test_a_missing_catalogue_is_an_error_naming_the_command(tmp_path: Path) -> None:
@@ -498,7 +499,7 @@ def test_the_command_line_fetches_syncs_indexes_and_reads(
     monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
     monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
     assert main(["fetch"]) == 0
-    assert "4 specifications" in capsys.readouterr().out
+    assert f"{4 + len(catalogue.WHATWG_ONLY)} specifications" in capsys.readouterr().out
     assert main(["list", "--status", "working-draft"]) == 0
     assert capsys.readouterr().out.strip() == "gadgets  Gadget Registry  [working-draft] 20250303"
     assert main(["sync", "--dry-run"]) == 0
@@ -810,7 +811,8 @@ def test_a_living_standard_is_refused_without_the_living_fetcher_and_never_throu
         importer.fetch_version(tmp_path, _fetcher(web), "dom", "20210928")
     with pytest.raises(LibError, match="refusing to fetch"):
         _fetcher(web).get(importer.LIVING["dom"], 1000)
-    assert importer.LIVING_HOSTS == ("dom.spec.whatwg.org", "html.spec.whatwg.org")
+    assert set(importer.LIVING_HOSTS) == {f"{n}.spec.whatwg.org" for n in ("dom", "html", *catalogue.WHATWG_ONLY)}
+    assert all(h.endswith(".spec.whatwg.org") for h in importer.LIVING_HOSTS)
 
 
 def test_a_w3c_address_that_redirects_to_a_whatwg_page_is_reported_not_stored(
@@ -959,3 +961,25 @@ def test_a_refused_document_names_its_reason_and_a_living_standard_has_no_dated_
     assert "[whatwg-living-standard] fetched 20" in listing and "2021-09-28" not in listing
     assert "WHATWG Living Standard fetched 20" in library.outline("dom", home=tmp_path)
     assert "html-markup" in catalogue.NOT_FETCHED
+
+
+def test_whatwg_only_standards_join_the_catalogue_dated_today_unless_w3c_lists_them() -> None:
+    now = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
+    listed = [catalogue.Entry("url", "URL", "url", "", "20200101", "Recommendation", "recommendation")]
+    added = {e.shortname: e for e in catalogue.whatwg_entries(listed, now=now)}
+    assert set(added) == set(catalogue.WHATWG_ONLY) - {"url"}
+    assert added["fetch"].latest == "20261203" and added["fetch"].status == catalogue.LIVING_STATUS
+    assert catalogue.kind(added["fetch"].status) == "stable"
+
+
+def test_a_whatwg_only_standard_is_read_without_a_w3c_version_record(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_W3C_HOME", str(tmp_path))
+    web.put(importer.LIVING["fetch"], fx.RESPEC)
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "fetch", "20261203", living=_living(web))
+    assert outcome.status == "imported"
+    assert not any("api.w3.org" in r for r in web.requests)
+    store.rebuild_index(tmp_path)
+    text = library.read("w3c:fetch§1.1")
+    assert "Only humming gadgets." in text and "CC BY 4.0" in text and "W3C's" not in text
