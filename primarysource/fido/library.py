@@ -7,6 +7,7 @@ family's current Proposed Standard among the documents imported, and every resul
 
 from __future__ import annotations
 
+import difflib
 import re
 from pathlib import Path
 from typing import Any
@@ -213,9 +214,17 @@ def outline(token: str, start: int = 0, limit: int = 200, home: Path | None = No
     return render("\n".join([head, *shown]), {"next": nxt, "warning": "; ".join(entry.get("warnings", []))})
 
 
-def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, home: Path | None = None) -> str:
+def search(
+    query: str,
+    doc: str | None = None,
+    limit: int = 10,
+    start: int = 0,
+    current: bool = False,
+    home: Path | None = None,
+) -> str:
     """Sections containing every query word (else any, flagged `relaxed`), best first by BM25. `doc` is a document id
-    or a family (every imported version of it)."""
+    or a family (every imported version of it). `current` leaves out the documents a later version supersedes. A hit
+    of a document that is not a current Proposed Standard ends with its status in brackets."""
     home = home or default_home()
     documents = store.read_record(home)["documents"]
     if not documents:
@@ -232,7 +241,13 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
         found = index.search(conn, query, ranking=_ranking(_states(home)), limit=SEARCH_WINDOW)
     finally:
         conn.close()
-    hits = [h for h in found.hits if wanted is None or h.doc_id in wanted]
+    states = _states(home)
+    hits = [
+        h
+        for h in found.hits
+        if (wanted is None or h.doc_id in wanted)
+        and not (current and h.doc_id in states and states[h.doc_id].name == "superseded")
+    ]
     if not hits:
         return render("no matches", {})
     shown, nxt = cursor.window(hits, start, limit)
@@ -243,7 +258,11 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
             topics_by_doc[h.doc_id] = store.load_topics(home, h.doc_id)
         anchor = next((t.anchor for t in topics_by_doc[h.doc_id] if t.id == h.section_id), "")
         label = f"fido:{h.doc_id}§{h.section_id}" + (f"#{anchor}" if anchor and anchor != h.section_id else "")
-        lines.append(f"{label}  {h.title}: {' '.join(h.snippet.split())}")
+        line = f"{label}  {h.title}: {' '.join(h.snippet.split())}"
+        entry, state = documents.get(h.doc_id), states.get(h.doc_id)
+        if entry is not None and (entry["status"] != "proposed-standard" or (state and state.name != "current")):
+            line += f"  [{_status(entry, states, h.doc_id)}]"
+        lines.append(line)
     footer = {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else ""}
     return render("\n".join(lines), footer)
 
@@ -276,3 +295,146 @@ def docs(home: Path | None = None) -> str:
             f"{entry['sections']} sections]"
         )
     return render("\n".join(lines), {})
+
+
+_HEADING = re.compile(r"^#+\s+(?:Appendix\s+)?(?:(?:\d+|[A-Z])(?:\.\d+)*\.?\s+)?")
+
+
+def _plain(topic: store.Topic) -> tuple[str, ...]:
+    """The blocks of a section with the number taken off its heading line, so a renumbered section is not a changed
+    one."""
+    first, rest = topic.blocks[:1], topic.blocks[1:]
+    return (*(_HEADING.sub("# ", b, count=1) for b in first), *rest)
+
+
+def _scope(ref_text: str, home: Path) -> tuple[str, dict[str, Any], tuple[store.Topic, ...], store.Topic | None]:
+    ref = GRAMMAR.parse(ref_text)
+    assert ref.doc is not None  # noqa: S101 - the grammar refuses a ref without one
+    doc, entry = _resolve(ref.doc, home)
+    topics = store.load_topics(home, doc)
+    wanted = ref.section or ref.anchor
+    if wanted is None:
+        return doc, entry, topics, None
+    position = _find(topics, wanted, doc)
+    head = topics[position]
+    end = position + 1
+    while end < len(topics) and topics[end].depth > head.depth:
+        end += 1
+    return doc, entry, topics[position:end], head
+
+
+def _match(
+    a: tuple[store.Topic, ...], b: tuple[store.Topic, ...]
+) -> tuple[list[tuple[store.Topic, store.Topic]], list[store.Topic], list[store.Topic]]:
+    """Pair sections by the specification's anchor, then (only where one side has no anchor) by printed number."""
+    pairs: list[tuple[store.Topic, store.Topic]] = []
+    free_b: dict[str, list[store.Topic]] = {}
+    for t in b:
+        if t.anchor:
+            free_b.setdefault(t.anchor, []).append(t)
+    left: list[store.Topic] = []
+    taken: set[int] = set()
+    for t in a:
+        mates = free_b.get(t.anchor) if t.anchor else None
+        if mates:
+            mate = mates.pop(0)
+            taken.add(id(mate))
+            pairs.append((t, mate))
+        else:
+            left.append(t)
+    only_a: list[store.Topic] = []
+    for t in left:
+        candidate = next((x for x in b if id(x) not in taken and x.id == t.id and not (t.anchor and x.anchor)), None)
+        if candidate is None:
+            only_a.append(t)
+        else:
+            taken.add(id(candidate))
+            pairs.append((t, candidate))
+    return pairs, only_a, [t for t in b if id(t) not in taken]
+
+
+def _delta(a: tuple[str, ...], b: tuple[str, ...]) -> tuple[int, int]:
+    added = removed = 0
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag in ("replace", "delete"):
+            removed += i2 - i1
+        if tag in ("replace", "insert"):
+            added += j2 - j1
+    return added, removed
+
+
+def _unified(a: tuple[str, ...], b: tuple[str, ...], name_a: str, name_b: str) -> list[str]:
+    out = [f"--- {name_a}", f"+++ {name_b}"]
+    for group in difflib.SequenceMatcher(None, a, b, autojunk=False).get_grouped_opcodes(1):
+        out.append(f"@@ blocks {group[0][1] + 1}-{group[-1][2]} / {group[0][3] + 1}-{group[-1][4]} @@")
+        for tag, i1, i2, j1, j2 in group:
+            if tag == "equal":
+                out.extend(f"  {block.splitlines()[0] if block else ''}" for block in a[i1:i2])
+                continue
+            for mark, blocks in (("-", a[i1:i2]), ("+", b[j1:j2])):
+                for block in blocks:
+                    out.extend(f"{mark} {line}" for line in block.splitlines() or [""])
+    return out
+
+
+def compare(a_ref: str, b_ref: str, home: Path | None = None, limit: int = 50) -> str:
+    """How two versions of one specification differ: sections only in one, sections that kept their anchor and changed
+    number, and sections whose text differs (blocks added and removed). Two document refs compare the documents; two
+    section refs compare those sections and what is nested under them, and add a block-level unified diff."""
+    home = home or default_home()
+    doc_a, entry_a, topics_a, head_a = _scope(a_ref, home)
+    doc_b, entry_b, topics_b, head_b = _scope(b_ref, home)
+    if (head_a is None) != (head_b is None):
+        raise LibError(
+            "compare takes two document refs or two section refs, not one of each",
+            "give fido:<doc> for both, or fido:<doc>§<section> (or #anchor) for both",
+        )
+    if entry_a["family"] != entry_b["family"]:
+        raise LibError(
+            f"fido:{doc_a} and fido:{doc_b} are different specifications ({entry_a['family']}, {entry_b['family']})",
+            "compare two versions of one family, for example fido:ctap-2.2 and fido:ctap-2.3",
+        )
+    if doc_a == doc_b and head_a is None:
+        raise LibError(f"both refs name fido:{doc_a}", "name two different versions; fido_docs lists them")
+    pairs, only_a, only_b = _match(topics_a, topics_b)
+    renumbered, changed, same = [], [], 0
+    for ta, tb in pairs:
+        if ta.id != tb.id and ta.anchor:
+            renumbered.append((ta, tb))
+        added, removed = _delta(_plain(ta), _plain(tb))
+        if added or removed:
+            changed.append((ta, tb, added, removed))
+        else:
+            same += 1
+    rows: list[str] = []
+    notes: list[str] = []
+
+    def section(title: str, items: list[str]) -> None:
+        rows.append(f"{title} ({len(items)})")
+        rows.extend(f"  {i}" for i in items[:limit])
+        if len(items) > limit:
+            notes.append(f"{len(items) - limit} more {title} not shown; raise limit")
+
+    def where(doc: str, t: store.Topic) -> str:
+        return f"fido:{doc}§{t.id}" + (f"#{t.anchor}" if t.anchor and t.anchor != t.id else "")
+
+    rows.append(f"a: fido:{doc_a}  {entry_a['number']}  [{entry_a['status']}, {len(topics_a)} sections]")
+    rows.append(f"b: fido:{doc_b}  {entry_b['number']}  [{entry_b['status']}, {len(topics_b)} sections]")
+    rows.append(f"matched {len(pairs)} sections by anchor or number; {same} identical")
+    section("only in a", [f"{where(doc_a, t)}  {t.title}" for t in only_a])
+    section("only in b", [f"{where(doc_b, t)}  {t.title}" for t in only_b])
+    section(
+        "renumbered",
+        [f"#{ta.anchor}  {ta.id} -> {tb.id}  {tb.title}" for ta, tb in renumbered],
+    )
+    section(
+        "text differs",
+        [f"{where(doc_a, ta)} -> {where(doc_b, tb)}  {tb.title}  +{ad} -{rm} blocks" for ta, tb, ad, rm in changed],
+    )
+    if head_a is not None and head_b is not None:
+        ua = tuple(b for t in topics_a for b in _plain(t))
+        ub = tuple(b for t in topics_b for b in _plain(t))
+        rows.append("")
+        rows.extend(_unified(ua, ub, where(doc_a, head_a), where(doc_b, head_b)))
+    warnings = [w for w in (_warning(doc_a, entry_a, home), _warning(doc_b, entry_b, home)) if w]
+    return render("\n".join(rows), {"partial": "; ".join(notes), "warning": "; ".join(warnings)})
