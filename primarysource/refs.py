@@ -72,6 +72,27 @@ class RefGrammar:
             raise LibError(f"not a ref: {text!r}", "¶ needs a section or an anchor to count within")
         return Ref(match.group("doc"), match.group("section"), para, match.group("anchor"), lines)
 
+    def parse_loose(self, text: str) -> Ref:
+        """Parse `text` as `parse` does, then retry the spellings a person types: `%23` for `#`, `section 9.6` or
+        `sec 9.6` for `§9.6`, a trailing `p3` or `para 3` or `paragraph 3` for `¶3`, a space between the letters and
+        digits of a document id (`rfc 9000`) and a document id in the wrong case. The strict spelling always wins;
+        a string that is still not a ref raises the strict parser's `LibError`."""
+        try:
+            return self.parse(text)
+        except LibError as strict:
+            error = strict
+        loose = text.replace("%23", "#")
+        loose = re.sub(r"(?i)(?<!\w)(?:section|sec)\.?\s*(?=[0-9A-Za-z])", "§", loose)
+        loose = re.sub(r"(?i)[\s,]*(?<![\w])(?:paragraph|para|p)\.?\s*(\d+)\s*$", r"¶\1", loose)
+        loose = re.sub(r"^\s*([A-Za-z]+)[\s_-]+(?=\d)", r"\1", loose)
+        head, sep, tail = re.split(r"([§#¶:])", loose, maxsplit=1) if re.search(r"[§#¶:]", loose) else (loose, "", "")
+        for candidate in (loose, head.upper() + sep + tail, head.lower() + sep + tail):
+            try:
+                return self.parse(candidate)
+            except LibError:
+                continue
+        raise error
+
     @staticmethod
     def format(ref: Ref) -> str:
         """The canonical spelling: no spaces, `§` for the section."""
