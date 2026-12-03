@@ -859,3 +859,98 @@ def test_check_reports_without_downloading_or_overwriting_and_update_writes_only
     assert "ctap-2.4" in {e.doc_id for e in catalogue.read(home / "catalogue.json")}
     assert main(["check"]) == 0
     assert site.asked == [catalogue.LISTING_URL] * 3
+
+
+# --- presentation polish -------------------------------------------------------------------------------------
+
+
+def test_a_search_line_does_not_open_with_the_sections_own_heading(home: Path) -> None:
+    line = next(x for x in library.search("quokka", home=home).splitlines() if x.startswith("fido:ctap-2.2§2.2"))
+    assert line.endswith(": This command undoes the quokka operation.") and "###" not in line
+    # a snippet that is only the heading is left whole rather than emptied
+    topic = store.Topic("9", "Name", 1, "", ("# 9 Name", "text"))
+    assert library._snippet("# 9 Name", topic) == "# 9 Name"
+    assert library._snippet("# 9 Name text more", topic) == "text more"
+    assert library._snippet("some ... # 9 Name", topic) == "some ... # 9 Name"
+
+
+BIBLIO_PAGE = (
+    "<html><head><title>Gadget</title></head><body><h2>1. Scope</h2>"
+    "<p>See <a href='#biblio-widget'>[Widget]</a>, [<a href='#bib-FROB'>FROB</a>] and "
+    "<a href='https://example.test/x'>[Plain]</a>.</p>"
+    "<figure><img src='layout.png' alt='Frame   layout of the gadget'><figcaption>Fig. 1 Frame</figcaption></figure>"
+    "<figure><img src='x.png'><figcaption>Fig. 2 Bare</figcaption></figure>"
+    "<pre>[[Widget]](#biblio-widget)</pre></body></html>"
+)
+
+
+def test_a_bibliography_link_reads_as_its_bracketed_name_and_code_is_untouched() -> None:
+    blocks = [b for t in store.convert(BIBLIO_PAGE).topics for b in t.blocks]
+    assert any(b.startswith("See [Widget], [FROB] and ") for b in blocks)
+    assert not any("](#biblio-widget)" in b for b in blocks if not b.startswith("```"))
+    assert "```\n[[Widget]](#biblio-widget)\n```" in blocks  # a code block is character for character
+    assert any("example.test/x" in b for b in blocks)  # an ordinary link keeps its address
+
+
+def test_a_figure_with_alt_text_gets_a_marker_before_its_caption() -> None:
+    blocks = [b for t in store.convert(BIBLIO_PAGE).topics for b in t.blocks]
+    at = blocks.index("[figure: Frame layout of the gadget]")
+    assert blocks[at + 1] == "Fig. 1 Frame"
+    assert "[image]" in blocks and "[figure: ]" not in blocks  # no alt text: nothing invented
+
+
+def _short_pdf() -> bytes:
+    from pdffixture import make_pdf
+
+    return make_pdf(
+        [
+            [
+                "Invented Errata",
+                "Status of this note.",
+                "Contents",
+                "1. Notation",
+                "2. Gadget Errata",
+                "2.1 Registry",
+            ],
+            [
+                "1. Notation",
+                "Names are written as code.",
+                "2. Gadget Errata",
+                "This section is normative.",
+                "2.1 Registry",
+                "The registry names a gadget twice. Remove the second name.",
+                "A. References",
+                "[QUUX] An invented entry.",
+            ],
+        ],
+        [],
+        title="",
+    )
+
+
+def test_a_short_pdf_drops_its_contents_rows_and_keeps_each_clause_under_its_number(tmp_path: Path) -> None:
+    pytest.importorskip("pypdf")
+    path = tmp_path / "e.pdf"
+    path.write_bytes(_short_pdf())
+    found = store.convert_pdf(path.read_bytes(), path)
+    assert [t.id for t in found.topics] == ["front-matter", "1", "2", "2.1", "A"]
+    by_id = {t.id: t for t in found.topics}
+    assert not any("Notation" in b for b in by_id["front-matter"].blocks)  # the contents rows are gone
+    assert "Remove the second name." in by_id["2.1"].blocks
+    assert by_id["2.1"].depth == 2 and by_id["2.1"].blocks[0] == "## Registry"
+    assert by_id["1"].blocks[1] == "Names are written as code."
+
+
+def test_the_module_runs_from_the_command_line(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    import sys
+
+    done = subprocess.run(
+        [sys.executable, "-m", "primarysource.fido.cli", "docs"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PRIMARYSOURCE_FIDO_HOME": str(tmp_path)},
+        check=False,
+    )
+    assert done.returncode == 0 and "nothing imported" in done.stdout

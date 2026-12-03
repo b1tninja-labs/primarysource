@@ -187,3 +187,7 @@ def main(argv: Sequence[str]) -> int:
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
         return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

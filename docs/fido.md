@@ -75,9 +75,7 @@ takes them from the folder it sits in (`fido-uaf-v1.1-id-20170202/`) and the wor
 headings) and `pdftotext` when that is on PATH, and keeps one sentence per block, the unit the other PDF collections
 cite. Figures and table columns are whatever the PDF's text layer gave, and the extraction says so as a warning. The
 reader is the core's `readers/pdf.py`, so it adds no second storage engine: the result is the same sections as a page's.
-Read on the real PDF (2 pages, 2026-12-02) it gives 5 sections; the contents rows and the references list fall into
-neighbouring sections, because the numbered-heading cut meets a contents list it cannot tell from headings, but every
-sentence of the errata text is there under `§2.1`. Without `pypdf` that one document is reported by `fetch` as failed, naming the extra, and the rest are unaffected.
+A PDF of three pages or fewer is not cut by the core's numbered-heading splitter, which took the contents rows for headings: `store._cut_short` reads its per-page lines, drops running headers and page numbers, treats a numbered line as a heading, and drops a heading line that appears again later (a contents row) and the line that opens the list. On the real PDF (2 pages, 2026-12-02) that gives 7 sections (front matter, 1, 1.1, 2, 2.1, A, A.1) where it gave 5 with the contents rows and the references list inside neighbouring sections; every sentence of the Android Key Attestation erratum is still the one block under `§2.1`. The references list is still one sentence per author initial, because the sentence splitter is the core's. Pinned by `tests/test_fido.py::test_a_short_pdf_drops_its_contents_rows_and_keeps_each_clause_under_its_number`. Without `pypdf` that one document is reported by `fetch` as failed, naming the extra, and the rest are unaffected.
 
 W3C Web Authentication is listed on the page but is the W3C's document, not the Alliance's; it belongs to the `w3c`
 collection. No CTAP 2.0 document is on the Alliance's pages today, so it is not in the catalogue.
@@ -120,10 +118,8 @@ stripped first because the reader reads no body at all from a Bikeshed page that
 - **`<pre>` blocks** (CDDL, CBOR diagnostic notation, annotated hex dumps, WebIDL, JSON, Go) become fenced blocks whose
   text is unchanged, column alignment, trailing comments and the typographic quote in `h’…'` included.
   Pinned by `::test_cddl_cbor_diagnostic_and_hex_blocks_are_kept_character_for_character`.
-- **Figures are lost, captions are not.** A picture (the byte-layout diagrams of the older U2F pages are images)
-  becomes `[image]`; its caption (`Fig. 2 Registration Request Message`) and the text around it stay. Anything the
-  Alliance shows only in a figure is not in the corpus: read the HTML page or the PDF for it. Pinned by
-  `::test_a_figure_keeps_its_caption_and_loses_only_the_picture`.
+- **Figures are lost, captions are not.** A picture (the byte-layout diagrams of the older U2F pages are images) becomes a line `[figure: <alt text>]` when it has alt text, placed just before its caption (`Fig. 2 Registration Request Message`), and `[image]` when it has none; nothing is invented. Anything the Alliance shows only in a figure is not in the corpus beyond its alt text: read the HTML page or the PDF for it. Pinned by `::test_a_figure_keeps_its_caption_and_loses_only_the_picture` and `::test_a_figure_with_alt_text_gets_a_marker_before_its_caption`.
+- **Bibliography links read as their name.** `[[WebAuthn]](#biblio-webauthn)` and `[[FIDOCTAP](#bib-FIDOCTAP)]` become `[WebAuthn]` and `[FIDOCTAP]`; no ref is made for the bibliography entry. A link with descriptive text (`[Common Criteria](#biblio-commoncriteria)`) is left as written, and a code block is never touched. Pinned by `::test_a_bibliography_link_reads_as_its_bracketed_name_and_code_is_untouched`. Applies after `primarysource fido reparse`.
 - **Older pages are headed by their page title.** The 2014 and 2017 pages (U2F, UAF) keep their title in a block the
   reader does not carry over, so their first section would be "Abstract". A page with no level-1 heading gets a
   section `title` made from its `<title>`; a Bikeshed page, which has its own, is left alone. Applies to documents
@@ -135,6 +131,8 @@ stripped first because the reader reads no body at all from a Bikeshed page that
 Verified on real pages of every family (below). A page with no headings becomes one section with a warning rather than failing.
 
 ## Search
+
+A hit line shows the section's ref, its title and a snippet; a snippet that begins with the section's own heading has it removed (it repeats the title), unless the heading is all the snippet holds. The index is unchanged. `::test_a_search_line_does_not_open_with_the_sections_own_heading`. `python -m primarysource.fido.cli` runs the command line (`::test_the_module_runs_from_the_command_line`).
 
 BM25 over section title and body, keyword only (PLAN.md §5.7). One rank rule is this collection's own: a section whose
 title is the query (a command, a structure, an extension, the title without a trailing `(0x01)`) comes first, and one
