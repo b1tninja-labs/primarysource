@@ -569,3 +569,11 @@ def test_informative_annexes_are_demoted(home: Path, monkeypatch: pytest.MonkeyP
     hits = index.search(SYNTHETIC, "widgets").hits
     assert hits[0].number == "1", "a normative clause beats an informative annex that repeats the word more often"
     assert {h.number for h in hits} >= {"A", "A.1"}, "the annex is demoted, not hidden"
+
+
+def test_grep_refuses_a_backtracking_pattern_and_says_when_the_deadline_stopped_it(home: Path) -> None:
+    with pytest.raises(LibError):
+        index.grep(SYNTHETIC, "(a+)+$")
+    hits, _more, state = index.grep_scan(SYNTHETIC, "gadget", seconds=-1.0)
+    assert hits == () and "limit" in state.stopped
+    assert "after 0 units" in state.note()
