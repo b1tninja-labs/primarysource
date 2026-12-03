@@ -36,6 +36,27 @@ def tool_error(exc: LibError) -> Exception:
     return error
 
 
+def unexpected(exc: BaseException) -> LibError:
+    """The `LibError` for an exception a tool did not expect (an `ImportError` from a source tree that moved, an
+    `OSError`, a `MemoryError`). Its `str()` can be empty, and the SDK would then send `Error executing tool x:`
+    and nothing else, so the message always names the exception type, and the action says what to try."""
+    detail = str(exc).strip()
+    kind = type(exc).__name__
+    message = f"{kind}: {detail}" if detail else f"{kind} (the exception carried no message)"
+    if isinstance(exc, ImportError):
+        action = "python -m pip install -e <checkout> in the server's environment, then restart the server"
+    else:
+        action = "restart the server; if it fails again, run the same command from the CLI for the traceback"
+    return LibError(f"unexpected failure, not a bad argument: {message}", action=action)
+
+
+def _unexpected_tool_error(exc: Exception) -> Exception:
+    """`unexpected(exc)` as a `ToolError`; a `ToolError` the tool raised itself already says what it means."""
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    return exc if isinstance(exc, ToolError) else tool_error(unexpected(exc))
+
+
 def guard[F: Callable[..., Any]](fn: F) -> F:
     """Wrap a tool so a `LibError` becomes `tool_error(exc)`. Sync and async tools both keep their signature,
     which the SDK reads to build the input schema."""
@@ -50,6 +71,8 @@ def guard[F: Callable[..., Any]](fn: F) -> F:
                 return await async_fn(*args, **kwargs)
             except LibError as exc:
                 raise tool_error(exc) from None
+            except Exception as exc:
+                raise _unexpected_tool_error(exc) from exc
 
         wrapped: Any = guarded_async
     else:
@@ -60,6 +83,8 @@ def guard[F: Callable[..., Any]](fn: F) -> F:
                 return fn(*args, **kwargs)
             except LibError as exc:
                 raise tool_error(exc) from None
+            except Exception as exc:
+                raise _unexpected_tool_error(exc) from exc
 
         wrapped = guarded
     wrapped.__primarysource_guarded__ = True
