@@ -133,6 +133,7 @@ def test_the_status_vocabulary_keeps_w3cs_labels_and_makes_a_retired_one_specifi
     assert catalogue.status_slug("Rescinded Recommendation") == "rescinded-recommendation"  # not listed: slugged
     assert catalogue.refine_status("retired", "https://www.w3.org/TR/2023/SPSD-MathML-20230307/") == "superseded"
     assert catalogue.refine_status("retired", "https://www.w3.org/TR/2020/OBSL-x-20200101/") == "obsolete"
+    assert catalogue.refine_status("retired", "https://www.w3.org/TR/2020/RSCND-x-20200101/") == "rescinded"
     assert catalogue.refine_status("retired", "https://www.w3.org/TR/2020/ZZZ-x-20200101/") == "retired"
     assert (
         catalogue.refine_status("recommendation", "https://www.w3.org/TR/2020/SPSD-x-20200101/") == "recommendation"

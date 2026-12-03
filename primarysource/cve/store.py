@@ -94,10 +94,14 @@ def open_read(path: Path | None = None) -> sqlite3.Connection:
             "set CVELIB_HOME (or PRIMARYSOURCE_CVE_HOME) to a large disk first; `primarysource cve path` shows where",
             "primarysource cve sync",
         )
+    conn: sqlite3.Connection | None = None
     try:
         conn = _configure(sqlite3.connect(f"{target.resolve().as_uri()}?mode=ro", uri=True))
         conn.execute("SELECT 1 FROM source LIMIT 1")
     except sqlite3.Error as error:
+        # Close before raising: the hint says to delete the file, and Windows will not delete an open one.
+        if conn is not None:
+            conn.close()
         raise CvelibError(
             f"the index at {target} is unusable: {error}",
             "delete it and its -wal and -shm files; the sync then starts from the CVE List baseline",

@@ -10,9 +10,9 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from primarysource.cve import cli
+from primarysource.cve import cli, config
 
-from .conftest import KERNEL_BACKPORT_ID, WEB_ID
+from .conftest import KERNEL_BACKPORT_ID, WEB_ID, cvelist_zip
 
 TOOLS = {"cve_info", "cve_search", "cve_read", "cve_kev", "cve_kernel", "cve_kernel_list"}
 
@@ -110,3 +110,29 @@ def test_the_core_command_hands_the_line_to_the_cve_collection(
     assert "cve" in capsys.readouterr().out.split()
     assert core.main(["cve", "read", "CVE-2099-99999"]) == 2
     assert capsys.readouterr().err.startswith("error: CVE-2099-99999 is in none of the synced sources")
+
+
+def test_an_unreadable_index_says_how_to_recover_and_the_named_flag_exists(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    index = config.index_path()
+    index.parent.mkdir(parents=True)
+    index.write_bytes(b"this is not a database" * 100)
+    code, _out, err = run(capsys, "search", "anything")
+    assert code == 2
+    lines = err.splitlines()
+    assert "is unusable" in lines[0]
+    assert lines[-1] == "action: primarysource cve sync --full"
+    # the flag the hint names is one the parser has, and the recovery the hint describes works
+    index.unlink()
+    zipped = cvelist_zip(tmp_path)
+    code, _out, _err = run(capsys, "sync", "--source", "cvelist", "--cvelist-zip", str(zipped), "--full")
+    assert code == 0
+    code, _out, _err = run(capsys, "search", "invented")
+    assert code == 0
+
+
+def test_the_legacy_names_still_steer_the_home_and_the_reserve(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert config.index_path().is_relative_to(home)
+    monkeypatch.setenv("CVELIB_MIN_FREE_GB", "0.5")
+    assert config.min_free_bytes() == 512 * 1024**2
