@@ -65,3 +65,35 @@ blocks on that Learn page.
 block with text that is not just the section title) and the `cite:` line names that block, for example
 `openspecs:MS-SMB2§2.2.1¶2`, so the citation is paragraph-precise. A section with no such block is an error whose
 hint names the remedy.
+
+## 4. Tables with spans, and bit diagrams
+
+The protocol structures in these documents are HTML tables whose cells carry `colspan` and `rowspan`. The shared
+converter (`readers/html.py`) lays every cell on its grid, so each row of a pipe table has the same number of slots.
+A table with no spans is written exactly as before. In a table with spans:
+
+- the text of a spanning cell stays in its first slot (leftmost, topmost);
+- every other slot the cell covers holds `<` (same cell as the slot to its left) or `^` (same cell as the slot
+  above; a slot covered by both spans is `^`);
+- a cell whose text really is `<` or `^` is written `\<` or `\^`.
+
+Markers instead of repeated text because a 32-bit row would otherwise say the same field name 32 times, and because
+repeated text looks like several cells that happen to agree. `colspan`/`rowspan` of 0 or not a number is 1; 256 is
+the largest value read.
+
+**Bit diagrams.** When the first row is a ruler (at least 8 cells reading 0, 1, 2 ...; a position in the tens may
+be spelled "1 0" and the ones after it by their last digit alone, as these documents do), the table is rewritten to one
+row per field, which states the width that the markers only imply:
+
+    | Row | Bits | Field |
+    | --- | --- | --- |
+    | 1 | 0-15 | type |
+    | 1 | 16-31 | length |
+    | 2-3 | 0-31 | payload |
+
+`Row` counts the diagram's lines after the ruler, starting at 1 ("2-3" when the field spans two). `Bits` is the
+inclusive range, or one number for a single bit, so the width is range end - start + 1. A cell with no text is `-`.
+A ruler that is not at the top, or that has spans of its own, is not recognised and the table keeps the marker form.
+
+Pages stored before this change keep their old blocks. `sync` does not download a page it already holds, so to
+convert a document again, delete its `pages/<DOC>` folder and run `sync --only <DOC>`.
