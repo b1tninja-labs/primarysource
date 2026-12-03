@@ -193,7 +193,7 @@ def read(
     footer = {
         "cite": cite,
         "next": f"{d.doc_id}:{last + 1}-{end}" if last < end else "",
-        "warning": f"status is {d.status!r}, not 'final'" if d.status.lower() != "final" else "",
+        "warning": status_warning(d.status, short=True),
     }
     return render(f"{label} ({shown})\n" + "\n".join(taken), footer)
 
@@ -215,6 +215,21 @@ def outline(corpus: Corpus, doc: str, start: int = 0, limit: int = OUTLINE_ROWS)
     return render("\n".join(out), {"next": next_start(start + limit if more else None)})
 
 
+def status_warning(status: str, *, short: bool = False) -> str:
+    """The footer warning for a document whose status is not 'final'; empty when it is.
+
+    A withdrawn document is named as withdrawn in capitals, so it cannot be read as the current text.
+    """
+    kind = status.lower()
+    if kind == "final":
+        return ""
+    if kind == "withdrawn":
+        said = f"status is {status!r}: WITHDRAWN by its publisher, kept only as a historical reference"
+        return said if short else said + ". It is not current; look for what replaced it before relying on it."
+    said = f"status is {status!r}, not 'final'"
+    return said if short else said + ". Check for a current version before relying on it."
+
+
 def info(corpus: Corpus, doc: str) -> str:
     d = resolve_doc(corpus, doc)
     out = [
@@ -227,10 +242,7 @@ def info(corpus: Corpus, doc: str) -> str:
         f"sha256: {d.sha256}",
         f"sections: {len(d.sections)}",
     ]
-    warning = ""
-    if d.status.lower() != "final":
-        warning = f"status is {d.status!r}, not 'final'. Check for a current version before relying on it."
-    return render("\n".join(out), {"warning": warning})
+    return render("\n".join(out), {"warning": status_warning(d.status)})
 
 
 def cite(corpus: Corpus, doc: str, section: str | None = None) -> str:
