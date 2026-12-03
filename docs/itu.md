@@ -41,6 +41,22 @@ writes into `$PRIMARYSOURCE_HOME/itu/catalog/`:
 The hand-registered editions answer first and unchanged: `sources.resolve` consults `IN_FORCE` and `SUPERSEDED`
 before it asks `admit`, so X.660, X.680-X.697 and X.500-X.530 keep their code-pinned digests.
 
+Behaviours worth knowing:
+
+- An edition's key is its month, not its component id: two components of one month (different state letters) are one
+  edition, and the one in the "in force" section is kept. Two different months in force remain an ambiguity.
+- A series file that is truncated or not JSON is an error naming the file and the `catalog sync <letter> --details`
+  action; it is never read as an empty catalogue. Only a file that does not exist means "not synced". The catalogue is
+  written through a temp file and `os.replace`, and `catalog sync` of a listing replaces a corrupt file.
+- A hand-registered edition still wins over a newer catalogue edition of the same number. `admit.shadowed(letter)`
+  lists the catalogue in-force keys it hides, and `catalog sync` prints one line when that is not empty.
+- Refs are case-sensitive: `t.125` is refused, and the message says to write `T.125`. `admit.explain_action(key)`
+  returns (reason, action); `explain(key)` joins them for one-line messages, and the MCP error puts the action in
+  `action:`.
+- The manifest that holds the pins is read once per call and cached on its mtime and size, so a fetch that rewrites it
+  is seen on the next resolve.
+- `primarysource itu info` counts, per series, the hand-registered and the policy-admitted in-force editions apart.
+
 ### Pins
 
 An admitted edition has no digest in the source. The first `fetch` checks the size against what ITU's page listed

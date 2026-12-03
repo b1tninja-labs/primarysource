@@ -24,7 +24,6 @@ re-publication after the first fetch, not before it. The catalogue is metadata (
 
 from __future__ import annotations
 
-import json
 from functools import lru_cache
 
 from . import catalog, corpus
@@ -42,7 +41,7 @@ def admitted(rec: str) -> bool:
 
 
 @lru_cache(maxsize=8)
-def _load(letter: str, stamp: int) -> dict[str, dict[str, object]]:
+def _load(letter: str, path: str, stamp: int) -> dict[str, dict[str, object]]:
     return catalog.load(letter)
 
 
@@ -54,13 +53,28 @@ def _recs(letter: str) -> dict[str, dict[str, object]]:
     except OSError:
         return {}
     try:
-        return _load(letter, stamp)
-    except (corpus.CorpusMissing, json.JSONDecodeError):
+        return _load(letter, str(path), stamp)
+    except corpus.CorpusMissing:  # removed between the stat and the read; a corrupt file is an error, not {}
         return {}
 
 
+@lru_cache(maxsize=2)
+def _pins_at(path: str, stamp: tuple[int, int]) -> dict[str, dict[str, object]]:
+    return corpus.recorded()
+
+
+def _pins() -> dict[str, dict[str, object]]:
+    """The manifest's records, read once and re-read only when the file changes (mtime and size)."""
+    path = corpus.manifest_path()
+    try:
+        info = path.stat()
+    except OSError:
+        return {}
+    return _pins_at(str(path), (info.st_mtime_ns, info.st_size))
+
+
 def _pin(key: str) -> str:
-    record = corpus.recorded().get(key)
+    record = _pins().get(key)
     digest = record.get("sha256") if isinstance(record, dict) else None
     return digest if isinstance(digest, str) else ""
 
@@ -69,14 +83,19 @@ def _editions_of(rec: str) -> list[tuple[dict[str, object], str]]:
     """Every edition component of `rec`, as (component, yyyymm)."""
     entry = _recs(rec[:1]).get(rec)
     components = entry.get("components") if entry else None
-    found: list[tuple[dict[str, object], str]] = []
+    found: dict[str, tuple[dict[str, object], str]] = {}
     for component in components if isinstance(components, list) else []:
         if not isinstance(component, dict) or component.get("kind") != "edition":
             continue
         parsed = catalog.parse_component_id(str(component.get("id", "")))
-        if parsed and parsed[0] == rec and not parsed[3]:
-            found.append((component, parsed[1]))
-    return found
+        if not (parsed and parsed[0] == rec and not parsed[3]):
+            continue
+        # The state letter (-I, -S, ...) is not part of an edition's key, so two components of one month are
+        # one edition; the in-force section's component is the one that counts.
+        held = found.get(parsed[1])
+        if held is None or (component.get("section") == "in force" and held[0].get("section") != "in force"):
+            found[parsed[1]] = (component, parsed[1])
+    return list(found.values())
 
 
 def _size(asset: object) -> int:
@@ -124,6 +143,18 @@ def superseded(rec: str) -> list[Edition]:
     ]
 
 
+def shadowed(letter: str) -> list[str]:
+    """Catalogue in-force editions of a series that a hand-registered edition of the same number does not cover.
+
+    The hand-registered edition keeps winning (that is the contract); this says where the catalogue has moved on,
+    so a stale hand pin is noticed rather than silently serving the old edition."""
+    if letter not in ADMITTED_SERIES:
+        return []
+    hand = {item.key for item in (*IN_FORCE, *SUPERSEDED)}
+    registered = {item.rec for item in (*IN_FORCE, *SUPERSEDED) if item.rec.startswith(letter + ".")}
+    return sorted(item.key for rec in registered for item in in_force(rec) if item.key not in hand)
+
+
 def resolve(key: str) -> Edition | None:
     """`rec` or `rec#yyyy-mm` by policy, or None when this module does not admit it. KeyError on ambiguity."""
     rec, _, edition = key.partition("#")
@@ -146,23 +177,31 @@ def editions(letter: str) -> list[Edition]:
 
 
 def explain(key: str) -> str:
-    """Why `resolve` found nothing for `key`, so that the error names a remedy and not just a miss."""
+    """Why `resolve` found nothing for `key`, with the remedy appended, for a message that is read as one line."""
+    reason, action = explain_action(key)
+    return f"{reason}; run: {action}" if action else reason
+
+
+def explain_action(key: str) -> tuple[str, str]:
+    """(why `resolve` found nothing for `key`, the command a person runs to fix it or "")."""
     rec = key.partition("#")[0]
     if rec in NOT_REGISTERED:
-        return NOT_REGISTERED[rec]
+        return NOT_REGISTERED[rec], ""
     letter = rec[:1]
+    if letter.isalpha() and letter != letter.upper():
+        return f"{rec!r} is not a recommendation number: refs are case-sensitive, write {letter.upper()}{rec[1:]}", ""
     if letter not in ADMITTED_SERIES:
-        return f"series {letter!r} is not admitted; admitted: {', '.join(sorted(ADMITTED_SERIES))}"
+        return f"series {letter!r} is not admitted; admitted: {', '.join(sorted(ADMITTED_SERIES))}", ""
     sync = f"primarysource itu catalog sync {letter} --details"
     recs = _recs(letter)
     if not recs:
-        return f"series {letter} has no catalogue; run: {sync}"
+        return f"series {letter} has no catalogue", sync
     entry = recs.get(rec)
     if entry is None:
-        return f"{rec} is not listed in the series {letter} catalogue"
+        return f"{rec} is not listed in the series {letter} catalogue", ""
     if entry.get("components") is None:
-        return f"{rec} is listed but its details were not synced; run: {sync} --rec {rec}"
+        return f"{rec} is listed but its details were not synced", f"{sync} --rec {rec}"
     held = _editions_of(rec)
     if not any(component.get("section") == "in force" for component, _ in held):
-        return f"{rec} has no in-force edition; name a superseded one as {rec}#yyyy-mm"
-    return f"{rec} has an in-force edition but no freely available English PDF (restricted, or prepublished)"
+        return f"{rec} has no in-force edition; name a superseded one as {rec}#yyyy-mm", ""
+    return f"{rec} has an in-force edition but no freely available English PDF (restricted, or prepublished)", ""

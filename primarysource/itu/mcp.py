@@ -59,11 +59,13 @@ REF_SHAPES = "refs look like X.690§11.6, X.690§11.6¶2 or X.690#2008-11§8.1"
 def _edition(key: str) -> sources.Edition:
     try:
         return sources.resolve(key)
-    except KeyError as error:
+    except KeyError:
         hint = "itu_info lists the registered editions"
+        action = ""
         if key[:1] in admit.ADMITTED_SERIES:  # an admitted series misses for a reason the catalogue can name
-            hint += f"; {error.args[0]}"
-        raise LibError(f"unknown edition {key!r}", hint) from None
+            reason, action = admit.explain_action(key)
+            hint += f"; {reason}"
+        raise LibError(f"unknown edition {key!r}", hint, action) from None
 
 
 def _doc(item: sources.Edition) -> str:

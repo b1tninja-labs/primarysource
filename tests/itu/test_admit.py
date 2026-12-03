@@ -239,7 +239,7 @@ def test_sync_series_fetches_every_admitted_edition_and_only_those(
 
 def test_info_and_browse_list_the_admitted_series(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["info"]) == 0
-    assert "series T: 4 in-force editions admitted by policy, 0 fetched" in capsys.readouterr().out
+    assert "series T: 0 hand-registered, 4 policy-admitted in-force editions, 0 fetched" in capsys.readouterr().out
     assert cli.main(["browse", "T"]) == 0
     assert "T.9002" in capsys.readouterr().out
     assert "T.9002" in mcp.itu_browse("T") and "T.9003" not in mcp.itu_browse("T")
@@ -269,3 +269,162 @@ def test_repin_accepts_new_bytes_for_an_admitted_edition_and_never_for_a_code_pi
     assert corpus.recorded()["T.9001#1998-02"]["sha256"] == hashlib.sha256(BODY + b"!").hexdigest()
     with pytest.raises(RuntimeError, match="registered in code"):
         corpus.forget_pin(sources.resolve("X.690"))
+
+
+# --- hardening: duplicate keys, catalogue IO, shadowing, case, explain, info split, manifest reads ----------------
+
+
+def _write_series(home: Path, letter: str, recs: dict[str, dict[str, object]]) -> None:
+    (home / "catalog" / f"series-{letter}.json").write_text(
+        json.dumps({"series": letter, "updated": "2026-01-01T00:00:00Z", "recs": recs}), encoding="utf-8"
+    )
+
+
+def test_two_components_of_one_month_are_one_edition_not_an_ambiguity(home: Path) -> None:
+    _write_series(
+        home,
+        "T",
+        {
+            "T.9101": _entry(
+                "T.9101",
+                _component("T-REC-T.9101-202001-I"),
+                _component("T-REC-T.9101-202001-S"),
+                _component("T-REC-T.9101-201001-S", section="superseded", status="superseded"),
+                _component("T-REC-T.9101-201001-I", section="superseded", status="superseded"),
+            ),
+            "T.9102": _entry(
+                "T.9102",
+                _component("T-REC-T.9102-202001-S", section="superseded", status="superseded"),
+                _component("T-REC-T.9102-202001-I"),
+            ),
+        },
+    )
+    assert [item.key for item in admit.in_force("T.9101")] == ["T.9101#2020-01"]
+    assert sources.resolve("T.9101").key == "T.9101#2020-01"
+    assert [item.key for item in admit.superseded("T.9101")] == ["T.9101#2010-01"]
+    assert sources.resolve("T.9102#2020-01").status == "in force", "the in-force section wins a shared month"
+    assert admit.superseded("T.9102") == []
+
+
+def test_a_corrupt_or_truncated_series_file_is_a_clean_error_with_the_sync_action(home: Path) -> None:
+    from primarysource.itu import catalog
+
+    path = home / "catalog" / "series-T.json"
+    for damaged in ('{"series": "T", "recs": {"T.9001": ', "", "not json"):
+        path.write_text(damaged, encoding="utf-8")
+        with pytest.raises(LibError) as raised:
+            admit.editions("T")
+        assert raised.value.action == "primarysource itu catalog sync T --details"
+        assert "series-T.json" in raised.value.message and raised.value.hint
+    with pytest.raises(LibError):
+        catalog.load("T")
+    assert admit._recs("Q") == {}, "a series never synced is still just empty"
+
+
+def test_saving_the_catalogue_is_atomic(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    from primarysource.itu import catalog
+
+    before = (home / "catalog" / "series-T.json").read_bytes()
+
+    def broken(*_args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", broken)
+    with pytest.raises(OSError, match="disk full"):
+        catalog._save("T", {"T.1": {"rec": "T.1"}})
+    assert (home / "catalog" / "series-T.json").read_bytes() == before
+    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-T.json", "series-X.json"]
+    monkeypatch.undo()
+    catalog._save("T", {"T.1": {"rec": "T.1"}})
+    assert list(catalog.load("T")) == ["T.1"]
+    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-T.json", "series-X.json"]
+
+
+def test_a_sync_can_repair_a_corrupt_series_file(home: Path) -> None:
+    from primarysource.itu import catalog
+
+    (home / "catalog" / "series-T.json").write_text("{trunc", encoding="utf-8")
+    listing = (
+        '<tr><td><a href="./recommendation.asp?lang=en&amp;parent=T-REC-T.9500">T.9500</a></td><td>Invented</td></tr>'
+    )
+    fetcher = catalog.Fetcher(None, interval=0, opener=lambda _request: listing.encode(), sleep=lambda _s: None)
+    assert catalog.sync_listing("T", fetcher) == 1
+    assert list(catalog.load("T")) == ["T.9500"]
+
+
+def test_a_hand_registered_edition_that_hides_a_newer_catalogue_edition_is_reported(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource.itu import catalog
+
+    assert admit.shadowed("X") == ["X.690#2099-01"]
+    assert admit.shadowed("T") == [] and admit.shadowed("Z") == []
+    assert sources.resolve("X.690").key != "X.690#2099-01", "reporting does not change which edition wins"
+    monkeypatch.setattr(catalog, "Fetcher", lambda *_a, **_k: type("F", (), {"requests": 0})())
+    monkeypatch.setattr(catalog, "sync_listing", lambda *_a, **_k: 3)
+    assert cli.main(["catalog", "sync", "X"]) == 0
+    out = capsys.readouterr().out
+    assert "series X: 1 hand-registered edition(s) hide a newer catalogue edition: X.690#2099-01" in out
+    assert cli.main(["catalog", "sync", "T"]) == 0
+    assert "hide" not in capsys.readouterr().out
+
+
+def test_a_lower_case_reference_says_refs_are_case_sensitive(home: Path) -> None:
+    with pytest.raises(KeyError, match=r"case-sensitive.*T\.9001"):
+        sources.resolve("t.9001")
+    with pytest.raises(KeyError, match=r"case-sensitive.*X\.690"):
+        sources.resolve("x.690#2008-11")
+    reason, action = admit.explain_action("t.9001")
+    assert "case-sensitive" in reason and action == ""
+    assert "case-sensitive" not in admit.explain("T.9999")
+
+
+def test_explain_action_separates_the_remedy_from_the_reason(home: Path) -> None:
+    reason, action = admit.explain_action("T.9006")
+    assert reason == "T.9006 is listed but its details were not synced"
+    assert action == "primarysource itu catalog sync T --details --rec T.9006"
+    assert admit.explain("T.9006") == f"{reason}; run: {action}"
+    assert admit.explain_action("T.9003")[1] == ""
+    with pytest.raises(LibError) as raised:
+        mcp._edition("T.9006")
+    assert raised.value.action == action and action not in raised.value.hint
+    assert "details were not synced" in raised.value.hint
+
+
+def test_info_counts_hand_registered_and_policy_admitted_editions_apart(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hand = sum(1 for item in sources.IN_FORCE if item.rec.startswith("X."))
+    assert cli.main(["info"]) == 0
+    out = capsys.readouterr().out
+    assert "series T: 0 hand-registered, 4 policy-admitted in-force editions, 0 fetched" in out
+    assert f"series X: {hand} hand-registered, 1 policy-admitted in-force editions, 0 fetched" in out
+
+
+def test_the_manifest_is_read_once_per_listing_and_a_changed_one_is_picked_up(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    manifest = home / "manifest.json"
+    manifest.write_text(json.dumps({"T.9001#1998-02": {"sha256": "a" * 64}}), encoding="utf-8")
+    calls = 0
+    real = corpus.recorded
+
+    def counting() -> dict[str, dict[str, object]]:
+        nonlocal calls
+        calls += 1
+        return real()
+
+    monkeypatch.setattr(corpus, "recorded", counting)
+    assert [item.sha256 for item in admit.editions("T")][0] == "a" * 64
+    assert [item.sha256 for item in admit.editions("T")][0] == "a" * 64
+    assert calls <= 1, "every edition of every listing shared one read of the manifest"
+    manifest.write_text(json.dumps({"T.9001#1998-02": {"sha256": "b" * 64}}), encoding="utf-8")
+    stat = manifest.stat()
+    os.utime(manifest, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000))
+    assert sources.resolve("T.9001").sha256 == "b" * 64
+    manifest.unlink()
+    assert sources.resolve("T.9001").sha256 == ""
