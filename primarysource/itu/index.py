@@ -111,11 +111,15 @@ def build(edition: Edition) -> int:
     digest = _sha256(pdf)
     extracted = text.pages(pdf)
     rows = text.clauses(extracted, text.headings(pdf, extracted))
+    structure = "clauses"
+    if not rows:
+        rows = text.unnumbered(extracted)
+        structure = "pages"
     if not rows:
         raise LibError(
-            f"{edition.key}: extracted 0 clauses. The corpus exists but nothing parsed, which is a failure of the "
-            "extractor, not an empty document. Refusing to write an empty index.",
-            "",
+            f"{edition.key}: no numbered clauses and no text on any of its {len(extracted)} pages. The PDF has no "
+            "text layer (scanned pages), so there is nothing to index; refusing to write an empty index.",
+            "this extractor does not OCR: read the PDF itself, or OCR it and keep the result outside this collection",
             f"check that {pdf} opens as a PDF, then run: primarysource itu fetch {edition.key} --refresh",
         )
     meta: dict[str, object] = {
@@ -125,6 +129,7 @@ def build(edition: Edition) -> int:
         "pdf_octets": stat.st_size,
         "pdf_mtime_ns": stat.st_mtime_ns,
         "clauses": len(rows),
+        "structure": structure,
     }
     core.rebuild(_db_path(edition), _documents(rows, meta), rebuild_command=index_command(edition))
     _VERIFIED.pop(pdf, None)
@@ -181,6 +186,19 @@ def _open(edition: Edition) -> Iterator[sqlite3.Connection]:
         yield connection
     finally:
         connection.close()
+
+
+UNSTRUCTURED = (
+    "no numbered clauses were found in this recommendation, so each PDF page is indexed as one clause numbered "
+    "0.<page>: those are page numbers, not the document's clause numbers. Cite the page and check the PDF"
+)
+
+
+def unstructured(edition: Edition) -> str:
+    """`UNSTRUCTURED` when the edition was indexed page by page because it has no numbered clauses, else ''."""
+    with _open(edition) as connection:
+        row = connection.execute("SELECT title FROM documents WHERE doc_id = ?", (META_ID,)).fetchone()
+    return UNSTRUCTURED if row and json.loads(row[0]).get("structure") == "pages" else ""
 
 
 def _display(title: str, body: str) -> str:

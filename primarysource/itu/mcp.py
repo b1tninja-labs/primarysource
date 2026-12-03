@@ -90,6 +90,8 @@ def _no_clause(item: sources.Edition, number: str) -> LibError:
 
 
 def _fragments_warning(item: sources.Edition, number: str) -> str:
+    if flat := index.unstructured(item):
+        return flat
     extra = index.fragments(item, number) - 1
     if not extra:
         return ""
@@ -161,7 +163,7 @@ def itu_search(query: str, edition: str = "X.690", limit: int = 8, start: int = 
     more = start + len(kept) if len(kept) < len(entries) else found.next_start
     body = "\n".join(kept) if kept else f"no clause of {item.key} matches {query!r}"
     relaxed = "no clause holds every term; these hold some of them" if found.relaxed and kept else ""
-    return render(body, {"next": next_start(more), "relaxed": relaxed})
+    return render(body, {"next": next_start(more), "relaxed": relaxed, "warning": index.unstructured(item)})
 
 
 def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str = "text") -> str:
@@ -362,7 +364,8 @@ def itu_outline(
         return render(f"no clause of {item.key} is under {prefix!r} at depth {depth or 'any'}", {})
     shown, more = index.slice_rows(rows, start, max_tokens)
     head = f"{item.key}: {len(rows)} clauses"
-    return render("\n".join([head, *_rows(shown, _doc(item))]), {"next": next_start(more)})
+    footer = {"next": next_start(more), "warning": index.unstructured(item)}
+    return render("\n".join([head, *_rows(shown, _doc(item))]), footer)
 
 
 def itu_grep(pattern: str, edition: str = "X.690", start: int = 0, max_tokens: int = 1500) -> str:
