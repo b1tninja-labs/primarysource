@@ -25,10 +25,11 @@ from pathlib import Path
 from typing import Any
 
 from primarysource.fsutil import replace
+from primarysource.settings import settings
 
 from . import config, store
 from .errors import CvelibError
-from .kernel import parse_dyad
+from .kernel import Pair, parse_dyad
 from .parse import parse_cve_record, parse_epss, parse_kev
 
 # What a baseline sync needs on the disk holding CVELIB_HOME: the outer zip, the inner zip and the index.
@@ -51,7 +52,14 @@ class Response:
 Fetch = Callable[[str, dict[str, str]], Response]
 
 
+def require_network(what: str) -> None:
+    """Raise `NetworkDisabled` unless the settings allow `what` to be fetched now (`CVELIB_NETWORK`,
+    `PRIMARYSOURCE_CVE_NETWORK`, `PRIMARYSOURCE_NETWORK`, and the `..._READONLY` switches). Read at each call."""
+    settings("cve", "cvelib").require_network(what)
+
+
 def http_fetch(url: str, headers: dict[str, str]) -> Response:
+    require_network(url)
     request = urllib.request.Request(url, headers={"User-Agent": config.USER_AGENT, **headers})
     try:
         with urllib.request.urlopen(request, timeout=300) as reply:
@@ -68,6 +76,7 @@ def http_fetch(url: str, headers: dict[str, str]) -> Response:
 
 def http_download(url: str, target: Path) -> None:
     """Stream a large file to `target` via a same-directory temporary, so a failure leaves nothing half-named."""
+    require_network(url)
     request = urllib.request.Request(url, headers={"User-Agent": config.USER_AGENT})
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".part")
@@ -161,6 +170,7 @@ def _git(args: list[str], cwd: Path | None = None) -> str:
 
 
 def update_kernel_repo(repo: Path, force: bool) -> None:
+    require_network(config.KERNEL_REPO_URL)
     if (repo / ".git").is_dir():
         _git(["fetch", "--depth", "1", "origin", "HEAD"], repo)
         _git(["reset", "--hard", "FETCH_HEAD"], repo)
@@ -174,7 +184,20 @@ def update_kernel_repo(repo: Path, force: bool) -> None:
 
 
 def ingest_kernel_tree(conn: Any, tree: Path, version: str, upstream_date: str) -> str:
-    """Rebuild the kernel tables from a checkout. A CVE can move to `rejected/`, so nothing is kept from last time."""
+    """Bring the kernel tables to what the checkout holds, writing only what differs.
+
+    The result is identical to clearing the kernel tables and loading the tree (`rebuild_kernel_tree`): every record
+    and pair set is compared with what is stored and rewritten only when it differs, and a CVE the checkout no longer
+    holds (one that moved to `rejected/` keeps a record, one that vanished does not) is dropped."""
+    return _load_kernel_tree(conn, tree, version, upstream_date, incremental=True)
+
+
+def rebuild_kernel_tree(conn: Any, tree: Path, version: str, upstream_date: str) -> str:
+    """The full reload `ingest_kernel_tree` is proved equal to: clear the kernel tables, then load every file."""
+    return _load_kernel_tree(conn, tree, version, upstream_date, incremental=False)
+
+
+def _load_kernel_tree(conn: Any, tree: Path, version: str, upstream_date: str, incremental: bool) -> str:
     root = tree / "cve"
     if not root.is_dir():
         raise CvelibError(
@@ -182,8 +205,10 @@ def ingest_kernel_tree(conn: Any, tree: Path, version: str, upstream_date: str) 
             "pass the root of a vulns.git checkout, or leave --kernel-tree out to fetch one",
             "primarysource cve sync --source kernel",
         )
-    store.clear_kernel(conn)
-    published = rejected = 0
+    if not incremental:
+        store.clear_kernel(conn)
+    published = rejected = changed = 0
+    kept: set[str] = set()
     for state, directory in (("PUBLISHED", root / "published"), ("REJECTED", root / "rejected")):
         for path in sorted(directory.glob("*/*.json")):
             try:
@@ -195,24 +220,31 @@ def ingest_kernel_tree(conn: Any, tree: Path, version: str, upstream_date: str) 
             if record is None:
                 continue
             record.state = state if state == "REJECTED" else record.state
-            store.put_record(conn, "kernel", record)
+            pairs: list[Pair] = []
             if state == "PUBLISHED":
                 dyad = path.with_suffix(".dyad")
                 if dyad.is_file():
-                    store.put_pairs(conn, record.cve, parse_dyad(dyad.read_text(encoding="utf-8")))
+                    pairs = parse_dyad(dyad.read_text(encoding="utf-8"))
+            if incremental:
+                kept.add(record.cve)
+                if store.put_record_if_changed(conn, "kernel", record):
+                    changed += 1
+                if store.put_pairs_if_changed(conn, record.cve, pairs):
+                    changed += 1
+            else:
+                store.put_record(conn, "kernel", record)
+                store.put_pairs(conn, record.cve, pairs)
+            if state == "PUBLISHED":
                 published += 1
             else:
                 rejected += 1
+    removed = store.drop_kernel_except(conn, kept) if incremental else 0
+    detail = f"{published} published, {rejected} rejected"
     store.mark_source(
-        conn,
-        "kernel",
-        "ok",
-        version=version,
-        upstream_date=upstream_date,
-        records=published,
-        detail=f"{published} published, {rejected} rejected",
+        conn, "kernel", "ok", version=version, upstream_date=upstream_date, records=published, detail=detail
     )
-    return f"{published} published, {rejected} rejected, commit {version[:12]}"
+    note = f", {changed} rows written, {removed} removed" if incremental else ""
+    return f"{detail}, commit {version[:12]}{note}"
 
 
 def sync_kernel(conn: Any, local_tree: Path | None = None, force: bool = False) -> str:
@@ -412,6 +444,22 @@ def sync(
     unknown = sorted(set(sources) - set(config.SOURCES))
     if unknown:
         raise CvelibError(f"unknown source(s): {', '.join(unknown)}", f"Sources are: {', '.join(config.SOURCES)}")
+    # A sync writes the library, so a read-only process stops here; an offline one stops only the sources that
+    # would fetch, before any state is touched. A local tree or zip needs no network.
+    cfg = settings("cve", "cvelib")
+    if cfg.read_only:
+        cfg.require_network("a sync")
+    for name in sources:
+        if (
+            (name == "kernel" and kernel_tree is None)
+            or (name == "cvelist" and cvelist_zip is None)
+            or name
+            in (
+                "kev",
+                "epss",
+            )
+        ):
+            cfg.require_network(f"the {name} source")
     results: dict[str, str] = {}
     conn = store.open_write()
     try:

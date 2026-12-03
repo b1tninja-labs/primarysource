@@ -118,5 +118,6 @@ comes back with a caveat.
 - Not a scanner (no SBOMs, no package matching), not a publisher, not a reachability engine.
 
 The rows that say what is pinned by a test and what is not are in ROADMAP.md, section 4a: its own FTS5 store
-(`cve.on_core_index`), its own fetch and disk reserve (`cve.atomic_download`) and the missing network setting
-(`cve.settings_network`) are what is left of the move.
+(`cve.on_core_index`), and its own fetch and disk reserve (`cve.atomic_download`) are what is left of the move.
+The network setting (`CVELIB_NETWORK`, `PRIMARYSOURCE_CVE_NETWORK`, `PRIMARYSOURCE_NETWORK`, and the `..._READONLY`
+switches) is read by `sync`: offline stops a fetching source before the index is touched.
