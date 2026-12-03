@@ -269,11 +269,28 @@ def _cut_short(lines: list[str]) -> list[tuple[str, str, list[str]]]:
     return out
 
 
+_REFERENCE_KEY = re.compile(r"(?:^|(?<=\s))(?=\[[A-Za-z0-9._-]+\]\s)")
+
+
+def _blocks_of(title: str, text: str) -> list[str]:
+    """The blocks of a section's text. In a references section each `[KEY]` entry is one block, because the shared
+    sentence splitter would cut an entry at every author initial (`Smith, J.`); the lead-in before the first key,
+    and any other section, is split into sentences."""
+    from primarysource.readers.bookmarks import split_sentences
+
+    if "reference" not in title.lower():
+        return split_sentences(text)
+    parts = [part.strip() for part in _REFERENCE_KEY.split(text) if part.strip()]
+    out: list[str] = []
+    for part in parts:
+        out.extend([part] if _REFERENCE_KEY.match(part) else split_sentences(part))
+    return out
+
+
 def _convert_short_pdf(data: bytes, path: Path) -> Extraction | None:
     """A PDF of `SHORT_PDF` pages or fewer cut at its own numbered headings with the contents rows removed, or None
     when that finds fewer than two headings (the caller keeps the general cut)."""
     from primarysource.readers import pdf
-    from primarysource.readers.bookmarks import split_sentences
 
     pages = [
         [line.strip() for line in str(section["text"]).splitlines() if line.strip()]
@@ -293,7 +310,7 @@ def _convert_short_pdf(data: bytes, path: Path) -> Extraction | None:
     topics: list[Topic] = []
     used: set[str] = set()
     for number, title, body in cut:
-        sentences = split_sentences(" ".join(body))
+        sentences = _blocks_of(title, " ".join(body))
         if not number:
             if sentences:
                 topics.append(

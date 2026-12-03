@@ -975,3 +975,31 @@ def test_a_reference_to_a_w3c_report_names_the_w3c_ref_and_others_stay_plain() -
 def test_an_entry_without_a_url_does_not_borrow_the_next_entrys() -> None:
     page = W3C_BIBLIO_PAGE.replace("URL: <a href='https://w3c.github.io/draft/'>x</a>", "no address")
     assert store._w3c_targets(page) == {"widget": "w3c:widget-2"}
+
+
+def test_a_short_pdfs_reference_entry_is_one_block_not_one_per_author_initial(tmp_path: Path) -> None:
+    pytest.importorskip("pypdf")
+    from pdffixture import make_pdf
+
+    pages = [
+        ["Invented Errata", "Contents", "1. Notation", "2. Other Matters", "2.1 Registry", "A. References"],
+        [
+            "1. Notation",
+            "See [QUUX] for the details. Names are code.",
+            "2. Other Matters",
+            "Nothing else.",
+            "2.1 Registry",
+            "The registry is small.",
+            "A. References",
+            "[QUUX] Q. Smith; R. Jones. Invented Title. March 1997. URL: https://example.test/q [FROB] F. Roe.",
+            "Another Title. May 2001.",
+        ],
+    ]
+    path = tmp_path / "r.pdf"
+    path.write_bytes(make_pdf(pages, [], title=""))
+    topics = {t.id: t for t in store.convert_pdf(path.read_bytes(), path).topics}
+    assert topics["A"].blocks[1:] == (
+        "[QUUX] Q. Smith; R. Jones. Invented Title. March 1997. URL: https://example.test/q",
+        "[FROB] F. Roe. Another Title. May 2001.",
+    )
+    assert topics["1"].blocks[1:] == ("See [QUUX] for the details.", "Names are code.")  # prose is still sentences
