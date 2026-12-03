@@ -133,3 +133,52 @@ document left with no page, and rebuilds the index. A second run changes nothing
 per document, the renames and the title changes and writes nothing. Run it after a `sync` has finished, not
 during one. A `crawl.json` checkpoint left by a `fetch` that ran before this change still holds the old ids:
 delete it and fetch again rather than resuming.
+
+## 6. What the conversion keeps of a Learn page
+
+Measured on the stored pages of MS-RDPBCGR, MS-RDPEUSB, MS-RDPEGFX, MS-NLMP, MS-VHDX, MS-CSSP, MS-RSVD and, for
+the RDP family, MS-RDPRFX, MS-RDPELE, MS-RDPEMT, MS-RDPEUDP (only the converted blocks are stored, so a loss is
+judged from them and from the converter's code).
+
+**Kept.** A figure is `[image: <alt>]` (or `[image]` with no alt) and its caption follows as the next block (figure
+blocks in the sample: 18 + 20 in RDPBCGR/RDPRFX, 5 RDPEUSB, 15 RDPEGFX, 5 NLMP, 7 VHDX, 1 CSSP, 5 RSVD). Code and
+pseudocode in `<pre>` keep their lines and indentation. A `<pre>` inside a table cell becomes a code span with
+`<br>` between its lines. Footnote markers (`<1>`) and the Product behavior notes (`<1> Section 1.5: ...`) are
+ordinary text and survive. Section cross-references are plain text that already names the section ("section
+2.2.2.1"); the pages do not link them. Nested lists are indented; definition lists keep term and definition.
+
+**Fixed by this change** (new pages only; see the re-sync note):
+
+- `<sup>`/`<sub>` were dropped, so 2<sup>32</sup> read `232` and k<sub>RP</sub> read `*k*RP`. They are now `2^32` and
+  `k_RP` (`x_{i+1}` when the script is not one word). A footnote marker in a `<sup>` stays `<1>`. Off for other
+  collections (`Profile.scripts`).
+- A `<br>`, a paragraph or a list item in a table cell became a space. They are now `<br>` between the parts, and a
+  list item starts with `- ` (`Profile.cell_breaks`). The pipe table stays valid: `|` in a cell is `\|`.
+- Every reference link was left as raw markdown (`[[ITUX660]](https://go.microsoft.com/fwlink/?LinkId=...)`, 398
+  blocks in RDPBCGR alone, 24-59 in each other document) because `to_plain` could not see through the nested
+  brackets. It now reduces to the label, `[ITUX660]`, as every other link does. A relative link on a page known by
+  its URL resolved to `https:/learn...` (one slash); it now resolves with `urljoin`.
+- A no-break space (the pages' indentation of pseudocode and ASCII diagrams, 199 blocks in RDPBCGR, 307 in RDPEGFX) is
+  stored as a plain space.
+
+**Still lost, and why.**
+
+- The figure itself. A `[image: ...]` is all a reader gets of a sequence diagram, a packet layout or a graph
+  (RDPRFX figures 11-12, the RDPBCGR connection sequence). The alt text is a short title, not a description, and a
+  block of `[image]` with no alt (14 in RDPEGFX, 6 in VHDX) says only that a figure exists. Recovering the content
+  needs the image bytes, which the converter does not fetch.
+- Inline `<svg>` is skipped with the other page chrome. Nothing in the stored pages shows Learn using it for
+  figures (they are `<img>`), but without the raw HTML that is a guess; a figure drawn as `<svg>` would vanish
+  without a trace.
+- An `<img>` `title` or `src` is not used when `alt` is empty.
+- Roughly 15 percent of pages have no blocks (93 of 623 in RDPBCGR, e.g. 3.1.8.4 "Compression Types" and 3.1.8.4.1
+  "RDP 4.0"). They are the parents in the table of contents; whether the live page has body text there cannot be
+  judged from the stored output. Needs one raw page to settle.
+- Tables inside a cell are flattened to text (`n1 n2`), with no row or column marks.
+- Emphasis inside a heading or a cell (`*k*` for an italic variable) is kept as markdown asterisks; only a few
+  blocks are affected.
+
+**Re-sync.** `sync` does not download a page it already holds. To get the above, delete `pages/<DOC>` and run
+`sync --only <DOC>`. Most affected, by the counts above: MS-RDPBCGR, MS-RDPEGFX, MS-RDPRFX, MS-RDPELE (reference
+links, scripts, code indentation), then MS-NLMP, MS-RSVD, MS-CSSP, MS-VHDX, MS-RDPEMT, MS-RDPEUDP. Every document
+with a references section (all of them) has the raw reference links, so a full re-sync is what clears them.

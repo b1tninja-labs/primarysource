@@ -39,9 +39,9 @@ from primarysource.openspecs.site import (
 from primarysource.readers.html import Document as HtmlDocument
 from primarysource.readers.html import Heading, Profile, convert, to_plain
 
-PROFILE = Profile(headerless_tables=True)
-"""Microsoft Learn writes every real table header as `<th>`; a table without one has no header row."""
-
+OPENSPECS = Profile(headerless_tables=True, scripts=True, cell_breaks=True)
+"""Learn pages: `<sup>`/`<sub>` keep their position (`2^32`), a cell's paragraphs stay apart, and a table with no
+`<th>` has no header row (Learn writes every real table header as `<th>`)."""
 MAX_HTML_BYTES = 8 * 1024 * 1024
 MAX_TOCS = 5_000
 MAX_PAGES = 1_000_000
@@ -362,7 +362,7 @@ def _sync_supplement(
 
 def _chapters(item: Supplement, html: bytes) -> list[tuple[Page, list[str]]]:
     """One catalog page per chapter heading. A page with no headings stays one section."""
-    converted = convert(html.decode("utf-8", errors="replace"), item.url, PROFILE)
+    converted = convert(html.decode("utf-8", errors="replace"), item.url, OPENSPECS)
     parts = _chapter_parts(converted, item.title)
     used: set[str] = set()
     chapters: list[tuple[Page, list[str]]] = []
@@ -570,8 +570,11 @@ def _stored(path: Path, url: str) -> bool:
 
 def _write_page(path: Path, page: Page, html: bytes) -> None:
     text = html.decode("utf-8", errors="replace")
-    converted = convert(text, page.url, PROFILE)
-    blocks = strip_chrome([to_plain(block) for block in converted.blocks], page.title)
+    converted = convert(text, page.url, OPENSPECS)
+    # A no-break space is how these pages indent code and pseudocode; as a plain space it still reads as
+    # indentation and a search for the line matches.
+    plain = [to_plain(block).replace(" ", " ") for block in converted.blocks]
+    blocks = strip_chrome(plain, page.title)
     record = {**page.as_dict(), "sha256": sha256(html), "blocks": blocks}
     atomic_write(path, (json.dumps(record) + "\n").encode())
 
