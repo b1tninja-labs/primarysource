@@ -146,7 +146,9 @@ def load(name: str, targets: Mapping[str, _Target] | None = None) -> Collection:
     try:
         module = importlib.import_module(module_name)
     except ModuleNotFoundError as exc:
-        raise LibError(f"collection {name!r} needs {exc.name!r}, which is not installed", target.install) from exc
+        raise LibError(
+            f"collection {name!r} needs {exc.name!r}, which is not installed", action=target.install
+        ) from exc
     collection = getattr(module, attribute, None)
     if not isinstance(collection, Collection) or collection.name != name:
         raise LibError(f"{target.spec} does not hold the {name!r} collection", "")
@@ -166,5 +168,7 @@ def attribute(collection: Collection, spec: str, what: str) -> Any:
             hint = f'pip install "primarysource[{collection.name}]"'
         else:
             hint = target.server_install if what == "server" and target.server_install else target.install
-        raise LibError(f"the {collection.name!r} {what} needs {exc.name!r}, which is not installed", hint) from exc
+        raise LibError(
+            f"the {collection.name!r} {what} needs {exc.name!r}, which is not installed", action=hint
+        ) from exc
     return getattr(module, name)

@@ -13,10 +13,8 @@ from typing import Any
 
 from primarysource.errors import LibError
 
-INSTALL_HINT = (
-    'pip install "primarysource[ocr]", and install the Tesseract program '
-    "(on Windows: winget install UB-Mannheim.TesseractOCR)"
-)
+INSTALL_COMMAND = 'pip install "primarysource[ocr]"'  # a human's to run, so it travels as an error's `action`
+INSTALL_HINT = "the Tesseract program must be installed too (on Windows: winget install UB-Mannheim.TesseractOCR)"
 
 
 def _engine() -> tuple[Any, Any]:
@@ -25,7 +23,7 @@ def _engine() -> tuple[Any, Any]:
         import pytesseract  # type: ignore[import-untyped]  # no py.typed marker in the wheel
         from PIL import Image
     except ImportError as exc:
-        raise LibError(f"OCR needs {exc.name!r}, which is not installed", INSTALL_HINT) from exc
+        raise LibError(f"OCR needs {exc.name!r}, which is not installed", INSTALL_HINT, INSTALL_COMMAND) from exc
     return pytesseract, Image
 
 
@@ -44,6 +42,6 @@ def page_texts(reader: Any) -> list[str]:
             try:
                 parts.append(str(pytesseract.image_to_string(picture)))
             except pytesseract.TesseractNotFoundError as exc:
-                raise LibError("the Tesseract program is not on PATH", INSTALL_HINT) from exc
+                raise LibError("the Tesseract program is not on PATH", INSTALL_HINT, INSTALL_COMMAND) from exc
         texts.append("\n".join(parts))
     return texts

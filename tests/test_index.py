@@ -172,7 +172,7 @@ def test_read_only_open_of_a_missing_index_names_the_rebuild_and_creates_nothing
     path = tmp_path / "absent.sqlite3"
     with pytest.raises(LibError) as raised:
         index.open_read(path, rebuild_command=REBUILD)
-    assert REBUILD in raised.value.hint
+    assert raised.value.action == REBUILD
     assert not path.exists()
 
 
@@ -287,7 +287,7 @@ def test_a_schema_version_mismatch_is_refused_with_the_rebuild_command(built: Pa
     raw.close()
     with pytest.raises(LibError) as raised:
         opener(built, rebuild_command=REBUILD)  # type: ignore[operator]
-    assert REBUILD in raised.value.hint
+    assert raised.value.action == REBUILD
     assert str(index.SCHEMA_VERSION + 1) in raised.value.message
 
 
@@ -297,7 +297,7 @@ def test_a_file_that_is_not_a_database_is_refused_with_the_rebuild_command(tmp_p
     path.write_bytes(b"this is not sqlite" * 100)
     with pytest.raises(LibError) as raised:
         opener(path, rebuild_command=REBUILD)  # type: ignore[operator]
-    assert REBUILD in raised.value.hint
+    assert raised.value.action == REBUILD
 
 
 def test_open_write_refuses_a_foreign_database(tmp_path: Path) -> None:
@@ -308,7 +308,7 @@ def test_open_write_refuses_a_foreign_database(tmp_path: Path) -> None:
     raw.close()
     with pytest.raises(LibError) as raised:
         index.open_write(path, rebuild_command=REBUILD)
-    assert REBUILD in raised.value.hint
+    assert raised.value.action == REBUILD
 
 
 # --- cl.index_atomic_rebuild -----------------------------------------------------------------------------------
@@ -386,10 +386,155 @@ def test_rebuild_refuses_while_a_reader_pins_the_old_write_ahead_log(built: Path
             index.rebuild(
                 built, [_doc("N1", ("1", "Teapot", "A teapot."))], rebuild_command=REBUILD, busy_timeout_ms=50
             )
-        assert REBUILD in raised.value.hint
+        assert raised.value.action == REBUILD
         reader.execute("COMMIT")
         assert _ids(index.search(reader, "kettle")) == [("W1", "1")]
     finally:
         reader.close()
         writer.close()
     assert _leftovers(built.parent, built.name) == []
+
+
+# --- cl.index_doc_filter ---------------------------------------------------------------------------------------
+
+
+def _same_word(doc_id: str) -> Document:
+    return _doc(doc_id, ("1", "Teapot", "A teapot sits here."))
+
+
+@pytest.fixture
+def filtered(tmp_path: Path) -> Iterator[sqlite3.Connection]:
+    path = tmp_path / "filter.sqlite3"
+    ids = ("a", "ab", "a_c", "a%c", "axc", "A", "b")
+    index.rebuild(path, [_same_word(doc_id) for doc_id in ids], rebuild_command=REBUILD)
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    yield conn
+    conn.close()
+
+
+def _docs(result: index.SearchResult) -> set[str]:
+    return {hit.doc_id for hit in result.hits}
+
+
+def test_doc_id_is_exact_and_does_not_match_a_longer_id(filtered: sqlite3.Connection) -> None:
+    assert _docs(index.search(filtered, "teapot", doc_id="a")) == {"a"}
+    assert _docs(index.search(filtered, "teapot", doc_id="ab")) == {"ab"}
+    assert index.search(filtered, "teapot", doc_id="zzz").hits == ()
+
+
+def test_doc_prefix_matches_by_start_and_only_when_asked(filtered: sqlite3.Connection) -> None:
+    assert _docs(index.search(filtered, "teapot", doc_prefix="a")) == {"a", "ab", "a_c", "a%c", "axc"}
+    assert _docs(index.search(filtered, "teapot", doc_prefix="ab")) == {"ab"}
+    assert _docs(index.search(filtered, "teapot")) == {"a", "ab", "a_c", "a%c", "axc", "A", "b"}
+
+
+def test_like_metacharacters_in_a_prefix_are_literal(filtered: sqlite3.Connection) -> None:
+    assert _docs(index.search(filtered, "teapot", doc_prefix="a_")) == {"a_c"}
+    assert _docs(index.search(filtered, "teapot", doc_prefix="a%")) == {"a%c"}
+    assert _docs(index.search(filtered, "teapot", doc_prefix="%")) == set()
+
+
+def test_a_prefix_is_case_sensitive(filtered: sqlite3.Connection) -> None:
+    assert _docs(index.search(filtered, "teapot", doc_prefix="A")) == {"A"}
+
+
+def test_the_filter_applies_to_the_relaxed_search_and_paging(filtered: sqlite3.Connection) -> None:
+    relaxed = index.search(filtered, "teapot unicorn", doc_prefix="a_")
+    assert relaxed.relaxed and _docs(relaxed) == {"a_c"}
+    page = index.search(filtered, "teapot", doc_prefix="a", limit=2)
+    assert len(page.hits) == 2 and page.next_start == 2
+    rest = index.search(filtered, "teapot", doc_prefix="a", limit=10, start=2)
+    assert _docs(page) | _docs(rest) == {"a", "ab", "a_c", "a%c", "axc"}
+    assert rest.next_start is None
+
+
+def test_an_id_and_a_prefix_together_are_refused(filtered: sqlite3.Connection) -> None:
+    with pytest.raises(LibError) as raised:
+        index.search(filtered, "teapot", doc_id="a", doc_prefix="a")
+    assert raised.value.hint
+
+
+# --- cl.index_meta ---------------------------------------------------------------------------------------------
+
+
+def _meta(path: Path) -> dict[str, str]:
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        return index.read_meta(conn, rebuild_command=REBUILD)
+    finally:
+        conn.close()
+
+
+def test_meta_is_written_with_the_rebuild_and_read_back(tmp_path: Path) -> None:
+    path = tmp_path / "meta.sqlite3"
+    meta = {"source_sha256": "0" * 64, "built_by": "invented 1.0"}
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta=meta)
+    assert _meta(path) == meta
+
+
+def test_a_rebuild_without_meta_has_an_empty_meta_table(built: Path) -> None:
+    assert _meta(built) == {}
+
+
+def test_a_rebuild_replaces_the_meta_whole(tmp_path: Path) -> None:
+    path = tmp_path / "meta.sqlite3"
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"one": "1", "two": "2"})
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"two": "22"})
+    assert _meta(path) == {"two": "22"}
+
+
+def test_a_failed_rebuild_leaves_the_old_meta_and_index(tmp_path: Path) -> None:
+    path = tmp_path / "meta.sqlite3"
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"digest": "old"})
+
+    def documents() -> Iterator[Document]:
+        yield _doc("N1", ("1", "Teapot", "A teapot."))
+        raise RuntimeError("the reader failed half-way")
+
+    with pytest.raises(RuntimeError):
+        index.rebuild(path, documents(), rebuild_command=REBUILD, meta={"digest": "new"})
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        assert index.read_meta(conn, rebuild_command=REBUILD) == {"digest": "old"}
+        assert _ids(index.search(conn, "gizmo sprocket")) == [("D1", "1")]
+        assert index.search(conn, "teapot").hits == ()
+    finally:
+        conn.close()
+    assert _leftovers(path.parent, path.name) == []
+
+
+def test_meta_that_cannot_be_stored_fails_the_rebuild_and_keeps_the_old_index(tmp_path: Path) -> None:
+    path = tmp_path / "meta.sqlite3"
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"digest": "old"})
+    with pytest.raises(sqlite3.Error):
+        index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"digest": None})  # type: ignore[dict-item]
+    assert _meta(path) == {"digest": "old"}
+
+
+def test_an_index_built_before_meta_still_searches_and_read_meta_names_the_rebuild(tmp_path: Path) -> None:
+    path = tmp_path / "old.sqlite3"
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD)
+    raw = sqlite3.connect(path)
+    raw.execute("DROP TABLE meta")  # the shape of an index written before the table existed
+    raw.commit()
+    raw.close()
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        assert _ids(index.search(conn, "gizmo sprocket")) == [("D1", "1")]
+        with pytest.raises(LibError, match="no meta table") as raised:
+            index.read_meta(conn, rebuild_command=REBUILD)
+        assert (raised.value.hint, raised.value.action) == ("", REBUILD)
+    finally:
+        conn.close()
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"k": "v"})  # the named remedy works
+    assert _meta(path) == {"k": "v"}
+
+
+# --- cl.core_hint_to_action ------------------------------------------------------------------------------------
+
+
+def test_a_rebuild_command_travels_as_the_action_never_the_hint(tmp_path: Path) -> None:
+    with pytest.raises(LibError) as raised:
+        index.open_read(tmp_path / "absent.sqlite3", rebuild_command=REBUILD)
+    assert (raised.value.hint, raised.value.action) == ("", REBUILD)
+    assert raised.value.as_text().splitlines()[-1] == f"action: {REBUILD}"
