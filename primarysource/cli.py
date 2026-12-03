@@ -10,6 +10,9 @@
 `<collection>_<tool>` (PLAN.md §5.12). `--bare-names` keeps a collection's own tool names instead; it is how the
 old single-collection commands (`rfclib mcp`) stay compatible, and two collections with the same bare names are
 refused at startup.
+
+stdout and stderr are made UTF-8 for every command except `mcp` (refs carry § and ¶, which a Windows code page
+prints as noise); an explicit PYTHONIOENCODING is honoured. See `primarysource/console.py`.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from primarysource import registry, scaffold, serve
+from primarysource.console import utf8_console
 from primarysource.envfile import load_env
 from primarysource.errors import LibError
 
@@ -75,6 +79,7 @@ def build_server(names: Sequence[str], *, bare: bool = False) -> Any:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args_in = list(sys.argv[1:] if argv is None else argv)
+    utf8_console(args_in)
     try:
         # A stdio client often starts this process without the user-account environment. The checkout `.env`
         # supplies PRIMARYSOURCE_HOME and the webstore accounts; a variable the client already set is kept.
