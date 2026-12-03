@@ -25,11 +25,15 @@ COLLECTION = Collection(
 def main(argv: Sequence[str]) -> int:
     """`primarysource nist fetch ...` (download, extract, index), `primarysource nist oscal ...`,
     `primarysource nist index` (rebuild the search index from the fetched corpus) and `primarysource nist status`
-    (write `defaults.json`, so a bare name such as "NIST SP 800-53" resolves to its current final revision)."""
+    (write `defaults.json`, so a bare name such as "NIST SP 800-53" resolves to its current final revision),
+    `primarysource nist oscal-pin` (is the pinned oscal-content commit still the head of main; one API call) and
+    `primarysource nist supersession` (fill superseded_by on withdrawn listing rows from the listing, offline)."""
     commands = {
         "fetch": "primarysource.nist.ingest.fetch",
         "oscal": "primarysource.nist.ingest.oscal",
         "status": "primarysource.nist.ingest.status",
+        "oscal-pin": "primarysource.nist.ingest.oscal_pin",
+        "supersession": "primarysource.nist.ingest.supersession",
     }
     if argv and argv[0] == "index":
         from primarysource.nist.spec import SPEC

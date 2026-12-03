@@ -11,6 +11,7 @@ and Triple DES documents, with the owner's approval); this scrape never reads or
 
 from __future__ import annotations
 
+from primarysource.nist.ingest.supersession import fill_withdrawn
 from primarysource.nist.paths import PACKAGE_DATA
 
 import argparse
@@ -205,6 +206,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     entry["date_published"] = d["date_published"]
         entries.append(entry)
     classify(entries)
+    fill_withdrawn(entries)
     for e in entries:
         e.pop("candidate")
         e.pop("parts")

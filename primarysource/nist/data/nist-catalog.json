@@ -284,7 +284,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/fips/140-2/upd1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "FIPS 140-2",
       "doc_id": "fips140-2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -455,7 +455,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/fips/180-4/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "FIPS 180-4",
       "doc_id": "fips180-4",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -572,7 +572,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/fips/186-4/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "FIPS 186-5",
       "doc_id": "fips186-4",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -691,7 +691,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/fips/197/final-(1)",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "FIPS 197",
       "doc_id": "fips197",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -704,7 +704,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/fips/198/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "FIPS 198-1",
       "doc_id": "fips198",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -798,7 +798,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/fips/201-2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "FIPS 201-3",
       "doc_id": "fips201-2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -1557,7 +1557,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/12/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-12 Rev. 1",
       "doc_id": "sp800-12",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -1636,7 +1636,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/16/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-50 Rev. 1",
       "doc_id": "sp800-16",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -1714,7 +1714,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/18/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-18 Rev. 2",
       "doc_id": "sp800-18r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -1819,7 +1819,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/21/e2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-175A",
       "doc_id": "",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -1859,7 +1859,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/22/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-22 Rev. 1",
       "doc_id": "sp800-22r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -1911,7 +1911,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/26/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "FIPS 200",
       "doc_id": "sp800-26",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -1963,7 +1963,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/28/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-28 Version 2",
       "doc_id": "sp800-28",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2003,7 +2003,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/30/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-30 Rev. 1",
       "doc_id": "sp800-30",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2030,7 +2030,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/31/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-94",
       "doc_id": "sp800-31",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2096,7 +2096,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/34/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-34 Rev. 1",
       "doc_id": "sp800-34r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2149,7 +2149,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/37/r1/upd1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-37 Rev. 2",
       "doc_id": "sp800-37r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2270,7 +2270,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/38/b/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-38B",
       "doc_id": "sp800-38b",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2297,7 +2297,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/38/c/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-38C",
       "doc_id": "sp800-38c",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2418,7 +2418,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/38/g/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-38G",
       "doc_id": "sp800-38g",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2497,7 +2497,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/40/r3/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-40 Rev. 4",
       "doc_id": "sp800-40r3",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2537,7 +2537,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/41/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-41 Rev. 1",
       "doc_id": "sp800-41",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2564,7 +2564,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/42/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-115",
       "doc_id": "sp800-42",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2590,7 +2590,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/44/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-44 Version 2",
       "doc_id": "sp800-44",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2617,7 +2617,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/45/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-45 Version 2",
       "doc_id": "sp800-45",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2657,7 +2657,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/46/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-46 Rev. 2",
       "doc_id": "sp800-46r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2710,7 +2710,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/47/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-47 Rev. 1",
       "doc_id": "sp800-47",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2790,7 +2790,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/50/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-50 Rev. 1",
       "doc_id": "sp800-50",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2843,7 +2843,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/51/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-51 Rev. 1",
       "doc_id": "sp800-51",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -2883,7 +2883,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/52/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-52 Rev. 2",
       "doc_id": "sp800-52r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3014,7 +3014,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/53/a/r4/upd1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-53A Rev. 5",
       "doc_id": "sp800-53ar4",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3081,7 +3081,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/53/b/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-53B",
       "doc_id": "sp800-53b",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3238,7 +3238,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/53/r5/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-53 Rev. 5",
       "doc_id": "sp800-53r5",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3290,7 +3290,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/54/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-189",
       "doc_id": "sp800-54",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3435,7 +3435,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/56/a/r2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-56A Rev. 3",
       "doc_id": "sp800-56ar2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3488,7 +3488,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/56/b/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-56B Rev. 2",
       "doc_id": "sp800-56br1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3541,7 +3541,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/56/c/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-56C Rev. 2",
       "doc_id": "sp800-56cr1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3646,7 +3646,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/57/pt1/r4/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-57 Part 1 Rev. 5",
       "doc_id": "sp800-57pt1r4",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3686,7 +3686,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/57/pt2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-57 Part 2 Rev. 1",
       "doc_id": "sp800-57pt2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3739,7 +3739,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/57/pt3/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-57 Part 3 Rev. 1",
       "doc_id": "sp800-57pt3",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3807,7 +3807,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/60/v1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-60 Vol. 1 Rev. 1",
       "doc_id": "sp800-60v1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3847,7 +3847,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/60/v2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-60 Vol. 2 Rev. 1",
       "doc_id": "sp800-60v2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3900,7 +3900,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/61/r2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-61 Rev. 3",
       "doc_id": "sp800-61r2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -3979,7 +3979,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/63/a/upd2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-63A-4",
       "doc_id": "sp800-63a",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -4084,7 +4084,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/63/b/upd2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-63B-4",
       "doc_id": "sp800-63b",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -4176,7 +4176,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/63/c/upd2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-63C-4",
       "doc_id": "sp800-63c",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -4189,7 +4189,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/63/3/upd2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-63-4",
       "doc_id": "sp800-63-3",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -4477,7 +4477,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/66/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-66 Rev. 2",
       "doc_id": "sp800-66r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -4686,7 +4686,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/70/r4/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-70 Rev. 5",
       "doc_id": "sp800-70r4",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -4831,7 +4831,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/73/4/upd1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-73-5",
       "doc_id": "sp800-73-4",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -4977,7 +4977,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/76/1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-76-2",
       "doc_id": "sp800-76-1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5004,7 +5004,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/77/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-77 Rev. 1",
       "doc_id": "sp800-77",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5096,7 +5096,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/78/4/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-78-5",
       "doc_id": "sp800-78-4",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5162,7 +5162,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/79/1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-79-2",
       "doc_id": "sp800-79-1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5241,7 +5241,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/81/2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-81 Rev. 3",
       "doc_id": "sp800-81-2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5320,7 +5320,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/82/r2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-82 Rev. 3",
       "doc_id": "sp800-82r2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5399,7 +5399,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/83/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-83 Rev. 1",
       "doc_id": "sp800-83",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5479,7 +5479,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/85/a/2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-85A-4",
       "doc_id": "sp800-85a-2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5599,7 +5599,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/87/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-87 Rev. 2",
       "doc_id": "sp800-87r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5652,7 +5652,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/88/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-88 Rev. 2",
       "doc_id": "sp800-88r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -5719,7 +5719,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/90/a/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-90A Rev. 1",
       "doc_id": "sp800-90a",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6001,7 +6001,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/100/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-100",
       "doc_id": "sp800-100",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6040,7 +6040,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/101/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-101 Rev. 1",
       "doc_id": "sp800-101",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6119,7 +6119,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/107/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-107 Rev. 1",
       "doc_id": "sp800-107",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6186,7 +6186,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/108/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-108 Rev. 1",
       "doc_id": "sp800-108r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6266,7 +6266,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/114/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-114 Rev. 1",
       "doc_id": "sp800-114",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6320,7 +6320,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/116/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-116 Rev. 1",
       "doc_id": "sp800-116",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6466,7 +6466,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/121/r2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-121 Rev. 2",
       "doc_id": "sp800-121r2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6533,7 +6533,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/124/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-124 Rev. 2",
       "doc_id": "sp800-124r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6587,7 +6587,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/125/a/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-125A Rev. 1",
       "doc_id": "sp800-125a",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6762,7 +6762,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/126/r2/final-(1)",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-126 Rev. 2",
       "doc_id": "",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6856,7 +6856,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/128/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-128",
       "doc_id": "sp800-128",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -6909,7 +6909,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/131/a/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-131A Rev. 2",
       "doc_id": "sp800-131ar1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7015,7 +7015,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/133/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-133 Rev. 2",
       "doc_id": "sp800-133r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7081,7 +7081,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/135/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-135 Rev. 1",
       "doc_id": "sp800-135",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7203,7 +7203,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/140/b/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-140B Rev. 1",
       "doc_id": "sp800-140b",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7295,7 +7295,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/140/c/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-140C Rev. 2",
       "doc_id": "sp800-140cr1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7374,7 +7374,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/140/d/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-140D Rev. 2",
       "doc_id": "sp800-140dr1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7778,7 +7778,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/160/v1/upd2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-160 Vol. 1 Rev. 1",
       "doc_id": "sp800-160v1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7831,7 +7831,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/160/v2/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-160 Vol. 2 Rev. 1",
       "doc_id": "sp800-160v2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7924,7 +7924,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/161/r1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-161 Rev. 1",
       "doc_id": "sp800-161r1",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -7990,7 +7990,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/162/upd1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-162",
       "doc_id": "sp800-162",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -8016,7 +8016,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/163/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-163 Rev. 1",
       "doc_id": "sp800-163",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -8178,7 +8178,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/171/a/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-171A Rev. 3",
       "doc_id": "sp800-171a",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -8309,7 +8309,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/171/r2/upd1/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-171 Rev. 3",
       "doc_id": "sp800-171r2",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -8414,7 +8414,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/172/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-172 Rev. 3",
       "doc_id": "sp800-172",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -8440,7 +8440,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/172/a/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-172A Rev. 3",
       "doc_id": "sp800-172a",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -8560,7 +8560,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/175/b/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-175B Rev. 1",
       "doc_id": "sp800-175b",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -8627,7 +8627,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/177/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-177 Rev. 1",
       "doc_id": "sp800-177",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -8772,7 +8772,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/181/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-181 Rev. 1",
       "doc_id": "sp800-181",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -9861,7 +9861,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/219/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-219 Rev. 1",
       "doc_id": "sp800-219",
       "in_scope": false,
       "reason": "status Withdrawn"
@@ -10130,7 +10130,7 @@
       "status": "Withdrawn",
       "detail_url": "https://csrc.nist.gov/pubs/sp/800/228/final",
       "pdf_url": "",
-      "superseded_by": "",
+      "superseded_by": "SP 800-228",
       "doc_id": "sp800-228",
       "in_scope": false,
       "reason": "status Withdrawn"
