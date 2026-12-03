@@ -9,7 +9,8 @@ primarysource fido index
 primarysource fido docs
 primarysource fido outline <doc> [--start N] [--limit N]
 primarysource fido read <ref> [--max-tokens N]
-primarysource fido search <query> [--doc DOC] [--limit N] [--start N]
+primarysource fido search <query> [--doc DOC] [--limit N] [--start N] [--current]
+primarysource fido compare <ref-a> <ref-b> [--limit N]
 primarysource fido cite <ref>
 """
 
@@ -64,6 +65,11 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--doc")
     search.add_argument("--limit", type=int, default=10)
     search.add_argument("--start", type=int, default=0)
+    search.add_argument("--current", action="store_true", help="leave out documents a later version supersedes")
+    compare = commands.add_parser("compare", help="how two versions of a specification differ")
+    compare.add_argument("a")
+    compare.add_argument("b")
+    compare.add_argument("--limit", type=int, default=50, help="rows shown per list")
     commands.add_parser("cite", help="the citation for a ref").add_argument("ref")
     return parser
 
@@ -172,7 +178,11 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "read":
             return _out(library.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "search":
-            return _out(library.search(args.query, doc=args.doc, limit=args.limit, start=args.start))
+            return _out(
+                library.search(args.query, doc=args.doc, limit=args.limit, start=args.start, current=args.current)
+            )
+        if args.command == "compare":
+            return _out(library.compare(args.a, args.b, limit=args.limit))
         return _out(library.cite(args.ref))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)

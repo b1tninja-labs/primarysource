@@ -34,11 +34,13 @@ def read(ref: str, max_tokens: int = 2000) -> str:
     return library.read(ref, max_tokens=max_tokens)
 
 
-def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0) -> str:
+def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, current: bool = False) -> str:
     """Find sections containing the query words (all of them, else any, flagged 'relaxed'), best first. One line per
     hit: '<ref>  <section title>: <snippet>'. doc restricts to one document id (ctap-2.2) or every imported version
-    of a family (ctap). A 'next: start=N' footer line means call again with start=N (a 0-based offset)."""
-    return library.search(query, doc=doc, limit=limit, start=start)
+    of a family (ctap). current=true leaves out documents a later version supersedes. A hit of a document that is not
+    a current Proposed Standard ends with its status in brackets. A 'next: start=N' footer line means call again with
+    start=N (a 0-based offset)."""
+    return library.search(query, doc=doc, limit=limit, start=start, current=current)
 
 
 def outline(doc: str, start: int = 0, limit: int = 200) -> str:
@@ -52,6 +54,15 @@ def cite(ref: str) -> str:
     return library.cite(ref)
 
 
+def compare(a: str, b: str, limit: int = 50) -> str:
+    """Compare two versions of one specification: 'fido:ctap-2.2' and 'fido:ctap-2.3' (whole documents), or a section
+    in each ('fido:ctap-2.2#authenticatorGetInfo', 'fido:ctap-2.3#authenticatorGetInfo'). Lists sections only in a or
+    only in b, sections that kept the specification's anchor but changed number, and sections whose text differs
+    (blocks added and removed). Sections are matched by anchor, else by printed number. Two section refs also give a
+    block-level unified diff. limit caps each list; a 'partial:' footer line says what was cut."""
+    return library.compare(a, b, limit=limit)
+
+
 def docs() -> str:
     """List the imported documents with status (proposed standard, draft, errata), date and lineage (current,
     superseded by, ahead of the current standard)."""
@@ -61,7 +72,7 @@ def docs() -> str:
 server = MCPServer("primarysource-fido", version=__version__, instructions=_INSTRUCTIONS)
 add_tools(
     server,
-    (read, search, outline, cite, docs),
+    (read, search, outline, cite, docs, compare),
     prefix="fido_",
     annotations=ToolAnnotations(
         read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False

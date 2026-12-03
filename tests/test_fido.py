@@ -578,6 +578,121 @@ def _named_factor(title: str, query: str) -> float:
     return library._named(index.Hit("d", "s", "t", title, "", 1.0), query)
 
 
+def test_search_can_leave_out_superseded_documents_and_names_a_status_that_is_not_current(home: Path) -> None:
+    everything = library.search("quokka", home=home)
+    assert everything.count("fido:ctap-") == 3
+    assert "fido:ctap-2.1§2.2#unfrobnicateWidget" in everything
+    assert any(
+        line.startswith("fido:ctap-2.1§2.2#") and line.endswith("  [proposed-standard, superseded by ctap-2.2]")
+        for line in everything.splitlines()
+    )
+    assert any(
+        line.startswith("fido:ctap-2.3.1§2.2#") and line.endswith("  [working-draft, ahead of ctap-2.2]")
+        for line in everything.splitlines()
+    )
+    assert not any(
+        line.startswith("fido:ctap-2.2§") and line.endswith("]") for line in everything.splitlines()
+    )  # the current Proposed Standard carries no label
+    current = library.search("quokka", current=True, home=home)
+    assert "fido:ctap-2.1" not in current and "fido:ctap-2.2§2.2" in current and "fido:ctap-2.3.1§2.2" in current
+    assert library.search("quokka", doc="ctap-2.1", current=True, home=home).strip() == "no matches"
+
+
+def _variant() -> bytes:
+    """Version 2.3.1 of the invented page: a section dropped, one renumbered (anchor kept), one added, text changed"""
+    text = fx.page(version="2.3.1").decode()
+    start = text.index('<h3 class="heading settled" data-level="2.2"')
+    end = text.index('<h2 class="heading settled" data-level="A"')
+    moved = (
+        text[start:end]
+        .replace('data-level="2.2"', 'data-level="2.3"')
+        .replace("2.2. ", "2.3. ")
+        .replace("undoes the quokka operation.", "undoes the quokka operation. It is fast.")
+    )
+    added = (
+        '<h3 class="heading settled" data-level="2.2" id="refrobWidget"><span class="secno">2.2. </span>'
+        '<span class="content">refrobWidget (0x03)</span></h3><p>A brand new invented command.</p>\n'
+    )
+    text = text[:start] + added + moved + text[end:]
+    text = text.replace("MUST check the zebra setting", "MUST check the walrus setting")
+    gone = text.index('<h2 class="heading settled" data-level="A"')
+    return (text[:gone] + text[text.index("</main>") :]).encode()
+
+
+@pytest.fixture
+def versions(tmp_path: Path) -> Path:
+    home = tmp_path / "versions"
+    site = _site()
+    site.pages[URL_231] = _variant()
+    fetcher = importer.new_fetcher(site, interval=0)
+    entries = importer.refresh_catalogue(home, fetcher)
+    importer.fetch_docs(importer.select(entries, ["ctap-2.2", "ctap-2.3.1"]), fetcher, home=home)
+    return home
+
+
+def test_compare_reports_sections_in_one_version_renumbered_and_changed(versions: Path) -> None:
+    text = library.compare("fido:ctap-2.2", "fido:ctap-2.3.1", versions)
+    rows = text.splitlines()
+    assert "only in a (1)" in rows and "only in b (1)" in rows and "renumbered (1)" in rows
+    assert "  fido:ctap-2.2§A#appendix-examples  Examples" in rows  # dropped, matched by its anchor
+    assert "  fido:ctap-2.3.1§2.2#refrobWidget  refrobWidget (0x03)" in rows  # a number reused by a new section
+    assert "  #unfrobnicateWidget  2.2 -> 2.3  unfrobnicateWidget (0x02)" in rows
+    assert any(r.endswith("unfrobnicateWidget (0x02)  +1 -1 blocks") for r in rows)  # the number alone is no change
+    assert any(
+        r.startswith("  fido:ctap-2.2§2.1.1#sctn-frob-alg -> fido:ctap-2.3.1§2.1.1#sctn-frob-alg") for r in rows
+    )
+    assert "warning: fido:ctap-2.3.1 is a working draft, not a Proposed Standard" in rows
+    assert "--- " not in text  # no unified diff for whole documents
+
+
+def test_compare_of_a_section_pair_adds_a_block_level_diff(versions: Path) -> None:
+    text = library.compare("fido:ctap-2.2#frobnicateWidget", "fido:ctap-2.3.1§2.1", versions)
+    assert "a: fido:ctap-2.2  " in text and "matched 2 sections" in text and "text differs (1)" in text
+    assert "--- fido:ctap-2.2§2.1#frobnicateWidget\n+++ fido:ctap-2.3.1§2.1#frobnicateWidget" in text
+    assert "- The gadget MUST check the zebra setting before it frobnicates." in text
+    assert "+ The gadget MUST check the walrus setting before it frobnicates." in text
+    moved = library.compare("fido:ctap-2.2#unfrobnicateWidget", "fido:ctap-2.3.1#unfrobnicateWidget", versions)
+    assert "renumbered (1)" in moved and "- This command undoes the quokka operation." in moved
+
+
+def test_compare_falls_back_to_the_printed_number_only_where_a_heading_has_no_anchor() -> None:
+    def topic(number: str, anchor: str) -> store.Topic:
+        return store.Topic(number, "T", 1, anchor, ("# T",))
+
+    old = (topic("1", ""), topic("2", "kept"), topic("3", "gone"), topic("4", "x"))
+    new = (topic("1", ""), topic("2", "kept"), topic("3", "fresh"), topic("4", ""))
+    pairs, only_old, only_new = library._match(old, new)
+    assert [(a.id, b.id) for a, b in pairs] == [("2", "2"), ("1", "1"), ("4", "4")]
+    assert [t.id for t in only_old] == ["3"] and [t.anchor for t in only_new] == ["fresh"]  # two anchors never merge
+
+
+def test_compare_limits_each_list_and_says_what_it_cut(versions: Path) -> None:
+    text = library.compare("fido:ctap-2.2", "fido:ctap-2.3.1", versions, limit=1)
+    assert "text differs (3)" in text and "partial: 2 more text differs not shown; raise limit" in text
+
+
+def test_compare_refuses_what_it_cannot_compare_and_names_the_remedy(versions: Path) -> None:
+    with pytest.raises(LibError, match="not one of each") as mixed:
+        library.compare("fido:ctap-2.2", "fido:ctap-2.3.1§2.1", versions)
+    assert "both" in mixed.value.hint
+    with pytest.raises(LibError, match="both refs name fido:ctap-2.2") as same:
+        library.compare("fido:ctap-2.2", "fido:ctap", versions)  # the bare family is the current 2.2
+    assert "fido_docs" in same.value.hint
+    with pytest.raises(LibError, match="no section"):
+        library.compare("fido:ctap-2.2§9.9", "fido:ctap-2.3.1§9.9", versions)
+
+
+def test_compare_refuses_two_different_families(tmp_path: Path) -> None:
+    home = tmp_path / "two"
+    site = _site()
+    fetcher = importer.new_fetcher(site, interval=0)
+    entries = importer.refresh_catalogue(home, fetcher)
+    importer.fetch_docs(importer.select(entries, ["ctap-2.2", "u2f-overview-1.0"]), fetcher, home=home)
+    with pytest.raises(LibError, match="different specifications") as different:
+        library.compare("fido:ctap-2.2", "fido:u2f-overview-1.0", home)
+    assert "two versions of one family" in different.value.hint
+
+
 def test_outline_cite_and_docs(home: Path) -> None:
     rows = library.outline("ctap", home=home).splitlines()
     assert rows[0].startswith("Widget to Gadget Protocol (WGP) 2.2  [fido:ctap-2.2, proposed-standard, 10 sections]")
@@ -632,17 +747,12 @@ def test_the_collection_is_registered() -> None:
     assert "fido" in registry.available()
 
 
-def test_the_mcp_tools_are_the_five_named_ones() -> None:
+def test_the_mcp_tools_are_the_six_named_ones() -> None:
     pytest.importorskip("mcp")
     from primarysource.fido import server
 
-    assert [t.__name__ for t in (server.read, server.search, server.outline, server.cite, server.docs)] == [
-        "read",
-        "search",
-        "outline",
-        "cite",
-        "docs",
-    ]
+    tools = (server.read, server.search, server.outline, server.cite, server.docs, server.compare)
+    assert [t.__name__ for t in tools] == ["read", "search", "outline", "cite", "docs", "compare"]
     assert "fido_read" in server._INSTRUCTIONS or "fido_search" in server._INSTRUCTIONS
 
 
@@ -667,6 +777,10 @@ def test_the_command_line(
     assert "imported  ctap-2.2" in capsys.readouterr().out
     assert main(["search", "quokka"]) == 0
     assert "fido:ctap-2.2§2.2" in capsys.readouterr().out
+    assert main(["search", "quokka", "--current"]) == 0
+    assert "fido:ctap-2.2§2.2" in capsys.readouterr().out
+    assert main(["compare", "fido:ctap-2.2", "fido:ctap-2.2"]) == 1
+    assert "both refs name" in capsys.readouterr().err
     assert main(["read", "fido:ctap#sctn-frob-alg"]) == 0
     assert "zebra" in capsys.readouterr().out
     assert main(["read", "fido:missing"]) == 1

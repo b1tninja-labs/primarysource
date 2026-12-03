@@ -143,6 +143,21 @@ eleventh, behind sections that merely mention it. `::test_search_finds_sections_
 A section of a superseded version is also scored at 0.6, so the same command in CTAP 2.3 comes before the one in 2.1 and
 2.2 (before it, CTAP 2.1 came first). `::test_a_superseded_version_ranks_after_the_current_one_for_the_same_text`.
 
+## Comparing versions
+
+`fido_compare(a, b)` (CLI `fido compare A B`) takes two refs of one family: two documents (`fido:ctap-2.2`,
+`fido:ctap-2.3`) or a section in each (`fido:ctap-2.2#authenticatorGetInfo`, `fido:ctap-2.3#authenticatorGetInfo`).
+Sections are paired by the specification's own anchor, which survives renumbering; only where a heading has no anchor
+on one side are they paired by printed number. The result lists sections only in a, only in b, those that kept their
+anchor and changed number, and those whose text differs, each with the blocks added and removed (the number on the
+heading line is not counted as text). Two section refs compare the sections and what is nested under them and add a
+block-level unified diff (a changed table is one block, so it shows whole). `limit` caps each list and a `partial:`
+line says what was cut. Real corpus: CTAP 2.3 has 9 sections that the 2.3.1 working draft omits (7.6.1 to 7.6.3 and
+11.5.1 to 11.5.2, nested ones included).
+
+`search` takes `current` (`--current`): documents a later version supersedes are left out. A hit from a document that
+is not a current Proposed Standard ends with its status in brackets, for example `[working-draft, ahead of ctap-2.3]`.
+
 ## Real-corpus check, 2026-12-02
 
 Fetched into `D:\reference\fido`: the catalogue (59 documents: 54 Proposed Standard, 2 Working Draft, 1 Implementation
