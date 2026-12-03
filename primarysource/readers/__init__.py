@@ -6,6 +6,9 @@
 - `markdown`: a strict Markdown subset into headings and blocks (`cl.reader_markdown`).
 - `pdf`: a bookmarked PDF into sections of sentences, `pypdf` imported only when a PDF is read
   (`cl.reader_pdf_pypdf`); `bookmarks` cuts the page texts at the bookmarks (`cl.segment_bookmarks`).
+- `text`: plain text with page furniture into numbered sections and blocks (`cl.reader_text`).
+- `zipstream`: ZIP members as bytes or chunks, never extracted to disk (`cl.reader_zip_stream`).
+- `pdftotext`: poppler's `pdftotext` run, its absence a `LibError` naming the install (`cl.reader_pdf_pdftotext`).
 - `xml`: the one hardened XML parser: no DTDs, no entities, no network (`cl.reader_xml_hardened`).
 
 Standard library only, apart from `pypdf`, which is an ingest-time extra (PLAN.md §5.13).
