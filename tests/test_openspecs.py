@@ -282,6 +282,7 @@ def test_the_clean_command_cleans_and_rebuilds_the_index(
     assert "aquamarine" in library.cite("openspecs:MS-ZZZ§1¶1", tmp_path)
     assert "Read in English" not in library.search("english", tmp_path)
 
+
 def _stored_blocks(tmp_path: Path, html: bytes) -> list[str]:
     body = {**pages(), SECTION: html}
     sync.fetch_catalog(tmp_path, transport=transport(body), environ=ENV)
