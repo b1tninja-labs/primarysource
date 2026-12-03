@@ -149,7 +149,8 @@ Sections are paired by the specification's own anchor, which survives renumberin
 on one side are they paired by printed number. The result lists sections only in a, only in b, those that kept their
 anchor and changed number, and those whose text differs, each with the blocks added and removed (the number on the
 heading line is not counted as text). Two section refs compare the sections and what is nested under them and add a
-block-level unified diff (a changed table is one block, so it shows whole). `limit` caps each list and a `partial:`
+block-level unified diff; a changed markdown table is reported by row (rows added, removed, and changed where the
+first cell is kept), and any other changed block shows whole. `limit` caps each list and a `partial:`
 line says what was cut. Real corpus: CTAP 2.3 has 9 sections that the 2.3.1 working draft omits (7.6.1 to 7.6.3 and
 11.5.1 to 11.5.2, nested ones included).
 
