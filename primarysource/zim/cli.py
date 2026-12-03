@@ -120,6 +120,14 @@ def cmd_available(args: argparse.Namespace) -> int:
     return _emit(args, data, lambda d: print(views.available(d), end=""))
 
 
+def cmd_plan(args: argparse.Namespace) -> int:
+    return _emit(args, service.docs_plan(args.purl), lambda d: print(views.docs_plan(d), end=""))
+
+
+def cmd_sbom(args: argparse.Namespace) -> int:
+    return _emit(args, service.sbom_docs(args.file), lambda d: print(views.sbom_docs(d), end=""))
+
+
 def _catalog_refresh(args: argparse.Namespace) -> int:
     started = time.monotonic()
     data = snapshot.refresh(language=args.lang)
@@ -486,6 +494,11 @@ def build_parser() -> argparse.ArgumentParser:
     avail.add_argument("query")
     avail.add_argument("--limit", type=int, default=8)
     avail.add_argument("--start", type=int, default=0, help="first match to show (the `next: start=` value)")
+
+    add("plan", cmd_plan, "how to get docs for one purl version, by trust tier (offline)").add_argument("purl")
+    add("sbom", cmd_sbom, "which components of a CycloneDX or SPDX JSON file have docs (offline)").add_argument(
+        "file"
+    )
 
     get = add("get", cmd_get, "download a ZIM from the catalogue, verified by SHA-256 (network)")
     get.add_argument("name")
