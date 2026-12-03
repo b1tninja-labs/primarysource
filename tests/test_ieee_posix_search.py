@@ -154,3 +154,21 @@ def test_the_command_and_the_tool_search(
 
     result = asyncio.run(posix_server.call_tool("posix_search", {"query": "flanges"}))
     assert "posix-2024§functions/frob#tag_99_01_02_01¶1" in str(result)
+
+
+def test_a_volume_keeps_only_the_pages_under_it(indexed: tuple[Path, Edition]) -> None:
+    home, pinned = indexed
+    everywhere = _refs(posix_index.search("sprocket bracket", edition=pinned, home=home))
+    assert any("functions/frob" in r for r in everywhere) and any("utilities/" in r for r in everywhere)
+    only = _refs(posix_index.search("sprocket bracket", volume="utilities", edition=pinned, home=home))
+    assert only and all(r.startswith("posix-2024§utilities/") for r in only)
+    functions = posix_index.search("twiddle", volume="functions", edition=pinned, home=home)
+    assert _refs(functions) and all("functions/frob" in r for r in _refs(functions))
+    assert posix_index.search("twiddle", volume="basedefs", edition=pinned, home=home).startswith("nothing matches")
+
+
+def test_an_unknown_volume_names_the_volumes(indexed: tuple[Path, Edition]) -> None:
+    home, pinned = indexed
+    with pytest.raises(LibError, match="no volume 'nope'") as caught:
+        posix_index.search("twiddle", volume="nope", edition=pinned, home=home)
+    assert "functions" in caught.value.hint

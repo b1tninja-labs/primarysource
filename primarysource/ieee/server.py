@@ -65,12 +65,13 @@ def posix_info(name: str) -> str:
     return posix.info(name)
 
 
-def posix_search(query: str, limit: int = 8, start: int = 0) -> str:
+def posix_search(query: str, limit: int = 8, start: int = 0, volume: str | None = None) -> str:
     """Find the sections of POSIX that best answer a question, ranked (headings weigh more than body text, words are
     stemmed). One entry per hit: a ref ('posix-2024§functions/open#tag_17_372_03¶2', pass it to posix_read), the
     page title and heading, and a snippet. A 'next: start=N' footer line means call again with start=N. If the
-    index is missing or stale the error's action: line is the command to run; no hits means nothing matched."""
-    return posix_index.search(query, limit=limit, start=start)
+    index is missing or stale the error's action: line is the command to run; no hits means nothing matched.
+    volume: functions | utilities | basedefs | xrat keeps only the pages of that volume."""
+    return posix_index.search(query, limit=limit, start=start, volume=volume)
 
 
 def posix_pages(volume: str | None = None) -> str:

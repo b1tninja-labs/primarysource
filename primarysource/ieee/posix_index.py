@@ -86,10 +86,7 @@ def open_index(*, edition: Edition = POSIX_2024, home: Path | None = None) -> sq
     path = index_path(edition, home)
     if not path.is_file():
         raise LibError(f"no search index for {edition.id}: it has not been indexed", "", INDEX_COMMAND)
-    try:
-        conn = index.open_read(path, rebuild_command=INDEX_COMMAND)
-    except LibError as error:
-        raise LibError(error.message, "", INDEX_COMMAND) from None
+    conn = index.open_read(path, rebuild_command=INDEX_COMMAND)
     try:
         recorded = index.read_meta(conn).get(SOURCE_KEY)
     except sqlite3.DatabaseError as error:
@@ -138,11 +135,13 @@ def search(
     *,
     limit: int = 8,
     start: int = 0,
+    volume: str | None = None,
     edition: Edition = POSIX_2024,
     home: Path | None = None,
 ) -> str:
     """The best sections for `query`, best first, `limit` from the 0-based `start`: one `<ref>  <title>` line per
-    hit with a snippet under it. `next: start=<n>` continues. No hits means nothing matched."""
+    hit with a snippet under it. `volume` (`functions`, `utilities`, `basedefs`, `xrat`) keeps only the pages under
+    it. `next: start=<n>` continues. No hits means nothing matched."""
     if not index.query_terms(query) or len(query) > MAX_QUERY:
         raise LibError(
             f"search needs between 1 and {MAX_QUERY} characters with at least one word",
@@ -152,10 +151,19 @@ def search(
         raise LibError("limit must be at least 1", "")
     if start < 0:
         raise LibError(f"start is a 0-based offset, not {start}", "pass the start= value of the last next: line")
+    if volume is not None and volume not in VOLUMES:
+        raise LibError(f"no volume {volume!r}", "one of " + ", ".join(VOLUMES))
     limit = min(limit, MAX_HITS)
     conn = open_index(edition=edition, home=home)
     try:
-        result = index.search(conn, query, ranking=RANKING, limit=limit, start=start)
+        result = index.search(
+            conn,
+            query,
+            ranking=RANKING,
+            limit=limit,
+            start=start,
+            doc_prefix=None if volume is None else volume + "/",
+        )
     finally:
         conn.close()
     if not result.hits:

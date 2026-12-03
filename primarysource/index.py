@@ -384,6 +384,8 @@ class Ranking:
     """A collection's ranking: BM25 column weights and an optional adjustment of each hit.
 
     `candidates` is how many BM25 hits beyond the requested page are fetched for `adjust` to reorder.
+    `snippet_marks` is what a snippet puts around a matched word (before, after) and where it was cut: the default
+    leaves the words bare and cuts with an ellipsis.
     """
 
     doc_title: float = 1.0
@@ -391,6 +393,7 @@ class Ranking:
     body: float = 1.0
     adjust: RankAdjust | None = None
     candidates: int = 200
+    snippet_marks: tuple[str, str, str] = ("", "", " … ")
 
     def bm25(self) -> str:
         # Floats formatted here, never user text: the weights are part of the SQL, as bm25() requires constants.
@@ -424,7 +427,7 @@ def _match(
 ) -> list[Hit]:
     order = ranking.bm25()
     where = "sections_fts MATCH ?"
-    params: list[object] = [expression]
+    params: list[object] = [*ranking.snippet_marks, expression]
     if doc_id is not None:
         where += " AND s.doc_id = ?"
         params.append(doc_id)
@@ -434,7 +437,7 @@ def _match(
     params.append(fetch)
     rows = conn.execute(
         "SELECT s.doc_id, s.section_id, s.doc_title, s.title, "  # noqa: S608 - only formatted floats are interpolated
-        f"snippet(sections_fts, 2, '', '', ' … ', 24), {order} "
+        f"snippet(sections_fts, 2, ?, ?, ?, 24), {order} "
         "FROM sections_fts JOIN sections AS s ON s.id = sections_fts.rowid "
         f"WHERE {where} ORDER BY {order}, s.id LIMIT ?",
         params,

@@ -170,10 +170,7 @@ def _open(edition: Edition) -> Iterator[sqlite3.Connection]:
     path = _db_path(edition)
     if not path.is_file():
         raise LibError(f"{edition.key}: no index", "itu_info shows which editions are fetched", sync_command(edition))
-    try:
-        connection = core.open_read(path, rebuild_command=index_command(edition))
-    except LibError as error:  # the core already names the rebuild command in `action`
-        raise LibError(error.message, "", index_command(edition)) from None
+    connection = core.open_read(path, rebuild_command=index_command(edition))
     try:
         recorded = core.read_meta(connection).get(META_KEY)
         meta = json.loads(recorded) if recorded else {}
