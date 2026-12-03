@@ -5,6 +5,8 @@ CSRC has no machine-readable feed, but its publications search is server-rendere
 Candidates (listing status Final, FIPS or SP 800 or SP 1800) then get one detail-page request each,
 for the PDF link and any supersession notice. Requests are throttled to one per second with a generic
 User-Agent. Nothing is downloaded except HTML pages; PDFs are fetched by ``acquire_nist``.
+The scope is Final only. The one exception is a withdrawn publication registered by hand in sources.toml (the DES
+and Triple DES documents, with the owner's approval); this scrape never reads or writes sources.toml, so those stay.
 """
 
 from __future__ import annotations

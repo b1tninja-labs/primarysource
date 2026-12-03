@@ -1994,3 +1994,82 @@ status = "final"
 url = "https://raw.githubusercontent.com/usnistgov/oscal-content/f0de6d8d8c059d374f15e0ae07508d82e370fc1d/nist.gov/AI100-1/ver1/xml/NIST_AI-RMF_v1_catalog.xml"
 commit = "f0de6d8d8c059d374f15e0ae07508d82e370fc1d"
 blob = "bff68423caf029624cdd417c37f92297dcc1937a"
+
+# Withdrawn publications registered by hand, with the owner's approval, as a complete reference for DES and Triple
+# DES. The catalogue scrape (discover_nist.py) admits Final publications only and never writes this file, so these
+# entries stay. Every one has status "withdrawn": info() warns that it is not current. Each URL was checked on
+# NIST's own hosts to answer with a PDF, and the sha256 is the digest of the bytes measured then.
+# SP 800-20 is one PDF that carries the October 1999 text with the updates of April 2000 and March 2012; NIST
+# publishes no separate PDF for the 1999 and 2000 editions.
+
+[[source]]
+doc_id = "fips46"
+number = "NIST FIPS 46"
+title = "Data Encryption Standard (DES)"
+date = "1977-01"
+status = "withdrawn"
+url = "https://csrc.nist.gov/files/pubs/fips/46/final/docs/nbs.fips.46.pdf"
+sha256 = "33113108c9867def8465a0679c7acf7de89b08392e165a7ed86349b64ccd762f"
+
+[[source]]
+doc_id = "fips46-1"
+number = "NIST FIPS 46-1"
+title = "Data Encryption Standard (DES)"
+date = "1988-01"
+status = "withdrawn"
+url = "https://csrc.nist.gov/files/pubs/fips/46-1/final/docs/nbs.fips.46-1.pdf"
+sha256 = "363672853f00657527e05ebcd028c3b4aae64fcc9037a859f515953950f2a08d"
+
+[[source]]
+doc_id = "fips46-2"
+number = "NIST FIPS 46-2"
+title = "Data Encryption Standard (DES)"
+date = "1993-12"
+status = "withdrawn"
+url = "https://nvlpubs.nist.gov/nistpubs/Legacy/FIPS/fipspub46-2.pdf"
+sha256 = "6ae025f4b26ac1348467c539f5daaf72647142ef06ff0f439568a9720b068287"
+
+[[source]]
+doc_id = "fips46-3"
+number = "NIST FIPS 46-3"
+title = "Data Encryption Standard (DES)"
+date = "1999-10"
+status = "withdrawn"
+url = "https://csrc.nist.gov/files/pubs/fips/46-3/final/docs/fips46-3.pdf"
+sha256 = "38dc009ca59d391814328fbbf3df0dfe30c69e75dc22b280efd807621e0244b1"
+
+[[source]]
+doc_id = "sp800-67"
+number = "NIST SP 800-67"
+title = "Recommendation for the Triple Data Encryption Algorithm (TDEA) Block Cipher (Version 1)"
+date = "2004-05"
+status = "withdrawn"
+url = "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-67ver1.pdf"
+sha256 = "745f3dc2e70b08e7e3d9725687b637980bb7786cd73a2870e60cca9552bc722b"
+
+[[source]]
+doc_id = "sp800-67r1"
+number = "NIST SP 800-67r1"
+title = "Recommendation for the Triple Data Encryption Algorithm (TDEA) Block Cipher"
+date = "2012-01"
+status = "withdrawn"
+url = "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-67r1.pdf"
+sha256 = "942f0d6a5a971d4505bc69a74af16ab6aeab3ba83970cbd4c9da209e14d3447c"
+
+[[source]]
+doc_id = "sp800-67r2"
+number = "NIST SP 800-67r2"
+title = "Recommendation for the Triple Data Encryption Algorithm (TDEA) Block Cipher"
+date = "2017-11"
+status = "withdrawn"
+url = "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-67r2.pdf"
+sha256 = "4d7b18d03c76044bbbc811c3433b1a27e12a549d6248889104f2d7eb137d1c92"
+
+[[source]]
+doc_id = "sp800-20"
+number = "NIST SP 800-20"
+title = "Modes of Operation Validation System for the Triple Data Encryption Algorithm (TMOVS): Requirements and Procedures (October 1999, including updates as of March 2012)"
+date = "2012-03"
+status = "withdrawn"
+url = "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-20.pdf"
+sha256 = "0a9ddf44bd8457b489641cfcfcc79586c8bdd3f9231042e230ecc6f09d25f1ea"
