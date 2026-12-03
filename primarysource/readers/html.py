@@ -1299,10 +1299,24 @@ def _ruler(cells: list[str]) -> bool:
 
 
 def _has_ruler(grid: list[list[tuple[str, int, int, int, int]]]) -> bool:
-    """Is the first row of a table with a second row a ruler made of single, whole cells? Spans or a short first row
-    (a slot no cell covers) mean it is not. The rule is the same for a table with spans and one without."""
-    first = grid[0]
-    return len(grid) > 1 and all(slot[1:] == (1, 1, 0, 0) for slot in first) and _ruler([slot[0] for slot in first])
+    """Is the first row of a table with a second row a ruler made of single, whole cells? A row-spanning cell or a
+    short first row (a slot no cell covers) mean it is not. Microsoft's source sometimes makes the ruler's `0` span
+    two columns and ends the row in an empty cell, so a column span on the first cell and a trailing empty slot are
+    tolerated. The rule is the same for a table with spans and one without."""
+    first = list(grid[0])
+    while first and not first[-1][0] and first[-1][1] in (0, 1) and first[-1][2:] in {(1, 0, 0), (0, 0, 0)}:
+        first.pop()
+    if first and first[0][1] == 2 and first[0][2:] == (1, 0, 0):
+        first = [first[0], *first[2:]]
+    singles = all(slot[1:] == (1, 1, 0, 0) for slot in first[1:])
+    return (
+        len(grid) > 1
+        and bool(first)
+        and singles
+        and first[0][1] in (1, 2)
+        and first[0][2] == 1
+        and _ruler([s[0] for s in first])
+    )
 
 
 def _render_spanned(rows: list[list[str]], spans: list[list[tuple[int, int]]]) -> str:

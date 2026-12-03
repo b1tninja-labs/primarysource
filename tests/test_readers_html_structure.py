@@ -435,3 +435,15 @@ def test_a_ruler_whose_tens_are_split_by_a_break_is_still_a_ruler_with_cell_brea
     rows = _profiled(html, Profile(cell_breaks=True))
     assert rows[0] == "| Row | Bits | Field |"
     assert rows[-1] == "| 1 | 15 | v |"
+
+
+def test_a_ruler_with_a_two_column_zero_and_a_trailing_empty_cell_is_still_a_ruler() -> None:
+    # Microsoft's FSCC diagrams: the ruler's first cell spans two columns and the row ends in an empty cell.
+    cells = _ruler_cells(16)
+    html = (
+        "<table><tr><td colspan=2>0" + "".join(f"<td>{c}" for c in cells[1:]) + "<td></tr>"
+        "<tr><td colspan=16>whole</tr></table>"
+    )
+    rows = _profiled(html, Profile())
+    assert rows[0] == "| Row | Bits | Field |"
+    assert rows[-1] == "| 1 | 0-15 | whole |"
