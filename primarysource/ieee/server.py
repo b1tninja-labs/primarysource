@@ -31,8 +31,8 @@ POSIX_INSTRUCTIONS = (
 )
 IEEE802_INSTRUCTIONS = (
     "IEEE 802 standards from PDFs the user obtained through the IEEE GET Program and imported. "
-    "ieee802_outline('802.1Q-2022') lists clauses as refs ('802.1Q-2022§5.4') with their PDF pages. Reading "
-    "clause text is not built yet."
+    "ieee802_outline('802.1Q-2022') lists clauses as refs ('802.1Q-2022§5.4') with their PDF pages; "
+    "ieee802_read('802.1Q-2022§5.4') reads a clause's sentences ('...¶3' from the 3rd)."
 )
 
 
@@ -83,6 +83,12 @@ def ieee802_outline(designation: str) -> str:
     return ieee802.outline(designation)
 
 
+def ieee802_read(ref: str, max_tokens: int = 2000) -> str:
+    """Read an imported 802 clause by ref, cut at sentence boundaries within max_tokens. A 'next: <ref>' footer
+    line is the ref that reads on. ref: '802.1Q-2022§5.4' | '802.1Q-2022§5.4¶3' (from its 3rd sentence)."""
+    return ieee802.read(ref, max_tokens=max_tokens)
+
+
 def _server(name: str, instructions: str, tools: list[Callable[..., str]]) -> Any:
     server = MCPServer(name, version=__version__, instructions=instructions)
     add_tools(server, tools, annotations=READ_ONLY)
@@ -94,4 +100,4 @@ posix_server = _server(
     POSIX_INSTRUCTIONS,
     [posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info],
 )
-ieee802_server = _server("primarysource-ieee802", IEEE802_INSTRUCTIONS, [ieee802_outline])
+ieee802_server = _server("primarysource-ieee802", IEEE802_INSTRUCTIONS, [ieee802_outline, ieee802_read])

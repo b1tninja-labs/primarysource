@@ -176,3 +176,53 @@ def test_the_command_line_reports_a_refusal(tmp_path: Path, capsys: pytest.Captu
     assert importer.main(["posix", str(tmp_path / "missing.tgz")]) == 1
     assert "no file at" in capsys.readouterr().err
     assert importer.main([]) == 2
+
+
+# --- reading an imported 802 clause -------------------------------------------------------------------------------
+
+
+def _imported_standard(tmp_path: Path) -> Path:
+    pytest.importorskip("pypdf")
+    from pdffixture import standard
+
+    pdf = tmp_path / "invented.pdf"
+    pdf.write_bytes(standard()[0])
+    import_pdf(pdf, "802.1Q-2022", home=tmp_path)
+    return tmp_path
+
+
+def test_a_clause_reads_as_numbered_sentences_with_the_fixed_footer(tmp_path: Path) -> None:
+    from primarysource.ieee import ieee802
+
+    home = _imported_standard(tmp_path)
+    text = ieee802.read("802.1Q-2022§1", home=home)
+    assert text.startswith("The widget protocol defines gaskets.\nIt applies to sprockets.")
+    assert "unit: sentence" in text and "span: " in text and "cite: " in text and "Scope" in text
+    assert "next:" not in text
+    second = ieee802.read("802.1Q-2022§1¶2", home=home)
+    assert second.startswith("It applies to sprockets.") and "¶2" in second
+    assert ieee802.read("802.1Q-2022§A", home=home).startswith("The registry lists flanges.")
+
+
+def test_a_small_budget_pages_a_clause_and_next_continues_it(tmp_path: Path) -> None:
+    from primarysource.ieee import ieee802
+
+    home = _imported_standard(tmp_path)
+    page = ieee802.read("802.1Q-2022§1", max_tokens=1, home=home)
+    assert "next: 802.1Q-2022§1¶2" in page
+    assert "It applies" not in page.split("\n\n")[0]
+
+
+def test_an_absent_clause_or_sentence_is_refused_naming_the_remedy(tmp_path: Path) -> None:
+    from primarysource.ieee import ieee802
+
+    home = _imported_standard(tmp_path)
+    with pytest.raises(LibError, match="no clause 9.9") as caught:
+        ieee802.read("802.1Q-2022§9.9", home=home)
+    assert "ieee802_outline" in caught.value.hint
+    with pytest.raises(LibError, match="the span has"):
+        ieee802.read("802.1Q-2022§1¶50", home=home)
+    with pytest.raises(LibError, match="needs a standard and a section"):
+        ieee802.read("802.1Q-2022", home=home)
+    with pytest.raises(LibError, match="is not imported"):
+        ieee802.read("802.3-2022§1", home=home)
