@@ -228,6 +228,11 @@ def _oid_numeric(arcs_text: str) -> str | None:
     return ".".join(numbers) if numbers else None
 
 
+def oid_numeric(arcs_text: str) -> str | None:
+    """The dotted numeric form of a braced object identifier value (`{joint-iso-itu-t x(1) 2}`), or None."""
+    return _oid_numeric(arcs_text) if arcs_text.strip()[:1] == "{" else None
+
+
 def _classify(left: list[Token], right: list[Token]) -> tuple[str, bool]:
     name = left[0].text
     # `Name {A, B} ::=` is a parameterised definition; `Name CLASS-NAME ::=` is an object set.

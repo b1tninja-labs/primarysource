@@ -320,6 +320,13 @@ def cmd_errata(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_formal(args: argparse.Namespace) -> int:
+    """`primarysource itu formal list | read | imports | import | enumerate`: the ASN.1 formal descriptions."""
+    from . import formal
+
+    return formal.main(args.words, prog="primarysource itu formal")
+
+
 def cmd_mcp(_args: argparse.Namespace) -> int:
     from . import mcp
 
@@ -437,6 +444,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     cshow = add_catalog("show", cmd_catalog_show, "every component of one recommendation, with formats")
     cshow.add_argument("rec", help="for example X.509")
+
+    formal = add(
+        "formal",
+        cmd_formal,
+        "ASN.1 formal descriptions: list, read, imports (resolve IMPORTS), import and enumerate (network)",
+    )
+    formal.add_argument("words", nargs=argparse.REMAINDER, help="list | read REF | imports REF [--symbol S] | ...")
 
     add("mcp", cmd_mcp, "serve the MCP tools over stdio (needs the mcp extra)")
     return parser
