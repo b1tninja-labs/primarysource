@@ -26,6 +26,10 @@ SEARCH_WINDOW = 500
 WEIGHTS = {"draft": 0.8, "retired": 0.5}
 """Rank factors by `catalogue.kind`: a Recommendation or Note is what to cite, a draft may change, and a retired or
 superseded document is no longer recommended. Equal text in two documents lists the more authoritative first."""
+SUPERSEDED_LEVEL = 0.9
+"""Factor for a document whose series has a higher level that is also a Recommendation or Note and is imported: of two
+equal texts, the newer level is listed first. A draft level does not count, so `webauthn-3` is not demoted by
+`webauthn-4`."""
 UNIT = "block"
 LICENCE = "https://www.w3.org/copyright/document-license/"
 
@@ -47,6 +51,27 @@ def _catalogue(home: Path) -> dict[str, cat.Entry]:
         return {e.shortname: e for e in cat.read(home / store.CATALOGUE_FILE)}
     except LibError:
         return {}
+
+
+def _level(text: str) -> tuple[int, ...]:
+    digits = text.split(".")
+    return tuple(int(d) for d in digits) if all(d.isdigit() for d in digits) else ()
+
+
+def _older_levels(entries: dict[str, cat.Entry], record: dict[str, Any]) -> set[str]:
+    """The imported documents that have a higher stable level, in the same series, also imported."""
+    newest: dict[str, tuple[int, ...]] = {}
+    for name, entry in entries.items():
+        level = _level(entry.series_version)
+        if name in record and level and cat.kind(entry.status) == "stable" and level > newest.get(entry.series, ()):
+            newest[entry.series] = level
+    return {
+        name
+        for name, entry in entries.items()
+        if name in record
+        and _level(entry.series_version)
+        and _level(entry.series_version) < newest.get(entry.series, ())
+    }
 
 
 def _not_imported(name: str, home: Path, documents: dict[str, Any]) -> LibError:
@@ -235,11 +260,14 @@ def search(
         entry = record.get(shortname)
         return str(entry["versions"][store.newest(entry)].get("status", "")) if entry else ""
 
+    older = _older_levels(_catalogue(home), record)
     ranking = index.Ranking(
         doc_title=RANKING.doc_title,
         title=RANKING.title,
         body=RANKING.body,
-        adjust=lambda hit, _query: WEIGHTS.get(cat.kind(state(hit.doc_id)), 1.0),
+        adjust=lambda hit, _query: (
+            WEIGHTS.get(cat.kind(state(hit.doc_id)), 1.0) * (SUPERSEDED_LEVEL if hit.doc_id in older else 1.0)
+        ),
     )
     try:
         conn = index.open_read(home / store.INDEX_FILE, rebuild_command=store.REBUILD)

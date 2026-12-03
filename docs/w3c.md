@@ -95,7 +95,7 @@ each introduced by a `§<number> <title>` line; `¶n` counts blocks in that span
 alignment as written, which the tests pin with invented IDL and CDDL and the real corpus check confirmed on WebAuthn's
 CDDL (`§6.5.4`) and WebIDL (`§5.4.7`).
 
-**Search ranking.** BM25 over section title and body, then a status factor: a draft's score is multiplied by 0.8 and a retired or superseded document's by 0.5, so equal text lists a Recommendation first. Measured 2026-12-02 on the full corpus (165,136 sections, a 709 MB index): 0.3 to 0.5 s per search from a cold CLI start. The factors are judgement, not measured against relevance judgements.
+**Search ranking.** BM25 over section title and body, then a status factor: a draft's score is multiplied by 0.8 and a retired or superseded document's by 0.5, so equal text lists a Recommendation first. A document with a higher level in its series that is also a Recommendation or Note, and imported, is multiplied by 0.9, so `webauthn-3` lists before `webauthn-1` and `webauthn-2`; a draft level does not demote the one below it, and levels 1 and 2 still tie. Measured 2026-12-02 on the full corpus (165,136 sections, a 709 MB index): 0.3 to 0.5 s per search from a cold CLI start. The factors are judgement, not measured against relevance judgements.
 
 **Refs.** `w3c:<doc>[@YYYYMMDD][§<number-or-anchor> | #<anchor>][¶n]`. An id or anchor with a space, `%`, `#`, `§`, `¶`,
 `:` or `@` is percent-encoded. `next:` is a ref with the date pinned.

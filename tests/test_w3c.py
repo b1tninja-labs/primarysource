@@ -737,3 +737,22 @@ def test_an_anchor_just_before_a_heading_and_an_icon_inside_it_are_handled() -> 
         ("1.1", "two", "Next"),
         ("2", "own", "Own id"),
     ]
+
+
+def test_only_a_level_below_an_imported_stable_level_is_ranked_down() -> None:
+    def entry(name: str, level: str, status: str) -> catalogue.Entry:
+        return catalogue.Entry(name, name, "gizmo", level, "20260101", status, status)
+
+    entries = {
+        e.shortname: e
+        for e in (
+            entry("gizmo-1", "1", "recommendation"),
+            entry("gizmo-2", "2", "recommendation"),
+            entry("gizmo-3", "3", "working-draft"),
+            entry("gizmo-4", "4", "recommendation"),
+        )
+    }
+    record: dict[str, Any] = {"gizmo-1": {}, "gizmo-2": {}, "gizmo-3": {}}
+    assert library._older_levels(entries, record) == {"gizmo-1"}
+    assert library._older_levels(entries, {"gizmo-1": {}, "gizmo-4": {}}) == {"gizmo-1"}
+    assert library._older_levels(entries, {"gizmo-3": {}}) == set()
