@@ -37,7 +37,10 @@ from primarysource.openspecs.site import (
     toc_of,
 )
 from primarysource.readers.html import Document as HtmlDocument
-from primarysource.readers.html import Heading, convert, to_plain
+from primarysource.readers.html import Heading, Profile, convert, to_plain
+
+PROFILE = Profile(headerless_tables=True)
+"""Microsoft Learn writes every real table header as `<th>`; a table without one has no header row."""
 
 MAX_HTML_BYTES = 8 * 1024 * 1024
 MAX_TOCS = 5_000
@@ -359,7 +362,7 @@ def _sync_supplement(
 
 def _chapters(item: Supplement, html: bytes) -> list[tuple[Page, list[str]]]:
     """One catalog page per chapter heading. A page with no headings stays one section."""
-    converted = convert(html.decode("utf-8", errors="replace"), item.url)
+    converted = convert(html.decode("utf-8", errors="replace"), item.url, PROFILE)
     parts = _chapter_parts(converted, item.title)
     used: set[str] = set()
     chapters: list[tuple[Page, list[str]]] = []
@@ -566,7 +569,7 @@ def _stored(path: Path, url: str) -> bool:
 
 def _write_page(path: Path, page: Page, html: bytes) -> None:
     text = html.decode("utf-8", errors="replace")
-    converted = convert(text, page.url)
+    converted = convert(text, page.url, PROFILE)
     blocks = strip_chrome([to_plain(block) for block in converted.blocks], page.title)
     record = {**page.as_dict(), "sha256": sha256(html), "blocks": blocks}
     atomic_write(path, (json.dumps(record) + "\n").encode())

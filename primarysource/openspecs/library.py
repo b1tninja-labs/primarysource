@@ -144,6 +144,12 @@ def cite(ref: str, home: Path | None = None) -> str:
     if para is None:
         para = _first_body(page, blocks)
         if para is None:
+            child = _first_child(home, page)
+            if child is not None:
+                raise LibError(
+                    f"{_ref(page)} is a container: it has a heading and sections below it, but no text of its own",
+                    f"cite its first section, {_ref(child)}, or run: primarysource openspecs outline {page.doc}",
+                )
             raise LibError(
                 f"{_ref(page)} has no body paragraph to cite",
                 f"cite a section with text, or see {_ref(page)}¶1 if it has blocks"
@@ -155,6 +161,18 @@ def cite(ref: str, home: Path | None = None) -> str:
     text = blocks[para - 1]
     named = f"{_ref(page)}¶{para}"
     return render(text, {"cite": named, "unit": "block", "span": span_hash(text)})
+
+
+def _first_child(home: Path, page: Page) -> Page | None:
+    """The first page directly below this one in the catalog's table-of-contents order, if there is one."""
+    seen = False
+    for other in load_catalog(home):
+        if other.doc != page.doc:
+            continue
+        if seen:
+            return other if other.depth > page.depth else None
+        seen = other.section == page.section
+    return None
 
 
 def _first_body(page: Page, blocks: Sequence[str]) -> int | None:

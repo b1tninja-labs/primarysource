@@ -95,5 +95,16 @@ row per field, which states the width that the markers only imply:
 inclusive range, or one number for a single bit, so the width is range end - start + 1. A cell with no text is `-`.
 A ruler that is not at the top, or that has spans of its own, is not recognised and the table keeps the marker form.
 
+The rule applies to a table with no spans as well (a 16- or 32-cell ruler over a row of one-bit flags has none). It is
+checked on the first row only, whether its cells are `<td>` or `<th>`, and needs a second row. Spaces inside a cell,
+non-breaking ones included, are ignored. A first row that has a leading label cell, skips a number or starts above 0
+is not a ruler. The cost: a real table whose header is the numbers 0 to 7 or more, in order, over data rows is read
+as a bit diagram; no such table has been seen.
+
+**Tables with no header row.** Learn writes every real header as `<th>`. The Open Specifications converter
+(`sync.PROFILE`, `headerless_tables`) therefore gives a table with no `<th>` an empty header row, `|  |  |`, so the first
+data row stays data instead of being promoted. A table with any `<th>` is unchanged, and the generic profile keeps its
+old behaviour, because elsewhere a `<td>` first row is often a header in all but name.
+
 Pages stored before this change keep their old blocks. `sync` does not download a page it already holds, so to
 convert a document again, delete its `pages/<DOC>` folder and run `sync --only <DOC>`.
