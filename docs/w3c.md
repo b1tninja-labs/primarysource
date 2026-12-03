@@ -184,7 +184,41 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   1,496 sections, 6,213,952 characters, read to its last section ("Intellectual property rights") and 0 MDN boxes left
   (the first run, at the old 4,000,000 character ceiling, would have cut it); search for "MutationObserver mutation
   records" lists `dom§4.3.1` first, and "popover attribute light dismiss" lists `html§6.12.2`.
-- Not verified: the wording of any document but WebAuthn and CSS2 (structure was sampled, not text); pages that hit the converter's 4,000,000 character ceiling (none was reported, which is not proof).
+- Four read-only audits by separate reviewers, 2026-12-03, each on its own slice, checking against the live pages
+  before calling a defect ours:
+  - 30 documents from before 2005 (89 sections read, 7 live pages fetched), 30 documents from 2015 on (about 95
+    sections, 8 live pages), about 85 searches, reads and cites as a WebAuthn implementer would run them, and the 76
+    documents read through the windows-1252 fallback (all fetched).
+  - **Fixed** (`tests/test_w3c.py`): a syntax box written `<p><code>line<br>line</code></p>` (XSLT 1.1, VML) lost its
+    line breaks; the Previous/Next/Top table of a multi-page specification stayed inside every section; a `<pre>`
+    that starts and ends with a line break kept blank first and last lines; ReSpec's "WebIDL" label was glued to the
+    first line of an interface and the `↵` backlink was left after issues; an algorithm step or long definition whose
+    `<dt id>` is a whole sentence became a section with that sentence as its title (now a title of 90 characters at
+    most, the sentence as the first block); bibliography entries (`biblio-`, `bib-`) outranked the document they cite;
+    an unknown `--status` was answered "no matches" (now the valid slugs are listed); an unknown name printed all 1,700
+    imported names (now a count and close matches), and `7.1` as a document is explained; `html-markup` and a dated
+    ref to a living standard no longer end in a `run: sync` that cannot apply; `docs` and `outline` show a living
+    standard's fetch date, not W3C's date for the Recommendation.
+  - **Not a defect of ours**: `Beno&Atilde;&reg;t` and similar are in W3C's own source; U+FFFD in `css-syntax-3` and
+    `international-specs` is the text discussing it. No document is misread by the windows-1252 fallback (66 declare
+    ISO-8859-1, 7 UTF-8 falsely, none Shift_JIS or similar), and reading the declared charset would make five worse,
+    because Python's `iso-8859-1` turns bytes 0x80 to 0x9F into control characters.
+  - **Left as they are**, with the reason: the core reader does not expand a `rowspan` (a cell shifts left in
+    `css-text-4` 6.3.1), drops a `<br>` inside a table cell (`vocab-ssn-2017`), writes a link inside a code span as
+    literal Markdown (`IndexedDB-3`), and puts a `[image]` placeholder (or its alt text) in the text, several together
+    when images are adjacent; a ReSpec tabbed example whose Turtle tab is bare text in a `<div>` (`shacl12-sparql`)
+    and a stray line break in one `<pre>` grammar (`sparql12-update` 3.1.3) read wrongly. These live in the shared
+    reader and a fix would change every collection that uses it. Title blocks ("This version / Editors /
+    copyright") and "Status of this document" stay as sections, as does the page's own licence notice.
+  - **Judgement, not defects**: a draft is demoted by 0.8, so CSP2 can list above CSP3 for a query about a header both
+    define, and `secure-contexts` (a Candidate Recommendation Draft) lists below documents that repeat its terms;
+    words joined by dots (`crypto.subtle.digest`) are searched as a phrase, so a section that writes
+    `SubtleCrypto.digest()` does not match; and a `read` cut by `--max-tokens` cites the whole section on its first
+    page while its `span:` hash covers only the part read (the paging is the core's, `primarysource/cursor.py`).
+- Re-fetched in full after those fixes (2026-12-02): 1,722 documents imported, 166,855 sections indexed, 5,000 of them
+  with no anchor, and 40 documents with no anchor in any section. One document was refused on purpose (`html-markup`).
+- Not verified: the wording of documents beyond WebAuthn, CSS2 and the 60 that the audits above sampled (structure was
+  sampled for all, text only for those); pages that hit the converter's 4,000,000 character ceiling (none was reported, which is not proof).
 
 ## 5. Not covered
 
