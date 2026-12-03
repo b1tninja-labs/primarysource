@@ -316,3 +316,59 @@ def test_defaulted_sits_between_relaxed_and_warning_in_the_footer_order() -> Non
 def test_errata_says_defaulted_only_when_no_recommendation_was_named(server: Any) -> None:
     assert _footer(_text(server, "itu_errata")).get("defaulted") == "true"
     assert "defaulted" not in _footer(_text(server, "itu_errata", rec="T.0"))
+
+
+def test_search_is_budgeted_and_next_resumes_where_it_stopped(server: Any) -> None:
+    whole = _text(server, "itu_search", query="gadget", edition="T.0", limit=10, max_tokens=5000)
+    assert "next" not in _footer(whole)
+    refs = [line.split("  ")[0] for line in whole.splitlines() if line.startswith("T.0§")]
+    assert len(refs) >= 3
+
+    seen: list[str] = []
+    for start in range(len(refs) + 1):
+        page = _text(server, "itu_search", query="gadget", edition="T.0", limit=10, start=start, max_tokens=1)
+        seen += [line.split("  ")[0] for line in page.splitlines() if line.startswith("T.0§")]
+        nxt = _footer(page).get("next")
+        if nxt is None:
+            break
+        assert nxt == f"start={start + 1}", "a one-token budget keeps exactly one hit and says where the rest starts"
+    assert seen == refs, "paging by budget loses and repeats nothing"
+
+
+def test_grep_says_defaulted_only_when_it_chose_the_edition(server: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from primarysource.itu import mcp
+
+    monkeypatch.setattr(mcp, "DEFAULT_EDITION", "T.0")
+    assert _footer(_text(server, "itu_grep", pattern="gadget")).get("defaulted") == "true"
+    assert "defaulted" not in _footer(_text(server, "itu_grep", pattern="gadget", edition="T.0"))
+
+
+# --- ia.compare_editions (the tool, over two invented editions) --------------------------------------------------
+
+
+def test_compare_tool_reports_changed_sentences_and_cuts_at_its_budget(
+    server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    later = [
+        "1.1 Widgets are counted whole. A gadget may be skipped; see clause 1.2 and Rec. ITU-T T.9 for more.\n"
+        "1.2 Gadgets are ordered by size. They should be sorted before widgets, as in clause 1.1 and RFC 9999. "
+        "A brand new closing sentence is added here with several words.\n"
+        "1.3 Painting rules. Gadget number 1 shall be painted blue.\n"
+    ]
+    monkeypatch.setattr(text, "pages", lambda _path: later)
+    index.build(LATER)
+    both = {"edition_a": "T.0", "edition_b": "T.0#1111-11"}
+
+    same = _text(server, "itu_compare", number="1.1", **both)
+    assert "identical" in same and "defaulted" not in _footer(same)
+
+    changed = _text(server, "itu_compare", number="1.2", **both)
+    assert "- [¶1] Gadgets are ordered by colour." in changed
+    assert "+ [¶1] Gadgets are ordered by size." in changed
+    assert "+ [¶3] A brand new closing sentence" in changed
+
+    cut = _text(server, "itu_compare", number="1.3", max_tokens=1, **both)
+    assert "removed" in _footer(cut)["warning"], "a tiny budget says how many sentences it left out"
+
+    missing = _text(server, "itu_compare", number="1.4", **both)
+    assert "not in T.0#1111-11" in missing
