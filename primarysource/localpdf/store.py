@@ -77,6 +77,8 @@ def _import_data(
     environ: Mapping[str, str] | None,
     reindex: bool,
     ocr: bool = False,
+    ocr_engine: str = "tesseract",
+    ocr_model: str = "",
 ) -> ImportResult:
     from primarysource.readers import pdf
 
@@ -90,6 +92,8 @@ def _import_data(
         page_title=spec.page_title,
         front_matter=spec.front_matter,
         ocr=ocr,
+        ocr_engine=ocr_engine,
+        ocr_model=ocr_model,
     )
     if not any(str(section["text"]).strip() for section in extraction["sections"]):
         raise LibError(
@@ -167,12 +171,17 @@ def import_file(
     reindex: bool = True,
     environ: Mapping[str, str] | None = None,
     ocr: bool = False,
+    ocr_engine: str = "tesseract",
+    ocr_model: str = "",
 ) -> ImportResult:
     """Name, extract and record one PDF. Nothing is recorded unless it reads and can be cut into sections. With
-    `ocr`, a scanned PDF's page images are read by Tesseract (the `ocr` extra; see `readers/ocr.py`)."""
+    `ocr`, a scanned PDF's page images are read by `ocr_engine` (Tesseract, or an Ollama vision model named by
+    `ocr_model`; see `readers/ocr.py`)."""
     terms.require_accepted(spec.terms, home, f"the import of {path.name}", environ)
     data, digest = _read(path)
-    return _import_data(spec, home, path, data, _name(spec, path, digest), digest, environ, reindex, ocr)
+    return _import_data(
+        spec, home, path, data, _name(spec, path, digest), digest, environ, reindex, ocr, ocr_engine, ocr_model
+    )
 
 
 def _unchanged(entry: dict[str, Any] | None, path: Path) -> bool:
@@ -192,6 +201,8 @@ def import_folder(
     *,
     environ: Mapping[str, str] | None = None,
     ocr: bool = False,
+    ocr_engine: str = "tesseract",
+    ocr_model: str = "",
 ) -> tuple[list[ImportResult], list[tuple[str, str]]]:
     """Import every PDF directly in `folder` (default: the home) that is new or changed since its last import.
     Returns what was imported and what was skipped, with the reason. A file whose bytes are another present
@@ -236,7 +247,9 @@ def import_folder(
                     (path.name, f"{spec.name}:{found.doc} is already taken by another file with other bytes")
                 )
                 continue
-            done.append(_import_data(spec, home, path, data, found, digest, environ, False, ocr))
+            done.append(
+                _import_data(spec, home, path, data, found, digest, environ, False, ocr, ocr_engine, ocr_model)
+            )
         except LibError as exc:
             skipped.append((path.name, exc.message + (f"; {exc.hint}" if exc.hint else "")))
             continue

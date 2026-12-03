@@ -55,7 +55,7 @@ Two things at once:
 | Readers | planned | section 4 |
 | Segmenters | planned | usblib numbered-heading splitter, itulib bookmark walker, rfclib `txtseg`, zimlore HTML headings |
 | FTS5 index (BM25), schema version, read-only query open, write transaction, atomic rebuild | planned | rfclib `search.py`/`lexical.py`, itulib `fts_query` and relaxed matching, cvelib `store.py`. Read-only open: cvelib `store.py` (`mode=ro`, WAL, `busy_timeout`) and rfclib PR #1 (`open_db(read_only=True)`). Write transaction: rfclib PR #1 (`BEGIN IMMEDIATE` in `index_doc`, which fixed a chunk-id race between concurrent writers). Schema version: itulib's `SCHEMA` refuses a mismatched index; cvelib writes a version and never reads it; rfclib's migrations are ad hoc. Atomic rebuild exists nowhere |
-| Embeddings and hybrid ranking | **not in the core** (§5.7) | stays rfclib's own `[semantic]` extra (`embed.py`, `hybrid.py`) |
+| Embeddings and hybrid ranking | **opt-in sidecar** (§5.7): `vectors.py`, `[ollama]` | rfclib keeps its own `[semantic]` extra (`embed.py`, `hybrid.py`) |
 | Citation skeleton, status, subjects | planned | rfclib `cite.py`, `doc_relations`, `subjects.py`; nistlib `status.py` |
 | CLI | planned | |
 | MCP server, stdio and http from one switch | planned | rfclib PR #1: `rfclib mcp --transport http` (stateless streamable HTTP, JSON responses, `/mcp` on port 8765), `--host` with a DNS-rebinding allow-list for a non-loopback host, `/healthz`, `--read-only`. The lazy `MCPServer` import, exit 2 without the extra, and the stdio runner are nearly identical in itulib, zimlore and cvelib |
@@ -105,9 +105,12 @@ Backends give different text, so the backend name and version are part of an ind
 6. **Corpus placement**: RFC text may go in an image layer (terms the project quotes); NIST text may, for
    NIST-authored works with NIST's credit line, once nistlib records authorship; ITU, USB-IF and ZIM content go on
    volumes.
-7. **Keyword search only.** The core's index is FTS5 ranked by BM25, with column weights and a rank hook per
-   collection. The core has no embeddings or vector store, and no shared server depends on one. This was the
-   owner's instruction on 2026-11-12. rfclib's hybrid ranking stays rfclib's own optional extra, and its CI
+7. **Keyword search by default; vectors are an opt-in sidecar.** The core's index is FTS5 ranked by BM25, with
+   column weights and a rank hook per collection. The core has no embeddings or vector store, and no shared server
+   depends on one. This was the owner's instruction on 2026-11-12. On 2026-12-02 the owner asked for Ollama
+   embeddings "as an alternative or in support of" BM25: `primarysource/vectors.py` is a sidecar file beside an
+   index, behind the `[ollama]` extra, off unless built, and every failure falls back to the BM25 result.
+   rfclib's hybrid ranking stays rfclib's own optional extra, and its CI
    already checks that it degrades to keyword search without that extra.
 8. **One package, collections as optional extras** (owner's decision, 2026-11-12, chosen over one repository
    holding separate distributions). The libraries move into this package and stop being separate projects:
