@@ -278,3 +278,74 @@ def test_a_head_with_no_end_tag_ends_at_the_body() -> None:
 def test_a_head_with_neither_end_tag_nor_body_ends_at_the_first_content_element() -> None:
     page = "<!doctype html><html><head><title>T</title><link rel=canonical href=x><h2 id=a>One</h2><p>Text.</p>"
     assert convert(page, "x.html").blocks == ["## One", "Text."]
+
+
+# --- 4. colspan and rowspan ---------------------------------------------------------------------------------
+
+
+def _table(html: str) -> list[str]:
+    return next(b for b in blocks(html) if b.startswith("|")).split("\n")
+
+
+def test_colspan_marks_the_covered_columns() -> None:
+    html = "<table><tr><th>a<th>b<th>c<tr><td colspan=2>wide<td>x<tr><td>y<td colspan=2>wider</table>"
+    assert _table(html) == [
+        "| a | b | c |",
+        "| --- | --- | --- |",
+        "| wide | < | x |",
+        "| y | wider | < |",
+    ]
+
+
+def test_rowspan_marks_the_covered_rows_and_shifts_the_next_cells() -> None:
+    html = "<table><tr><th>a<th>b<tr><td rowspan=2>tall<td>1<tr><td>2</table>"
+    assert _table(html) == ["| a | b |", "| --- | --- |", "| tall | 1 |", "| ^ | 2 |"]
+
+
+def test_a_cell_with_both_spans_and_a_literal_marker() -> None:
+    html = "<table><tr><th>a<th>b<th>c<tr><td colspan=2 rowspan=2>big<td><<tr><td>^</table>"
+    assert _table(html)[2:] == ["| big | < | \\< |", "| ^ | ^ | \\^ |"]
+
+
+def test_bad_span_values_are_ignored() -> None:
+    html = "<table><tr><th colspan=x>a<th colspan=0>b<tr><td rowspan=-1>1<td>2</table>"
+    assert _table(html) == ["| a | b |", "| --- | --- |", "| 1 | 2 |"]
+
+
+def test_a_table_without_spans_is_unchanged() -> None:
+    assert _table("<table><tr><th>a<th>b<tr><td>1</table>") == ["| a | b |", "| --- | --- |", "| 1 |  |"]
+
+
+def _ruler(n: int) -> str:
+    return "".join(f"<td>{i}</td>" for i in range(n))
+
+
+def test_a_bit_diagram_becomes_one_row_per_field() -> None:
+    html = (
+        f"<table><tr>{_ruler(8)}</tr>"
+        "<tr><td colspan=3>kind</td><td colspan=5>size</td></tr>"
+        "<tr><td colspan=4 rowspan=2>payload</td><td>f</td><td colspan=3></td></tr>"
+        "<tr><td colspan=4>tail</td></tr></table>"
+    )
+    assert _table(html) == [
+        "| Row | Bits | Field |",
+        "| --- | --- | --- |",
+        "| 1 | 0-2 | kind |",
+        "| 1 | 3-7 | size |",
+        "| 2-3 | 0-3 | payload |",
+        "| 2 | 4 | f |",
+        "| 2 | 5-7 | - |",
+        "| 3 | 4-7 | tail |",
+    ]
+
+
+def test_the_ruler_may_spell_tens_as_two_digits() -> None:
+    cells = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "1 0", "1"]
+    ruler = "".join(f"<td>{c}</td>" for c in cells)
+    rows = _table(f"<table><tr>{ruler}</tr><tr><td colspan=12>all</td></tr></table>")
+    assert rows[2:] == ["| 1 | 0-11 | all |"]
+
+
+def test_a_row_of_other_numbers_is_not_a_ruler() -> None:
+    cells = "".join(f"<td>{i + 1}</td>" for i in range(8))
+    assert _table(f"<table><tr>{cells}</tr><tr><td colspan=8>x</td></tr></table>")[0].startswith("| 1 | 2 |")

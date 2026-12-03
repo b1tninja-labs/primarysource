@@ -384,6 +384,9 @@ class _Builder(HTMLParser):
         self._pre_lang = ""
         self._table: list[list[str]] | None = None
         self._row: list[str] | None = None
+        self._table_spans: list[list[tuple[int, int]]] = []  # (colspan, rowspan) of each cell of `_table`
+        self._row_spans: list[tuple[int, int]] = []
+        self._cell_span = (1, 1)
         self._cell: list[str] | None = None
         self._cell_pre: list[str] | None = None  # a <pre> inside a table cell: see _finish_table
         self._cell_pres: list[tuple[str, str]] = []  # (language, code) of each <pre> met in the table's cells
@@ -631,6 +634,7 @@ class _Builder(HTMLParser):
             if self._row is None:
                 self._row = []  # `<td>` without `<tr>`: the row is implied
             self._cell = []
+            self._cell_span = (_span(attrs.get("colspan")), _span(attrs.get("rowspan")))
             if tag == "th":
                 self._header_row = True
         else:
@@ -646,6 +650,7 @@ class _Builder(HTMLParser):
             self._end_cell_pre()
         if self._row is not None:
             self._row.append("".join(self._cell))
+            self._row_spans.append(self._cell_span)
         self._cell = None
         self._cell_link = None
 
@@ -653,7 +658,9 @@ class _Builder(HTMLParser):
         self._close_cell()
         if self._row and self._table is not None:
             self._table.append(self._row)
+            self._table_spans.append(self._row_spans)
         self._row = None
+        self._row_spans = []
 
     def _end_cell_pre(self) -> None:
         if self._cell is None or self._cell_pre is None:
@@ -687,6 +694,7 @@ class _Builder(HTMLParser):
     def _finish_table(self) -> None:
         self._close_row()
         rows, self._table = self._table or [], None
+        spans, self._table_spans = self._table_spans, []
         pres, self._cell_pres = self._cell_pres, []
         self._cell = None
         self._row = None
@@ -694,6 +702,8 @@ class _Builder(HTMLParser):
             return
         if _is_box(rows):
             self._emit_box(rows, pres)
+        elif any(c > 1 or r > 1 for row in spans for c, r in row):
+            self._emit(_render_spanned([[_gfm_cell(cell, pres) for cell in row] for row in rows], spans))
         else:
             self._emit(_render_table([[_gfm_cell(cell, pres) for cell in row] for row in rows]))
 
@@ -919,6 +929,8 @@ class _Builder(HTMLParser):
         elif tag == "table":
             self._flush()
             self._table = []
+            self._table_spans = []
+            self._row_spans = []
             self._row = None
             self._nested = 0
             self._cell_pres = []
@@ -1179,6 +1191,92 @@ def _render_table(rows: list[list[str]]) -> str:
     padded = [row + [""] * (width - len(row)) for row in rows]
     lines = ["| " + " | ".join(padded[0]) + " |", "|" + "|".join(" --- " for _ in range(width)) + "|"]
     lines += ["| " + " | ".join(row) + " |" for row in padded[1:]]
+    return "\n".join(lines)
+
+
+MAX_SPAN = 256
+COLSPAN_MARK = "<"
+ROWSPAN_MARK = "^"
+
+
+def _span(value: str | None) -> int:
+    """A `colspan`/`rowspan` attribute: a positive integer, 1 when absent, malformed or 0 (`rowspan=0` means "to
+    the end of the group", which is not worth guessing), and capped so a page cannot ask for a million cells."""
+    return max(1, min(int(value), MAX_SPAN)) if value and value.strip().isdigit() else 1
+
+
+def _expand(rows: list[list[str]], spans: list[list[tuple[int, int]]]) -> list[list[tuple[str, int, int, int, int]]]:
+    """Lay the cells on the grid HTML gives them: every row gets the same number of slots. A slot is
+    (text, colspan, rowspan, dx, dy) where (dx, dy) is the offset from the cell's origin slot, so (0, 0) is the cell
+    itself and anything else is a continuation of it. Slots no cell covers (a short row) are (\"\", 0, 0, 0, 0)."""
+    grid: list[dict[int, tuple[str, int, int, int, int]]] = [{} for _ in rows]
+    for y, (row, row_spans) in enumerate(zip(rows, spans, strict=True)):
+        x = 0
+        for text, (cs, rs) in zip(row, row_spans, strict=True):
+            while x in grid[y]:
+                x += 1
+            for dy in range(min(rs, len(rows) - y)):
+                for dx in range(cs):
+                    grid[y + dy][x + dx] = (text, cs, rs, dx, dy)
+            x += cs
+    width = max((max(slots, default=-1) + 1 for slots in grid), default=0)
+    empty = ("", 0, 0, 0, 0)
+    return [[slots.get(x, empty) for x in range(width)] for slots in grid]
+
+
+def _ruler(cells: list[str]) -> bool:
+    """Is this row a bit ruler: at least 8 cells numbering the positions 0, 1, 2... Microsoft's diagrams print a
+    position in tens as the tens digit then the units digit ("1 0" for 10), and the positions after it as the
+    units digit alone, so a cell may be either spelling."""
+    if len(cells) < 8:
+        return False
+    for index, text in enumerate(cells):
+        digits = text.replace(" ", "")
+        if digits not in {str(index), str(index % 10)}:
+            return False
+    return True
+
+
+def _render_spanned(rows: list[list[str]], spans: list[list[tuple[int, int]]]) -> str:
+    """A table with `colspan` or `rowspan`, as a pipe table with one slot per column in every row. The cell's text
+    stays in its first slot (leftmost, topmost); every other slot it covers holds a marker, `<` for "same cell as the
+    slot to the left" and `^` for "same cell as the slot above". A cell that really says `<` or `^` is written with
+    a backslash. Repeating the text instead would cost tokens and look like several cells that happen to agree. A
+    table whose first row is a bit ruler is rendered by `_render_bits`."""
+    grid = _expand(rows, spans)
+    first = grid[0]
+    if len(grid) > 1 and all(slot[1:] == (1, 1, 0, 0) for slot in first) and _ruler([slot[0] for slot in first]):
+        return _render_bits(grid)
+
+    def slot_text(slot: tuple[str, int, int, int, int]) -> str:
+        text, _, _, dx, dy = slot
+        if dy:
+            return ROWSPAN_MARK
+        if dx:
+            return COLSPAN_MARK
+        return "\\" + text if text in {COLSPAN_MARK, ROWSPAN_MARK} else text
+
+    width = len(grid[0])
+    lines = ["| " + " | ".join(slot_text(slot) for slot in grid[0]) + " |"]
+    lines.append("|" + "|".join(" --- " for _ in range(width)) + "|")
+    lines += ["| " + " | ".join(slot_text(slot) for slot in row) + " |" for row in grid[1:]]
+    return "\n".join(lines)
+
+
+def _render_bits(grid: list[list[tuple[str, int, int, int, int]]]) -> str:
+    """A bit diagram: the ruler row is dropped and each field becomes one row, `| Row | Bits | Field |`, where Bits is
+    the inclusive bit range the field covers ("0-15", or "5" for one bit) and Row counts the diagram's lines from 1
+    ("2-3" for a field that spans two). A field wider than the ruler cannot be placed and keeps its slots as they are.
+    The ruler's width is the word size, so the ranges are positions in the word, whatever the cell widths."""
+    lines = ["| Row | Bits | Field |", "| --- | --- | --- |"]
+    for y, row in enumerate(grid[1:], start=1):
+        for x, (text, cs, rs, dx, dy) in enumerate(row):
+            if dx or dy or not cs:
+                continue
+            end = x + cs - 1
+            bits = str(x) if cs == 1 else f"{x}-{end}"
+            rows = str(y) if rs == 1 else f"{y}-{y + rs - 1}"
+            lines.append(f"| {rows} | {bits} | {text or '-'} |")
     return "\n".join(lines)
 
 
