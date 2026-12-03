@@ -383,14 +383,14 @@ def itu_outline(edition: str = "", prefix: str = "", depth: int = 0, start: int 
     return render("\n".join([head, *_rows(shown, _doc(item))]), {"next": next_start(more), "defaulted": defaulted})
 
 
-def itu_grep(pattern: str, edition: str = "X.690", start: int = 0, max_tokens: int = 1500) -> str:
+def itu_grep(pattern: str, edition: str = "", start: int = 0, max_tokens: int = 1500) -> str:
     """Regular expression (case-insensitive) over clause bodies, one pass, an excerpt around the first match of
     each clause, cut to a token budget. A 'next: start=N' footer means more clauses match: call again with start=N."""
-    item = _edition(edition)
+    item = _edition(edition or DEFAULT_EDITION)
     hits, more, state = index.grep_scan(item, pattern, start=start, max_tokens=max_tokens)
     doc = _doc(item)
     body = "\n".join(f"{doc}§{hit.number}\n    {hit.excerpt}" for hit in hits)
-    footer = {"next": next_start(more), "partial": state.note()}
+    footer = {"next": next_start(more), "partial": state.note(), "defaulted": _defaulted(not edition)}
     return render(body or f"no clause of {item.key} matches /{pattern}/", footer)
 
 
