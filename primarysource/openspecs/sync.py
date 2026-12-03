@@ -23,6 +23,7 @@ from primarysource.fetch import Fetcher
 from primarysource.fsutil import atomic_write, sha256
 from primarysource.index import index_document, open_write
 from primarysource.model import Document, Section, Unit
+from primarysource.openspecs.chrome import strip_chrome
 from primarysource.openspecs.site import (
     DOC_ID,
     HOSTS,
@@ -46,6 +47,7 @@ CHECKPOINT = "crawl.json"
 INDEX = "sections.sqlite"
 REBUILD = "primarysource openspecs index"
 FETCH = "primarysource openspecs fetch"
+SYNC = "primarysource openspecs sync"
 _ATTEMPTS = 5
 _TRANSIENT = ("forcibly closed", "timed out", "Timeout", "HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503")
 
@@ -77,6 +79,13 @@ class FetchResult:
     pages: int
     tocs: int
     missing: int
+
+
+@dataclass(frozen=True, slots=True)
+class CleanResult:
+    pages: int
+    changed: int
+    blocks: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +193,40 @@ def sync_pages(
     finally:
         conn.close()
     return results
+
+
+def clean_pages(home: Path, only: Sequence[str] | None = None) -> CleanResult:
+    """Strip Learn page furniture from the pages already stored. Nothing is downloaded; a rerun changes nothing.
+
+    Each page keeps its other fields, including the sha256 of the HTML it came from. The index is not touched:
+    `primarysource openspecs clean` rebuilds it afterwards.
+    """
+    wanted = _wanted(only)
+    root = home / "pages"
+    pages = changed = blocks = 0
+    if not root.is_dir():
+        raise LibError(f"no stored pages in {root}", action=SYNC)
+    for directory in sorted(root.iterdir()):
+        if not directory.is_dir() or (wanted is not None and directory.name not in wanted):
+            continue
+        for path in sorted(directory.glob("*.json")):
+            try:
+                stored = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            raw = stored.get("blocks") if isinstance(stored, dict) else None
+            if not isinstance(raw, list) or not all(isinstance(block, str) for block in raw):
+                continue
+            pages += 1
+            title = stored.get("title")
+            cleaned = strip_chrome(raw, title if isinstance(title, str) else "")
+            if len(cleaned) == len(raw):
+                continue
+            blocks += len(raw) - len(cleaned)
+            stored["blocks"] = cleaned
+            atomic_write(path, (json.dumps(stored) + "\n").encode())
+            changed += 1
+    return CleanResult(pages, changed, blocks)
 
 
 def load_catalog(home: Path) -> list[Page]:
@@ -323,7 +366,7 @@ def _chapters(item: Supplement, html: bytes) -> list[tuple[Page, list[str]]]:
     for title, depth, blocks in parts:
         section = section_id(title, used)
         used.add(section)
-        chapters.append((Page(item.doc, section, title, item.url, depth), blocks))
+        chapters.append((Page(item.doc, section, title, item.url, depth), strip_chrome(blocks, title)))
     return chapters
 
 
@@ -524,7 +567,7 @@ def _stored(path: Path, url: str) -> bool:
 def _write_page(path: Path, page: Page, html: bytes) -> None:
     text = html.decode("utf-8", errors="replace")
     converted = convert(text, page.url)
-    blocks = [to_plain(block) for block in converted.blocks]
+    blocks = strip_chrome([to_plain(block) for block in converted.blocks], page.title)
     record = {**page.as_dict(), "sha256": sha256(html), "blocks": blocks}
     atomic_write(path, (json.dumps(record) + "\n").encode())
 
