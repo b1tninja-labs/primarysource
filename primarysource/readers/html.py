@@ -23,7 +23,7 @@ import posixpath
 import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 SKIP_TAGS = frozenset(
     {"script", "style", "svg", "nav", "head", "template", "noscript", "button", "select", "iframe", "canvas"}
@@ -81,7 +81,7 @@ boundary, `\\x03` before a list item and `\\x02<n>\\x02` where the n-th `<pre>` 
 decides whether those become one flattened pipe-table cell or real blocks (see `_Builder._finish_table`)."""
 CELL_PRE = re.compile("\x02(\\d+)\x02")
 CELL_MARKS = re.compile("[\x01\x03]")
-CONTROL = re.compile("[\x01-\x03]")
+CONTROL = re.compile("[\x01-\x04]")
 LINE_CLASSES = frozenset({"line", "code-line", "token-line"})
 """Class tokens of the element a highlighter wraps around one source line inside a `<pre>` (Shiki and Chroma
 `span.line`, Prism `token-line`). Their end is a line break unless the text already ends with one."""
@@ -111,6 +111,12 @@ class Profile:
     - `plain_blockquote`: `<blockquote>` is indentation, not quotation, so its blocks get no `> ` mark. The Open
       Group wraps the body of every section in one.
     - `rules`: an `<hr>` becomes a `---` block. Off for POSIX, where every rule is page furniture.
+    - `scripts`: `<sup>` and `<sub>` keep their position as `^` and `_` (`2^32`, `x_1`; `x_{i+1}` when the text is
+      not a plain word). Without it the digits run into the base (`232`), which is a different number. A
+      footnote marker in a `<sup>` (`<1>`) stays as it is.
+    - `cell_breaks`: a `<br>`, a paragraph or a list item inside a table cell is kept as `<br>` between the parts
+      (a list item also gets `- `) instead of a space, so a multi-paragraph cell does not read as one run-on
+      sentence.
     """
 
     chrome_classes: frozenset[str] = frozenset()
@@ -118,6 +124,8 @@ class Profile:
     small_print_centre: bool = False
     plain_blockquote: bool = False
     rules: bool = True
+    scripts: bool = False
+    cell_breaks: bool = False
 
 
 GENERIC = Profile()
@@ -226,6 +234,10 @@ def resolve_href(base: str, href: str) -> tuple[str | None, str]:
     anchor = unquote(parts.fragment)
     if parts.scheme or parts.netloc:
         return None, anchor
+    if urlsplit(base).scheme:
+        # A page known by its URL (the openspecs pages): `posixpath` would fold `https://` into `https:/`.
+        joined = urljoin(base, parts.path) if parts.path else base
+        return urlsplit(joined)._replace(fragment="").geturl(), anchor
     target = unquote(parts.path)
     if not target:
         return base, anchor
@@ -401,6 +413,7 @@ class _Builder(HTMLParser):
         self._title: tuple[str, int] | None = None  # tag and depth of an open admonition-title
         self._glyph: int | None = None  # buffer index where an <a> inside a heading began
         self._header_row = False
+        self._scripts: list[tuple[list[str], int]] = []  # open <sup>/<sub> (Profile.scripts): sink, marker index
         self._code = 0
         self._link_mark: tuple[int, str] | None = None  # buffer index of the "[" and the target
         self._cell_link: tuple[int, str] | None = None
@@ -703,9 +716,15 @@ class _Builder(HTMLParser):
         if _is_box(rows):
             self._emit_box(rows, pres)
         elif any(c > 1 or r > 1 for row in spans for c, r in row):
-            self._emit(_render_spanned([[_gfm_cell(cell, pres) for cell in row] for row in rows], spans))
+            self._emit(
+                _render_spanned(
+                    [[_gfm_cell(cell, pres, self.profile.cell_breaks) for cell in row] for row in rows], spans
+                )
+            )
         else:
-            self._emit(_render_table([[_gfm_cell(cell, pres) for cell in row] for row in rows]))
+            self._emit(
+                _render_table([[_gfm_cell(cell, pres, self.profile.cell_breaks) for cell in row] for row in rows])
+            )
 
     def _emit_box(self, rows: list[list[str]], pres: list[tuple[str, str]]) -> None:
         """A layout table (see `_is_box`): its cells become ordinary blocks, in reading order."""
@@ -720,7 +739,7 @@ class _Builder(HTMLParser):
                             self._emit(_fenced(code, lang))
                             continue
                         bullet = "\x03" in piece
-                        text = re.sub(r"\s+", " ", CELL_MARKS.sub(" ", piece)).strip()
+                        text = re.sub(r"\s+", " ", CELL_MARKS.sub(" ", piece).replace("\x04", " ")).strip()
                         if text:
                             self._emit(indent + ("- " if bullet else "") + text)
 
@@ -772,7 +791,9 @@ class _Builder(HTMLParser):
             self._code_reset()
             self._pre_lang = self._language_for(attrs)
         elif tag == "br":
-            self._cell.append(" ")
+            self._cell.append("\x04" if self.profile.cell_breaks else " ")
+        elif tag in {"sup", "sub"} and self.profile.scripts:
+            self._script_open(self._cell, tag)
         elif tag == "code":
             self._cell.append("`")
         elif tag in CELL_BREAKS:
@@ -781,6 +802,24 @@ class _Builder(HTMLParser):
             self._cell_link = self._open_link(self._cell, attrs["href"])
         elif tag == "img":
             self._cell.append(self._image(attrs))
+
+    def _script_open(self, sink: list[str], tag: str) -> None:
+        sink.append("^" if tag == "sup" else "_")
+        self._scripts.append((sink, len(sink) - 1))
+
+    def _script_close(self, sink: list[str]) -> None:
+        """End of a `<sup>`/`<sub>`: braces round text that is not one word, no marker on a footnote number."""
+        if not self._scripts:
+            return
+        owner, index = self._scripts.pop()
+        if owner is not sink or index >= len(sink):
+            return
+        text = "".join(sink[index + 1 :]).strip()
+        if re.fullmatch(r"\[?<\d+>\]?", text):
+            del sink[index]
+        elif text and not re.fullmatch(r"[\w.]+", text):
+            sink.insert(index + 1, "{")
+            sink.append("}")
 
     def _image(self, attrs: dict[str, str]) -> str:
         self.dropped_images += 1
@@ -942,6 +981,8 @@ class _Builder(HTMLParser):
             self._table = None
         elif tag == "br":
             self._buf.append(" ")
+        elif tag in {"sup", "sub"} and self.profile.scripts:
+            self._script_open(self._buf, tag)
         elif tag == "hr":
             self._flush()
             if self.profile.rules:
@@ -1040,6 +1081,8 @@ class _Builder(HTMLParser):
                 return
             if tag == "code":
                 self._cell.append("`")
+            elif tag in {"sup", "sub"} and self.profile.scripts:
+                self._script_close(self._cell)
             elif tag == "a":
                 self._close_link(self._cell, self._cell_link)
                 self._cell_link = None
@@ -1089,6 +1132,8 @@ class _Builder(HTMLParser):
             self._flush()
             if not self.profile.plain_blockquote:
                 self._quote = max(0, self._quote - 1)
+        elif tag in {"sup", "sub"} and self.profile.scripts:
+            self._script_close(self._buf)
         elif tag == "code" and self._pre is None:
             self._code = max(0, self._code - 1)
             self._buf.append("`")
@@ -1152,7 +1197,7 @@ def _fenced(body: str, lang: str = "") -> str:
     return f"{fence}{lang}\n{body}\n{fence}"
 
 
-def _gfm_cell(raw: str, pres: list[tuple[str, str]]) -> str:
+def _gfm_cell(raw: str, pres: list[tuple[str, str]], breaks: bool = False) -> str:
     """One pipe-table cell from the marked-up text `_Builder` collected. A pipe table cell cannot hold a fence
     or a newline, so each `<pre>` in it becomes one code span with its lines joined by `<br>`."""
 
@@ -1160,6 +1205,15 @@ def _gfm_cell(raw: str, pres: list[tuple[str, str]]) -> str:
         code = pres[int(match.group(1))][1]
         return "`" + code.replace("`", "'").replace("\n", "<br>") + "`"
 
+    if breaks:
+        lines: list[str] = []
+        for part in CELL_PRE.sub(span, raw).split("\x01"):
+            bullet = part.startswith("\x03")
+            for number, line in enumerate(part.replace("\x03", "").split("\x04")):
+                line = re.sub(r"\s+", " ", line).strip()
+                if line:
+                    lines.append(("- " if bullet and not number else "") + line)
+        return "<br>".join(lines).replace("|", "\\|")
     text = CELL_MARKS.sub(" ", CELL_PRE.sub(span, raw))
     return re.sub(r"\s+", " ", text).strip().replace("|", "\\|")
 
@@ -1389,7 +1443,7 @@ def convert(html: str, base_path: str = "", profile: Profile = GENERIC) -> Docum
     )
 
 
-_LINK = re.compile(r"\[([^\]]{0,500})\]\([^)]{0,2000}\)")
+_LINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]{0,200}\]){0,500})\]\([^)]{0,2000}\)")
 """Bounded on both sides. Unbounded `[^]]*` made a run of `[` quadratic: each one scanned to the end of the line
 looking for a `]` (40,000 of them took 2.3 s, found in review, D3)."""
 
