@@ -47,5 +47,5 @@ def test_a_missing_engine_says_how_to_install_it(monkeypatch: MonkeyPatch) -> No
     data = make_pdf([["unused"]], [])
     with pytest.raises(LibError) as caught:
         pdf.extract(data, numbered=True, ocr=True)
-    assert "primarysource[ocr]" in caught.value.hint
+    assert "primarysource[ocr]" in caught.value.action
     assert "Tesseract" in caught.value.hint

@@ -537,7 +537,7 @@ def test_stubs_and_index_make_metadata_searchable_without_any_text(tmp_path: Pat
 def test_a_missing_index_is_an_error_naming_the_command(tmp_path: Path) -> None:
     with pytest.raises(LibError) as error:
         CatalogStore(tmp_path / "w").search("x")
-    assert "index" in error.value.hint
+    assert "index" in error.value.action
 
 
 def test_stubs_are_refused_inside_a_repository(tmp_path: Path) -> None:
