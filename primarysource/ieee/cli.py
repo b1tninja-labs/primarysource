@@ -52,6 +52,9 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     imp.add_argument("pdf")
     imp.add_argument("designation")
     commands.add_parser("outline", help="clauses from the PDF's bookmarks").add_argument("designation")
+    read = commands.add_parser("read", help="a clause's sentences, e.g. 802.1Q-2022§5.4 or 802.1Q-2022§5.4¶3")
+    read.add_argument("ref")
+    read.add_argument("--max-tokens", type=int, default=2000)
     return parser
 
 
@@ -88,6 +91,8 @@ def ieee802_main(argv: Sequence[str]) -> int:
     try:
         if args.command == "import":
             return importer.main(["ieee802", args.pdf, args.designation])
+        if args.command == "read":
+            return _run(ieee802.read(args.ref, max_tokens=args.max_tokens))
         return _run(ieee802.outline(args.designation))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)

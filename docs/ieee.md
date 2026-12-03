@@ -166,7 +166,7 @@ The HTML has real paragraphs, but it also has lists, tables and code, so block i
   `802.1AB-2016`, `802.15.4-2020` and `802.3bz-2016`.
 - `§` is a dotted clause or annex: `5.4`, `A.1`.
 - **Unit: sentence.** `¶n` is the nth sentence of the clause's extracted text, because a PDF yields sentences,
-  not paragraphs. Clause reading is not built yet (section 7).
+  not paragraphs. A clause's span is its own text up to the next bookmark; read a subclause by its own ref.
 
 ## 6. Reading
 
@@ -189,10 +189,11 @@ The HTML has real paragraphs, but it also has lists, tables and code, so block i
   - `posix_pages(volume)`: page ids.
   - A citation reads `IEEE Std 1003.1-2024 (The Open Group Base Specifications Issue 8), XSH open, DESCRIPTION ¶2`.
 - **ieee802**: `ieee802_outline(designation)`: the clauses from the PDF's bookmarks, as refs with their pages.
-- **Search**: see `posix_search` above. ieee802 has no clause text yet, so nothing to search.
+  `ieee802_read(ref, max_tokens)`: a clause's sentences, paged like `posix_read` (`next:` is the ref that reads on).
+- **Search**: see `posix_search` above. ieee802 has no search index; `ieee802_read` is the way in.
 
 The same functions run from the command line as `primarysource posix outline|read|search|index|grep|pages` and
-`primarysource ieee802 outline`.
+`primarysource ieee802 outline|read`.
 
 ## 7. Limits and measurements
 
