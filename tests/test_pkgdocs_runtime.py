@@ -306,8 +306,9 @@ def test_store_refuses_a_commit_that_is_not_hex_and_find_reports_ambiguity(tmp_p
 
 
 def test_the_index_refuses_a_missing_file_and_a_different_schema(tmp_path: Path) -> None:
-    with pytest.raises(LibError, match="no search index"):
+    with pytest.raises(LibError, match="no index at") as missing:
         index.search(tmp_path / "gone.sqlite", "x")
+    assert missing.value.action == "import the edition again"
     path = tmp_path / "i.sqlite"
     doc = Doc("d", "D", Unit.BLOCK, (Sec("1", "S", 1, "s", ("hello world",)),))
     assert index.build(path, [doc]) == 1
@@ -315,11 +316,13 @@ def test_the_index_refuses_a_missing_file_and_a_different_schema(tmp_path: Path)
     assert [(h.doc, h.section) for h in hits] == [("d", "1")] and not relaxed
     with sqlite3.connect(path) as db:
         db.execute("PRAGMA user_version = 99")
-    with pytest.raises(LibError, match="different schema version"):
+    with pytest.raises(LibError, match="schema version 99") as older:
         index.search(path, "hello")
+    assert older.value.action == "import the edition again"
     path.write_bytes(b"this is not a database" * 100)
-    with pytest.raises(LibError, match="unreadable"):
+    with pytest.raises(LibError, match="not a readable index") as broken:
         index.search(path, "hello")
+    assert broken.value.action == "import the edition again"
 
 
 def test_other_commits_are_listed_by_status_and_not_hidden(tmp_path: Path) -> None:

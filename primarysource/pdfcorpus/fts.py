@@ -93,10 +93,7 @@ def open_index(corpus: Corpus) -> sqlite3.Connection:
     action = corpus.index_command
     if not path.is_file():
         raise CorpusError(f"no search index at {path}: the corpus has not been indexed", action=action)
-    try:
-        conn = index.open_read(path, rebuild_command=action)
-    except LibError as error:
-        raise CorpusError(error.message, action=action) from None
+    conn = index.open_read(path, rebuild_command=action)
     try:
         recorded = index.read_meta(conn).get(SOURCE_KEY)
     except sqlite3.DatabaseError as error:

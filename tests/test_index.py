@@ -546,3 +546,9 @@ def test_a_writer_opened_index_has_the_meta_table(tmp_path: Path) -> None:
         assert index.read_meta(conn) == {}
     finally:
         conn.close()
+
+
+def test_snippet_marks_wrap_a_matched_word_and_the_cut(filtered: sqlite3.Connection) -> None:
+    marked = Ranking(snippet_marks=("[", "]", " ... "))
+    assert "[lantern]" in index.search(filtered, "lantern", ranking=marked, doc_id="pkg/alpha").hits[0].snippet
+    assert "[" not in index.search(filtered, "lantern", doc_id="pkg/alpha").hits[0].snippet

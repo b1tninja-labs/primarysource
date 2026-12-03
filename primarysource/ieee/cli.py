@@ -6,7 +6,7 @@ primarysource posix info <name>
 primarysource posix outline <page>
 primarysource posix read <ref> [--max-tokens N]
 primarysource posix index
-primarysource posix search <query> [--limit N] [--start N]
+primarysource posix search <query> [--volume V] [--limit N] [--start N]
 primarysource posix grep <text> [--volume V] [--limit N] [--start N]
 primarysource ieee802 import <file.pdf> <designation>
 primarysource ieee802 outline <designation>
@@ -37,6 +37,7 @@ def _posix_parser() -> argparse.ArgumentParser:
     search.add_argument("query")
     search.add_argument("--limit", type=int, default=8)
     search.add_argument("--start", type=int, default=0)
+    search.add_argument("--volume")
     grep = commands.add_parser("grep", help="find blocks containing text")
     grep.add_argument("text")
     grep.add_argument("--volume")
@@ -76,7 +77,7 @@ def posix_main(argv: Sequence[str]) -> int:
         if args.command == "index":
             return _run(f"indexed {posix_index.build()} section(s) into {posix_index.index_path()}")
         if args.command == "search":
-            return _run(posix_index.search(args.query, limit=args.limit, start=args.start))
+            return _run(posix_index.search(args.query, limit=args.limit, start=args.start, volume=args.volume))
         return _run(posix.grep(args.text, volume=args.volume, limit=args.limit, start=args.start))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
