@@ -13,6 +13,7 @@ index whose top hit for "BOOLEAN" is a contents entry answers no question.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 # pypdf (the [itu] extra) is imported where a PDF is opened, not here: the collection and its server import
@@ -163,8 +164,13 @@ def _plausible_heading(flat: str, start: int, number: str) -> bool:
     return not before or before[-1] in ".:;)"
 
 
-_HEADING_TITLE = re.compile(r"^((?:\d{1,2}|[A-I])(?:\.\d{1,2})*)\s+(\S.*)$")
-_ANNEX_TITLE = re.compile(r"^Annex\s+([A-I])\b\s*[-\u2013\u2014:.]*\s*(.*)$")
+# Annex letters a bookmark may carry. The splitter's own heuristic stops at I (see CLAUSE_NUMBER), but a bookmark is
+# the document's own word that the annex exists, so it is trusted further: X.680 has annexes J, K and L. T and X are
+# left out because "T.125" and "X.690" are recommendations, and no annex runs that far. A letter past I needs a
+# dotted number ("J.1 Title") so that a bookmark such as "Z Title" is not read as an annex.
+ANNEX_LETTERS = "A-SU-WYZ"
+_HEADING_TITLE = re.compile(r"^((?:\d{1,2}|[A-I])(?:\.\d{1,2})*|[J-SU-WYZ](?:\.\d{1,2})+)\s+(\S.*)$")
+_ANNEX_TITLE = re.compile(rf"^Annex\s+([{ANNEX_LETTERS}])\b\s*[-\u2013\u2014:.]*\s*(.*)$")
 _TOC_LINE = re.compile(r"^\s*((?:\d{1,2}|[A-I])(?:\.\d{1,2})*)\s+(.*?)[\s.]*\.{3,}[\s.\d]*$")
 
 
@@ -336,8 +342,22 @@ def _is_annex_entry(
     return re.search(rf"Annex\s+{letter}\b", flat[floor:at]) is not None
 
 
+def _number_pattern(listed_numbers: Iterable[str]) -> re.Pattern[str]:
+    """CLAUSE_NUMBER widened to the annex letters past I that the document itself lists (bookmarks or an annex
+    heading found in the text). A letter nobody listed stays out, so "G.711" is still not an annex clause."""
+    extra = "".join(sorted({n[0] for n in listed_numbers if n[:1] > "I" and n[:1] in _ANNEX_SET}))
+    if not extra:
+        return CLAUSE_NUMBER
+    return re.compile(CLAUSE_NUMBER.pattern.replace("[A-I]", f"[A-I{extra}]"))
+
+
 def _paragraph_marks(
-    flat: str, number: str, start: int, stop: int, taken: frozenset[str] = frozenset()
+    flat: str,
+    number: str,
+    start: int,
+    stop: int,
+    taken: frozenset[str] = frozenset(),
+    pattern: re.Pattern[str] = CLAUSE_NUMBER,
 ) -> list[tuple[str, int, int]]:
     """Numbered paragraphs inside one heading's region, accepted only as successors of the previous one.
 
@@ -348,7 +368,7 @@ def _paragraph_marks(
     marks: list[tuple[str, int, int]] = []
     last = _key(number)
     floor = start
-    for match in CLAUSE_NUMBER.finditer(flat, start, stop):
+    for match in pattern.finditer(flat, start, stop):
         candidate = match.group(1)
         key = _key(candidate)
         if (
@@ -365,13 +385,53 @@ def _paragraph_marks(
     return marks
 
 
+_ANNEX_SET = frozenset("ABCDEFGHIJKLMNOPQRSUVWYZ")
+# "Annex C Samples (This annex does not form an integral part of this Recommendation.)": an annex's own heading as
+# printed. Both the label and the parenthesised notice have to be there, so a pointer ("in Annex C") never matches.
+_ANNEX_NOTICE = re.compile(
+    rf"(?<![\w.])(?i:annex)\s+([{ANNEX_LETTERS}])\b[\s\-\u2013\u2014:.]*([^()]{{0,100}}?)\s*(?=\(\s*(?i:this\s+annex)\b)"
+)
+_NOTICE_TITLE = re.compile(r"[\s\-\u2013\u2014:.]*([^()]{1,100}?)\s*(?=\(\s*(?i:this\s+annex)\b)")
+_TITLE_TRIM = " -\u2013\u2014:."
+
+
+def _with_annexes(flat: str, located: list[tuple[str, str, int, int]]) -> list[tuple[str, str, int, int]]:
+    """Add a heading for every annex whose own heading is printed but not bookmarked.
+
+    PDF bookmarks skip some annexes (X.681 A-E, X.691 C-E in the 02/2021 editions as measured), and the text of
+    such an annex used to merge into the end of the clause before it. The heading is recognised only as the label
+    plus its "(This annex ...)" notice, inside the region of a located heading, for a letter that is not already
+    a located heading. Paragraphs inside are still accepted only as strict successors, so nothing here lets a
+    pointer open a clause.
+    """
+    taken = {number for number, *_ in located}
+    out: list[tuple[str, str, int, int]] = []
+    for index, entry in enumerate(located):
+        out.append(entry)
+        region_end = located[index + 1][2] if index + 1 < len(located) else len(flat)
+        for match in _ANNEX_NOTICE.finditer(flat, entry[3], region_end):
+            letter = match.group(1).upper()
+            if letter in taken or _is_reference(flat, match.start()):
+                continue
+            taken.add(letter)
+            title = tidy(match.group(2)).strip(_TITLE_TRIM) or f"Annex {letter}"
+            out.append((letter, title, match.start(), match.end()))
+    return out
+
+
 def _clauses_from_headings(flat: str, listed: list[tuple[str, str]]) -> tuple[Clause, ...]:
-    located = _locate(flat, listed)
+    located = _with_annexes(flat, _locate(flat, listed))
     found: list[Clause] = []
     taken = frozenset(number for number, *_ in located)
+    pattern = _number_pattern(taken)
     for index, (number, title, _start, title_end) in enumerate(located):
         region_end = located[index + 1][2] if index + 1 < len(located) else len(flat)
-        marks = _paragraph_marks(flat, number, title_end, region_end, taken)
+        if number.isalpha() and title == f"Annex {number}":
+            # A bookmark that is only "Annex A": the title is the text between the label and the notice.
+            named = _NOTICE_TITLE.match(flat, title_end, region_end)
+            if named and tidy(named.group(1)).strip(_TITLE_TRIM):
+                title, title_end = tidy(named.group(1)).strip(_TITLE_TRIM), named.end()
+        marks = _paragraph_marks(flat, number, title_end, region_end, taken, pattern)
         first_stop = marks[0][1] if marks else region_end
         found.append(
             Clause(number=number, title=title, body=_body_after_title(flat, title_end, first_stop), heading=True)
@@ -382,6 +442,43 @@ def _clauses_from_headings(flat: str, listed: list[tuple[str, str]]) -> tuple[Cl
             if len(body) >= PARAGRAPH_MIN and not HISTORY_ROW.match(body):
                 found.append(Clause(number=candidate, title=first_sentence(body), body=body))
     return tuple(found)
+
+
+# A clause far longer than the others at its level probably swallowed text the splitter failed to separate. Both
+# conditions are needed: the floor keeps a short document's biggest clause from tripping it, the factor keeps a
+# document of uniformly long clauses quiet. Chosen, not measured (the corpus is not here): a warning costs one line
+# and says "check the PDF", so the thresholds err toward silence.
+MERGE_FLOOR = 8000
+MERGE_FACTOR = 8
+MERGE_MIN_SIBLINGS = 3
+
+
+def merge_suspect(number: str, body: str, sizes: dict[str, int]) -> str:
+    """Why the clause `number` may have swallowed another, as one line, or "". `sizes` maps every clause number of
+    the edition to the length of its body.
+
+    Two signs: the body holds an annex's own heading and notice ("Annex C Samples (This annex ...)"), which means
+    the annex was not split off; or the body is more than MERGE_FACTOR times the median of its same-level siblings
+    (at least MERGE_MIN_SIBLINGS with text) and longer than MERGE_FLOOR characters."""
+    notice = _ANNEX_NOTICE.search(body)
+    if notice:
+        return (
+            f"the text of §{number} contains the heading of annex {notice.group(1).upper()} "
+            f'("{notice.group(0)[:60]}"); '
+            "the annex was not split into a clause of its own, so check the PDF and do not read this as one rule."
+        )
+    parent = number.rpartition(".")[0]
+    peers = sorted(
+        size for other, size in sizes.items() if other != number and other.rpartition(".")[0] == parent and size > 0
+    )
+    if len(peers) >= MERGE_MIN_SIBLINGS and len(body) > MERGE_FLOOR:
+        median = peers[len(peers) // 2]
+        if len(body) > MERGE_FACTOR * median:
+            return (
+                f"§{number} is {len(body)} characters against a median of {median} for its {len(peers)} siblings; "
+                "it may contain text the splitter failed to separate. Check the PDF before relying on it."
+            )
+    return ""
 
 
 def find(clauses_in: tuple[Clause, ...], number: str) -> Clause | None:
@@ -500,10 +597,15 @@ def fts_query(raw: str, *, any_term: bool = False) -> str:
 
 # --- segmenting, normative statements and references -------------------------------------------------------
 
-_ABBREVIATIONS = ("Rec.", "e.g.", "i.e.", "No.", "Fig.", "Figs.", "Tab.", "etc.", "cf.", "vs.", "ITU-T.")
-_SENTENCE_BREAK = re.compile(r"(?<=[.;:])\s+(?=[A-Z(])")
+_ABBREVIATIONS = ("Rec.", "e.g.", "i.e.", "No.", "Fig.", "Figs.", "Tab.", "cf.", "vs.", "ITU-T.")
+# A boundary: sentence-end punctuation, space, then a capital, a bracket or an opening quote and a capital. The colon
+# is a boundary on purpose: it makes the term of a definition ("3.1 Canonical form:") its own sentence 1 and puts a
+# capitalised definition text in sentence 2, which is how those entries are cited; dropping it would renumber about
+# a fifth of all boundaries in the corpus. "etc." is not an abbreviation here: when it ends a sentence the next one
+# starts a new sentence (ROADMAP ia.sentence_rules measured 10 pairs merged by treating it as one).
+_SENTENCE_BREAK = re.compile(r"(?<=[.;:])\s+(?=[A-Z(]|[\"\u201c\u2018]\(?[A-Z])")
 _NORMATIVE = re.compile(r"\b(shall(?: not)?|should(?: not)?|must(?: not)?|may)\b")
-_N = r"(?:\d{1,2}|[A-I])(?:\.\d{1,2})+"
+_N = rf"(?:\d{{1,2}}|[{ANNEX_LETTERS}])(?:\.\d{{1,2}})+"
 _INTERNAL = re.compile(rf"(?:clauses?|sub-?clauses?|§)\s*({_N}(?:\s*(?:,|and|or|to)\s*{_N})*)")
 _NUMBER_AT = re.compile(rf"(?<![\w.])({_N})(?![\d.]*\d)")
 _NUMBER = re.compile(_N)
@@ -584,12 +686,14 @@ def refs(body: str) -> Refs:
     return Refs(tuple(seen), tuple(bare), tuple(recs), tuple(standards), tuple(foreign))
 
 
-_REF = re.compile(r"\s*(?:([A-Z]\.\d+(?:#[\d-]+)?)\s*)?§?\s*((?:\d{1,2}|[A-I])(?:\.\d+)*)(?:\s*¶\s*(\d+)(-)?)?\s*")
+_REF = re.compile(
+    rf"\s*(?:([A-Z]\.\d+(?:#[\d-]+)?)\s*)?§?\s*((?:\d{{1,2}}|[{ANNEX_LETTERS}])(?:\.\d+)*)(?:\s*¶\s*(\d+)(-)?)?\s*"
+)
 
 
-# A recommendation number alone. The letters A-I also open an annex clause (`A.1`), so only a series outside them
-# is taken as a recommendation: `T.123`, `X.690#2021-02`.
-_BARE_REC = re.compile(r"\s*[J-Z]\.\d+(?:#[\d-]+)?\s*")
+# A recommendation number alone. Every letter but T and X also opens an annex clause (`J.1`), and the admitted series
+# are T and X, so only those two are taken as a recommendation: `T.123`, `X.690#2021-02`.
+_BARE_REC = re.compile(r"\s*[TX]\.\d+(?:#[\d-]+)?\s*")
 
 
 @dataclass(frozen=True)

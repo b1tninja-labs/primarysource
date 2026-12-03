@@ -43,7 +43,7 @@ from primarysource.model import Document, Section, Unit
 from . import corpus, text
 from .sources import Amendment, Edition
 
-SCHEMA = "6"  # this collection's layout on the core schema; the core's own version is its PRAGMA user_version
+SCHEMA = "7"  # this collection's layout on the core schema; the core's own version is its PRAGMA user_version
 META_ID = "~edition"
 CANDIDATES = 150
 DEMOTION = 0.6  # score multiplier for clauses that are rarely the answer; flat optimum between 0.4 and 0.8
@@ -320,6 +320,15 @@ def fragments(edition: Edition, number: str) -> int:
     with _open(edition) as connection:
         row = connection.execute("SELECT count(*) FROM sections WHERE section_id = ?", (number,)).fetchone()
     return int(row[0])
+
+
+def merge_suspect(edition: Edition, number: str) -> str:
+    """One line saying why a clause may contain text that belongs elsewhere, or "". See `text.merge_suspect`."""
+    rows = _rows(edition)
+    body = next((b for n, _, b in rows if n == number), None)
+    if body is None:
+        return ""
+    return text.merge_suspect(number, body, {n: len(b) for n, _, b in rows})
 
 
 def sentence(edition: Edition, number: str, para: int) -> str | None:
