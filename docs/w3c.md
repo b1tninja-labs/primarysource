@@ -169,6 +169,13 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   page links to (a `<dfn id>` such as `#authenticator`) reads the section that holds it, whole: it cannot narrow to
   the definition's paragraph, and its `cite:` names the section's anchor. An id nothing links to is refused. The map
   is stored when a version is fetched, so versions fetched before it existed need `sync --force` to gain it.
+- **`dom`, `html`, `html-markup`** (WHATWG Living Standards) are refused. Read on 2026-12-02: `robots.txt` on
+  `dom.spec.whatwg.org` and `html.spec.whatwg.org` disallows only `/commit-snapshots/`, `/review-drafts/` and
+  `/branch-snapshots/`, and the specifications are CC BY 4.0 (code portions BSD 3-Clause), so fetching is not
+  forbidden. They are left out because W3C's dated version record points at the living address, which changes daily:
+  a dated cite would name text that may no longer be served. Adding them means a `living` status, the fetch date in
+  every cite, the CC BY 4.0 notice, and a size check of the HTML standard; the dated snapshots are under
+  `/review-drafts/`, which `robots.txt` disallows. Not built; the choice is the owner's.
 - **Editor's drafts** (`w3c.github.io`), other hosts and the W3C wiki are not fetched; only dated TR versions.
 - **Non-HTML versions.** An old Technical Report that is PDF or plain text has no headings to cut; `sync` is meant to
   report it `failed` (no test builds one).
