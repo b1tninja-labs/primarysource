@@ -37,6 +37,7 @@ from dataclasses import dataclass
 
 from primarysource import index as core
 from primarysource.errors import LibError
+from primarysource.grepbound import DEFAULT_SECONDS, compile_pattern, grep_bounded
 from primarysource.model import Document, Section, Unit
 
 from . import corpus, text
@@ -372,35 +373,39 @@ class GrepHit:
 
 
 def grep(
-    edition: Edition, pattern: str, *, start: int = 0, max_tokens: int = 2000, context: int = 120
-) -> tuple[tuple[GrepHit, ...], int | None]:
-    """Regex over clause bodies in ONE query, with an excerpt around the first match, cut to a token budget.
+    edition: Edition,
+    pattern: str,
+    *,
+    start: int = 0,
+    max_tokens: int = 2000,
+    context: int = 120,
+    seconds: float = DEFAULT_SECONDS,
+) -> tuple[tuple[GrepHit, ...], int | None, str]:
+    """Regex over clause bodies, with an excerpt around the first match, cut to a token budget and a time budget.
 
-    Returns (hits, next start): matching clauses from the 0-based `start`, and the `start` of the rest when the
-    budget stopped the listing, or None when it is complete. At least one hit is returned when any remain.
+    Returns (hits, next start, partial): matching clauses from the 0-based `start`; the `start` of the rest when the
+    token budget stopped the listing, or None when it is complete; and, when `seconds` ran out first, a sentence
+    saying so ("" otherwise). The scan runs in a child process, so a pattern that backtracks without end costs the
+    time budget and no more. At least one hit is returned when any remain.
     """
-    try:
-        compiled = re.compile(pattern, re.IGNORECASE)
-    except re.error as error:
-        raise LibError(f"{pattern!r} is not a regular expression: {error}", "itu_search takes plain words") from None
+    compile_pattern(pattern)
     if start < 0:
         raise LibError(f"start={start} is negative", "start is a 0-based offset; pass the value of next:")
-    budget, used, seen = max(max_tokens, 1) * CHARS_PER_TOKEN, 0, 0
+    rows = _rows(edition)
+    scan = grep_bounded((body for _number, _title, body in rows), pattern, seconds=seconds)
+    budget, used = max(max_tokens, 1) * CHARS_PER_TOKEN, 0
     hits: list[GrepHit] = []
-    for number, _title, body in _rows(edition):
-        match = compiled.search(body)
-        if not match:
+    for position, found in enumerate(scan.matches):
+        if position < start:
             continue
-        seen += 1
-        if seen <= start:
-            continue
-        excerpt = body[max(match.start() - context, 0) : match.end() + context]
+        number, _title, body = rows[found.index]
+        excerpt = body[max(found.start - context, 0) : found.end + context]
         cost = len(excerpt) + len(number) + 20
         if hits and used + cost > budget:
-            return tuple(hits), start + len(hits)
+            return tuple(hits), start + len(hits), scan.partial
         used += cost
         hits.append(GrepHit(number, excerpt))
-    return tuple(hits), None
+    return tuple(hits), None, scan.partial
 
 
 def _points_at(body: str, number: str) -> bool:

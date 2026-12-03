@@ -171,6 +171,25 @@ def test_a_read_cursor_past_the_end_is_an_error_naming_the_way_back(server: Any)
     ]
 
 
+def test_a_pattern_that_never_finishes_gives_a_partial_footer_not_a_hang(
+    server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from primarysource.itu import mcp as itu_mcp
+
+    rows = [("1.1", "", "a gadget is here"), ("1.2", "", "a" * 40 + "b"), ("1.3", "", "another gadget")]
+    monkeypatch.setattr(index, "_rows", lambda _edition: rows)
+    monkeypatch.setattr(itu_mcp, "GREP_SECONDS", 1.0)
+    result = _text(server, "itu_grep", pattern="gadget|(a+)+$", edition="T.0")
+    footer = _footer(result)
+    assert footer["partial"].startswith("grep stopped after 1s")
+    assert "next" not in footer
+    assert "T.0§1.1" in result and "T.0§1.2" not in result, "what was found before the stall is kept"
+
+
+def test_a_grep_that_finishes_has_no_partial_footer(server: Any) -> None:
+    assert "partial" not in _footer(_text(server, "itu_grep", pattern="gadget", edition="T.0"))
+
+
 @pytest.mark.parametrize(
     ("tool", "arguments", "prefix"),
     [

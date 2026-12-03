@@ -392,16 +392,20 @@ def itu_outline(edition: str = "", prefix: str = "", depth: int = 0, start: int 
     )
 
 
+GREP_SECONDS = 5.0
+
+
 def itu_grep(pattern: str, edition: str = "", start: int = 0, max_tokens: int = 1500) -> str:
     """Regular expression (case-insensitive) over clause bodies, one pass, an excerpt around the first match of
-    each clause, cut to a token budget. A 'next: start=N' footer means more clauses match: call again with start=N."""
+    each clause, cut to a token budget and a 5 s time budget. A 'next: start=N' footer means more clauses match: call
+    again with start=N. A 'partial:' footer means the time ran out: the list is incomplete, so narrow the pattern."""
     item = _edition(edition)
-    hits, more = index.grep(item, pattern, start=start, max_tokens=max_tokens)
+    hits, more, partial = index.grep(item, pattern, start=start, max_tokens=max_tokens, seconds=GREP_SECONDS)
     doc = _doc(item)
     body = "\n".join(f"{doc}§{hit.number}\n    {hit.excerpt}" for hit in hits)
     return render(
         body or f"no clause of {item.key} matches /{pattern}/",
-        {"next": next_start(more), "defaulted": _defaulted(edition)},
+        {"next": next_start(more), "partial": partial, "defaulted": _defaulted(edition)},
     )
 
 
