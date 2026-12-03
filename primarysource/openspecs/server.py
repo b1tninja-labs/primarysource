@@ -50,7 +50,8 @@ def openspecs_outline(doc: str) -> str:
 
 
 def openspecs_cite(ref: str) -> str:
-    """The citation string for one block, with the sha256 prefix of the exact text cited (cite: and span: lines)."""
+    """The citation string for one block, with the sha256 prefix of the exact text cited (cite: and span: lines). A
+    section ref without ¶n cites its first body block; the cite: line says which."""
     return library.cite(ref)
 
 

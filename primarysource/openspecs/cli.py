@@ -39,7 +39,9 @@ def _parser() -> argparse.ArgumentParser:
     finding.add_argument("--doc")
     finding.add_argument("--limit", type=int, default=10)
     finding.add_argument("--start", type=int, default=0)
-    commands.add_parser("cite", help="the citation for one block").add_argument("ref")
+    commands.add_parser(
+        "cite", help="the citation for one block (a section ref cites its first body block)"
+    ).add_argument("ref")
     return parser
 
 

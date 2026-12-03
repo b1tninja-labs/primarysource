@@ -189,3 +189,37 @@ def test_the_fetch_command_prints_the_counts(
 
 def test_openspecs_is_a_collection() -> None:
     assert "openspecs" in available()
+
+
+def _stored_blocks(tmp_path: Path, html: bytes) -> list[str]:
+    body = {**pages(), SECTION: html}
+    sync.fetch_catalog(tmp_path, transport=transport(body), environ=ENV)
+    sync.sync_pages(tmp_path, ["MS-ZZZ"], transport=transport(body), environ=ENV)
+    page = next(p for p in sync.load_catalog(tmp_path) if p.doc == "MS-ZZZ" and p.section == "1")
+    stored = json.loads(sync.page_file(tmp_path, page.doc, page.section).read_text(encoding="utf-8"))
+    return [str(block) for block in stored["blocks"]]
+
+
+def test_a_section_ref_cites_its_first_body_block_and_names_it(tmp_path: Path) -> None:
+    html = b"<main><h1>1 The widget</h1><p>The widget token is aquamarine.</p><p>Second.</p></main>"
+    blocks = _stored_blocks(tmp_path, html)
+    body = next(n for n, block in enumerate(blocks, 1) if "aquamarine" in block)
+    cited = library.cite("openspecs:MS-ZZZ§1", tmp_path)
+    assert "aquamarine" in cited
+    assert f"cite: openspecs:MS-ZZZ§1¶{body}" in cited
+    assert "span: sha256:" in cited
+    explicit = library.cite(f"openspecs:MS-ZZZ§1¶{body}", tmp_path)
+    assert explicit.splitlines()[0] == cited.splitlines()[0]
+
+
+def test_a_section_with_only_a_title_has_no_body_to_cite(tmp_path: Path) -> None:
+    _stored_blocks(tmp_path, b"<main><h1>1 The widget</h1></main>")
+    with pytest.raises(LibError) as caught:
+        library.cite("openspecs:MS-ZZZ§1", tmp_path)
+    assert "no body paragraph" in str(caught.value)
+    assert caught.value.hint
+
+
+def test_a_ref_without_a_section_cannot_be_cited(tmp_path: Path) -> None:
+    with pytest.raises(LibError, match="needs a section"):
+        library.cite("openspecs:MS-ZZZ", tmp_path)

@@ -51,3 +51,8 @@ the three family directories). There is no `[MS-CAB]` page in the catalog. `[MS-
 `openspecs:MS-SMB2§2.2.1¶2`. The prefix is optional. The document id is case-insensitive. `§` is the section
 number from the table-of-contents title, or a slug when the title does not start with a number. `¶n` counts
 blocks on that Learn page.
+
+`cite` takes a ref with a `¶n`. Given a section ref alone it cites the section's first body block (the first
+block with text that is not just the section title) and the `cite:` line names that block, for example
+`openspecs:MS-SMB2§2.2.1¶2`, so the citation is paragraph-precise. A section with no such block is an error whose
+hint names the remedy.
