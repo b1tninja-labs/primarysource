@@ -2,6 +2,9 @@
 
     primarysource collections                       list what is registered
     primarysource identify <pdf or folder> ...      which collection knows each PDF, and how to import it
+    primarysource search <collection> <query>       the collection's own search, read and cite tools,
+    primarysource read <collection> <ref>           run from the command line
+    primarysource cite <collection> <ref>
     primarysource mcp --collection rfc [--collection nist ...] [--bare-names]
                       [--transport http] [--host H] [--port P] [--allowed-host H] [--read-only]
     primarysource rfc <command> ...                 the collection's own commands (sync, index, status, ...)
@@ -18,6 +21,8 @@ prints as noise); an explicit PYTHONIOENCODING is honoured. See `primarysource/c
 from __future__ import annotations
 
 import argparse
+import asyncio
+import inspect
 import os
 import sys
 from collections.abc import Sequence
@@ -36,6 +41,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("collections", help="list the registered collections")
     ident = commands.add_parser("identify", help="say which collection knows each PDF, and how to import it")
     ident.add_argument("paths", nargs="+", type=Path, help="PDFs, or folders of PDFs")
+    for verb, what in (("search", "query"), ("read", "ref"), ("cite", "ref")):
+        tool = commands.add_parser(verb, help=f"run a collection's own {verb} tool and print its result")
+        tool.add_argument("collection", help="a collection name, as `primarysource collections` lists them")
+        tool.add_argument(what, nargs="+", help=f"the {what}; several words are joined by spaces")
     mcp = commands.add_parser("mcp", help="run the MCP server for one or more collections")
     mcp.add_argument(
         "--collection", action="append", required=True, help="a collection to serve, e.g. rfc (repeatable)"
@@ -59,6 +68,23 @@ def collection_server(collection: registry.Collection) -> Any:
     if not hasattr(server, "run") and callable(server):
         server = server()
     return server
+
+
+def run_tool(collection_name: str, tool_name: str, argument: str) -> str:
+    """Call `tool_name` of the collection's own server with one positional argument and return its text."""
+    server = collection_server(registry.load(collection_name))
+    tool = server._tool_manager.get_tool(tool_name)
+    if tool is None:
+        known = ", ".join(sorted(t.name for t in server._tool_manager.list_tools()))
+        raise LibError(f"{collection_name} has no {tool_name} tool", f"its tools are: {known}")
+    result = tool.fn(argument)
+    if inspect.isawaitable(result):
+        result = asyncio.run(_await(result))
+    return str(result)
+
+
+async def _await(awaitable: Any) -> Any:
+    return await awaitable
 
 
 def build_server(names: Sequence[str], *, bare: bool = False) -> Any:
@@ -104,6 +130,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(identify.describe(path, identify.identify(identify.probe_pdf(path), hooks)))
                 except LibError as exc:
                     print(f"{path.name}: {exc.message}")
+            return 0
+        if args.command in ("search", "read", "cite"):
+            argument = " ".join(getattr(args, "query", None) or getattr(args, "ref", []))
+            print(run_tool(args.collection, args.command, argument))
             return 0
         transport = serve.normalise_transport(args.transport)
         if args.read_only:
