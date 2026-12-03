@@ -24,8 +24,12 @@ _APPENDIX = re.compile(r"^\f?\s*(?:Appendix|APPENDIX)\s+(?P<id>[A-Z])\s*[.:—�
 _RUNNING_HEADER = re.compile(
     r"^(\f?)\s*(?:This publication is available free of charge from:\s*\S+|_{20,})\s{2,}(?=\S)"
 )
-_LETTERED = re.compile(r"^\f?\s*(?P<id>[A-Z](?:\.\d+)+)\.?\s*(?P<heading>[A-Z].*)$")
-_NUMBERED = re.compile(r"^\f?\s*(?P<id>\d+(?:\.\d+)*)(?P<dot>\.?)\s*(?P<heading>[A-Z].*)$")
+# The heading may start lowercase, with a digit or with a quote ("3.2.1 e-marker cables", "4.1 3D Views"):
+# _loose_title says when that is accepted. The id and the title are separated by a dot or by a space, so "3.25"
+# is never id "3.2" and title "5".
+_LETTERED = re.compile(r"^\f?\s*(?P<id>[A-Z](?:\.\d+)+)(?P<dot>\.?)(?P<sep>\s*)(?P<heading>\S.*)$")
+_NUMBERED = re.compile(r"^\f?\s*(?P<id>\d+(?:\.\d+)*)(?P<dot>\.?)(?P<sep>\s*)(?P<heading>\S.*)$")
+_TITLE_QUOTES = "\"'‘’“”"
 _CHAPTER = re.compile(r"^\f?\s*Chapter\s+(?P<id>\d+)\.?\s+(?P<heading>[A-Z].*)$")
 _CHAPTER_NUMBER_ONLY = re.compile(r"^\f?\s*Chapter\s+(?P<id>\d+)\.?\s*$")
 # "Chapter 1: Introduction". The title must be single-spaced to the end of the line: a running page header
@@ -75,6 +79,22 @@ def _accept_title(sec_id: str, title: str) -> tuple[str, str] | None:
     return sec_id, title
 
 
+def _loose_title(m: re.Match[str], heading: str) -> bool:
+    """True when a title that does not start with a capital may still be a heading.
+
+    Only under a dotted id ("3.2.1 e-marker cables"): a bare "4 verify the link" is a numbered step. The id and
+    the title must be separated by a dot or a space, and the title must hold a letter and start with a
+    lowercase letter, a digit or a quote. The caller's sequence rule (the id is the next child of a parent
+    already seen, or the contents lists it) is what then keeps a stray line out.
+    """
+    if "." not in m.group("id") or not (m.group("dot") or m.group("sep")):
+        return False
+    if not any(ch.isalpha() for ch in heading):
+        return False
+    first = heading[0]
+    return first.islower() or first.isdigit() or first in _TITLE_QUOTES
+
+
 def _match_heading(line: str) -> tuple[str, str] | None:
     """Return (id, heading) when ``line`` looks like a section heading, else None."""
     for pattern in (_APPENDIX, _LETTERED, _NUMBERED):
@@ -82,6 +102,8 @@ def _match_heading(line: str) -> tuple[str, str] | None:
         if m is None:
             continue
         heading = m.group("heading").strip()
+        if pattern is not _APPENDIX and not heading[:1].isupper() and not _loose_title(m, heading):
+            return None
         # A bare chapter number ("3 CCID Functional ...") is a heading only when it reads as one: a table row
         # has runs of spaces between columns, and a wrapped note has an unclosed bracket.
         bare_chapter = pattern is _NUMBERED and not m.group("dot") and "." not in m.group("id")
