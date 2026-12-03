@@ -113,3 +113,17 @@ def test_prepublished_amendments_are_not_pinned() -> None:
     for item in sources.AMENDMENTS:
         if "prepublished" in item.status:
             assert item.artifact is None and not item.sha256, item.key
+
+
+def test_rdp_connection_stack_is_registered_and_pinned() -> None:
+    """T.125 (MCS) and X.224 (transport) are what RDP's connection sequence is written against."""
+    mcs = sources.resolve("T.125")
+    assert (mcs.key, mcs.edition, mcs.artifact) == ("T.125#1998-02", "02/1998", "T-REC-T.125-199802-I!!PDF-E")
+    transport = sources.resolve("X.224#1995-11")
+    assert transport.artifact == "T-REC-X.224-199511-I!!PDF-E"
+    assert sources.current("X.224") is transport
+    for edition in (mcs, transport):
+        assert edition.status == "in force" and len(edition.sha256) == 64 and edition.octets > 100_000
+    amendment = sources.resolve_document("X.224#1995-11!amd1")
+    assert isinstance(amendment, sources.Amendment)
+    assert amendment.artifact == "T-REC-X.224-199708-I!Amd1!PDF-E" and len(amendment.sha256) == 64
