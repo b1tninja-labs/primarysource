@@ -45,7 +45,12 @@ The fetched page itself is not kept. None of it is in this repository, a wheel o
   technical specification is expressly prohibited". Code Components (Web IDL in sections marked as Web IDL, and code
   marked as examples) fall under the W3C Software License instead.
 
-Neither forbids automated fetching, so the collection fetches. What it does about the licence:
+- **WHATWG** (`dom.spec.whatwg.org`, `html.spec.whatwg.org`, read 2026-12-02): `robots.txt` disallows only
+  `/commit-snapshots/`, `/review-drafts/` and (`dom`) `/branch-snapshots/`; the specifications are CC BY 4.0 (code
+  portions BSD 3-Clause), which asks for attribution and bars no derivative. The fetcher does not read `robots.txt`
+  itself, so the collection keeps to the allowed paths by construction (see Living standards, section 3).
+
+None forbids automated fetching, so the collection fetches. What it does about the licence:
 
 - Text stays on the owner's disk, in the home, as a search aid for the owner: it is not republished, and the
   converted text is not offered as a technical specification.
@@ -97,6 +102,18 @@ CDDL (`§6.5.4`) and WebIDL (`§5.4.7`).
 
 **Search ranking.** BM25 over section title and body, then a status factor: a draft's score is multiplied by 0.8 and a retired or superseded document's by 0.5, so equal text lists a Recommendation first. A document with a higher level in its series that is also a Recommendation or Note, and imported, is multiplied by 0.9, so `webauthn-3` lists before `webauthn-1` and `webauthn-2`; a draft level does not demote the one below it, and levels 1 and 2 still tie. Measured 2026-12-02 on the full corpus (165,136 sections, a 709 MB index): 0.3 to 0.5 s per search from a cold CLI start. The factors are judgement, not measured against relevance judgements.
 
+**Living standards.** W3C's dated Recommendation of `dom` and of `html` redirects into WHATWG's `/review-drafts/`, which
+`robots.txt` there disallows, so those two are read from their living addresses (`importer.LIVING`:
+`https://dom.spec.whatwg.org/`, `https://html.spec.whatwg.org/`) through a second fetcher that is allowed those two
+hosts only, so that no W3C address can redirect into WHATWG. The version keeps W3C's date (`w3c:dom@20210928`) and
+records `living`, the W3C status and the fetch time; its status is `whatwg-living-standard` and its text is what the
+site served that day. Every `cite:` says "WHATWG Living Standard fetched <date>" and names CC BY 4.0 instead of the
+W3C licence, and every read carries a warning that the standard changes without a new version and that W3C's
+Recommendation is a different text. A living document is fetched once; `sync --force` takes a fresh copy. `html-markup`
+stays refused: its 2013 Note now redirects to the HTML Standard, which is another document. The HTML Standard is one
+16 MB page, so the converter's text ceiling is raised for it (`readers.html.Profile.max_chars`, 12,000,000), and MDN's
+browser-support boxes (`mdn-anno`) are dropped as page furniture.
+
 **Refs.** `w3c:<doc>[@YYYYMMDD][§<number-or-anchor> | #<anchor>][¶n]`. An id or anchor with a space, `%`, `#`, `§`, `¶`,
 `:` or `@` is percent-encoded. `next:` is a ref with the date pinned.
 
@@ -126,8 +143,8 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   Level 1 and 2; `w3c:webauthn-3§6.5.4` (Generating an Attestation Object) reads with its CDDL verbatim and cites
   `https://www.w3.org/TR/2026/REC-webauthn-3-20260825/#sctn-generating-an-attestation-object`.
 - `sync` of every Recommendation (318), run twice (the second with `--force`, after two reader fixes): 316 imported,
-  32,987 sections indexed. `dom` and `html` are refused: their dated version points at `*.spec.whatwg.org`, outside the
-  two allowed hosts. `css-fonts-3` first failed because its page has neither `</head>` nor `<body>`; fixed. Five
+  32,987 sections indexed. `dom` and `html` were refused then: their dated version redirects to `*.spec.whatwg.org`, outside
+  the two allowed hosts; they are read from the living addresses now (section 3, last bullet below). `css-fonts-3` first failed because its page has neither `</head>` nor `<body>`; fixed. Five
   documents first came out with only 4 sections (`CSS2`, `SMIL2`, `SMIL3`, `wai-aria`, `UAAG10`): multi-page
   specifications whose dated address is a cover. A cover with at most 8 sections of its own that links at least 3 sibling
   `.html` pages is now followed page by page (up to 300), each section remembering its page so a citation names it:
@@ -154,13 +171,17 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   first two and write plain `<H2>1 Title</H2>` with no anchor anywhere: there is nothing to address, so `§1.1` is the
   only ref. All 40 were then fetched and their headings read: all but `xmldsig-core` write plain headings with no anchor near them (eight have no anchors in the page at all), and `xmldsig-core` was a matching bug (its heading holds `<code>`, which the converter writes as backticks), now fixed. `acdi` and `CCPP-ra` anchor only some headings.
 - `sync --all` (1,723 specifications, 2026-12-02, about 50 minutes): 1,720 imported, 165,136 sections indexed, 3
-  refused (`dom`, `html`, `html-markup`: their versions point at `*.spec.whatwg.org`). It found three more defects, all
+  refused (`dom`, `html`, `html-markup`: their versions redirect to `*.spec.whatwg.org`; `dom` and `html` are read as living standards since, section 3). It found three more defects, all
   fixed: 22 old versions have dated addresses outside `/TR/` (`/1998/10/WD-…`), which the address check rejected; a
   ReSpec page with one `<article>` or `role="main"` was read as only that fragment (`findtext`), so every W3C page is now
   read whole; and a page with no headings at all (an Internet-Draft in HTML, `charset-harmful`) is now one section
   of its text. Documents that could have been truncated by the second defect were picked by a low text-to-size ratio or
   a handful of sections and re-fetched (158); most were genuine stubs and did not change, but a document the ratio did
   not flag could still be affected.
+- `dom` and `html` as living standards (2026-12-03 UTC, after the change): `dom` 119 sections, 541,986 characters; `html`
+  1,496 sections, 6,213,952 characters, read to its last section ("Intellectual property rights") and 0 MDN boxes left
+  (the first run, at the old 4,000,000 character ceiling, would have cut it); search for "MutationObserver mutation
+  records" lists `dom§4.3.1` first, and "popover attribute light dismiss" lists `html§6.12.2`.
 - Not verified: the wording of any document but WebAuthn and CSS2 (structure was sampled, not text); pages that hit the converter's 4,000,000 character ceiling (none was reported, which is not proof).
 
 ## 5. Not covered
@@ -169,13 +190,14 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   page links to (a `<dfn id>` such as `#authenticator`) reads the section that holds it, whole: it cannot narrow to
   the definition's paragraph, and its `cite:` names the section's anchor. An id nothing links to is refused. The map
   is stored when a version is fetched, so versions fetched before it existed need `sync --force` to gain it.
-- **`dom`, `html`, `html-markup`** (WHATWG Living Standards) are refused. Read on 2026-12-02: `robots.txt` on
+- **`html-markup`** is refused: its 2013 Note redirects to the living HTML Standard, a different document. `dom`
+  and `html` are read as living standards (section 3), with these limits: the text is what the site served on the
+  fetch date, there is no dated copy to cite (the dated snapshots are under `/review-drafts/`, which `robots.txt`
+  disallows), and a fetched copy is not refreshed unless `sync --force` is run. The reasoning that led here, read on
+  2026-12-02: `robots.txt` on
   `dom.spec.whatwg.org` and `html.spec.whatwg.org` disallows only `/commit-snapshots/`, `/review-drafts/` and
   `/branch-snapshots/`, and the specifications are CC BY 4.0 (code portions BSD 3-Clause), so fetching is not
-  forbidden. They are left out because W3C's dated version record points at the living address, which changes daily:
-  a dated cite would name text that may no longer be served. Adding them means a `living` status, the fetch date in
-  every cite, the CC BY 4.0 notice, and a size check of the HTML standard; the dated snapshots are under
-  `/review-drafts/`, which `robots.txt` disallows. Not built; the choice is the owner's.
+  forbidden.
 - **Editor's drafts** (`w3c.github.io`), other hosts and the W3C wiki are not fetched; only dated TR versions.
 - **Non-HTML versions.** An old Technical Report that is PDF or plain text has no headings to cut; `sync` is meant to
   report it `failed` (no test builds one).

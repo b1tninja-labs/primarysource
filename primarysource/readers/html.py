@@ -55,7 +55,7 @@ crafted or merely enormous page cannot grow the process without bound."""
 # whole site menu in a <div role="navigation"> and the Previous/Next buttons in <div role="navigation"> inside a
 # <footer>; it has no <main> element to select the content with.
 SKIP_ROLES = frozenset({"navigation", "search", "contentinfo"})
-CHROME_CLASS_TAGS = frozenset({"div", "span", "ul", "ol", "section", "aside", "header", "footer", "table"})
+CHROME_CLASS_TAGS = frozenset({"div", "span", "ul", "ol", "section", "aside", "header", "footer", "table", "details"})
 """Elements whose class names are read as page chrome. Not `body`, `html`, `a`, headings or `p`: a `<body
 class="has-toolbar">` must not empty the page and a `<p class="sidebar-title">` is the sidebar directive's content."""
 CHROME_CLASSES = frozenset(
@@ -111,6 +111,8 @@ class Profile:
     - `plain_blockquote`: `<blockquote>` is indentation, not quotation, so its blocks get no `> ` mark. The Open
       Group wraps the body of every section in one.
     - `rules`: an `<hr>` becomes a `---` block. Off for POSIX, where every rule is page furniture.
+    - `max_chars`: the ceiling on the converted text, `MAX_OUTPUT_CHARS` when 0; a collection raises it for a page it
+      knows to be larger and has bounded the fetch itself (the HTML Standard is 16 MB in one page).
     """
 
     chrome_classes: frozenset[str] = frozenset()
@@ -118,6 +120,7 @@ class Profile:
     small_print_centre: bool = False
     plain_blockquote: bool = False
     rules: bool = True
+    max_chars: int = 0
 
 
 GENERIC = Profile()
@@ -428,7 +431,7 @@ class _Builder(HTMLParser):
             self._emit_lead()  # the next block is not a paragraph (a fence, a table, a definition)
         if self._quote:
             block = "\n".join(("> " + line).rstrip() for line in block.split("\n"))
-        if self._chars + len(block) > MAX_OUTPUT_CHARS:
+        if self._chars + len(block) > (self.profile.max_chars or MAX_OUTPUT_CHARS):
             self.truncated = True
             return
         self._chars += len(block) + 2

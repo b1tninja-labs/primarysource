@@ -18,7 +18,7 @@ Two things in W3C pages need care:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html import unescape as html_unescape
 
 from primarysource.readers import html
@@ -28,9 +28,10 @@ MAX_BLOCK_CHARS = 16_000
 """A block is the paging unit and is never cut by the pager, so a 110,000 character schema or a 70,000 character table
 would come back whole whatever `max_tokens` said. A fenced block or a table longer than this is cut at line
 boundaries into consecutive blocks, each a fence of its own or a table with the header repeated."""
-PROFILE = html.Profile(inner_anchor=True)
+PROFILE = html.Profile(inner_anchor=True, chrome_classes=frozenset({"mdn-anno"}))
 """W3C's older pages write `<h2><a name="intro" id="intro"/>1 Introduction</h2>`: the anchor is the first thing in the
-heading and not an attribute of it."""
+heading and not an attribute of it. The WHATWG standards carry MDN's browser-support boxes (`mdn-anno`) in every
+section, which are page furniture."""
 _REGION_TAG = re.compile(r"<(/?)(?:main|article)\b", re.IGNORECASE)
 _REGION_ATTR = re.compile(r"""\b(role\s*=\s*["']?)main\b|\b(id\s*=\s*["']?)main-content\b""", re.IGNORECASE)
 
@@ -197,11 +198,12 @@ def _fallback(title: str, ordinal: int) -> str:
     return slug or f"s{ordinal}"
 
 
-def extract(page: str) -> Extraction:
+def extract(page: str, max_chars: int | None = None) -> Extraction:
     """Read a TR page's HTML text into numbered, anchored sections. Raises nothing for odd markup; a page with no
-    heading at all gives no parts, which the importer refuses."""
+    heading at all gives no parts, which the importer refuses. `max_chars` raises the converter's text ceiling."""
     page = whole_page(page)
-    document = html.convert(page, profile=PROFILE)
+    profile = PROFILE if max_chars is None else replace(PROFILE, max_chars=max_chars)
+    document = html.convert(page, profile=profile)
     warnings: list[str] = []
     renamed: list[str] = []
     if document.truncated:

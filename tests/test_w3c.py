@@ -765,3 +765,84 @@ def test_an_anchor_inside_a_heading_with_inline_code_is_still_found() -> None:
     )
     found = extract.extract(page)
     assert [(p.id, p.anchor) for p in found.parts] == [("2.1", "sec-simple")]
+
+
+# --- WHATWG living standards ----------------------------------------------------------------------------------
+
+
+def _living(web: fx.FakeW3C) -> Fetcher:
+    return importer.new_living_fetcher(web.transport, interval=0)
+
+
+def _living_world(web: fx.FakeW3C) -> None:
+    web.put_json(
+        fx.version_url("dom", "20210928"),
+        fx.api_version("dom", "20210928", "Recommendation", "https://www.w3.org/TR/2021/REC-DOM-20210928/", "DOM"),
+    )
+    web.put(importer.LIVING["dom"], fx.RESPEC)
+
+
+def test_a_living_standard_is_read_from_its_living_address_and_cited_with_its_fetch_date(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_W3C_HOME", str(tmp_path))
+    _living_world(web)
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "dom", "20210928", living=_living(web))
+    assert outcome.status == "imported"
+    assert importer.LIVING["dom"] in web.requests
+    assert (
+        "https://www.w3.org/TR/2021/REC-DOM-20210928/" not in web.requests
+    )  # the dated address redirects to a snapshot
+    store.rebuild_index(tmp_path)
+    text = library.read("w3c:dom§1.1")
+    assert "Only humming gadgets." in text
+    assert "WHATWG Living Standard fetched 20" in text and "CC BY 4.0" in text
+    assert "it changes without a new version" in text and "Recommendation of 2021-09-28 is a different text" in text
+    assert "W3C document license" not in text
+    assert f"{importer.LIVING['dom']}#scope" in library.cite("w3c:dom§1.1")
+
+
+def test_a_living_standard_is_refused_without_the_living_fetcher_and_never_through_the_w3c_one(
+    tmp_path: Path, web: fx.FakeW3C
+) -> None:
+    _living_world(web)
+    with pytest.raises(LibError, match="WHATWG Living Standard"):
+        importer.fetch_version(tmp_path, _fetcher(web), "dom", "20210928")
+    with pytest.raises(LibError, match="refusing to fetch"):
+        _fetcher(web).get(importer.LIVING["dom"], 1000)
+    assert importer.LIVING_HOSTS == ("dom.spec.whatwg.org", "html.spec.whatwg.org")
+
+
+def test_a_w3c_address_that_redirects_to_a_whatwg_page_is_reported_not_stored(
+    tmp_path: Path, web: fx.FakeW3C
+) -> None:
+    uri = "https://www.w3.org/TR/2013/NOTE-markup-20130528/"
+    web.put_json(fx.version_url("markup", "20130528"), fx.api_version("markup", "20130528", "Note", uri, "Markup"))
+
+    def refusing(url: str, max_bytes: int) -> bytes:
+        if url == uri:
+            raise LibError("refusing to fetch 'https://html.spec.whatwg.org/multipage/'", "only https from w3.org")
+        return web(url, max_bytes)
+
+    with pytest.raises(LibError, match="redirects to a WHATWG page"):
+        importer.fetch_version(tmp_path, importer.new_fetcher(refusing, interval=0), "markup", "20130528")
+    assert not (tmp_path / "versions").exists()
+
+
+def test_the_html_reader_ceiling_can_be_raised_for_one_profile() -> None:
+    from primarysource.readers import html
+
+    page = "<html><body><h1>T</h1>" + "".join(f"<p>{'x' * 100} {n}</p>" for n in range(50)) + "</body></html>"
+    assert html.convert(page, profile=html.Profile(max_chars=1000)).truncated
+    assert not html.convert(page, profile=html.Profile(max_chars=100_000)).truncated
+    assert not html.convert(page).truncated
+
+
+def test_an_mdn_support_box_is_page_furniture_not_section_text() -> None:
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Thing</h2>"
+        '<div class="mdn-anno wrapped"><b>Support in all current engines.</b></div>'
+        '<details class="mdn-anno unpositioned"><summary>MDN</summary>Firefox63+Safari10+</details>'
+        "<p>The text.</p>"
+    )
+    assert [b for p in extract.extract(page).parts for b in p.blocks] == ["The text."]

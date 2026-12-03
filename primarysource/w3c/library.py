@@ -32,6 +32,7 @@ equal texts, the newer level is listed first. A draft level does not count, so `
 `webauthn-4`."""
 UNIT = "block"
 LICENCE = "https://www.w3.org/copyright/document-license/"
+LIVING_LICENCE = "https://creativecommons.org/licenses/by/4.0/"
 
 
 def default_home() -> Path:
@@ -177,6 +178,12 @@ def _warning(version: store.Version, is_newest: bool, home: Path) -> str:
     notes: list[str] = []
     status = str(version.meta.get("status", ""))
     kind = cat.kind(status)
+    if version.meta.get("living"):
+        notes.append(
+            f"{_status_text(version.meta)} as fetched {_fetched(version)}: it changes without a new version, so "
+            f"the text may differ from what it says now; W3C's {version.meta.get('w3c_status', 'record')} of "
+            f"{version.meta.get('date') or version.date} is a different text"
+        )
     if kind == "draft":
         notes.append(f"{_status_text(version.meta)}: still being edited, it may change or be dropped")
     elif kind == "retired":
@@ -191,8 +198,17 @@ def _warning(version: store.Version, is_newest: bool, home: Path) -> str:
     return "; ".join(notes)
 
 
+def _fetched(version: store.Version) -> str:
+    return str(version.meta.get("fetched", ""))[:10] or "an unknown date"
+
+
 def _where(version: store.Version, part: Part | None, para: int | str | None) -> str:
-    out = f"{version.title}, W3C {_status_text(version.meta)}, {version.meta.get('date') or version.date}"
+    living = bool(version.meta.get("living"))
+    out = (
+        f"{version.title}, {_status_text(version.meta)} fetched {_fetched(version)}"
+        if living
+        else f"{version.title}, W3C {_status_text(version.meta)}, {version.meta.get('date') or version.date}"
+    )
     if part is not None:
         out += f", §{part.id} {part.title}" if part.id != part.anchor else f", {part.title}"
     if para:
@@ -200,7 +216,8 @@ def _where(version: store.Version, part: Part | None, para: int | str | None) ->
     link = str(version.meta.get("uri", "")) + (part.page if part is not None else "")
     if part is not None and part.anchor:
         link += f"#{part.anchor}"
-    return f"{out}. {link} (W3C document license: {LICENCE})"
+    licence = f"license: CC BY 4.0, {LIVING_LICENCE}" if living else f"W3C document license: {LICENCE}"
+    return f"{out}. {link} ({licence})"
 
 
 def _scope(version: store.Version, part: Part | None) -> str:
