@@ -55,7 +55,41 @@ _BACKLINK = re.compile(r"<a\b[^>]*>\s*(?:&crarr;|&#8629;|&#x21b5;|↵)\s*</a>", 
 def prepare_furniture(page: str) -> str:
     """ReSpec's "WebIDL" label (`<span class="idlHeader">`), which the converter glues to the first line of the
     interface, and the `↵` link that Bikeshed and ReSpec put after each issue and reference, are page furniture."""
-    return _BACKLINK.sub("", _IDL_HEADER.sub("", page))
+    return prepare_marks(_BACKLINK.sub("", _IDL_HEADER.sub("", page)))
+
+
+_SUP = re.compile(r"<sup\b[^>]*>([0-9+\-−()ni]{1,12})</sup>", re.IGNORECASE)
+_SUPERSCRIPT = str.maketrans("0123456789+-−()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁽⁾ⁿⁱ")
+_ADMONITION = re.compile(r"<(p|div)\b[^>]*\bclass\s*=\s*[\"']([^\"']*)[\"'][^>]*>", re.IGNORECASE)
+_LABELS = {"note": "Note", "warning": "Warning", "example": "Example"}
+_HEAD_WINDOW = 400
+
+
+def prepare_marks(page: str) -> str:
+    """Two things a stylesheet draws that the text lacks. A `<sup>` of digits is an exponent (`2<sup>128</sup>`), and
+    flattened it reads as 2128, so it becomes superscript characters. A WHATWG `<p class="note">`, `<div class=
+    "note">`, `warning` or `example` carries no "Note:" text, only a label the page's CSS draws; without it a
+    non-normative note reads as a requirement, so the label is written in unless the block already begins with one."""
+    page = _SUP.sub(lambda m: m[1].translate(_SUPERSCRIPT), page)
+    pieces: list[str] = []
+    last = 0
+    for match in _ADMONITION.finditer(page):
+        kinds = [_LABELS[token] for token in match[2].lower().split() if token in _LABELS]
+        if len(kinds) != 1:
+            continue
+        ahead = " ".join(_TAG.sub(" ", page[match.end() : match.end() + _HEAD_WINDOW]).split()).lower()
+        if ahead.startswith(kinds[0].lower()):
+            continue
+        label = (
+            f"<strong>{kinds[0]}:</strong> "
+            if match[1].lower() == "p"
+            else f'<p class="admonition-title">{kinds[0]}</p>'
+        )
+        pieces.append(page[last : match.end()])
+        pieces.append(label)
+        last = match.end()
+    pieces.append(page[last:])
+    return "".join(pieces)
 
 
 _SYNTAX_BOX = re.compile(r"<p\b[^>]*>\s*<code>((?:(?!</code>).)*?<br\b(?:(?!</code>).)*)</code>\s*</p>", re.I | re.S)

@@ -568,7 +568,8 @@ class _Builder(HTMLParser):
                 return  # rustdoc's toggle label, not a term
             if anchor:
                 self.headings.append(Heading(7, text, self._unique(anchor), len(self.blocks), kind))
-            self._emit("**" + _escape_asterisks(text) + "**")
+            # a term inside a list item (an algorithm's `dl.switch`) sits at its items' depth, not at the margin
+            self._emit("  " * min(len(self._lists), MAX_INDENT) + "**" + _escape_asterisks(text) + "**")
 
     # --- parser callbacks -------------------------------------------------------------------------------
     def handle_starttag(self, tag: str, attrs_list: list[tuple[str, str | None]]) -> None:

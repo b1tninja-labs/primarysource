@@ -983,3 +983,21 @@ def test_a_whatwg_only_standard_is_read_without_a_w3c_version_record(
     store.rebuild_index(tmp_path)
     text = library.read("w3c:fetch§1.1")
     assert "Only humming gadgets." in text and "CC BY 4.0" in text and "W3C's" not in text
+
+
+def test_a_stylesheet_label_and_an_exponent_are_written_into_the_text() -> None:
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><p>0 to 2<sup>128</sup> &minus; 1, 4<sup>th</sup>.</p>'
+        '<div class="note"><p>Hidden label.</p></div><p class="note">Plain.</p>'
+        '<p class="note"><span class="marker">Note:</span> Has one.</p>'
+        '<div class="example"><p>Shown.</p></div><p class="warning">Careful.</p></body>'
+    )
+    blocks = extract.extract(page).parts[0].blocks
+    assert blocks[0] == "0 to 2¹²⁸ − 1, 4th."
+    assert blocks[1:] == (
+        "**Note:** Hidden label.",
+        "**Note:** Plain.",
+        "Note: Has one.",
+        "**Example:** Shown.",
+        "**Warning:** Careful.",
+    )

@@ -278,3 +278,11 @@ def test_a_head_with_no_end_tag_ends_at_the_body() -> None:
 def test_a_head_with_neither_end_tag_nor_body_ends_at_the_first_content_element() -> None:
     page = "<!doctype html><html><head><title>T</title><link rel=canonical href=x><h2 id=a>One</h2><p>Text.</p>"
     assert convert(page, "x.html").blocks == ["## One", "Text."]
+
+
+def test_a_definition_term_inside_a_list_item_is_indented_with_the_item() -> None:
+    """Bikeshed's `dl.switch` sits inside an algorithm step: its terms belong under the step, not at the margin."""
+    html = "<ol><li>Switch on mode:<dl><dt>manual<dd><ol><li>Do it.</li></ol></dl></li></ol>"
+    out = blocks(html)
+    assert any(b.startswith("  **manual**") for b in out), out
+    assert blocks("<dl><dt>manual<dd>Do it.</dl>")[0] == "**manual**"

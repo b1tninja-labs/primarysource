@@ -185,6 +185,12 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
   of its text. Documents that could have been truncated by the second defect were picked by a low text-to-size ratio or
   a handful of sections and re-fetched (158); most were genuine stubs and did not change, but a document the ratio did
   not flag could still be affected.
+- Two audits of the five new documents (2026-12-03) found three defects, now fixed and the seven WHATWG documents
+  re-fetched: a `dl.switch` term inside an algorithm step sat at the margin instead of under its step (core reader);
+  `<sup>` exponents were flattened (`2<sup>128</sup>` read as 2128); and notes, warnings and examples, whose label the page's
+  CSS draws, read as ordinary requirements (the label is now written in, `prepare_marks`). The last two apply to every
+  document on its next sync; the other 1,720 were not re-fetched. Left as known: a `<pre>` in a table cell keeps a
+  literal `<br>`, and a table cell of several blocks (`url` §1.1's validation errors) becomes one run-on string.
 - `fetch`, `url`, `infra`, `streams`, `mimesniff` as WHATWG-only living standards (2026-12-03): 144, 69, 70, 156 and 56
   sections, every one with an anchor; the index then held 167,350 sections. Search for "host parser" lists `url§3`,
   and `cite w3c:fetch§4.1` gives `https://fetch.spec.whatwg.org/#main-fetch` with the CC BY 4.0 licence.
