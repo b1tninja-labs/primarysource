@@ -119,10 +119,12 @@ browser-support boxes (`mdn-anno`) are dropped as page furniture.
 
 **`cl.section_anchor`.** `model.Section` gained an optional `anchor` (default empty), and this collection is its first
 user: `id` is what a ref names, `anchor` is where the section lives in the source document, and for W3C they differ
-whenever a heading is numbered. It is the right home for a source address that is not a ref. The core FTS5 index does
-not store it: that needs a column and a schema-version bump that every collection's index would feel, so it stays open
-(ROADMAP `cl.section_anchor`, `[part]`); this collection resolves an anchor from its own extraction, and the index
-documents it builds do carry the field.
+whenever a heading is numbered. It is the right home for a source address that is not a ref. The core FTS5 index now
+stores it (`sections.anchor`, schema version 2): a search hit carries `anchor`, and a `w3c_search` line shows it after
+the title (` #sctn-none-attestation`) when it differs from the section id. Version 1 indexes still open for reading
+(their hits have an empty anchor) and are upgraded in place by the next writer, so the bump stopped nothing; the real
+`w3c` index was rebuilt (`primarysource w3c index`) and 161,822 of its 166,855 sections carry an anchor. A ref's
+`#anchor` is still resolved from the stored version, which holds the section map, not from the index.
 
 **A fix in the core HTML reader.** Bikeshed writes no `</head>`, which HTML allows, so the converter's head skip never
 ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty. `<body>` now ends it

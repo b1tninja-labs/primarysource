@@ -393,3 +393,69 @@ def test_rebuild_refuses_while_a_reader_pins_the_old_write_ahead_log(built: Path
         reader.close()
         writer.close()
     assert _leftovers(built.parent, built.name) == []
+
+
+# --- cl.section_anchor in the index ---------------------------------------------------------------------------
+
+
+ANCHORED = Document(
+    id="D3",
+    title="Anchored Document",
+    unit=Unit.PARAGRAPH,
+    sections=(
+        Section(id="1.1", title="Zebra crossing", units=("A zebra crosses the lane.",), anchor="zebra-crossing"),
+        Section(id="1.2", title="Zebra herds", units=("A zebra herd grazes.",)),
+    ),
+)
+
+
+def _as_version_one(path: Path) -> None:
+    """Make `path` what primarysource wrote before the `anchor` column: no column, `user_version` 1."""
+    raw = sqlite3.connect(path)
+    raw.execute("ALTER TABLE sections DROP COLUMN anchor")
+    raw.execute("PRAGMA user_version = 1")
+    raw.close()
+
+
+def test_a_sections_anchor_is_stored_and_comes_back_on_its_hit(tmp_path: Path) -> None:
+    path = tmp_path / "anchored.sqlite3"
+    index.rebuild(path, [ANCHORED], rebuild_command=REBUILD)
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        hits = {hit.section_id: hit.anchor for hit in index.search(conn, "zebra").hits}
+        assert hits == {"1.1": "zebra-crossing", "1.2": ""}
+        adjusted = index.search(conn, "zebra", ranking=Ranking(adjust=lambda hit, _q: 2.0 if hit.anchor else 1.0))
+        assert [(h.section_id, h.anchor) for h in adjusted.hits] == [("1.1", "zebra-crossing"), ("1.2", "")]
+    finally:
+        conn.close()
+    assert index.SCHEMA_VERSION == 2
+
+
+def test_a_version_one_index_is_still_read_and_is_not_changed_by_reading(built: Path) -> None:
+    _as_version_one(built)
+    conn = index.open_read(built, rebuild_command=REBUILD)
+    try:
+        found = index.search(conn, "sprocket")
+        assert found.hits and all(hit.anchor == "" for hit in found.hits)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    finally:
+        conn.close()
+    check = sqlite3.connect(built)
+    try:
+        assert "anchor" not in [row[1] for row in check.execute("PRAGMA table_info(sections)")]
+    finally:
+        check.close()
+
+
+def test_a_writer_upgrades_a_version_one_index_in_place_and_keeps_its_rows(built: Path) -> None:
+    _as_version_one(built)
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == index.SCHEMA_VERSION
+        index.index_document(conn, ANCHORED)
+        before = {(h.doc_id, h.section_id): h.anchor for h in index.search(conn, "sprocket").hits}
+        assert before and set(before.values()) == {""}  # the old rows have no anchor until they are indexed again
+        zebra = {h.section_id: h.anchor for h in index.search(conn, "zebra").hits}
+        assert zebra == {"1.1": "zebra-crossing", "1.2": ""}
+    finally:
+        conn.close()

@@ -846,3 +846,9 @@ def test_an_mdn_support_box_is_page_furniture_not_section_text() -> None:
         "<p>The text.</p>"
     )
     assert [b for p in extract.extract(page).parts for b in p.blocks] == ["The text."]
+
+
+def test_a_search_hit_names_the_sections_anchor_when_it_differs_from_its_id(home: Path) -> None:
+    lines = [line for line in library.search("sprocket").splitlines() if line.startswith("w3c:")]
+    numbered = next(line for line in lines if line.startswith("w3c:widgets-2§1.1"))
+    assert " #terms [recommendation]: " in numbered

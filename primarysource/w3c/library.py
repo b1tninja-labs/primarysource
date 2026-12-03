@@ -302,7 +302,9 @@ def search(
         return render("no matches", {})
     shown, nxt = cursor.window(hits, start, limit)
     lines = [
-        f"w3c:{h.doc_id}§{encode(h.section_id)}  {h.title} [{state(h.doc_id)}]: {' '.join(h.snippet.split())}"
+        f"w3c:{h.doc_id}§{encode(h.section_id)}  {h.title}"
+        f"{f' #{h.anchor}' if h.anchor and h.anchor != h.section_id else ''} [{state(h.doc_id)}]: "
+        f"{' '.join(h.snippet.split())}"
         for h in shown
     ]
     return render(
