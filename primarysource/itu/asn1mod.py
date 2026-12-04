@@ -204,6 +204,10 @@ def tokenize(text: str, limits: Limits = DEFAULT_LIMITS) -> list[Token]:
     return tokens
 
 
+_HEADER_KEYWORDS = {"DEFINITIONS", "ENCODING-DEFINITIONS", "LINK-DEFINITIONS"}
+# words that may sit between DEFINITIONS and `::=`: `XER INSTRUCTIONS`, `PER INSTRUCTIONS`, `TAGS`, `IMPLIED`
+_HEADER_WORDS = {"TAGS", "IMPLIED", "XER", "PER", "BASIC-XER", "CXER", "EXTENDED-XER", "INSTRUCTIONS"}
+_MULTI_WORD = {"OBJECT", "OCTET", "BIT", "CHARACTER", "EMBEDDED"}
 _OPEN = {"{": "}", "(": ")", "[": "]"}
 _CLOSE = {"}", ")", "]"}
 
@@ -260,6 +264,60 @@ def _match(tokens: list[Token], index: int) -> int:
             if depth == 0:
                 return i
     return len(tokens) - 1
+
+
+def _open_before(tokens: list[Token], close: int, floor: int) -> int:
+    """Index of the bracket opening the group that tokens[close] closes, or `floor` if there is none."""
+    depth = 0
+    for i in range(close, floor - 1, -1):
+        if tokens[i].text in _CLOSE:
+            depth += 1
+        elif tokens[i].text in _OPEN:
+            depth -= 1
+            if depth == 0:
+                return i
+    return floor
+
+
+def _flat_start(body: list[Token], mark: int, floor: int) -> int:
+    """Where the left side of the assignment at body[mark] begins when line breaks cannot be trusted.
+
+    Works backwards from `::=` over the shapes a left side takes: `Name`, `Name {params}`, `name Type`
+    where Type may be a multi-word built-in, `SEQUENCE OF X`, a constrained type, or a dotted reference,
+    and `Set CLASS-NAME`. Never reaches below `floor`, the first token after the previous `::=`.
+    """
+    p = mark - 1
+    if p <= floor:
+        return max(p, floor)
+    if body[p].text == "}":  # `Name {params} ::=`
+        opener = _open_before(body, p, floor)
+        if opener > floor and body[opener - 1].text[:1].isupper():
+            return opener - 1
+    q = p
+    while q > floor and body[q].text in _CLOSE:  # a constraint after the type: `INTEGER (0..9)`
+        q = _open_before(body, q, floor) - 1
+    q = max(q, floor)
+    while q - 2 >= floor and body[q - 1].text == ".":  # `Module.Type`
+        q -= 2
+    while q > floor and body[q - 1].text in _MULTI_WORD:
+        q -= 1
+    if q - 1 >= floor and body[q - 1].text == "OF":  # `SEQUENCE OF X`, `SET SIZE (1..2) OF X`
+        r = q - 2
+        while r > floor and body[r].text in _CLOSE:
+            r = _open_before(body, r, floor) - 1
+            if r > floor and body[r].text == "SIZE":
+                r -= 1
+        if r >= floor and body[r].text in {"SEQUENCE", "SET"}:
+            q = r
+    if q - 1 >= floor and body[q - 1].text[:1].islower():  # `name Type ::=`
+        return q - 1
+    if q - 1 >= floor and body[q - 1].text[:1].isupper() and _is_class_word(body[q].text):
+        return q - 1  # `Set CLASS-NAME ::=`
+    return q
+
+
+def _is_class_word(word: str) -> bool:
+    return len(word) > 1 and word == word.upper() and word[0].isalpha() and word not in _MULTI_WORD
 
 
 def _braced(tokens: list[Token], index: int, text: str, limits: Limits) -> tuple[str, int]:
@@ -348,7 +406,7 @@ def parse_modules(text: str, *, limits: Limits = DEFAULT_LIMITS) -> list[Module]
         if j < n and tokens[j].text.startswith('"'):  # an IRI value after the OID (X.680 module header)
             iri = tokens[j].text
             j += 1
-        if not (j < n and tokens[j].text in {"DEFINITIONS", "ENCODING-DEFINITIONS"}):
+        if not (j < n and tokens[j].text in _HEADER_KEYWORDS):
             i += 1
             continue
         j += 1
@@ -360,7 +418,7 @@ def parse_modules(text: str, *, limits: Limits = DEFAULT_LIMITS) -> list[Module]
                 tagging = word
             elif word == "EXTENSIBILITY":
                 implied = True
-            elif word not in {"TAGS", "IMPLIED"}:
+            elif word not in _HEADER_WORDS:
                 raise ModuleError(f"module header: unexpected {word!r} (line {tokens[j].line})")
             j += 1
         if not (j + 1 < n and tokens[j].text == "::=" and tokens[j + 1].text == "BEGIN"):
@@ -449,6 +507,10 @@ def _parse_body(
         # a left side that wraps: `Name\n  {params} ::=` or `name\n  Type ::=`
         while s > floor and body[s].text in {"{", "::="}:
             s -= 1
+        if s <= floor and not body[floor].first_on_line:
+            # no line start between the previous assignment and this `::=`: the line breaks were lost
+            # (a clause body, tidied to one paragraph), so find the left side from its shape instead
+            s = _flat_start(body, mark, floor)
         starts.append(max(s, floor))
         floor = mark + 1
     assignments: list[Assignment] = []
