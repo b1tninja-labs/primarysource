@@ -122,7 +122,7 @@ def test_a_pdf_import_stores_the_clause_outline(tmp_path: Path) -> None:
     assert "5 Invented clause  802.1Q-2022§5  (p. 1)" in text
     assert "  5.4 Invented subclause  802.1Q-2022§5.4  (p. 2)" in text
     assert "Annex A (informative) Invented annex  802.1Q-2022§A  (p. 3)" in text
-    assert "Contents  (p. 1)" in text
+    assert "Contents  802.1Q-2022#contents  (p. 1)" in text
 
 
 def test_an_unknown_designation_is_refused_and_lists_the_known_ones(tmp_path: Path) -> None:

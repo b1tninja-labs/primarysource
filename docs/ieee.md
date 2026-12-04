@@ -166,7 +166,9 @@ The HTML has real paragraphs, but it also has lists, tables and code, so block i
   `802.1AB-2016`, `802.15.4-2020` and `802.3bz-2016`.
 - `§` is a dotted clause or annex: `5.4`, `A.1`.
 - **Unit: sentence.** `¶n` is the nth sentence of the clause's extracted text, because a PDF yields sentences,
-  not paragraphs. Clause reading is not built yet (section 7).
+  not paragraphs. The text is the clause's own: from its bookmark's heading to the next bookmark's, so its
+  subclauses are separate refs. A bookmark with no clause number (`Bibliography`) is addressed by anchor,
+  `802.1Q-2022#bibliography`; `ieee802_outline` lists every ref.
 
 ## 6. Reading
 
@@ -188,11 +190,22 @@ The HTML has real paragraphs, but it also has lists, tables and code, so block i
     200-character needle, and it resumes with `start`.
   - `posix_pages(volume)`: page ids.
   - A citation reads `IEEE Std 1003.1-2024 (The Open Group Base Specifications Issue 8), XSH open, DESCRIPTION ¶2`.
-- **ieee802**: `ieee802_outline(designation)`: the clauses from the PDF's bookmarks, as refs with their pages.
-- **Search**: see `posix_search` above. ieee802 has no clause text yet, so nothing to search.
+- **ieee802**, from the stored extraction (no `pypdf` needed; the core's `readers.bookmarks.cut` drops page
+  furniture, cuts at the bookmarks and splits sentences):
+  - `ieee802_outline(designation)`: the clauses from the PDF's bookmarks, as refs with their pages. A `warning:`
+    footer line says how many bookmarked headings were not found in the page text.
+  - `ieee802_read(ref, max_tokens)`: the clause's sentences, paged by `budget.page`; `¶n` starts at sentence n and a
+    `next:` footer is a ref that read accepts back. A citation reads `IEEE Std 802.1Q-2022, cl. 5.4 <title> ¶2`.
+  - `ieee802_cite(ref, style)`: the core citation (`verbose`, `short`, `markdown`, `comment`) with the sha256 span
+    of the exact sentence or clause.
+  - `ieee802_search(query, limit, start, standard)`: the clauses that best answer a question, from the core index
+    (`primarysource/ieee/ieee802_index.py`): one document per imported standard, one section per clause, heading
+    words weigh four times body words. A hit is `802.1Q-2022§5.4¶3`. The index is
+    `$PRIMARYSOURCE_HOME/ieee802/ieee802.sqlite`, built at the end of `ieee802 import` and by `ieee802 index`; it is
+    stale (refused, `action: primarysource ieee802 index`) after any 802 import.
 
 The same functions run from the command line as `primarysource posix outline|read|search|index|grep|pages` and
-`primarysource ieee802 outline`.
+`primarysource ieee802 outline|read|cite|search|index`.
 
 ## 7. Limits and measurements
 
@@ -210,7 +223,8 @@ Measured on the real archive on 2026-11-12, with `tools/ieee_import_posix.py` (o
 
 Limits:
 - No search, only a bounded grep.
-- 802 clause text is not readable yet (`ieee.ieee802_read`). The 802 import has never run on a real GET PDF.
+- The 802 import and reader have never run on a real GET PDF: clause boundaries depend on finding each bookmark's
+  heading as a line of the extracted text, which only a real PDF can show. There is no 802 grep.
 - The converter's ceiling is 4 MB of text per page (zimlore's).
 - Anchors are per edition: a future edition renumbers `tag_…` ids.
 - The archive is installed as files (one HTML file per page), not read from the tarball on every request. The
