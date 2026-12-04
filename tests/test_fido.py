@@ -988,3 +988,31 @@ def test_compare_reports_which_table_rows_changed_and_shows_other_blocks_whole()
     both = library._unified(("# T", old), ("# T", "not a table"), "a", "b")
     assert "- | 1 | quokka |" in both and "+ not a table" in both  # a non-table pair is one whole block
     assert not any(r.startswith("  table rows") for r in both)
+
+
+def test_a_short_pdfs_reference_entry_is_one_block_not_one_per_author_initial(tmp_path: Path) -> None:
+    pytest.importorskip("pypdf")
+    from pdffixture import make_pdf
+
+    pages = [
+        ["Invented Errata", "Contents", "1. Notation", "2. Other Matters", "2.1 Registry", "A. References"],
+        [
+            "1. Notation",
+            "See [QUUX] for the details. Names are code.",
+            "2. Other Matters",
+            "Nothing else.",
+            "2.1 Registry",
+            "The registry is small.",
+            "A. References",
+            "[QUUX] Q. Smith; R. Jones. Invented Title. March 1997. URL: https://example.test/q [FROB] F. Roe.",
+            "Another Title. May 2001.",
+        ],
+    ]
+    path = tmp_path / "r.pdf"
+    path.write_bytes(make_pdf(pages, [], title=""))
+    topics = {t.id: t for t in store.convert_pdf(path.read_bytes(), path).topics}
+    assert topics["A"].blocks[1:] == (
+        "[QUUX] Q. Smith; R. Jones. Invented Title. March 1997. URL: https://example.test/q",
+        "[FROB] F. Roe. Another Title. May 2001.",
+    )
+    assert topics["1"].blocks[1:] == ("See [QUUX] for the details.", "Names are code.")  # prose is still sentences
