@@ -31,13 +31,18 @@ def main(argv: Sequence[str]) -> int:
         "oscal": "primarysource.nist.ingest.oscal",
         "status": "primarysource.nist.ingest.status",
     }
+    if argv and argv[0] == "vectors":
+        from primarysource.nist.spec import SPEC
+        from primarysource.pdfcorpus import fts
+
+        return fts.vectors_main(SPEC, argv[1:])
     if argv and argv[0] == "index":
         from primarysource.nist.spec import SPEC
         from primarysource.pdfcorpus import fts
 
         return fts.main(SPEC, argv[1:])
     if not argv or argv[0] not in commands:
-        names = ",".join([*commands, "index"])
+        names = ",".join([*commands, "index", "vectors"])
         print(f"usage: primarysource nist {{{names}}} [args]", flush=True)
         return 2
     import importlib

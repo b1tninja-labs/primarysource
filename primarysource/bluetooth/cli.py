@@ -83,6 +83,12 @@ def main(argv: Sequence[str]) -> int:
     fetch.add_argument("--force", action="store_true", help="fetch again what is already imported")
     fetch.add_argument("--repin", action="store_true", help="accept a PDF whose sha256 differs from its pin")
     commands.add_parser("index", help="rebuild the search index from the imported text")
+    commands.add_parser("vectors", help="build or inspect the optional Ollama embedding vectors (build|status)")
+    if argv and argv[0] == "vectors":
+        from primarysource.bluetooth.spec import SPEC
+        from primarysource.pdfcorpus import fts
+
+        return fts.vectors_main(SPEC, argv[1:])
     args = parser.parse_args(list(argv))
     try:
         if args.command == "index":

@@ -117,8 +117,11 @@ def _section_lines(document: Document) -> dict[str, Section]:
     return {s.id: s for s in document.sections}
 
 
-def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, start: int = 0) -> str:
-    """Sections best matching `query` from the FTS5 index, `limit` from the 0-based `start`."""
+def search(
+    corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, start: int = 0, hybrid: bool | None = None
+) -> str:
+    """Sections best matching `query` from the FTS5 index, `limit` from the 0-based `start`. With `hybrid` (or
+    `$PRIMARYSOURCE_HYBRID`) the Ollama vectors vote too and the footer says which engine answered."""
     if not index.query_terms(query):
         raise ToolError("the query has no words to search for", f"{corpus.tool('search')}('<words>')")
     if limit < 1:
@@ -127,8 +130,14 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
         raise ToolError("start is a 0-based offset", "pass the start=<n> of a next: line")
     only = resolve_doc(corpus, doc).doc_id if doc else None
     conn = fts.open_index(corpus)
+    engine = warning = ""
     try:
-        result = fts.search(conn, query, doc_id=only, limit=limit, start=start)
+        if fts.hybrid_wanted(hybrid):
+            result, engine, warning = fts.search_hybrid(
+                conn, corpus.root, query, doc_id=only, limit=limit, start=start
+            )
+        else:
+            result = fts.search(conn, query, doc_id=only, limit=limit, start=start)
     finally:
         conn.close()
     if not result.hits:
@@ -146,6 +155,8 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
     footer = {
         "next": next_start(result.next_start),
         "relaxed": "no section holds every query word; these hold some" if result.relaxed else "",
+        "engine": engine,
+        "warning": warning,
     }
     return render("\n".join(out), footer)
 

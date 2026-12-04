@@ -558,3 +558,56 @@ def test_a_lone_carriage_return_does_not_shift_line_numbers(mutable_corpus: Path
     assert len(lines) == len(original)
     assert lines[1] == original[1] + "\rtail"
     assert lines[2:] == original[2:]
+
+
+# ---- Ollama vectors and hybrid search ------------------------------------------------------------------------
+
+
+def _hybrid_corpus(indexed: Corpus, monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    pytest.importorskip("numpy")
+    monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", url)
+    assert fts.vectors_main(SPEC, ["build", "--corpus", str(indexed.root), "--model", "fake-embed"]) == 0
+
+
+def test_vectors_build_status_and_a_hybrid_search_that_names_its_engine(
+    indexed: Corpus, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ollamafixture import serve
+
+    with serve() as fake:
+        _hybrid_corpus(indexed, monkeypatch, fake.url)
+        assert "fake-embed" in capsys.readouterr().out
+        assert fts.vectors_main(SPEC, ["status", "--corpus", str(indexed.root)]) == 0
+        assert "fake-embed" in capsys.readouterr().out
+        out = tools.search(indexed, "quokka", hybrid=True)
+        assert _footer(out)["engine"] == "hybrid fake-embed"
+        assert "synth-a§2.1" in _hits(out)
+        within = tools.search(indexed, "quokka", doc="synth-b", hybrid=True)
+        assert _hits(within)[0] == "synth-b§1"
+        assert {hit.split("§")[0] for hit in _hits(within)} == {"synth-b"}  # vectors may add its other sections
+
+
+def test_a_hybrid_search_without_vectors_falls_back_with_a_warning(
+    indexed: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("numpy")
+    from ollamafixture import serve
+
+    with serve() as fake:
+        monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", fake.url)
+        out = tools.search(indexed, "quokka", hybrid=True)
+    footer = _footer(out)
+    assert footer["engine"] == "keyword (hybrid unavailable)"
+    assert footer["warning"].startswith("searched by keyword only")
+    assert "synth-a§2.1" in _hits(out)
+
+
+def test_a_plain_search_has_no_engine_line_and_the_environment_can_turn_hybrid_on(
+    indexed: Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("numpy")
+    monkeypatch.delenv("PRIMARYSOURCE_HYBRID", raising=False)
+    assert "engine" not in _footer(tools.search(indexed, "quokka"))
+    monkeypatch.setenv("PRIMARYSOURCE_HYBRID", "1")
+    monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", "http://127.0.0.1:9")  # nothing listens: falls back
+    assert _footer(tools.search(indexed, "quokka"))["engine"] == "keyword (hybrid unavailable)"

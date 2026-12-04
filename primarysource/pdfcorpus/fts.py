@@ -17,9 +17,10 @@ when it grows one, the digest moves there.)
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -36,6 +37,8 @@ if TYPE_CHECKING:
 
 INDEX_FILE = "sections.sqlite"
 SOURCE_ID = "#source"
+HYBRID_VARIABLE = "PRIMARYSOURCE_HYBRID"
+SEARCH_WINDOW = 500
 
 # The old scan scored a heading word 3 above a body word, plus 5 per distinct word: heading hits weigh more. As
 # BM25 column weights: the section heading counts four times the body, the document's number and title once.
@@ -143,6 +146,85 @@ def search(
     page = tuple(hits[start : start + limit])
     more = len(hits) > start + limit
     return index.SearchResult(page, relaxed, start + len(page) if more else None)
+
+
+def hybrid_wanted(hybrid: bool | None, environ: Mapping[str, str] | None = None) -> bool:
+    """`hybrid` if the caller said, else whether `$PRIMARYSOURCE_HYBRID` is 1, true or yes."""
+    if hybrid is not None:
+        return hybrid
+    return (environ if environ is not None else os.environ).get(HYBRID_VARIABLE, "").lower() in ("1", "true", "yes")
+
+
+def search_hybrid(
+    conn: sqlite3.Connection,
+    root: Path,
+    query: str,
+    *,
+    doc_id: str | None = None,
+    limit: int = 8,
+    start: int = 0,
+) -> tuple[index.SearchResult, str, str]:
+    """`search` with the Ollama vectors voting too (`primarysource.vectors`): the result, the `engine:` text and the
+    `warning:` text (empty unless the vectors could not be used and the keyword result stands in). A search within
+    one document ranks the whole corpus and keeps that document's hits, as the local-PDF collections do."""
+    from primarysource import vectors
+    from primarysource.ollama import Ollama
+
+    mixed = vectors.search(
+        conn,
+        vectors.sidecar_path(index_path(root)),
+        query,
+        client=Ollama.from_environment(timeout=60),
+        ranking=RANKING,
+        limit=limit if doc_id is None else SEARCH_WINDOW,
+        start=start if doc_id is None else 0,
+    )
+    engine = f"hybrid {mixed.model}" if mixed.engine == "hybrid" else "keyword (hybrid unavailable)"
+    warning = f"searched by keyword only: {mixed.note}" if mixed.note else ""
+    if doc_id is None:
+        return mixed.result, engine, warning
+    mine = [hit for hit in mixed.result.hits if hit.doc_id == doc_id]
+    page = tuple(mine[start : start + limit])
+    more = len(mine) > start + limit
+    return index.SearchResult(page, mixed.result.relaxed, start + len(page) if more else None), engine, warning
+
+
+def vectors_main(spec: CorpusSpec, argv: Sequence[str]) -> int:
+    """`primarysource <collection> vectors build|status [--model M] [--corpus DIR]`: the Ollama vector sidecar of
+    the search index. A build is resumable and re-embeds only sections whose text changed."""
+    from primarysource import vectors
+    from primarysource.ollama import Ollama
+
+    parser = argparse.ArgumentParser(
+        prog=f"primarysource {spec.name} vectors",
+        description="Build or inspect the Ollama embedding vectors that let a search rank by meaning too.",
+    )
+    parser.add_argument("action", choices=("build", "status"))
+    parser.add_argument("--corpus", type=Path, default=None, help=f"corpus directory (default: ${spec.env_var})")
+    parser.add_argument("--model", default=vectors.MODEL, help=f"embedding model (default: {vectors.MODEL})")
+    args = parser.parse_args(list(argv))
+    try:
+        corpus = load_corpus(spec, args.corpus)
+        side = vectors.sidecar_path(index_path(corpus.root))
+        if args.action == "status":
+            print(vectors.describe(side))
+            return 0
+        conn = open_index(corpus)
+        try:
+            stats = vectors.build(
+                conn,
+                side,
+                client=Ollama.from_environment(timeout=600),
+                model=args.model,
+                progress=lambda done, total: print(f"embedded {done}/{total}", file=sys.stderr),
+            )
+        finally:
+            conn.close()
+    except LibError as error:
+        print(error.as_text(), file=sys.stderr)
+        return 2
+    print(f"vectors: {stats.passages} passages, {stats.embedded} embedded, {stats.reused} reused ({args.model})")
+    return 0
 
 
 def main(spec: CorpusSpec, argv: Sequence[str]) -> int:

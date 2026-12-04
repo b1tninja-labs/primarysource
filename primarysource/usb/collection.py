@@ -23,14 +23,20 @@ COLLECTION = Collection(
 
 def main(argv: Sequence[str]) -> int:
     """`primarysource usb fetch ...` (download, extract and index the specifications in sources.toml) and
-    `primarysource usb index` (rebuild the search index from the fetched corpus)."""
+    `primarysource usb index` (rebuild the search index from the fetched corpus) and `primarysource usb vectors
+    build|status` (the optional Ollama embedding vectors)."""
+    if argv and argv[0] == "vectors":
+        from primarysource.pdfcorpus import fts
+        from primarysource.usb.spec import SPEC
+
+        return fts.vectors_main(SPEC, argv[1:])
     if argv and argv[0] == "index":
         from primarysource.pdfcorpus import fts
         from primarysource.usb.spec import SPEC
 
         return fts.main(SPEC, argv[1:])
     if not argv or argv[0] != "fetch":
-        print("usage: primarysource usb {fetch,index} [args]", flush=True)
+        print("usage: primarysource usb {fetch,index,vectors} [args]", flush=True)
         return 2
     from primarysource.usb.ingest import fetch
 
