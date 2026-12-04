@@ -265,6 +265,7 @@ def fetch(edition: Document, *, refresh: bool = False, repin: bool = False) -> p
             f"{edition.key}: no download id is registered, so there is nothing to fetch",
             "itu_info lists the editions that can be fetched",
         )
+    recorded()  # a manifest that cannot be read raises here, before anything is downloaded or replaced
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
     try:

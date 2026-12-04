@@ -555,3 +555,22 @@ def test_the_manifest_is_read_once_per_listing_and_a_changed_one_is_picked_up(
     assert sources.resolve("T.9001").sha256 == "b" * 64
     manifest.unlink()
     assert sources.resolve("T.9001").sha256 == ""
+
+
+def test_a_corrupt_manifest_stops_a_fetch_before_any_file_is_replaced(home: Path, monkeypatch: Any) -> None:
+    first = sources.resolve("T.9001")
+    _serve(monkeypatch, BODY)
+    corpus.manifest_path().write_text('{"truncated"', encoding="utf-8")
+    with pytest.raises(LibError, match="manifest"):
+        corpus.fetch(first)
+    assert not corpus.pdf_path(first).exists()  # a first fetch leaves no unpinned PDF behind
+    corpus.manifest_path().unlink()
+    path = corpus.fetch(first)
+    good = corpus.manifest_path().read_text(encoding="utf-8")
+    corpus.manifest_path().write_text(good[:20], encoding="utf-8")
+    _serve(monkeypatch, BODY + b"!")
+    with pytest.raises(LibError, match="manifest"):
+        corpus.fetch(sources.resolve("T.9001"), repin=True)
+    assert path.read_bytes() == BODY  # --repin keeps the old file when it fails
+    assert corpus.manifest_path().read_text(encoding="utf-8") == good[:20]
+    assert not list(path.parent.glob("*.part"))
