@@ -552,3 +552,135 @@ def test_snippet_marks_wrap_a_matched_word_and_the_cut(filtered: sqlite3.Connect
     marked = Ranking(snippet_marks=("[", "]", " ... "))
     assert "[lantern]" in index.search(filtered, "lantern", ranking=marked, doc_id="pkg/alpha").hits[0].snippet
     assert "[" not in index.search(filtered, "lantern", doc_id="pkg/alpha").hits[0].snippet
+
+
+# --- cl.index_incremental_writer -------------------------------------------------------------------------------
+
+
+def _count(conn: sqlite3.Connection, sql: str) -> int:
+    return int(conn.execute(sql).fetchone()[0])
+
+
+def test_a_transaction_groups_upserts_deletes_and_meta_and_commits_them_together(built: Path) -> None:
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    other = index.open_read(built, rebuild_command=REBUILD)
+    try:
+        with index.transaction(conn):
+            index.index_document(conn, _doc("D1", ("1", "Kettle", "steam whistle")))
+            index.index_document(conn, _doc("D3", ("1", "Teapot", "spout handle")))
+            assert index.remove_document(conn, "D2")
+            index.write_meta(conn, {"delta": "7"})
+            assert conn.in_transaction
+            # nothing is visible to another connection until the block ends
+            assert index.document_ids(other) == ["D1", "D2"]
+            assert index.read_meta(other) == {}
+        assert not conn.in_transaction
+        assert index.document_ids(other) == ["D1", "D3"]
+        assert index.read_meta(other) == {"delta": "7"}
+    finally:
+        other.close()
+        conn.close()
+
+
+def test_an_error_in_a_transaction_rolls_every_write_back(built: Path) -> None:
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    try:
+        with pytest.raises(RuntimeError), index.transaction(conn):
+            index.index_document(conn, _doc("D3", ("1", "Teapot", "spout")))
+            index.remove_document(conn, "D1")
+            index.write_meta(conn, {"delta": "7"})
+            raise RuntimeError("the delta failed half-way")
+        assert not conn.in_transaction
+        assert index.document_ids(conn) == ["D1", "D2"]
+        assert index.read_meta(conn) == {}
+    finally:
+        conn.close()
+
+
+def test_a_transaction_inside_a_callers_transaction_joins_it(built: Path) -> None:
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        with index.transaction(conn):
+            index.write_meta(conn, {"k": "v"})
+        assert conn.in_transaction
+        conn.execute("ROLLBACK")
+        assert index.read_meta(conn) == {}
+    finally:
+        conn.close()
+
+
+def test_an_upserted_document_is_searchable_and_the_old_text_is_not(built: Path) -> None:
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    try:
+        index.index_document(conn, _doc("D2", ("A", "Overview", "Only zeppelins here now.")))
+        assert _ids(index.search(conn, "zeppelins")) == [("D2", "A")]
+        assert index.search(conn, "lantern").hits == ()
+        assert _count(conn, "SELECT count(*) FROM documents") == 2
+    finally:
+        conn.close()
+
+
+def test_a_removed_document_leaves_no_fts_row_behind(built: Path) -> None:
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    try:
+        assert index.remove_document(conn, "D2")
+        assert not index.remove_document(conn, "D2")
+        assert index.search(conn, "lantern").hits == ()
+        assert _count(conn, "SELECT count(*) FROM sections_fts WHERE sections_fts MATCH 'kites'") == 0
+        conn.execute("INSERT INTO sections_fts(sections_fts) VALUES ('integrity-check')")
+    finally:
+        conn.close()
+
+
+def test_write_meta_sets_updates_and_removes_keys_and_keeps_the_others(built: Path) -> None:
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    try:
+        index.write_meta(conn, {"a": "1", "b": "2"})
+        index.write_meta(conn, {"a": "10", "b": None, "c": "3"})
+        assert index.read_meta(conn) == {"a": "10", "c": "3"}
+        assert not conn.in_transaction
+    finally:
+        conn.close()
+
+
+def test_meta_written_in_place_survives_the_next_writer_and_a_reader_sees_it(built: Path) -> None:
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    index.write_meta(conn, {"source": "sha256:abc"})
+    conn.close()
+    reader = index.open_read(built, rebuild_command=REBUILD)
+    try:
+        assert index.read_meta(reader) == {"source": "sha256:abc"}
+    finally:
+        reader.close()
+
+
+def test_document_ids_lists_in_order_and_filters_by_a_literal_prefix(tmp_path: Path) -> None:
+    conn = index.open_write(tmp_path / "ids.sqlite3", rebuild_command=REBUILD)
+    try:
+        for doc_id in ("b/2", "a_1", "a%1", "ab1"):
+            index.index_document(conn, _doc(doc_id, ("1", "H", "text")))
+        assert index.document_ids(conn) == ["a%1", "a_1", "ab1", "b/2"]
+        assert index.document_ids(conn, "a_") == ["a_1"]
+        assert index.document_ids(conn, "a%") == ["a%1"]
+        assert index.document_ids(conn, "zz") == []
+    finally:
+        conn.close()
+
+
+def test_a_collection_may_keep_its_own_tables_in_the_same_file_beside_the_core_schema(tmp_path: Path) -> None:
+    path = tmp_path / "shared.sqlite3"
+    conn = index.open_write(path, rebuild_command=REBUILD)
+    try:
+        conn.execute("CREATE TABLE extra(k TEXT PRIMARY KEY, v TEXT)")
+        with index.transaction(conn):
+            conn.execute("INSERT INTO extra VALUES ('x', 'y')")
+            index.index_document(conn, _doc("E1", ("1", "H", "text")))
+    finally:
+        conn.close()
+    reopened = index.open_write(path, rebuild_command=REBUILD)
+    try:
+        assert reopened.execute("SELECT v FROM extra WHERE k = 'x'").fetchone()[0] == "y"
+        assert index.document_ids(reopened) == ["E1"]
+    finally:
+        reopened.close()
