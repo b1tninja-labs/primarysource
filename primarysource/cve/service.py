@@ -446,8 +446,9 @@ def _fts(
 ) -> list[sqlite3.Row]:
     sql = (
         "SELECT record.cve AS cve, record.source AS source, "
-        "snippet(fts, 1, '', '', '...', 24) AS snip, bm25(fts, 8.0, 1.0, 4.0, 4.0) AS rank "
-        "FROM fts JOIN record ON record.rowid = fts.rowid WHERE fts MATCH ? AND "
+        "snippet(sections_fts, 2, '', '', '...', 24) AS snip, " + store.RANKING.bm25() + " AS rank "
+        "FROM sections_fts JOIN sections AS s ON s.id = sections_fts.rowid "
+        "JOIN record ON record.doc_id = s.doc_id WHERE sections_fts MATCH ? AND "
         + " AND ".join(clauses)
         + " ORDER BY rank LIMIT ?"
     )

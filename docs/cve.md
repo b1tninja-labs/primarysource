@@ -65,7 +65,8 @@ $PRIMARYSOURCE_HOME/cve
 %LOCALAPPDATA%\primarysource\cve     # the default
 ```
 
-`index.sqlite` (FTS5, WAL, `busy_timeout`, opened read-only to serve), `raw/` (downloads) and `repos/kernel-vulns`
+`index.sqlite` (a core index, `primarysource.index`: FTS5, WAL, `busy_timeout`, opened read-only to serve; each CVE
+record is a core document, and the KEV, EPSS, kernel and metric tables share the file), `raw/` (downloads) and `repos/kernel-vulns`
 (a shallow sparse clone) live there. Point it at a large disk: a sync refuses to run when it would leave less than
 2 GB free (`CVELIB_MIN_FREE_GB`, or `--force`). Run `primarysource cve sync` daily; every tool reports a source as
 stale past its limit (3 to 7 days). Later syncs use the CVE List's `deltaLog.json`, a KEV ETag and a shallow
@@ -119,6 +120,5 @@ comes back with a caveat.
   scores.
 - Not a scanner (no SBOMs, no package matching), not a publisher, not a reachability engine.
 
-The rows that say what is pinned by a test and what is not are in ROADMAP.md, section 4a: its own FTS5 store
-(`cve.on_core_index`), its own fetch and disk reserve (`cve.atomic_download`) and the missing network setting
+The rows that say what is pinned by a test and what is not are in ROADMAP.md, section 4a: its own fetch and disk reserve (`cve.atomic_download`) and the missing network setting
 (`cve.settings_network`) are what is left of the move.
