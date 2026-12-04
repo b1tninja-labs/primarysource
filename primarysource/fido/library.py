@@ -385,9 +385,62 @@ def _unified(a: tuple[str, ...], b: tuple[str, ...], name_a: str, name_b: str) -
             if tag == "equal":
                 out.extend(f"  {block.splitlines()[0] if block else ''}" for block in a[i1:i2])
                 continue
-            for mark, blocks in (("-", a[i1:i2]), ("+", b[j1:j2])):
-                for block in blocks:
-                    out.extend(f"{mark} {line}" for line in block.splitlines() or [""])
+            if tag == "replace" and i2 - i1 == j2 - j1:
+                for old, new in zip(a[i1:i2], b[j1:j2], strict=True):
+                    out.extend(_table_rows(old, new) or _whole(old, new))
+                continue
+            out.extend(_whole("\n".join(a[i1:i2]) if i2 > i1 else None, "\n".join(b[j1:j2]) if j2 > j1 else None))
+    return out
+
+
+def _whole(old: str | None, new: str | None) -> list[str]:
+    out: list[str] = []
+    for mark, block in (("-", old), ("+", new)):
+        if block is not None:
+            out.extend(f"{mark} {line}" for line in block.splitlines() or [""])
+    return out
+
+
+def _is_table(block: str) -> bool:
+    return block.lstrip().startswith("|")
+
+
+def _table_rows(old: str, new: str) -> list[str]:
+    """Which rows of a markdown table were added, removed or changed (a row is changed when its first cell is kept).
+    Empty when either block is not a table, so the caller shows the whole block."""
+    if not (_is_table(old) and _is_table(new)):
+        return []
+
+    def rows(block: str) -> list[str]:
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        return [ln for i, ln in enumerate(lines) if not (i == 1 and set(ln) <= set("|-: "))]
+
+    def key(row: str) -> str:
+        return row.strip("|").split("|", 1)[0].strip()
+
+    ra, rb = rows(old), rows(new)
+    gone: list[str] = []
+    came: list[str] = []
+    changed: list[tuple[str, str]] = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ra, rb, autojunk=False).get_opcodes():
+        dropped, added = ra[i1:i2], rb[j1:j2]
+        if tag == "replace":
+            pending = {key(r): r for r in added}
+            for r in dropped:
+                mate = pending.pop(key(r), None)
+                if mate is None:
+                    gone.append(r)
+                else:
+                    changed.append((r, mate))
+            came.extend(pending.values())
+        elif tag != "equal":
+            gone.extend(dropped)
+            came.extend(added)
+    out = [f"  table rows: {len(came)} added, {len(gone)} removed, {len(changed)} changed"]
+    out.extend(f"- {r}" for r in gone)
+    out.extend(f"+ {r}" for r in came)
+    for before, after in changed:
+        out.extend((f"~ {before}", f"  => {after}"))
     return out
 
 

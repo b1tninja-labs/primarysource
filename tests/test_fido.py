@@ -975,3 +975,16 @@ def test_a_reference_to_a_w3c_report_names_the_w3c_ref_and_others_stay_plain() -
 def test_an_entry_without_a_url_does_not_borrow_the_next_entrys() -> None:
     page = W3C_BIBLIO_PAGE.replace("URL: <a href='https://w3c.github.io/draft/'>x</a>", "no address")
     assert store._w3c_targets(page) == {"widget": "w3c:widget-2"}
+
+
+def test_compare_reports_which_table_rows_changed_and_shows_other_blocks_whole() -> None:
+    old = "| Key | Meaning |\n| --- | --- |\n| 1 | quokka |\n| 2 | zebra |\n| 3 | walrus |"
+    new = "| Key | Meaning |\n| --- | --- |\n| 1 | quokka |\n| 2 | okapi |\n| 4 | tapir |"
+    lines = library._unified(("# T", old, "plain old"), ("# T", new, "plain new"), "a", "b")
+    assert "  table rows: 1 added, 1 removed, 1 changed" in lines
+    assert "- | 3 | walrus |" in lines and "+ | 4 | tapir |" in lines
+    assert "~ | 2 | zebra |" in lines and "  => | 2 | okapi |" in lines
+    assert "- | 1 | quokka |" not in lines  # an unchanged row is not reported
+    both = library._unified(("# T", old), ("# T", "not a table"), "a", "b")
+    assert "- | 1 | quokka |" in both and "+ not a table" in both  # a non-table pair is one whole block
+    assert not any(r.startswith("  table rows") for r in both)
