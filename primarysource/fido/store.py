@@ -45,8 +45,15 @@ _MAIN = re.compile(r"</?main\b[^>]*>", re.IGNORECASE)
 _NUMBER = re.compile(r"^(?:Appendix\s+)?(?P<n>(?:\d+|[A-Z])(?:\.\d+)*)(?:[.:]|\s)\s*(?P<title>\S.*)$")
 # Bikeshed writes a reference as a link to its bibliography entry: [[WebAuthn]](#biblio-webauthn), or the brackets
 # outside the link, [[FIDOCTAP](#bib-FIDOCTAP)]. Either way the reader means `[WebAuthn]`.
-_BIBLIO_INSIDE = re.compile(r"\[(\[[^\[\]\s]+\])\]\(#bib(?:lio)?-[^)\s]*\)", re.IGNORECASE)
-_BIBLIO_OUTSIDE = re.compile(r"\[\[([^\[\]\s]+)\]\(#bib(?:lio)?-[^)\s]*\)\]", re.IGNORECASE)
+_BIBLIO_INSIDE = re.compile(r"\[(\[[^\[\]\s]+\])\]\(#bib(?:lio)?-(?P<key>[^)\s]*)\)", re.IGNORECASE)
+_BIBLIO_OUTSIDE = re.compile(r"\[\[([^\[\]\s]+)\]\(#bib(?:lio)?-(?P<key>[^)\s]*)\)\]", re.IGNORECASE)
+# A bibliography entry carries the reference's URL. One that points at a W3C Technical Report names a document the
+# w3c collection holds under its shortname, so the reference can say where to read it.
+_BIBLIO_ENTRY = re.compile(
+    r"""<dt id=["']biblio-(?P<key>[^"']+)["'][^>]*>(?:(?!<dt).)*?URL:\s*<a href=["'](?P<url>[^"']+)["']""",
+    re.S | re.I,
+)
+_TR = re.compile(r"^https://www\.w3\.org/TR/(?P<short>[A-Za-z][A-Za-z0-9.-]*)/?$")
 _IMAGE = re.compile(r"^\[image: (?P<alt>[^\]\n]+)\]$")
 _SLUG = re.compile(r"[^0-9A-Za-z._-]+")
 
@@ -87,15 +94,33 @@ def _unique(wanted: str, used: set[str]) -> str:
     return name
 
 
-def _tidy(block: str) -> str:
-    """A bibliography link reads as its bracketed name; an image the reader kept with its alt text becomes a
+def _w3c_targets(page: str) -> dict[str, str]:
+    """Bibliography key (lower case) -> `w3c:<shortname>` for each entry whose URL is a W3C TR page. Dated and
+    editor's-draft URLs name no stable shortname, so they are left as plain references."""
+    found: dict[str, str] = {}
+    for entry in _BIBLIO_ENTRY.finditer(page):
+        tr = _TR.match(unescape(entry["url"]))
+        if tr:
+            found[entry["key"].casefold()] = f"w3c:{tr['short'].casefold()}"
+    return found
+
+
+def _tidy(block: str, targets: dict[str, str] | None = None) -> str:
+    """A bibliography link reads as its bracketed name, followed by the w3c ref when the entry names a W3C Technical
+    Report; an image the reader kept with its alt text becomes a
     `[figure: alt]` line (the caption follows it as its own block). Fenced code is never touched."""
     if block.startswith("```"):
         return block
     found = _IMAGE.match(block)
     if found:
         return f"[figure: {found['alt']}]"
-    return _BIBLIO_OUTSIDE.sub(lambda m: f"[{m[1]}]", _BIBLIO_INSIDE.sub(lambda m: m[1], block))
+    known = targets or {}
+
+    def name(found: re.Match[str], text: str) -> str:
+        target = known.get(found["key"].casefold())
+        return f"{text} ({target})" if target else text
+
+    return _BIBLIO_OUTSIDE.sub(lambda m: name(m, f"[{m[1]}]"), _BIBLIO_INSIDE.sub(lambda m: name(m, m[1]), block))
 
 
 def convert(page: str) -> Extraction:
@@ -107,7 +132,8 @@ def convert(page: str) -> Extraction:
     # The reader keeps only what is inside <main>. In a Bikeshed page that ends before the title block, the abstract,
     # the status of the document, the references and the IDL index, so without <main> the whole body is read.
     parsed = html.convert(_MAIN.sub("", body))
-    parsed.blocks[:] = [_tidy(b) for b in parsed.blocks]
+    targets = _w3c_targets(page)
+    parsed.blocks[:] = [_tidy(b, targets) for b in parsed.blocks]
     title = " ".join(unescape(declared[1]).split()) if declared else parsed.title
     warnings: list[str] = []
     if parsed.truncated:
