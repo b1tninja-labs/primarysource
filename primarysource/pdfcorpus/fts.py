@@ -7,11 +7,9 @@ so the server never re-reads or re-tokenises the text to answer a query.
 A section's indexed body is the text it owns: the lines in its range that no narrower section claims, so a parent
 section is not credited with its children's text (the rule the old in-memory scan had).
 
-**Staleness.** The index records the sha256 of the `index.json` it was built from, as a sentinel row in the core
-`documents` table (`SOURCE_ID`, title = the digest, no sections, so it is never a search hit). It is written in the
-same atomic rebuild as the sections. An index whose digest differs from the loaded corpus is refused with a
-`CorpusError` whose `action` is the index command, as is a missing one. (The core index has no metadata table;
-when it grows one, the digest moves there.)
+**Staleness.** The index records the sha256 of the `index.json` it was built from in the core `meta` table
+(`SOURCE_KEY`). It is written in the same atomic rebuild as the sections. An index whose digest differs from the
+loaded corpus is refused with a `CorpusError` whose `action` is the index command, as is a missing one.
 """
 
 from __future__ import annotations
@@ -35,7 +33,7 @@ if TYPE_CHECKING:
     from primarysource.pdfcorpus.spec import CorpusSpec
 
 INDEX_FILE = "sections.sqlite"
-SOURCE_ID = "#source"
+SOURCE_KEY = "source"
 
 # The old scan scored a heading word 3 above a body word, plus 5 per distinct word: heading hits weigh more. As
 # BM25 column weights: the section heading counts four times the body, the document's number and title once.
@@ -81,8 +79,12 @@ def indexed_document(corpus: Corpus, document: Document) -> IndexedDocument:
 def build(corpus: Corpus) -> int:
     """Rebuild `<corpus>/sections.sqlite` from the loaded corpus; returns the number of sections indexed."""
     documents = [indexed_document(corpus, document) for document in corpus.documents]
-    documents.append(IndexedDocument(id=SOURCE_ID, title=corpus.digest, unit=Unit.BLOCK))
-    return index.rebuild(index_path(corpus.root), documents, rebuild_command=corpus.index_command)
+    return index.rebuild(
+        index_path(corpus.root),
+        documents,
+        rebuild_command=corpus.index_command,
+        meta={SOURCE_KEY: corpus.digest},
+    )
 
 
 def open_index(corpus: Corpus) -> sqlite3.Connection:
@@ -91,58 +93,24 @@ def open_index(corpus: Corpus) -> sqlite3.Connection:
     action = corpus.index_command
     if not path.is_file():
         raise CorpusError(f"no search index at {path}: the corpus has not been indexed", action=action)
+    conn = index.open_read(path, rebuild_command=action)
     try:
-        conn = index.open_read(path, rebuild_command=action)
-    except LibError as error:
-        raise CorpusError(error.message, action=action) from None
-    try:
-        row = conn.execute("SELECT title FROM documents WHERE doc_id = ?", (SOURCE_ID,)).fetchone()
+        recorded = index.read_meta(conn).get(SOURCE_KEY)
     except sqlite3.DatabaseError as error:
         conn.close()
         raise CorpusError(f"{path} is not a readable search index: {error}", action=action) from None
-    if row is None or row[0] != corpus.digest:
+    if recorded != corpus.digest:
         conn.close()
         stale = f"the search index at {path} is stale: index.json changed since it was built"
         raise CorpusError(stale, action=action)
     return conn
 
 
-def _match_in(
-    conn: sqlite3.Connection, expression: str, doc_id: str, ranking: index.Ranking, fetch: int
-) -> list[index.Hit]:
-    order = ranking.bm25()
-    rows = conn.execute(
-        "SELECT s.doc_id, s.section_id, s.doc_title, s.title, "  # noqa: S608 - only formatted floats are interpolated
-        f"snippet(sections_fts, 2, '', '', ' … ', 24), {order} "
-        "FROM sections_fts JOIN sections AS s ON s.id = sections_fts.rowid "
-        f"WHERE sections_fts MATCH ? AND s.doc_id = ? ORDER BY {order}, s.id LIMIT ?",
-        (expression, doc_id, fetch),
-    ).fetchall()
-    return [index.Hit(row[0], row[1], row[2], row[3], row[4] or row[3], -row[5]) for row in rows]
-
-
 def search(
     conn: sqlite3.Connection, query: str, *, doc_id: str | None = None, limit: int = 8, start: int = 0
 ) -> index.SearchResult:
-    """`index.search` with this collection's ranking, optionally within one document.
-
-    The core search has no document filter yet, so a restricted search runs the same strict-then-relaxed query
-    here with `s.doc_id = ?` added: the decision to relax is then taken within the document, not across the corpus.
-    """
-    if doc_id is None:
-        return index.search(conn, query, ranking=RANKING, limit=limit, start=start)
-    fetch = start + limit + 1
-    strict = index.fts_query(query)
-    hits = _match_in(conn, strict, doc_id, RANKING, fetch)
-    relaxed = False
-    if not hits:
-        loose = index.fts_query(query, any_term=True)
-        if loose != strict:
-            hits = _match_in(conn, loose, doc_id, RANKING, fetch)
-            relaxed = bool(hits)
-    page = tuple(hits[start : start + limit])
-    more = len(hits) > start + limit
-    return index.SearchResult(page, relaxed, start + len(page) if more else None)
+    """`index.search` with this collection's ranking, optionally within one document."""
+    return index.search(conn, query, ranking=RANKING, limit=limit, start=start, doc_id=doc_id)
 
 
 def main(spec: CorpusSpec, argv: Sequence[str]) -> int:

@@ -213,3 +213,10 @@ def test_landmark_navigation_icon_glyphs_and_markup_in_signatures_are_cleaned() 
     assert all("*key*" not in block for block in doc.blocks)
     assert {link.path for link in doc.links} == {None}, "menu and footer links are not reported"
     assert [link.href for link in doc.links] == ["https://example.org/src"]
+
+
+def test_the_zim_converter_is_the_cores() -> None:
+    from primarysource.readers import html as core
+    from primarysource.zim import markdown
+
+    assert markdown.convert is core.convert and markdown.Document is core.Document

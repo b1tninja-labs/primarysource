@@ -86,8 +86,8 @@ Backends give different text, so the backend name and version are part of an ind
 
 ## 5. Decisions already made
 
-1. **Tool results are text**, with `cite:`, `unit:`, `span:`, `next:`, `relaxed:`, `confidence:`, `partial:`, `warning:` footer lines
-   in that order (`primarysource/render.py`). `partial:` names the sources a multi-source answer could not consult or
+1. **Tool results are text**, with `cite:`, `unit:`, `span:`, `next:`, `relaxed:`, `defaulted:`, `confidence:`, `partial:`, `warning:` footer lines
+   in that order (`primarysource/render.py`). `defaulted: true` says the reply used the collection's default edition because the caller named none (itu, whose tools default to X.690). `partial:` names the sources a multi-source answer could not consult or
    found stale (one line, gaps joined by ` | `), so an absence is read with its limit; the cve collection uses it
    and a collection with one source never does. The passage dominates the tokens and JSON escapes every newline in it; `rfclib`,
    the only published library, already returns text. Structured content can be added later without breaking text

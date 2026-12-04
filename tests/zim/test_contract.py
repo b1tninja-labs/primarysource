@@ -53,6 +53,7 @@ def test_every_tool_is_prefixed_text_only_and_read_only() -> None:
         "zim_links",
         "zim_cite",
         "zim_available",
+        "zim_docs_plan",
     }
     assert all(tool.annotations is not None and tool.annotations.read_only_hint for tool in tools.values())
     assert all(tool.output_schema is None for tool in tools.values()), "text only, no structured output"

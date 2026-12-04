@@ -487,7 +487,7 @@ class Library:
                 doc = edition.entries[hit.doc]
                 ref = f"{self.spec.name}:{hit.doc}@{edition.commit[:12]}§{hit.section}"
                 scored.append((hit.score, f"{ref}: {doc.title} / {hit.title} -- {hit.snippet}"))
-        scored.sort(key=lambda row: row[0])
+        scored.sort(key=lambda row: -row[0])
         window, nxt = cursor.window([line for _, line in scored], start, limit)
         if not window:
             return render("no sections matched", {})

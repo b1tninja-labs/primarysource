@@ -209,13 +209,18 @@ def _top_part_lines(part: ET.Element, params: dict[str, str]) -> list[str]:
     return [f"{title}:", *_part_lines(part, params, 1)]
 
 
-def _select_text(param: ET.Element) -> str:
-    """A parameter without a label may offer choices: ``one-or-more: a | b``, else ``a | b``."""
+def _select_text(param: ET.Element, params: dict[str, str] | None = None) -> str:
+    """A parameter without a label may offer choices: ``one-or-more: a | b``, else ``a | b``.
+
+    A choice may hold an ``insert`` naming another parameter; ``params`` (id -> label so far) names it, as it
+    does in prose.
+    """
     select = param.find(_q("select"))
     if select is None:
         return ""
+    known = params or {}
     choices = " | ".join(
-        _norm("".join(c.itertext())) for c in select.findall(_q("choice"))
+        _inline(c, known) for c in select.findall(_q("choice"))
     )
     how_many = select.get("how-many")
     return f"{how_many}: {choices}" if how_many and choices else choices
@@ -224,12 +229,18 @@ def _select_text(param: ET.Element) -> str:
 def _collect_params(root: ET.Element) -> dict[str, str]:
     """Parameter id -> label, so a prose ``insert`` can name what it stands for."""
     params: dict[str, str] = {}
+    unlabelled: list[tuple[str, ET.Element]] = []
     for param in root.iter(_q("param")):
         pid = param.get("id")
-        if pid:
-            params[pid] = _norm(param.findtext(_q("label")) or "") or _select_text(
-                param
-            )
+        if not pid:
+            continue
+        label = _norm(param.findtext(_q("label")) or "")
+        params[pid] = label
+        if not label:
+            unlabelled.append((pid, param))
+    # A choice's insert may name a parameter defined later in the file, so the choices are read last.
+    for pid, param in unlabelled:
+        params[pid] = _select_text(param, params)
     return params
 
 

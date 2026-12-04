@@ -35,7 +35,8 @@ def test_a_missing_extra_names_the_install_command() -> None:
     targets = {"demo": _Target("_ps_not_installed_anywhere:COLLECTION", 'pip install "primarysource[demo]"')}
     with pytest.raises(LibError) as caught:
         load("demo", targets)
-    assert caught.value.hint == 'pip install "primarysource[demo]"'
+    assert caught.value.action == 'pip install "primarysource[demo]"'
+    assert not caught.value.hint
     assert "not installed" in caught.value.message
 
 
@@ -66,7 +67,7 @@ def test_two_builtins_can_share_one_extra(monkeypatch: pytest.MonkeyPatch) -> No
     assert found["netdemo"].install == 'pip install "primarysource[netdemo]"'
     with pytest.raises(LibError) as caught:
         load("posixdemo", found)
-    assert caught.value.hint == 'pip install "primarysource[shared]"'
+    assert caught.value.action == 'pip install "primarysource[shared]"'
 
 
 def test_a_malformed_target_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,10 +87,10 @@ def test_a_missing_server_names_the_shared_extra_and_mcp(monkeypatch: pytest.Mon
     collection = load("demo")
     with pytest.raises(LibError) as caught:
         registry.attribute(collection, "_ps_absent_server:mcp", "server")
-    assert caught.value.hint == 'pip install "primarysource[shared,mcp]"'
+    assert caught.value.action == 'pip install "primarysource[shared,mcp]"'
     with pytest.raises(LibError) as caught:
         registry.attribute(collection, "_ps_absent_cli:main", "command line")
-    assert caught.value.hint == 'pip install "primarysource[shared]"'
+    assert caught.value.action == 'pip install "primarysource[shared]"'
 
 
 class _IdKeyed:

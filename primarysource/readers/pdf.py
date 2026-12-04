@@ -25,12 +25,14 @@ from types import ModuleType
 from typing import Any, NamedTuple
 
 from primarysource.errors import LibError
+from primarysource.readers import pdftotext
 from primarysource.readers.bookmarks import Outline, cut, cut_numbered, cut_pages
 
 MAX_BYTES = 64 * 1024 * 1024
 MAX_PAGES = 2000
 MAX_OUTLINE = 6000
-INSTALL_HINT = 'pip install "primarysource[ecma]"  (or [bbf], [ieee], [itu], [iso]); each brings pypdf'
+INSTALL_ACTION = 'pip install "primarysource[ecma]"'
+INSTALL_HINT = "the [bbf], [ieee], [itu] and [iso] extras each bring pypdf too"
 
 _PDFTOTEXT_VERSION = re.compile(rb"pdftotext\s+version\s+(\S+)", re.IGNORECASE)
 
@@ -50,7 +52,7 @@ def _pypdf() -> ModuleType:
     try:
         import pypdf
     except ImportError as exc:  # ModuleNotFoundError, or None in sys.modules
-        raise LibError("reading a PDF needs pypdf, which is not installed", INSTALL_HINT) from exc
+        raise LibError("reading a PDF needs pypdf, which is not installed", INSTALL_HINT, INSTALL_ACTION) from exc
     return pypdf
 
 
@@ -109,14 +111,14 @@ def pdftotext_pages(path: Path, count: int, *, layout: bool = False) -> list[str
     exe = shutil.which("pdftotext")
     if exe is None:
         return None
-    argv = [exe, *(["-layout"] if layout else []), "-enc", "UTF-8", "-q", str(path), "-"]
+    argv = pdftotext.argv_for(exe, str(path), layout)
     try:
         done = subprocess.run(argv, capture_output=True, timeout=300, check=False)  # noqa: S603 - no shell
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:
         return None
-    pages = done.stdout.decode("utf-8", errors="replace").split("\f")
+    pages = pdftotext.decode(done.stdout).split("\f")
     if pages and not pages[-1].strip():
         pages.pop()
     return pages if len(pages) == count else None

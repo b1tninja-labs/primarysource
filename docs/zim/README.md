@@ -93,6 +93,7 @@ the repository. An optional `$ZIMLORE_HOME/aliases.json` maps your own names: `{
 | `zim_outline` | headings and API definitions with anchors, or a page of a library's articles |
 | `zim_links` | links out, internal ones resolved to refs and marked `in_zim` |
 | `zim_cite` | the citation string, edition, freshness and licence note |
+| `zim_docs_plan` | **offline, read-only** plan for one purl version: options by trust tier T0-T3 with cost, whether package code would run, and the command for the user; builds nothing |
 | `zim_available` | **offline** search of the cached catalogue snapshot: what could be installed, the exact `zimlore get <name>` command, and the snapshot's age |
 
 One reference grammar, accepted everywhere: `devdocs_en_flask§blueprints/index#why-blueprints¶3`. The library

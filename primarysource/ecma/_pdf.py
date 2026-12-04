@@ -17,9 +17,10 @@ from primarysource.errors import LibError
 from primarysource.readers.bookmarks import cut as _cut
 from primarysource.readers.bookmarks import heading_id as _heading_id
 from primarysource.readers.bookmarks import slug, split_sentences
-from primarysource.readers.pdf import INSTALL_HINT, MAX_BYTES, MAX_OUTLINE, MAX_PAGES, extract
+from primarysource.readers.pdf import INSTALL_ACTION, INSTALL_HINT, MAX_BYTES, MAX_OUTLINE, MAX_PAGES, extract
 
 __all__ = [
+    "INSTALL_ACTION",
     "INSTALL_HINT",
     "MAX_BYTES",
     "MAX_OUTLINE",

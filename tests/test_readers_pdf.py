@@ -134,7 +134,8 @@ def test_without_pypdf_a_read_is_a_lib_error_naming_the_extra(monkeypatch: pytes
     for call in (lambda: pdf.extract(PDF), pdf.pypdf_backend):
         with pytest.raises(LibError, match="needs pypdf") as raised:
             call()
-        assert '"primarysource[' in raised.value.hint
+        assert '"primarysource[' in raised.value.action
+        assert "pypdf" in raised.value.hint
 
 
 def test_serving_never_imports_pypdf() -> None:

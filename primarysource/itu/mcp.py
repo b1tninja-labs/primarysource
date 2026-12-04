@@ -1,11 +1,11 @@
 # mypy: disable-error-code="untyped-decorator"
 # primarysource's mypy config does not follow the MCP SDK's types, so its decorators read as untyped here; in
 # itulib's own repository (which followed them) this module was clean under --strict.
-"""The MCP surface: eleven `itu_*` tools on the core contract (PLAN.md §5.9-§5.11).
+"""The MCP surface: fourteen `itu_*` tools on the core contract (PLAN.md §5.9-§5.11).
 
 - **Text results.** Every tool returns `render()` text: the answer, then the fixed footer (`cite:`, `unit:`,
-  `span:`, `next:`, `relaxed:`, `warning:`). Tools are registered by `scaffold.add_tools`, so none is sent as
-  structured content as well.
+  `span:`, `next:`, `relaxed:`, `defaulted:`, `warning:`). Tools are registered by `scaffold.add_tools`, so none is
+  sent as structured content as well.
 - **Errors are `isError` results.** A missing corpus, a missing or stale index, an unknown edition or a clause that
   is not there raises `LibError(message, hint, action)`: `hint` names the tool to call next, `action` the command a
   human must run (`primarysource itu sync X.690#2021-02`). A missing corpus is never an empty list:
@@ -29,7 +29,7 @@ from primarysource.model import span_hash
 from primarysource.render import next_start, render
 from primarysource.scaffold import add_tools
 
-from . import __version__, admit, corpus, index, sources, text
+from . import __version__, admit, corpus, formal, index, sources, text
 from .errata import errata_text
 
 INSTRUCTIONS = (
@@ -41,7 +41,8 @@ INSTRUCTIONS = (
     "back: a ref for itu_read, or start=<n> for the same list tool. No hits means no clause matched; `relaxed:` "
     "means only some search terms matched; `warning:` means the clause number is ambiguous in the extracted text, "
     "so check the PDF before relying on it. A missing corpus or index is an error whose `action:` line is the "
-    "command a human must run."
+    "command a human must run. Tools that take an `edition` use X.690 when it is left out, and then say "
+    "`defaulted: true` in the footer: name the edition when the answer must not depend on that default."
 )
 
 READ_ONLY_HINTS = {
@@ -51,14 +52,25 @@ READ_ONLY_HINTS = {
     "open_world_hint": False,
 }
 REF_SHAPES = "refs look like X.690§11.6, X.690§11.6¶2 or X.690#2008-11§8.1"
+DEFAULT_EDITION = "X.690"
 
 
 # --- shared --------------------------------------------------------------------------------------------------
 
 
+def _defaulted(named: str) -> str:
+    """The `defaulted:` footer value: "true" when the caller named no edition and X.690 was assumed."""
+    return "" if named else "true"
+
+
+def _ref_defaulted(edition: str, target: text.Target) -> str:
+    """As `_defaulted`, for a ref: a ref that names its own recommendation did not default."""
+    return _defaulted(edition or target.rec or "")
+
+
 def _edition(key: str) -> sources.Edition:
     try:
-        return sources.resolve(key)
+        return sources.resolve(key or DEFAULT_EDITION)
     except KeyError:
         hint = "itu_info lists the registered editions"
         action = ""
@@ -95,12 +107,13 @@ def _fragments_warning(item: sources.Edition, number: str) -> str:
     if flat := index.unstructured(item):
         return flat
     extra = index.fragments(item, number) - 1
+    merged = index.merge_warning(item, number)
     if not extra:
-        return ""
+        return merged
     return (
         f"{extra} other extracted fragment(s) carry the number {number} (a numbered sub-item, table cell or history "
         "row the splitter could not tell from a heading); this is the first. Check the PDF before relying on it "
-        "for a normative claim."
+        "for a normative claim." + (f" Also: {merged}" if merged else "")
     )
 
 
@@ -148,7 +161,7 @@ def itu_info(rec: str = "") -> str:
     return render("\n".join(lines), {})
 
 
-def itu_search(query: str, edition: str = "X.690", limit: int = 8, start: int = 0, max_tokens: int = 1500) -> str:
+def itu_search(query: str, edition: str = "", limit: int = 8, start: int = 0, max_tokens: int = 1500) -> str:
     """Full-text clause search, best first. One hit per entry: '<ref>  <title>  (<citation>)' and an excerpt.
     Every term is required first; 'relaxed:' says no clause held them all and these hold some. A 'next: start=N'
     footer means more hits: call again with start=N (0-based). No hits means nothing matched."""
@@ -165,10 +178,18 @@ def itu_search(query: str, edition: str = "X.690", limit: int = 8, start: int = 
     more = start + len(kept) if len(kept) < len(entries) else found.next_start
     body = "\n".join(kept) if kept else f"no clause of {item.key} matches {query!r}"
     relaxed = "no clause holds every term; these hold some of them" if found.relaxed and kept else ""
-    return render(body, {"next": next_start(more), "relaxed": relaxed, "warning": index.unstructured(item)})
+    return render(
+        body,
+        {
+            "next": next_start(more),
+            "relaxed": relaxed,
+            "warning": index.unstructured(item),
+            "defaulted": _defaulted(edition),
+        },
+    )
 
 
-def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str = "text") -> str:
+def itu_read(ref: str, edition: str = "", max_tokens: int = 2000, view: str = "text") -> str:
     """Read a clause by ref: 'X.690§11.6', '11.6' (in `edition`), one sentence 'X.690§11.6¶2', or the clause from
     a sentence on 'X.690§11.6¶5-'. Long clauses are paged: a 'next:' footer is the ref to pass back as `ref`.
     view: text | normative (shall/should/must/may sentences) | refs (what it points at and what points at it).
@@ -177,8 +198,9 @@ def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str
         raise LibError(f"view={view!r}", "view is text, normative or refs")
     item, target = _target(ref, edition)
     doc, number = _doc(item), target.number
+    defaulted = _ref_defaulted(edition, target)
     if view == "refs":
-        return itu_links(f"{doc}§{number}", edition)
+        return _links(item, number, defaulted)
     if view == "normative":
         found = index.normative_statements(item, number)
         if found is None:
@@ -186,7 +208,7 @@ def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str
         body = "\n".join(f"{doc}§{number}¶{n}  {sentence}" for n, sentence in found)
         return render(
             body or f"§{number} has no sentence with shall, should, must or may",
-            {"cite": index.citation(item, number), "unit": "sentence"},
+            {"cite": index.citation(item, number), "unit": "sentence", "defaulted": defaulted},
         )
     if target.para is not None and not target.onward:
         one = index.sentence(item, number, target.para)
@@ -198,6 +220,7 @@ def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str
             "cite": index.citation(item, number, target.para),
             "unit": "sentence",
             "span": span_hash(one),
+            "defaulted": defaulted,
             "warning": _fragments_warning(item, number),
         }
         return render(one, footer)
@@ -206,24 +229,25 @@ def itu_read(ref: str, edition: str = "X.690", max_tokens: int = 2000, view: str
         kids = index.children(item, number)
         if kids:
             body = f"§{number}: a heading with no text of its own; read a subclause:\n" + "\n".join(_rows(kids, doc))
-            return render(body, {"cite": index.citation(item, number)})
+            return render(body, {"cite": index.citation(item, number), "defaulted": defaulted})
         if page is None:
             raise _no_clause(item, number)
         return render(
             f"§{number} {page.title}: a heading with no text of its own and no indexed subclauses",
-            {"cite": index.citation(item, number)},
+            {"cite": index.citation(item, number), "defaulted": defaulted},
         )
     footer = {
         "cite": index.citation(item, page.number),
         "unit": "sentence",
         "next": f"{doc}§{page.number}¶{page.next}-" if page.next is not None else "",
+        "defaulted": defaulted,
         "warning": _fragments_warning(item, number),
     }
     head = f"§{page.number} {page.title}  [¶{page.first}-{page.last} of {page.total}]"
     return render(f"{head}\n\n{page.text}", footer)
 
 
-def itu_cite(ref: str, edition: str = "X.690") -> str:
+def itu_cite(ref: str, edition: str = "") -> str:
     """The citation string for a clause or sentence, built from the registry, with the edition's digest. Its
     'span:' line is the sha256 prefix of the exact text cited. Refuses a clause or ¶ that is not there."""
     item, target = _target(ref, edition)
@@ -240,15 +264,24 @@ def itu_cite(ref: str, edition: str = "X.690") -> str:
         cited = one
     cite = index.citation(item, number, para)
     body = f"{cite}\nedition sha256: {item.sha256 or 'not registered'}"
-    return render(body, {"cite": cite, "unit": "sentence" if para else "", "span": span_hash(cited)})
+    footer = {
+        "cite": cite,
+        "unit": "sentence" if para else "",
+        "span": span_hash(cited),
+        "defaulted": _ref_defaulted(edition, target),
+    }
+    return render(body, footer)
 
 
-def itu_links(ref: str, edition: str = "X.690") -> str:
+def itu_links(ref: str, edition: str = "") -> str:
     """References of a clause: same-document clauses it points at, other recommendations, ISO/IEC and RFC
     citations, and which clauses of this edition cite it. 'unresolved' clause numbers were pointed at but are not
     in the index (an extraction gap, or a clause of another document)."""
     item, target = _target(ref, edition)
-    number = target.number
+    return _links(item, target.number, _ref_defaulted(edition, target))
+
+
+def _links(item: sources.Edition, number: str, defaulted: str) -> str:
     found = index.links(item, number)
     if found is None:
         raise _no_clause(item, number)
@@ -264,7 +297,7 @@ def itu_links(ref: str, edition: str = "X.690") -> str:
         f"standards: {', '.join(found.standards) or '-'}",
         f"cited by: {refs(found.cited_by)}",
     ]
-    return render("\n".join(lines), {"cite": index.citation(item, number)})
+    return render("\n".join(lines), {"cite": index.citation(item, number), "defaulted": defaulted})
 
 
 def itu_browse(path: str = "", depth: int = 2, start: int = 0, max_tokens: int = 1500) -> str:
@@ -350,9 +383,7 @@ def itu_compare(
     return render("\n".join(lines), {"warning": warning})
 
 
-def itu_outline(
-    edition: str = "X.690", prefix: str = "", depth: int = 0, start: int = 0, max_tokens: int = 1500
-) -> str:
+def itu_outline(edition: str = "", prefix: str = "", depth: int = 0, start: int = 0, max_tokens: int = 1500) -> str:
     """Clause outline of an edition: one ref and title per line, no bodies. `prefix` limits it to one subtree
     ('8.1'); `depth` caps the numbering depth (0 = all). Paged: a 'next: start=N' footer means call again with
     start=N."""
@@ -363,28 +394,42 @@ def itu_outline(
     if depth:
         rows = tuple(r for r in rows if r[0].count(".") + 1 <= depth)
     if not rows:
-        return render(f"no clause of {item.key} is under {prefix!r} at depth {depth or 'any'}", {})
+        return render(
+            f"no clause of {item.key} is under {prefix!r} at depth {depth or 'any'}",
+            {"defaulted": _defaulted(edition)},
+        )
     shown, more = index.slice_rows(rows, start, max_tokens)
     head = f"{item.key}: {len(rows)} clauses"
-    footer = {"next": next_start(more), "warning": index.unstructured(item)}
+    footer = {"next": next_start(more), "warning": index.unstructured(item), "defaulted": _defaulted(edition)}
     return render("\n".join([head, *_rows(shown, _doc(item))]), footer)
 
 
-def itu_grep(pattern: str, edition: str = "X.690", start: int = 0, max_tokens: int = 1500) -> str:
+GREP_SECONDS = 5.0
+
+
+def itu_grep(pattern: str, edition: str = "", start: int = 0, max_tokens: int = 1500) -> str:
     """Regular expression (case-insensitive) over clause bodies, one pass, an excerpt around the first match of
-    each clause, cut to a token budget. A 'next: start=N' footer means more clauses match: call again with start=N."""
+    each clause, cut to a token budget and a 5 s time budget. A 'next: start=N' footer means more clauses match: call
+    again with start=N. A 'partial:' footer means the time ran out: the list is incomplete, so narrow the pattern."""
     item = _edition(edition)
-    hits, more = index.grep(item, pattern, start=start, max_tokens=max_tokens)
+    hits, more, partial = index.grep(item, pattern, start=start, max_tokens=max_tokens, seconds=GREP_SECONDS)
     doc = _doc(item)
     body = "\n".join(f"{doc}§{hit.number}\n    {hit.excerpt}" for hit in hits)
-    return render(body or f"no clause of {item.key} matches /{pattern}/", {"next": next_start(more)})
+    return render(
+        body or f"no clause of {item.key} matches /{pattern}/",
+        {"next": next_start(more), "partial": partial, "defaulted": _defaulted(edition)},
+    )
 
 
-def itu_errata(rec: str = "X.690") -> str:
-    """Errata, amendments and corrigenda registered against a recommendation, with the text of each fetched one."""
+def itu_errata(rec: str = "") -> str:
+    """Errata, amendments and corrigenda registered against a recommendation (default X.690), with the text of
+    each fetched one."""
+    named = rec
+    rec = rec or DEFAULT_EDITION
+    flag = {"defaulted": _defaulted(named)}
     items = [item for item in sources.AMENDMENTS if item.rec == rec]
     if not items:
-        return render(f"nothing is registered against {rec}", {})
+        return render(f"nothing is registered against {rec}", flag)
     lines: list[str] = []
     for item in items:
         if not item.artifact:
@@ -396,7 +441,94 @@ def itu_errata(rec: str = "X.690") -> str:
     caveat = next((item.note for item in items if item.note), "")
     if caveat:
         lines.append(f"note: {caveat}")
+    return render("\n".join(lines), flag)
+
+
+def _formal_call(call: Any, *args: Any) -> Any:
+    """Run a `formal` function, turning its refusal into a LibError whose action is the human's command."""
+    try:
+        return call(*args)
+    except formal.FormalError as error:
+        message = str(error)
+        action = "primarysource itu formal import <path>" if "not imported" in message else ""
+        raise LibError(message, "itu_formal_list shows what is imported", action) from None
+
+
+def _symbol_line(item: dict[str, Any]) -> str:
+    status = item["status"]
+    if status in {"defined", "not-exported", "not-defined"}:
+        where = f"{item.get('module')}" + (f" via {' > '.join(item['via'])}" if item["via"] else "")
+        extra = f"  {item['kind']} line {item['line']}" if "kind" in item else ""
+        return f"  {item['symbol']}  {status}  {where}{extra}"
+    if status == "module-ambiguous":
+        return f"  {item['symbol']}  {status}  {item['from']}  candidates: {', '.join(item['candidates'])}"
+    return f"  {item['symbol']}  {status}  {item['from']}"
+
+
+def itu_formal_list() -> str:
+    """The ASN.1 formal-description files imported into the local corpus: path, size, digest, whether the digest
+    is pinned, and the modules each holds. Metadata only; import is `primarysource itu formal import <path>`."""
+    rows = formal.listing()
+    if not rows:
+        raise LibError(
+            "no formal description is imported",
+            "itu_info shows the corpus home",
+            "primarysource itu formal import <path> --trust-first-use",
+        )
+    lines = [
+        f"{row['path']}  {row['octets']} octets  {'pinned' if row['pinned'] else 'unpinned'}  "
+        f"{row.get('header_edition') or '-'}  modules: {', '.join(row['modules'])}"  # type: ignore[arg-type]
+        for row in rows
+    ]
     return render("\n".join(lines), {})
+
+
+def itu_formal_read(ref: str) -> str:
+    """Serve an imported ASN.1 module or one assignment of it. ref: 'X.509#2019/AuthenticationFramework' (the
+    module: OID, tagging, imports and its assignments as refs), '...::Certificate' (one assignment's text), or
+    '...::IMPORTS', '...::EXPORTS', '...::HEADER'. The month is optional and must agree with the file's header."""
+    found: dict[str, Any] = _formal_call(formal.read, ref)
+    cite = str(found["cite"])
+    base = ref.split("::", 1)[0].strip()
+    if "text" in found:
+        return render(str(found["text"]), {"cite": cite, "span": span_hash(str(found["text"]))})
+    lines = [f"module {found['module']}  oid {found.get('oid') or '-'}  sha256 {found['sha256']}"]
+    lines += [f"imports {item['module']}: {', '.join(item['symbols'])}" for item in found.get("imports", [])]
+    if "exports" in found:
+        exported = found["exports"]
+        shown = "everything" if exported is None else exported if isinstance(exported, str) else ", ".join(exported)
+        lines.append(f"exports: {shown}")
+    if "tagging" in found:
+        lines.append(f"tagging: {found['tagging']}")
+    lines += [f"{base}::{item['name']}  {item['kind']}  line {item['line']}" for item in found.get("sections", [])]
+    return render("\n".join(lines), {"cite": cite})
+
+
+def itu_formal_imports(ref: str, symbol: str = "") -> str:
+    """Resolve a module's IMPORTS against the imported corpus. Without `symbol`: each FROM clause with the module
+    that supplies it (found, missing or ambiguous) and, per symbol, the module that defines it, following a module
+    that only re-imports it; 'warning:' names the modules to import first. With `symbol`: the definition of that
+    name as the module sees it ('the Certificate that X imports'), with its text."""
+    if symbol:
+        found: dict[str, Any] = _formal_call(formal.resolve_symbol, ref, symbol)
+        head = _symbol_line(found).strip()
+        text = found.get("text")
+        if text is None:
+            raise LibError(
+                f"{symbol} has no definition in the imported corpus: {head}",
+                "itu_formal_imports without symbol lists what is missing",
+                "primarysource itu formal import <path>" if found["status"] == "module-missing" else "",
+            )
+        return render(f"{head}\n\n{text}", {"span": span_hash(str(text))})
+    graph: dict[str, Any] = _formal_call(formal.import_graph, ref)
+    lines = [f"module {graph['module']}"]
+    for clause in graph["imports"]:
+        path = f"  {clause['path']}" if clause["path"] else ""
+        lines.append(f"FROM {clause['module']}  {clause['status']}{path}")
+        lines += [_symbol_line(item) for item in clause["symbols"]]
+    missing = ", ".join(graph["missing"])
+    warning = f"modules not in the local corpus: {missing}; import them to follow these symbols" if missing else ""
+    return render("\n".join(lines), {"warning": warning})
 
 
 TOOLS = (
@@ -411,6 +543,9 @@ TOOLS = (
     itu_outline,
     itu_grep,
     itu_errata,
+    itu_formal_list,
+    itu_formal_read,
+    itu_formal_imports,
 )
 
 

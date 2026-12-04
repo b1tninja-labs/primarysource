@@ -307,11 +307,13 @@ def cmd_links(args: argparse.Namespace) -> int:
 
 def cmd_grep(args: argparse.Namespace) -> int:
     edition = sources.resolve(args.edition)
-    hits, more = index.grep(edition, args.pattern, start=args.start, max_tokens=args.max_tokens)
+    hits, more, partial = index.grep(edition, args.pattern, start=args.start, max_tokens=args.max_tokens)
     for hit in hits:
         print(f"{index.citation(edition, hit.number)}\n    {hit.excerpt}\n")
     if more is not None:
         print(f"[cut by --max-tokens; continue with --start {more}, or narrow the pattern]", file=sys.stderr)
+    if partial:
+        print(f"[partial: {partial}]", file=sys.stderr)
     return 0 if hits else 1
 
 
@@ -342,6 +344,13 @@ def cmd_errata(args: argparse.Namespace) -> int:
         state = "fetched" if item.artifact and corpus.has(item) else ("not fetched" if item.artifact else "no id")
         print(f"{item.key}  [{item.status}; {state}]\n    {item.label}")
     return 0
+
+
+def cmd_formal(args: argparse.Namespace) -> int:
+    """`primarysource itu formal list | read | imports | import | enumerate`: the ASN.1 formal descriptions."""
+    from . import formal
+
+    return formal.main(args.words, prog="primarysource itu formal")
 
 
 def cmd_mcp(_args: argparse.Namespace) -> int:
@@ -461,6 +470,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     cshow = add_catalog("show", cmd_catalog_show, "every component of one recommendation, with formats")
     cshow.add_argument("rec", help="for example X.509")
+
+    formal = add(
+        "formal",
+        cmd_formal,
+        "ASN.1 formal descriptions: list, read, imports (resolve IMPORTS), import and enumerate (network)",
+    )
+    formal.add_argument("words", nargs=argparse.REMAINDER, help="list | read REF | imports REF [--symbol S] | ...")
 
     add("mcp", cmd_mcp, "serve the MCP tools over stdio (needs the mcp extra)")
     return parser

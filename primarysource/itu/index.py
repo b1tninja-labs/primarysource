@@ -14,7 +14,7 @@ How a clause sits in the core's schema, chosen so itulib's measured BM25 weights
   is then the first sentence, derived from the body). It is weighted 15.0 as itulib's `head` column was;
 - the section's one unit is the clause body, weighted 1.0. ¶n is still the nth sentence of that body.
 
-One more document, `~edition`, has no sections and holds what the index was built from as JSON in its title: the
+The core's `meta` table (key `edition`) holds what the index was built from as JSON: the
 collection's own schema, the edition key and the PDF's sha256, size and modification time. The index refuses to
 serve when the PDF no longer matches. That is the difference between "this clause says X in the edition you
 hold" and a stale table that reports the same confident answer after ITU republished something - a gate that
@@ -37,16 +37,19 @@ from dataclasses import dataclass
 
 from primarysource import index as core
 from primarysource.errors import LibError
+from primarysource.grepbound import DEFAULT_SECONDS, compile_pattern, grep_bounded
 from primarysource.model import Document, Section, Unit
 
 from . import corpus, text
 from .sources import IN_FORCE, SUPERSEDED, Amendment, Edition
 
-# This collection's layout on the core schema; the core's own version is its PRAGMA user_version. "7": policy-admitted
-# editions are split with the loose title matcher (`text._locate`), so their clause sets differ from "6" and their
-# indexes must rebuild. Hand-registered editions split strictly and come out the same.
-SCHEMA = "7"
-META_ID = "~edition"
+# This collection's layout on the core schema; the core's own version is its PRAGMA user_version. It is also the
+# version of the clause parser. "7" was the first with annex letters past I, unbookmarked annex clauses and kept
+# short headings; "8" adds the loose title matcher (`text._locate`) for policy-admitted editions and the
+# page-by-page `structure` marker, so an index built by "7" has other clause sets or no marker and is refused
+# until rebuilt. Hand-registered editions split strictly and come out the same.
+SCHEMA = "8"
+META_KEY = "edition"
 CANDIDATES = 150
 DEMOTION = 0.6  # score multiplier for clauses that are rarely the answer; flat optimum between 0.4 and 0.8
 _INFORMATIVE = re.compile(r"does not form an integral part", re.IGNORECASE)
@@ -95,8 +98,7 @@ def _sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def _documents(rows: tuple[text.Clause, ...], meta: dict[str, object]) -> Iterator[Document]:
-    yield Document(META_ID, json.dumps(meta, sort_keys=True), Unit.SENTENCE)
+def _documents(rows: tuple[text.Clause, ...]) -> Iterator[Document]:
     for ordinal, row in enumerate(rows):
         section = Section(
             id=row.number,
@@ -135,7 +137,12 @@ def build(edition: Edition) -> int:
         "clauses": len(rows),
         "structure": structure,
     }
-    core.rebuild(_db_path(edition), _documents(rows, meta), rebuild_command=index_command(edition))
+    core.rebuild(
+        _db_path(edition),
+        _documents(rows),
+        rebuild_command=index_command(edition),
+        meta={META_KEY: json.dumps(meta, sort_keys=True)},
+    )
     _VERIFIED.pop(pdf, None)
     return len(rows)
 
@@ -175,13 +182,10 @@ def _open(edition: Edition) -> Iterator[sqlite3.Connection]:
     path = _db_path(edition)
     if not path.is_file():
         raise LibError(f"{edition.key}: no index", "itu_info shows which editions are fetched", sync_command(edition))
+    connection = core.open_read(path, rebuild_command=index_command(edition))
     try:
-        connection = core.open_read(path, rebuild_command=index_command(edition))
-    except LibError as error:  # the core names the command in `hint`; here it is a human's to run, so `action`
-        raise LibError(error.message, "", index_command(edition)) from None
-    try:
-        row = connection.execute("SELECT title FROM documents WHERE doc_id = ?", (META_ID,)).fetchone()
-        meta = json.loads(row[0]) if row else {}
+        recorded = core.read_meta(connection).get(META_KEY)
+        meta = json.loads(recorded) if recorded else {}
         if not isinstance(meta, dict) or meta.get("schema") != SCHEMA:
             raise LibError(
                 f"{edition.key}: the index was built by an older itulib or primarysource", "", index_command(edition)
@@ -201,8 +205,8 @@ UNSTRUCTURED = (
 def unstructured(edition: Edition) -> str:
     """`UNSTRUCTURED` when the edition was indexed page by page because it has no numbered clauses, else ''."""
     with _open(edition) as connection:
-        row = connection.execute("SELECT title FROM documents WHERE doc_id = ?", (META_ID,)).fetchone()
-    return UNSTRUCTURED if row and json.loads(row[0]).get("structure") == "pages" else ""
+        recorded = core.read_meta(connection).get(META_KEY)
+    return UNSTRUCTURED if recorded and json.loads(recorded).get("structure") == "pages" else ""
 
 
 def _display(title: str, body: str) -> str:
@@ -343,6 +347,46 @@ def fragments(edition: Edition, number: str) -> int:
     return int(row[0])
 
 
+# A clause is "far longer than its siblings" past this many characters and this multiple of their median.
+MERGE_MIN_CHARS = 8000
+MERGE_FACTOR = 10
+MERGE_MIN_SIBLINGS = 3
+
+
+def merge_warning(edition: Edition, number: str) -> str:
+    """Why a clause may have swallowed its neighbour, or "". Two signs: an annex heading printed inside its body,
+    and a body far longer than its siblings' (same parent), which is what a lost heading looks like from outside.
+    Both are heuristics; a long clause can be honestly long, which is why this is a warning and not a refusal."""
+    parent = number.rpartition(".")[0]
+    with _open(edition) as connection:
+        row = connection.execute(
+            "SELECT body FROM sections WHERE section_id = ? ORDER BY id LIMIT 1", (number,)
+        ).fetchone()
+        if row is None:
+            return ""
+        lengths = [
+            size
+            for (other, size) in connection.execute("SELECT section_id, length(body) FROM sections")
+            if other != number and other.rpartition(".")[0] == parent
+        ]
+    letters = text.merged_annexes(row[0])
+    if letters:
+        names = ", ".join(f"Annex {letter}" for letter in dict.fromkeys(letters))
+        return (
+            f"the text of §{number} contains the heading of {names}, which the extraction did not split into a "
+            "clause of its own; that annex is reachable only by reading this one. Check the PDF."
+        )
+    if len(lengths) >= MERGE_MIN_SIBLINGS:
+        median = sorted(lengths)[len(lengths) // 2]
+        size = len(row[0])
+        if size >= MERGE_MIN_CHARS and size > MERGE_FACTOR * max(median, 1):
+            return (
+                f"§{number} is {size} characters, over {MERGE_FACTOR} times the median of its {len(lengths)} "
+                "siblings; a heading inside it may have been missed. Check the PDF."
+            )
+    return ""
+
+
 def sentence(edition: Edition, number: str, para: int) -> str | None:
     clause = read(edition, number)
     units = text.sentences(clause.body) if clause else ()
@@ -390,35 +434,39 @@ class GrepHit:
 
 
 def grep(
-    edition: Edition, pattern: str, *, start: int = 0, max_tokens: int = 2000, context: int = 120
-) -> tuple[tuple[GrepHit, ...], int | None]:
-    """Regex over clause bodies in ONE query, with an excerpt around the first match, cut to a token budget.
+    edition: Edition,
+    pattern: str,
+    *,
+    start: int = 0,
+    max_tokens: int = 2000,
+    context: int = 120,
+    seconds: float = DEFAULT_SECONDS,
+) -> tuple[tuple[GrepHit, ...], int | None, str]:
+    """Regex over clause bodies, with an excerpt around the first match, cut to a token budget and a time budget.
 
-    Returns (hits, next start): matching clauses from the 0-based `start`, and the `start` of the rest when the
-    budget stopped the listing, or None when it is complete. At least one hit is returned when any remain.
+    Returns (hits, next start, partial): matching clauses from the 0-based `start`; the `start` of the rest when the
+    token budget stopped the listing, or None when it is complete; and, when `seconds` ran out first, a sentence
+    saying so ("" otherwise). The scan runs in a child process, so a pattern that backtracks without end costs the
+    time budget and no more. At least one hit is returned when any remain.
     """
-    try:
-        compiled = re.compile(pattern, re.IGNORECASE)
-    except re.error as error:
-        raise LibError(f"{pattern!r} is not a regular expression: {error}", "itu_search takes plain words") from None
+    compile_pattern(pattern)
     if start < 0:
         raise LibError(f"start={start} is negative", "start is a 0-based offset; pass the value of next:")
-    budget, used, seen = max(max_tokens, 1) * CHARS_PER_TOKEN, 0, 0
+    rows = _rows(edition)
+    scan = grep_bounded((body for _number, _title, body in rows), pattern, seconds=seconds)
+    budget, used = max(max_tokens, 1) * CHARS_PER_TOKEN, 0
     hits: list[GrepHit] = []
-    for number, _title, body in _rows(edition):
-        match = compiled.search(body)
-        if not match:
+    for position, found in enumerate(scan.matches):
+        if position < start:
             continue
-        seen += 1
-        if seen <= start:
-            continue
-        excerpt = body[max(match.start() - context, 0) : match.end() + context]
+        number, _title, body = rows[found.index]
+        excerpt = body[max(found.start - context, 0) : found.end + context]
         cost = len(excerpt) + len(number) + 20
         if hits and used + cost > budget:
-            return tuple(hits), start + len(hits)
+            return tuple(hits), start + len(hits), scan.partial
         used += cost
         hits.append(GrepHit(number, excerpt))
-    return tuple(hits), None
+    return tuple(hits), None, scan.partial
 
 
 def _points_at(body: str, number: str) -> bool:

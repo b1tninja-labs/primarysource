@@ -1,6 +1,6 @@
 # mypy: disable-error-code="untyped-decorator"
 # primarysource's mypy config does not follow the MCP SDK's types, so its decorators read as untyped here.
-"""The MCP surface: eight `zim_*` tools over the local ZIM library, on the core contract (PLAN.md §5.9-§5.12).
+"""The MCP surface: nine `zim_*` tools over the local ZIM library, on the core contract (PLAN.md §5.9-§5.12).
 
 - **Text results.** Every tool returns `render()` text: the answer, then the fixed footer (`cite:`, `unit:`,
   `span:`, `next:`, `relaxed:`, `confidence:`, `warning:`), built by `views` from `service`'s payloads. Tools are
@@ -146,6 +146,15 @@ def zim_available(query: str, limit: int = 8, start: int = 0) -> str:
     return views.available(service.available(query, limit, start))
 
 
+def zim_docs_plan(purl: str) -> str:
+    """Plan how to get documentation for exactly one package version, e.g. 'pkg:pypi/flask@3.1.0':
+    options by trust tier (T0 prebuilt artefact, T1 official hosted docs, T2 sandboxed build, T3 other version,
+    refused by default), each with cost, what it needs, whether it runs the package's code, and the command for the
+    USER to run. Read-only and offline: it reads installed libraries and fixed rules, never the network, and builds
+    nothing. A version-less purl gets no options. `INSTALLED` means docs for that version are already here."""
+    return views.docs_plan(service.docs_plan(purl))
+
+
 TOOLS = (
     zim_libraries,
     zim_resolve,
@@ -155,6 +164,7 @@ TOOLS = (
     zim_links,
     zim_cite,
     zim_available,
+    zim_docs_plan,
 )
 
 

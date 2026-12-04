@@ -33,7 +33,7 @@ def test_posix_has_its_own_extra_and_ieee802_keeps_ieee_in_the_install_hint(monk
     for name, hint in (("posix", "[posix]"), ("ieee802", "[ieee]")):
         with pytest.raises(LibError, match="not installed") as caught:
             registry.load(name, targets)
-        assert caught.value.hint == f'pip install "primarysource{hint}"'
+        assert caught.value.action == f'pip install "primarysource{hint}"'
 
 
 def test_the_posix_extra_needs_no_dependency_and_ieee_still_carries_pypdf() -> None:

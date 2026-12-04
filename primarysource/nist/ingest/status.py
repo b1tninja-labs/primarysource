@@ -51,6 +51,7 @@ class DocumentStatus:
     oscal_status: str | None  # the catalogue's own publication-status prop, lowercased; None when absent
     framework: str | None = None  # the catalogue's framework-identifier prop, lowercased ("csf")
     variant: str | None = None  # a baseline profile's name ("low"), None for the main catalogue
+    version: str | None = None  # the catalogue's own version, as "major.minor" ("2.0")
 
 
 _VARIANT = re.compile(r"^sp\d+-\d+[a-z]?(?:r\d+)?-([a-z]+)-oscal$")
@@ -126,6 +127,13 @@ def latest_release(root: ET.Element) -> Release | None:
     return releases[-1] if releases else None
 
 
+def oscal_version(root: ET.Element) -> str | None:
+    """The catalogue's ``metadata/version`` reduced to ``major.minor``: ``2.0.0`` -> ``2.0``, ``2`` -> ``2.0``."""
+    raw = (root.findtext(f"{OSCAL_NS}metadata/{OSCAL_NS}version") or "").strip().lstrip("vV")
+    m = re.match(r"^(\d+)(?:\.(\d+))?", raw)
+    return f"{m[1]}.{m[2] or '0'}" if m else None
+
+
 def pdf_marked_draft(text: str) -> bool:
     """True when the front matter of a PDF's text says it is a draft."""
     return _DRAFT.search(text[:_FRONT_MATTER_CHARS]) is not None
@@ -143,11 +151,13 @@ def document_status(
     release = None
     oscal_status = None
     framework = None
+    version = None
     if oscal_path is not None:
         root = ET.parse(oscal_path).getroot()
         release = latest_release(root)
         oscal_status = oscal_publication_status(root)
         framework = oscal_prop(root, "framework-identifier")
+        version = oscal_version(root)
     variant = _VARIANT.match(doc_id)
     return DocumentStatus(
         doc_id=doc_id,
@@ -159,6 +169,7 @@ def document_status(
         oscal_status=oscal_status,
         framework=framework,
         variant=variant.group(1) if variant else None,
+        version=version,
     )
 
 
@@ -176,7 +187,15 @@ def compute_defaults(statuses: Iterable[DocumentStatus]) -> dict[str, str]:
     # A document with no CSRC number (CSF 2.0, a CSWP) is named by its framework, and is its own default.
     for s in statuses:
         if s.csrc_number is None and s.oscal_status == "final":
-            mapping.setdefault((s.framework or s.doc_id).lower(), s.doc_id)
+            name = (s.framework or s.doc_id).lower()
+            mapping.setdefault(name, s.doc_id)
+            # ... and by name and version too, so "CSF 2.0" resolves and "CSF 1.1" does not fall to 2.0.
+            if s.version:
+                mapping.setdefault(f"{name} {s.version}", s.doc_id)
+    # A revision named by its number: "800-53 rev. 4" is the newest main document of that revision.
+    for s in revision_documents(statuses):
+        assert s.csrc_number is not None
+        mapping.setdefault(s.csrc_number.lower(), s.doc_id)
     return dict(sorted(mapping.items()))
 
 
@@ -231,6 +250,18 @@ def main(argv: list[str] | None = None) -> int:
     for publication, doc_id in mapping.items():
         print(f"{publication}: {doc_id}")
     return 0
+
+
+def revision_documents(statuses: Iterable[DocumentStatus]) -> list[DocumentStatus]:
+    """The newest main document of each revision, current or not, so a caller can pin "Rev 4" by number."""
+    by_number: dict[str, list[DocumentStatus]] = {}
+    for s in statuses:
+        if s.csrc_number and " Rev. " in s.csrc_number and _MAIN_CATALOGUE.match(s.doc_id):
+            by_number.setdefault(s.csrc_number, []).append(s)
+    return sorted(
+        (max(group, key=lambda s: s.latest_release.last_modified if s.latest_release else "") for group in by_number.values()),
+        key=lambda s: s.doc_id,
+    )
 
 
 def default_documents(statuses: Iterable[DocumentStatus]) -> list[DocumentStatus]:

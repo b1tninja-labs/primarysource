@@ -419,8 +419,8 @@ def resolve(ref: FormalRef, manifest: dict[str, dict[str, object]] | None = None
     if not candidates:
         raise FormalError(
             f"{ref.rec}#{ref.edition}/{ref.module} is not imported. Import it with "
-            "`python -m primarysource.itu.formal import <path>`; list what is imported with "
-            "`python -m primarysource.itu.formal list`."
+            "`primarysource itu formal import <path>`; list what is imported with "
+            "`primarysource itu formal list`."
         )
     if len(candidates) > 1:
         raise FormalError(f"ambiguous: {sorted(candidates)}")
@@ -503,6 +503,156 @@ def read(ref_text: str, manifest: dict[str, dict[str, object]] | None = None) ->
     return result
 
 
+# ------------------------------------------------------------------------------------------ import graph
+
+
+def _universe(manifest: dict[str, dict[str, object]]) -> list[tuple[str, asn1mod.Module]]:
+    """Every module of every imported artifact, as (path, module). Each file is checked against its recorded
+    digest first, so a graph is never built from bytes that changed after import."""
+    found: list[tuple[str, asn1mod.Module]] = []
+    for path, info in sorted(manifest.items()):
+        file = artifact_file(path)
+        if not path.endswith(".html") or not file.is_file():
+            continue
+        data = file.read_bytes()
+        if hashlib.sha256(data).hexdigest() != info.get("sha256"):
+            raise FormalError(f"{path}: stored bytes no longer match the recorded digest; re-import")
+        try:
+            text, _ = asn1mod.unwrap_html(data)
+            found.extend((path, module) for module in asn1mod.parse_modules(text))
+        except asn1mod.ModuleError as error:
+            raise FormalError(f"{path}: not readable as ASN.1: {error}") from error
+    return found
+
+
+def _bare(symbol: str) -> str:
+    """`Gadget{}` names the assignment `Gadget`."""
+    return symbol.split("{", 1)[0]
+
+
+def _defining_modules(
+    name: str, oid_text: str | None, universe: list[tuple[str, asn1mod.Module]]
+) -> list[tuple[str, asn1mod.Module]]:
+    """The imported modules an IMPORTS clause could mean: by name, narrowed by its object identifier when that
+    separates several editions of one module name."""
+    matches = [(path, module) for path, module in universe if module.name == name]
+    numeric = asn1mod.oid_numeric(oid_text) if oid_text else None
+    if numeric and len(matches) > 1:
+        exact = [(path, module) for path, module in matches if module.oid == numeric]
+        matches = exact or matches
+    return matches
+
+
+def _source_of(
+    symbol: str,
+    module_name: str,
+    oid_text: str | None,
+    universe: list[tuple[str, asn1mod.Module]],
+    seen: frozenset[tuple[str, str]] = frozenset(),
+    via: tuple[str, ...] = (),
+) -> dict[str, object]:
+    """Where `symbol`, imported FROM `module_name`, is defined. Follows a module that merely re-imports it.
+
+    status: defined | not-exported | not-defined | module-missing | module-ambiguous. A module absent from the
+    local corpus is a status, not an empty answer: the caller learns what to import."""
+    name = _bare(symbol)
+    result: dict[str, object] = {"symbol": symbol, "from": module_name, "via": list(via)}
+    matches = _defining_modules(module_name, oid_text, universe)
+    if not matches:
+        return {**result, "status": "module-missing"}
+    if len(matches) > 1:
+        return {**result, "status": "module-ambiguous", "candidates": sorted(path for path, _ in matches)}
+    path, module = matches[0]
+    found = module.assignment(name)
+    if found is not None:
+        exported = module.exports is None or isinstance(module.exports, str) or name in map(_bare, module.exports)
+        return {
+            **result,
+            "status": "defined" if exported else "not-exported",
+            "module": module.name,
+            "path": path,
+            "kind": found.kind,
+            "line": found.line,
+        }
+    key = (module.name, name)
+    if key not in seen:
+        for clause in module.imports:
+            if name in map(_bare, clause.symbols):
+                return _source_of(symbol, clause.module, clause.oid_text, universe, seen | {key}, (*via, module.name))
+    return {**result, "status": "not-defined", "module": module.name, "path": path}
+
+
+def _target_module(
+    ref_text: str, manifest: dict[str, dict[str, object]], universe: list[tuple[str, asn1mod.Module]]
+) -> tuple[FormalRef, str, asn1mod.Module]:
+    ref = parse_formal_ref(ref_text)
+    path = resolve(ref, manifest)
+    for owner, module in universe:
+        if owner == path and module.name == ref.module:
+            return ref, path, module
+    raise FormalError(f"{path} has no module {ref.module}")
+
+
+def import_graph(ref_text: str, manifest: dict[str, dict[str, object]] | None = None) -> dict[str, object]:
+    """What a module imports, resolved against the imported corpus: for each FROM clause the module that supplies
+    it (or that it is missing or ambiguous), and for each symbol the module that defines it.
+
+    `missing` lists the module names the local corpus lacks, so a caller knows what to import before it can
+    follow a definition; an unresolved import is never dropped from the answer."""
+    manifest = load_manifest() if manifest is None else manifest
+    universe = _universe(manifest)
+    _ref, _path, module = _target_module(ref_text, manifest, universe)
+    clauses: list[dict[str, object]] = []
+    missing: set[str] = set()
+    for clause in module.imports:
+        supplier = _defining_modules(clause.module, clause.oid_text, universe)
+        status = "found" if len(supplier) == 1 else ("ambiguous" if supplier else "missing")
+        symbols = [_source_of(symbol, clause.module, clause.oid_text, universe) for symbol in clause.symbols]
+        for item in symbols:
+            if item["status"] == "module-missing":
+                missing.add(str(item["from"]))
+        if not supplier:
+            missing.add(clause.module)
+        clauses.append(
+            {
+                "module": clause.module,
+                "oid_text": clause.oid_text,
+                "status": status,
+                "path": supplier[0][0] if len(supplier) == 1 else None,
+                "symbols": symbols,
+            }
+        )
+    return {"ref": ref_text.strip(), "module": module.name, "imports": clauses, "missing": sorted(missing)}
+
+
+def resolve_symbol(
+    ref_text: str, symbol: str, manifest: dict[str, dict[str, object]] | None = None
+) -> dict[str, object]:
+    """The definition of `symbol` as the module `ref_text` sees it: its own assignment, else the one it imports.
+    The result carries the defining module, its path and the assignment text."""
+    manifest = load_manifest() if manifest is None else manifest
+    universe = _universe(manifest)
+    ref, path, module = _target_module(ref_text, manifest, universe)
+    name = _bare(symbol)
+    own = module.assignment(name)
+    if own is not None:
+        source: dict[str, object] = {
+            "symbol": symbol, "from": module.name, "via": [], "status": "defined", "module": module.name,
+            "path": path, "kind": own.kind, "line": own.line,
+        }  # fmt: skip
+    else:
+        clause = next((c for c in module.imports if name in map(_bare, c.symbols)), None)
+        if clause is None:
+            raise FormalError(f"{module.name} neither defines nor imports {name}")
+        source = _source_of(symbol, clause.module, clause.oid_text, universe)
+    if source["status"] in {"defined", "not-exported"}:
+        owner = next(m for p, m in universe if p == source["path"] and m.name == source["module"])
+        found = owner.assignment(name)
+        if found is not None:
+            source["text"] = found.text
+    return {"ref": ref_text.strip(), "requested_by": ref.module, **source}
+
+
 def listing() -> list[dict[str, object]]:
     return [
         {
@@ -513,11 +663,11 @@ def listing() -> list[dict[str, object]]:
     ]
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, prog: str = "python -m primarysource.itu.formal") -> int:
     import argparse
     import sys
 
-    parser = argparse.ArgumentParser(prog="python -m primarysource.itu.formal", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     enum = sub.add_parser("enumerate", help="walk the directory listings and record the catalogue")
     enum.add_argument("start", nargs="?", default="itu-t/x/")
@@ -526,6 +676,9 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("paths", nargs="+")
     imp.add_argument("--trust-first-use", action="store_true")
     sub.add_parser("list", help="what is imported")
+    graph = sub.add_parser("imports", help="resolve a module's IMPORTS against what is imported")
+    graph.add_argument("ref")
+    graph.add_argument("--symbol", help="print the definition of this symbol as that module sees it")
     rd = sub.add_parser("read", help="serve a ref: Rec#year[-mm]/Module[::section]")
     rd.add_argument("ref")
     args = parser.parse_args(argv)
@@ -553,6 +706,10 @@ def main(argv: list[str] | None = None) -> int:
                 time.sleep(MIN_INTERVAL)
         elif args.command == "list":
             print(json.dumps(listing(), indent=1))
+        elif args.command == "imports":
+            print(
+                json.dumps(resolve_symbol(args.ref, args.symbol) if args.symbol else import_graph(args.ref), indent=1)
+            )
         else:
             print(json.dumps(read(args.ref), indent=1))
     except FormalError as error:

@@ -15,6 +15,7 @@ import pytest
 import zimfixture
 from zimfixture import build_redirect_loop_zim, build_zim, shell
 
+from primarysource.readers import html as core_html
 from primarysource.zim import library, markdown, service
 from primarysource.zim.errors import ZimloreError
 from primarysource.zim.markdown import convert, to_plain
@@ -237,7 +238,7 @@ def test_to_plain_is_linear_on_runs_of_opening_brackets() -> None:
 
 
 def test_the_converted_text_of_one_document_has_a_ceiling(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(markdown, "MAX_OUTPUT_CHARS", 500)
+    monkeypatch.setattr(core_html, "MAX_OUTPUT_CHARS", 500)
     doc = convert("<main>" + "<p>0123456789</p>" * 200 + "</main>", "x")
     assert doc.truncated and 0 < len(doc.blocks) < 200
     assert sum(len(b) for b in doc.blocks) <= 500
@@ -283,7 +284,7 @@ def test_a_read_says_when_the_converter_ceiling_cut_the_page(home: Path, monkeyp
     service.forget()
     body = "".join(f"<p>paragraph {n} of a very long page</p>" for n in range(100))
     build_zim(home / "zim", extra={"long": shell(body)})
-    monkeypatch.setattr(markdown, "MAX_OUTPUT_CHARS", 600)
+    monkeypatch.setattr(core_html, "MAX_OUTPUT_CHARS", 600)
     result = service.read(f"{BOOK}§long", max_tokens=50_000)
     assert "ceiling" in result["converted_truncated"]
     assert result["blocks"]["of"] < 100

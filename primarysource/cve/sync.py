@@ -9,6 +9,7 @@ single files, the kernel CNA is a shallow sparse git fetch, and EPSS is one 3 MB
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from primarysource.fsutil import replace
+from primarysource.settings import Settings, settings
 
 from . import config, store
 from .errors import CvelibError
@@ -41,6 +43,12 @@ BASELINE_MAX_AGE_DAYS = 25
 BATCH = 2000
 
 
+def cve_settings() -> Settings:
+    """The cve collection's network and read-only settings, read now: `CVELIB_NETWORK`, `PRIMARYSOURCE_CVE_NETWORK`,
+    `PRIMARYSOURCE_NETWORK` and the `..._READONLY` forms."""
+    return settings("cve", "cvelib")
+
+
 @dataclass
 class Response:
     status: int
@@ -52,6 +60,7 @@ Fetch = Callable[[str, dict[str, str]], Response]
 
 
 def http_fetch(url: str, headers: dict[str, str]) -> Response:
+    cve_settings().require_network(url)
     request = urllib.request.Request(url, headers={"User-Agent": config.USER_AGENT, **headers})
     try:
         with urllib.request.urlopen(request, timeout=300) as reply:
@@ -68,6 +77,7 @@ def http_fetch(url: str, headers: dict[str, str]) -> Response:
 
 def http_download(url: str, target: Path) -> None:
     """Stream a large file to `target` via a same-directory temporary, so a failure leaves nothing half-named."""
+    cve_settings().require_network(url)
     request = urllib.request.Request(url, headers={"User-Agent": config.USER_AGENT})
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".part")
@@ -161,6 +171,7 @@ def _git(args: list[str], cwd: Path | None = None) -> str:
 
 
 def update_kernel_repo(repo: Path, force: bool) -> None:
+    cve_settings().require_network(config.KERNEL_REPO_URL)
     if (repo / ".git").is_dir():
         _git(["fetch", "--depth", "1", "origin", "HEAD"], repo)
         _git(["reset", "--hard", "FETCH_HEAD"], repo)
@@ -174,7 +185,13 @@ def update_kernel_repo(repo: Path, force: bool) -> None:
 
 
 def ingest_kernel_tree(conn: Any, tree: Path, version: str, upstream_date: str) -> str:
-    """Rebuild the kernel tables from a checkout. A CVE can move to `rejected/`, so nothing is kept from last time."""
+    """Bring the kernel tables up to date with a checkout, changing only what differs from the last run.
+
+    Each CVE's `.json` and `.dyad` are hashed (with the state directory it sits in, since a CVE can move to
+    `rejected/`) and compared with `kernel_file`; an unchanged one is not parsed or written again. A CVE that is no
+    longer in the tree, or no longer parses, is removed. An index built before `kernel_file` existed has no digests,
+    so its first run here rewrites every record once.
+    """
     root = tree / "cve"
     if not root.is_dir():
         raise CvelibError(
@@ -182,27 +199,40 @@ def ingest_kernel_tree(conn: Any, tree: Path, version: str, upstream_date: str) 
             "pass the root of a vulns.git checkout, or leave --kernel-tree out to fetch one",
             "primarysource cve sync --source kernel",
         )
-    store.clear_kernel(conn)
-    published = rejected = 0
+    known = store.kernel_digests(conn)
+    seen: set[str] = set()
+    published = rejected = changed = 0
     for state, directory in (("PUBLISHED", root / "published"), ("REJECTED", root / "rejected")):
         for path in sorted(directory.glob("*/*.json")):
+            dyad = path.with_suffix(".dyad") if state == "PUBLISHED" else None
             try:
-                data = json.loads(path.read_text(encoding="utf-8"))
+                raw = path.read_bytes()
+                dyad_raw = dyad.read_bytes() if dyad is not None and dyad.is_file() else b""
+                data = json.loads(raw)
             except (ValueError, OSError):
                 _log(f"skipped unreadable {path.name}")
                 continue
             record = parse_cve_record(data, state)
             if record is None:
                 continue
-            record.state = state if state == "REJECTED" else record.state
-            store.put_record(conn, "kernel", record)
+            seen.add(record.cve)
             if state == "PUBLISHED":
-                dyad = path.with_suffix(".dyad")
-                if dyad.is_file():
-                    store.put_pairs(conn, record.cve, parse_dyad(dyad.read_text(encoding="utf-8")))
                 published += 1
             else:
                 rejected += 1
+            digest = hashlib.sha256(state.encode() + b"\0" + raw + b"\0" + dyad_raw).hexdigest()
+            if known.get(record.cve) == digest:
+                continue
+            changed += 1
+            record.state = state if state == "REJECTED" else record.state
+            store.drop_kernel_cve(conn, record.cve)
+            store.put_record(conn, "kernel", record)
+            if dyad_raw:
+                store.put_pairs(conn, record.cve, parse_dyad(dyad_raw.decode("utf-8")))
+            store.set_kernel_digest(conn, record.cve, digest)
+    gone = (set(known) | set(store.existing_updated(conn, "kernel"))) - seen
+    for cve in sorted(gone):
+        store.drop_kernel_cve(conn, cve)
     store.mark_source(
         conn,
         "kernel",
@@ -210,9 +240,11 @@ def ingest_kernel_tree(conn: Any, tree: Path, version: str, upstream_date: str) 
         version=version,
         upstream_date=upstream_date,
         records=published,
-        detail=f"{published} published, {rejected} rejected",
+        detail=f"{published} published, {rejected} rejected, {changed} changed, {len(gone)} removed",
     )
-    return f"{published} published, {rejected} rejected, commit {version[:12]}"
+    return (
+        f"{published} published, {rejected} rejected, {changed} changed, {len(gone)} removed, commit {version[:12]}"
+    )
 
 
 def sync_kernel(conn: Any, local_tree: Path | None = None, force: bool = False) -> str:
@@ -412,6 +444,16 @@ def sync(
     unknown = sorted(set(sources) - set(config.SOURCES))
     if unknown:
         raise CvelibError(f"unknown source(s): {', '.join(unknown)}", f"Sources are: {', '.join(config.SOURCES)}")
+    current = cve_settings()
+    if current.read_only:
+        current.require_network("the sync")  # a sync writes the index, which a read-only process must not do
+    elif any(
+        name not in ("kernel", "cvelist")
+        or (name == "kernel" and kernel_tree is None)
+        or (name == "cvelist" and cvelist_zip is None)
+        for name in sources
+    ):
+        current.require_network("the sync")
     results: dict[str, str] = {}
     conn = store.open_write()
     try:

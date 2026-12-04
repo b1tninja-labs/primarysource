@@ -9,8 +9,8 @@ The index is one file beside the edition, `<home>/posix/<edition>.sqlite` (the e
 whole by a re-import, so it cannot hold the index). It is rebuilt atomically by `build`, which runs at the end of
 `primarysource posix import` and as `primarysource posix index`.
 
-**Staleness.** The sha256 of the edition's `install.json` is a sentinel document (`SOURCE_ID`, title = digest, no
-sections, never a hit), written in the same atomic rebuild. A re-import changes the record, so an index built from
+**Staleness.** The sha256 of the edition's `install.json` is recorded in the core `meta` table (`SOURCE_KEY`),
+written in the same atomic rebuild. A re-import changes the record, so an index built from
 the earlier import is refused with the command that rebuilds it.
 """
 
@@ -31,7 +31,7 @@ from primarysource.ieee.posix import VOLUMES, _plain, _ref_text, installed, load
 from primarysource.model import Document, Section, Unit
 from primarysource.render import next_start, render
 
-SOURCE_ID = "#source"
+SOURCE_KEY = "source"
 INDEX_COMMAND = "primarysource posix index"
 MAX_QUERY = 500
 MAX_HITS = 50
@@ -72,11 +72,12 @@ def build(*, edition: Edition = POSIX_2024, home: Path | None = None) -> int:
     root = installed(edition, home)
     digest = _digest(root)
 
-    def everything() -> Iterator[Document]:
-        yield from _documents(edition, home)
-        yield Document(SOURCE_ID, digest, Unit.BLOCK)
-
-    return index.rebuild(index_path(edition, home), everything(), rebuild_command=INDEX_COMMAND)
+    return index.rebuild(
+        index_path(edition, home),
+        _documents(edition, home),
+        rebuild_command=INDEX_COMMAND,
+        meta={SOURCE_KEY: digest},
+    )
 
 
 def open_index(*, edition: Edition = POSIX_2024, home: Path | None = None) -> sqlite3.Connection:
@@ -85,16 +86,13 @@ def open_index(*, edition: Edition = POSIX_2024, home: Path | None = None) -> sq
     path = index_path(edition, home)
     if not path.is_file():
         raise LibError(f"no search index for {edition.id}: it has not been indexed", "", INDEX_COMMAND)
+    conn = index.open_read(path, rebuild_command=INDEX_COMMAND)
     try:
-        conn = index.open_read(path, rebuild_command=INDEX_COMMAND)
-    except LibError as error:
-        raise LibError(error.message, "", INDEX_COMMAND) from None
-    try:
-        row = conn.execute("SELECT title FROM documents WHERE doc_id = ?", (SOURCE_ID,)).fetchone()
+        recorded = index.read_meta(conn).get(SOURCE_KEY)
     except sqlite3.DatabaseError as error:
         conn.close()
         raise LibError(f"{path} is not a readable search index: {error}", "", INDEX_COMMAND) from None
-    if row is None or row[0] != _digest(root):
+    if recorded != _digest(root):
         conn.close()
         raise LibError(
             f"the search index at {path} is stale: {edition.id} was imported again since it was built",
@@ -137,11 +135,13 @@ def search(
     *,
     limit: int = 8,
     start: int = 0,
+    volume: str | None = None,
     edition: Edition = POSIX_2024,
     home: Path | None = None,
 ) -> str:
     """The best sections for `query`, best first, `limit` from the 0-based `start`: one `<ref>  <title>` line per
-    hit with a snippet under it. `next: start=<n>` continues. No hits means nothing matched."""
+    hit with a snippet under it. `volume` (`functions`, `utilities`, `basedefs`, `xrat`) keeps only the pages under
+    it. `next: start=<n>` continues. No hits means nothing matched."""
     if not index.query_terms(query) or len(query) > MAX_QUERY:
         raise LibError(
             f"search needs between 1 and {MAX_QUERY} characters with at least one word",
@@ -151,10 +151,19 @@ def search(
         raise LibError("limit must be at least 1", "")
     if start < 0:
         raise LibError(f"start is a 0-based offset, not {start}", "pass the start= value of the last next: line")
+    if volume is not None and volume not in VOLUMES:
+        raise LibError(f"no volume {volume!r}", "one of " + ", ".join(VOLUMES))
     limit = min(limit, MAX_HITS)
     conn = open_index(edition=edition, home=home)
     try:
-        result = index.search(conn, query, ranking=RANKING, limit=limit, start=start)
+        result = index.search(
+            conn,
+            query,
+            ranking=RANKING,
+            limit=limit,
+            start=start,
+            doc_prefix=None if volume is None else volume + "/",
+        )
     finally:
         conn.close()
     if not result.hits:

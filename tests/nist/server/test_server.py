@@ -26,7 +26,7 @@ def test_spec_names_this_collection() -> None:
 
 def test_tool_surface() -> None:
     names = {t.name for t in asyncio.run(server_mcp.mcp.list_tools())}
-    assert names == {"search", "read", "outline", "info", "cite"}
+    assert names == {"search", "read", "outline", "info", "cite", "status"}
 
 
 def test_server_reads_the_corpus_named_by_the_env_var(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

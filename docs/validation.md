@@ -27,6 +27,8 @@ That belongs in the core segmenter (`cl.segment_numbered`), not in three copies.
 - Section tree: 1,356 RFCs (98.0%) agree exactly. 392 of 46,607 sections (0.84%) are missed, mostly at depth 4 or
   deeper. There are no wrong numbers. The XML parser has one bug of its own (rfc9694: an unnumbered References
   section read as numbered).
+  Fixed since (`rfc.rfcxml_unnumbered`): `rfcxml._references_numbered` numbers a references element only when its `pn`
+  is the next after the numbered top-level sections before it; rfc9694 is the only document in the mirror that changed.
 - Extra sections are not XML errors, as first written here: 46 of the 49 that the text side reports beyond the XML
   are rfc9592's quoted Tao numbering under Appendix A, which the XML rightly leaves unnumbered (now
   `txtseg._unnumber_quoted`). The other 3 are appendices the XML marks `numbered="false"` while the text prints
@@ -47,10 +49,13 @@ That belongs in the core segmenter (`cl.segment_numbered`), not in three copies.
     titles under multi-level numbers (`_guarded_title`);
   - `parse_toc` mishandles contents without page numbers, which is every RFC from 8650 on (rfc8953:66, rfc9930:70,
     rfc8700:70);
+    fixed since (`rfc.txtseg_pageless_toc`): a page-less contents is read on its own path;
   - `segment` builds titles from the contents (rfc9787:2025);
   - `_NUM` allows only 6 levels (rfc8878:941); now 8.
 - Not covered: RFCs before 8650 have no XML, so the page-numbered layout (most of the 9,841) is unvalidated. By eye,
   RFC 2119's keyword list becomes sections.
+  Since checked (`rfc.pre8650_unvalidated`): RFC 2119 prints "1. MUST" to "5. MAY" at the margin, numbered like the
+  sections after them, so reading them as sections follows the text; the RFC Editor's HTML was not compared.
 
 ## nist: PDF text against OSCAL and against PDF bookmarks
 

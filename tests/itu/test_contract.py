@@ -171,6 +171,25 @@ def test_a_read_cursor_past_the_end_is_an_error_naming_the_way_back(server: Any)
     ]
 
 
+def test_a_pattern_that_never_finishes_gives_a_partial_footer_not_a_hang(
+    server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from primarysource.itu import mcp as itu_mcp
+
+    rows = [("1.1", "", "a gadget is here"), ("1.2", "", "a" * 40 + "b"), ("1.3", "", "another gadget")]
+    monkeypatch.setattr(index, "_rows", lambda _edition: rows)
+    monkeypatch.setattr(itu_mcp, "GREP_SECONDS", 1.0)
+    result = _text(server, "itu_grep", pattern="gadget|(a+)+$", edition="T.0")
+    footer = _footer(result)
+    assert footer["partial"].startswith("grep stopped after 1s")
+    assert "next" not in footer
+    assert "T.0§1.1" in result and "T.0§1.2" not in result, "what was found before the stall is kept"
+
+
+def test_a_grep_that_finishes_has_no_partial_footer(server: Any) -> None:
+    assert "partial" not in _footer(_text(server, "itu_grep", pattern="gadget", edition="T.0"))
+
+
 @pytest.mark.parametrize(
     ("tool", "arguments", "prefix"),
     [
@@ -249,3 +268,51 @@ def test_a_bare_recommendation_number_is_refused_rather_than_split_into_a_shorte
     assert text.parse_target("T.123§1") == text.Target("T.123", "1", None, False)
     assert text.parse_target("X.690 11.6") == text.Target("X.690", "11.6", None, False)
     assert text.parse_target("A.1") == text.Target(None, "A.1", None, False)
+
+
+# --- the edition the caller did not name -------------------------------------------------------------------------
+
+
+@pytest.fixture
+def default_t0(monkeypatch: pytest.MonkeyPatch) -> None:
+    from primarysource.itu import mcp
+
+    monkeypatch.setattr(mcp, "DEFAULT_EDITION", "T.0#0000-00")
+
+
+def test_a_reply_that_used_the_default_edition_says_defaulted(server: Any, default_t0: None) -> None:
+    for name, arguments in (
+        ("itu_read", {"ref": "1.2"}),
+        ("itu_read", {"ref": "1.2¶2"}),
+        ("itu_read", {"ref": "1.2", "view": "refs"}),
+        ("itu_cite", {"ref": "1.2"}),
+        ("itu_links", {"ref": "1.2"}),
+        ("itu_search", {"query": "widgets"}),
+        ("itu_outline", {}),
+        ("itu_grep", {"pattern": "gadget"}),
+    ):
+        footer = _footer(_text(server, name, **arguments))
+        assert footer.get("defaulted") == "true", (name, arguments)
+
+
+def test_naming_the_edition_or_the_recommendation_in_the_ref_is_not_defaulted(server: Any, default_t0: None) -> None:
+    for name, arguments in (
+        ("itu_read", {"ref": "1.2", "edition": "T.0"}),
+        ("itu_read", {"ref": "T.0§1.2"}),
+        ("itu_read", {"ref": "T.0§1.2", "view": "refs"}),
+        ("itu_cite", {"ref": "T.0§1.2¶1"}),
+        ("itu_links", {"ref": "T.0§1.2"}),
+        ("itu_search", {"query": "widgets", "edition": "T.0"}),
+        ("itu_outline", {"edition": "T.0"}),
+        ("itu_grep", {"pattern": "gadget", "edition": "T.0"}),
+    ):
+        assert "defaulted" not in _footer(_text(server, name, **arguments)), (name, arguments)
+
+
+def test_defaulted_sits_between_relaxed_and_warning_in_the_footer_order() -> None:
+    assert FOOTER_ORDER.index("relaxed") < FOOTER_ORDER.index("defaulted") < FOOTER_ORDER.index("warning")
+
+
+def test_errata_says_defaulted_only_when_no_recommendation_was_named(server: Any) -> None:
+    assert _footer(_text(server, "itu_errata")).get("defaulted") == "true"
+    assert "defaulted" not in _footer(_text(server, "itu_errata", rec="T.0"))

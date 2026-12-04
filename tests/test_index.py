@@ -172,7 +172,7 @@ def test_read_only_open_of_a_missing_index_names_the_rebuild_and_creates_nothing
     path = tmp_path / "absent.sqlite3"
     with pytest.raises(LibError) as raised:
         index.open_read(path, rebuild_command=REBUILD)
-    assert REBUILD in raised.value.hint
+    assert raised.value.action == REBUILD
     assert not path.exists()
 
 
@@ -287,7 +287,7 @@ def test_a_schema_version_mismatch_is_refused_with_the_rebuild_command(built: Pa
     raw.close()
     with pytest.raises(LibError) as raised:
         opener(built, rebuild_command=REBUILD)  # type: ignore[operator]
-    assert REBUILD in raised.value.hint
+    assert raised.value.action == REBUILD
     assert str(index.SCHEMA_VERSION + 1) in raised.value.message
 
 
@@ -297,7 +297,7 @@ def test_a_file_that_is_not_a_database_is_refused_with_the_rebuild_command(tmp_p
     path.write_bytes(b"this is not sqlite" * 100)
     with pytest.raises(LibError) as raised:
         opener(path, rebuild_command=REBUILD)  # type: ignore[operator]
-    assert REBUILD in raised.value.hint
+    assert raised.value.action == REBUILD
 
 
 def test_open_write_refuses_a_foreign_database(tmp_path: Path) -> None:
@@ -308,7 +308,7 @@ def test_open_write_refuses_a_foreign_database(tmp_path: Path) -> None:
     raw.close()
     with pytest.raises(LibError) as raised:
         index.open_write(path, rebuild_command=REBUILD)
-    assert REBUILD in raised.value.hint
+    assert raised.value.action == REBUILD
 
 
 # --- cl.index_atomic_rebuild -----------------------------------------------------------------------------------
@@ -386,10 +386,169 @@ def test_rebuild_refuses_while_a_reader_pins_the_old_write_ahead_log(built: Path
             index.rebuild(
                 built, [_doc("N1", ("1", "Teapot", "A teapot."))], rebuild_command=REBUILD, busy_timeout_ms=50
             )
-        assert REBUILD in raised.value.hint
+        assert raised.value.action == REBUILD
         reader.execute("COMMIT")
         assert _ids(index.search(reader, "kettle")) == [("W1", "1")]
     finally:
         reader.close()
         writer.close()
     assert _leftovers(built.parent, built.name) == []
+
+
+# --- cl.core_hint_to_action ------------------------------------------------------------------------------------
+
+
+def test_a_core_index_error_puts_the_command_in_action_and_nothing_in_a_run_hint(tmp_path: Path) -> None:
+    with pytest.raises(LibError) as raised:
+        index.open_read(tmp_path / "absent.sqlite3", rebuild_command=REBUILD)
+    assert raised.value.action == REBUILD
+    assert not raised.value.hint
+    assert raised.value.as_text().splitlines()[-1] == f"action: {REBUILD}"
+
+
+def test_a_busy_rebuild_keeps_its_advice_in_hint_and_the_command_in_action(built: Path) -> None:
+    writer = index.open_write(built, rebuild_command=REBUILD)
+    reader = index.open_read(built, rebuild_command=REBUILD)
+    try:
+        reader.execute("BEGIN")
+        reader.execute("SELECT count(*) FROM sections").fetchone()
+        index.index_document(writer, _doc("W2", ("1", "Pot", "A pot.")))
+        with pytest.raises(LibError) as raised:
+            index.rebuild(
+                built, [_doc("N1", ("1", "Teapot", "A teapot."))], rebuild_command=REBUILD, busy_timeout_ms=50
+            )
+        assert raised.value.action == REBUILD
+        assert "run:" not in raised.value.hint
+        reader.execute("COMMIT")
+    finally:
+        reader.close()
+        writer.close()
+
+
+# --- cl.index_doc_filter ---------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def filtered(tmp_path: Path) -> Iterator[sqlite3.Connection]:
+    path = tmp_path / "filter.sqlite3"
+    body = "The lantern glows beside the kite."
+    docs = [
+        _doc("pkg/alpha", ("1", "Lantern", body)),
+        _doc("pkg/beta", ("1", "Lantern", body), ("2", "Kite", "A kite only.")),
+        _doc("pkg_gamma", ("1", "Lantern", body)),
+        _doc("other", ("1", "Lantern", body)),
+        _doc("100%", ("1", "Lantern", body)),
+    ]
+    index.rebuild(path, docs, rebuild_command=REBUILD)
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    yield conn
+    conn.close()
+
+
+def test_doc_id_restricts_a_search_to_one_document(filtered: sqlite3.Connection) -> None:
+    assert _ids(index.search(filtered, "lantern", doc_id="pkg/beta")) == [("pkg/beta", "1")]
+    assert _ids(index.search(filtered, "lantern", doc_id="pkg")) == []
+
+
+def test_doc_prefix_restricts_a_search_to_documents_whose_id_starts_with_it(filtered: sqlite3.Connection) -> None:
+    found = {hit_id for hit_id, _ in _ids(index.search(filtered, "lantern", doc_prefix="pkg/"))}
+    assert found == {"pkg/alpha", "pkg/beta"}
+
+
+def test_a_prefix_is_literal_not_a_like_pattern(filtered: sqlite3.Connection) -> None:
+    assert {d for d, _ in _ids(index.search(filtered, "lantern", doc_prefix="pkg_"))} == {"pkg_gamma"}
+    assert {d for d, _ in _ids(index.search(filtered, "lantern", doc_prefix="100%"))} == {"100%"}
+    assert _ids(index.search(filtered, "lantern", doc_prefix="%")) == []
+
+
+def test_doc_id_and_doc_prefix_must_both_hold(filtered: sqlite3.Connection) -> None:
+    assert _ids(index.search(filtered, "lantern", doc_id="other", doc_prefix="pkg/")) == []
+    assert _ids(index.search(filtered, "lantern", doc_id="pkg/alpha", doc_prefix="pkg/")) == [("pkg/alpha", "1")]
+
+
+def test_relaxing_is_decided_within_the_restriction(filtered: sqlite3.Connection) -> None:
+    # One section holds both "lantern" and "kite", so that strict query is answered. "lantern zebra" has no strict
+    # match, and relaxes only because some term matches inside the restriction.
+    strict = index.search(filtered, "lantern kite", doc_prefix="pkg/")
+    assert not strict.relaxed
+    loose = index.search(filtered, "lantern zebra", doc_id="pkg/alpha")
+    assert loose.relaxed and _ids(loose) == [("pkg/alpha", "1")]
+    assert index.search(filtered, "zebra yak", doc_id="pkg/alpha").hits == ()
+
+
+def test_paging_works_within_a_filter(filtered: sqlite3.Connection) -> None:
+    first = index.search(filtered, "lantern kite", doc_prefix="pkg/", limit=1)
+    assert len(first.hits) == 1 and first.next_start == 1
+    second = index.search(filtered, "lantern kite", doc_prefix="pkg/", limit=1, start=first.next_start)
+    assert len(second.hits) == 1 and second.hits[0] != first.hits[0]
+
+
+# --- cl.index_meta ---------------------------------------------------------------------------------------------
+
+
+def test_rebuild_writes_meta_that_read_meta_returns(tmp_path: Path) -> None:
+    path = tmp_path / "meta.sqlite3"
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"source": "abc123", "built": "2026-01-01"})
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        assert index.read_meta(conn) == {"source": "abc123", "built": "2026-01-01"}
+    finally:
+        conn.close()
+
+
+def test_an_index_built_without_meta_reads_an_empty_dict(reader: sqlite3.Connection) -> None:
+    assert index.read_meta(reader) == {}
+
+
+def test_meta_is_replaced_whole_with_the_index(tmp_path: Path) -> None:
+    path = tmp_path / "meta.sqlite3"
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"source": "one", "old": "x"})
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"source": "two"})
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        assert index.read_meta(conn) == {"source": "two"}
+    finally:
+        conn.close()
+
+
+def test_meta_is_in_the_same_transaction_as_the_documents(tmp_path: Path) -> None:
+    path = tmp_path / "meta.sqlite3"
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"source": "kept"})
+
+    def failing() -> Iterator[Document]:
+        yield MANUAL
+        raise RuntimeError("extraction failed")
+
+    with pytest.raises(RuntimeError):
+        index.rebuild(path, failing(), rebuild_command=REBUILD, meta={"source": "lost"})
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        assert index.read_meta(conn) == {"source": "kept"}
+        assert conn.execute("SELECT count(*) FROM documents").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+def test_meta_is_never_a_search_hit(tmp_path: Path) -> None:
+    path = tmp_path / "meta.sqlite3"
+    index.rebuild(path, [GLOSSARY], rebuild_command=REBUILD, meta={"source": "sprocket"})
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        assert all(doc == "D1" for doc, _ in _ids(index.search(conn, "sprocket")))
+        assert conn.execute("SELECT count(*) FROM documents").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+def test_a_writer_opened_index_has_the_meta_table(tmp_path: Path) -> None:
+    conn = index.open_write(tmp_path / "w.sqlite3", rebuild_command=REBUILD)
+    try:
+        assert index.read_meta(conn) == {}
+    finally:
+        conn.close()
+
+
+def test_snippet_marks_wrap_a_matched_word_and_the_cut(filtered: sqlite3.Connection) -> None:
+    marked = Ranking(snippet_marks=("[", "]", " ... "))
+    assert "[lantern]" in index.search(filtered, "lantern", ranking=marked, doc_id="pkg/alpha").hits[0].snippet
+    assert "[" not in index.search(filtered, "lantern", doc_id="pkg/alpha").hits[0].snippet

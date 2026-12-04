@@ -118,11 +118,11 @@ def test_links_reports_unresolved_clause_numbers(home: Path, monkeypatch: pytest
 
 
 def test_grep_is_budgeted_and_says_when_it_stopped(home: Path) -> None:
-    hits, more = index.grep(SYNTHETIC, "gadget", max_tokens=10)
+    hits, more, _partial = index.grep(SYNTHETIC, "gadget", max_tokens=10)
     assert len(hits) == 1 and more == 1, "the budget stopped it, and next is where the rest starts"
-    rest, more = index.grep(SYNTHETIC, "gadget", start=1, max_tokens=10)
+    rest, more, _partial = index.grep(SYNTHETIC, "gadget", start=1, max_tokens=10)
     assert [h.number for h in rest] == ["1.2"] and more == 2
-    hits, more = index.grep(SYNTHETIC, "gadget", max_tokens=5000)
+    hits, more, _partial = index.grep(SYNTHETIC, "gadget", max_tokens=5000)
     assert len(hits) == 3 and more is None
 
 
@@ -384,8 +384,9 @@ ANNEXED = (
 
 def test_annex_paragraphs_are_found_when_the_bookmarks_skip_the_annex_heading() -> None:
     numbers = [c.number for c in text.clauses(ANNEXED, [("5", "Last clause")])]
-    # B has no numbered paragraphs and is skipped; the preamble before C.1 does not stop it either.
-    assert numbers == ["5", "5.1", "A.1", "A.2", "C.1"]
+    # Annex headings are found by their status line without a bookmark (tests/itu/test_parse_fixes.py): A, B and
+    # C are clauses of their own, and B has no numbered paragraphs.
+    assert numbers == ["5", "5.1", "A", "A.1", "A.2", "B", "C", "C.1"]
 
 
 def test_an_annex_shaped_number_without_the_annex_heading_is_not_a_paragraph() -> None:
@@ -447,9 +448,9 @@ def test_an_index_from_an_older_schema_is_refused_with_the_remedy(home: Path) ->
 
     db = index._db_path(SYNTHETIC)
     with sqlite3.connect(db) as connection:
-        (meta,) = connection.execute("SELECT title FROM documents WHERE doc_id = ?", (index.META_ID,)).fetchone()
+        (meta,) = connection.execute("SELECT value FROM meta WHERE key = ?", (index.META_KEY,)).fetchone()
         older = json.dumps({**json.loads(meta), "schema": "3"})
-        connection.execute("UPDATE documents SET title = ? WHERE doc_id = ?", (older, index.META_ID))
+        connection.execute("UPDATE meta SET value = ? WHERE key = ?", (older, index.META_KEY))
     with pytest.raises(LibError, match="older itulib") as refused:
         index.search(SYNTHETIC, "widgets")
     assert refused.value.action == "primarysource itu index T.0#0000-00"

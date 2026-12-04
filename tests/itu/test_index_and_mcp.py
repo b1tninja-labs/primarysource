@@ -186,7 +186,7 @@ def test_a_recommendation_with_numbered_clauses_is_unaffected_by_the_page_fallba
     assert "warning" not in itu_mcp.itu_search("widgets", edition="T.0#0000-00")
 
 
-def test_mcp_stdio_handshake_lists_eleven_text_tools_and_reports_a_missing_corpus(tmp_path: Path) -> None:
+def test_mcp_stdio_handshake_lists_fourteen_text_tools_and_reports_a_missing_corpus(tmp_path: Path) -> None:
     """Drives the real server over stdio. Catches stdout pollution, which importing the module never would."""
 
     async def drive() -> tuple[dict[str, object], object, object]:
@@ -216,6 +216,9 @@ def test_mcp_stdio_handshake_lists_eleven_text_tools_and_reports_a_missing_corpu
         "itu_browse",
         "itu_compare",
         "itu_catalog",
+        "itu_formal_list",
+        "itu_formal_read",
+        "itu_formal_imports",
     }
     assert all(schema is None for schema in tools.values()), "text only: no tool advertises an output schema"
     assert not info.is_error and info.structured_content is None  # type: ignore[attr-defined]
