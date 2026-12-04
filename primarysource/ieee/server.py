@@ -14,7 +14,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from primarysource import __version__
-from primarysource.ieee import ieee802, posix, posix_index
+from primarysource.ieee import ieee802, ieee802_index, posix, posix_index
 from primarysource.scaffold import add_tools
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
@@ -31,8 +31,11 @@ POSIX_INSTRUCTIONS = (
 )
 IEEE802_INSTRUCTIONS = (
     "IEEE 802 standards from PDFs the user obtained through the IEEE GET Program and imported. "
-    "ieee802_outline('802.1Q-2022') lists clauses as refs ('802.1Q-2022§5.4') with their PDF pages. Reading "
-    "clause text is not built yet."
+    "Loop: ieee802_search('<question>') (ranked clauses) or ieee802_outline('802.1Q-2022') (clauses as refs with "
+    "their PDF pages) -> ieee802_read('<ref>') -> ieee802_cite('<ref>'). Refs: '802.1Q-2022§5.4' (a clause's own "
+    "sentences, subclauses excluded), '802.1Q-2022§5.4¶2' (from its 2nd sentence), '802.1Q-2022§A' (Annex A), "
+    "'802.1Q-2022#bibliography' (a bookmark with no number). The cite: footer line is the citation. If the "
+    "standard is not imported, the error says how."
 )
 
 
@@ -84,6 +87,30 @@ def ieee802_outline(designation: str) -> str:
     return ieee802.outline(designation)
 
 
+def ieee802_read(ref: str, max_tokens: int = 2000) -> str:
+    """Read a clause of an imported 802 standard by ref, cut at sentence boundaries within max_tokens. A 'next:
+    <ref>' footer line is the ref that reads the next page: pass it back as ref.
+
+    ref: '802.1Q-2022§5.4' (the clause's own sentences) | '802.1Q-2022§5.4¶2' (from its 2nd sentence) |
+      '802.1Q-2022#bibliography' (an unnumbered bookmark)."""
+    return ieee802.read(ref, max_tokens=max_tokens)
+
+
+def ieee802_search(query: str, limit: int = 8, start: int = 0, standard: str | None = None) -> str:
+    """Find the clauses of the imported 802 standards that best answer a question, ranked (headings weigh more
+    than body text, words are stemmed). One entry per hit: a ref ('802.1Q-2022§5.4¶3', pass it to ieee802_read),
+    the clause title and a snippet. A 'next: start=N' footer line means call again with start=N. If the index is
+    missing or stale the error's action: line is the command to run; no hits means nothing matched.
+    standard: '802.1Q-2022' keeps only that standard."""
+    return ieee802_index.search(query, limit=limit, start=start, standard=standard)
+
+
+def ieee802_cite(ref: str, style: str = "verbose") -> str:
+    """A citation for a clause or one sentence of it ('802.1Q-2022§5.4¶2'), with the hash of the exact text.
+    style: verbose | short | markdown | comment."""
+    return ieee802.cite(ref, style)
+
+
 def _server(name: str, instructions: str, tools: list[Callable[..., str]]) -> Any:
     server = MCPServer(name, version=__version__, instructions=instructions)
     add_tools(server, tools, annotations=READ_ONLY)
@@ -95,4 +122,8 @@ posix_server = _server(
     POSIX_INSTRUCTIONS,
     [posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info],
 )
-ieee802_server = _server("primarysource-ieee802", IEEE802_INSTRUCTIONS, [ieee802_outline])
+ieee802_server = _server(
+    "primarysource-ieee802",
+    IEEE802_INSTRUCTIONS,
+    [ieee802_read, ieee802_outline, ieee802_search, ieee802_cite],
+)

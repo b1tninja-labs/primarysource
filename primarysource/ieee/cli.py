@@ -10,6 +10,10 @@ primarysource posix search <query> [--volume V] [--limit N] [--start N]
 primarysource posix grep <text> [--volume V] [--limit N] [--start N]
 primarysource ieee802 import <file.pdf> <designation>
 primarysource ieee802 outline <designation>
+primarysource ieee802 read <ref> [--max-tokens N]
+primarysource ieee802 cite <ref> [--style S]
+primarysource ieee802 index
+primarysource ieee802 search <query> [--standard D] [--limit N] [--start N]
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ import sys
 from collections.abc import Sequence
 
 from primarysource.errors import LibError
-from primarysource.ieee import ieee802, importer, posix, posix_index
+from primarysource.ieee import ieee802, ieee802_index, importer, posix, posix_index
 
 
 def _posix_parser() -> argparse.ArgumentParser:
@@ -53,6 +57,18 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     imp.add_argument("pdf")
     imp.add_argument("designation")
     commands.add_parser("outline", help="clauses from the PDF's bookmarks").add_argument("designation")
+    read = commands.add_parser("read", help="a clause's sentences by ref")
+    read.add_argument("ref")
+    read.add_argument("--max-tokens", type=int, default=2000)
+    cite = commands.add_parser("cite", help="a citation for a clause or sentence")
+    cite.add_argument("ref")
+    cite.add_argument("--style", default="verbose")
+    commands.add_parser("index", help="rebuild the search index from the imported standards")
+    search = commands.add_parser("search", help="ranked clauses for a question")
+    search.add_argument("query")
+    search.add_argument("--standard")
+    search.add_argument("--limit", type=int, default=8)
+    search.add_argument("--start", type=int, default=0)
     return parser
 
 
@@ -89,6 +105,14 @@ def ieee802_main(argv: Sequence[str]) -> int:
     try:
         if args.command == "import":
             return importer.main(["ieee802", args.pdf, args.designation])
+        if args.command == "read":
+            return _run(ieee802.read(args.ref, max_tokens=args.max_tokens))
+        if args.command == "cite":
+            return _run(ieee802.cite(args.ref, args.style))
+        if args.command == "index":
+            return _run(f"indexed {ieee802_index.build()} clause(s) into {ieee802_index.index_path()}")
+        if args.command == "search":
+            return _run(ieee802_index.search(args.query, limit=args.limit, start=args.start, standard=args.standard))
         return _run(ieee802.outline(args.designation))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)

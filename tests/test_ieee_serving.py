@@ -53,7 +53,12 @@ def test_each_collection_serves_prefixed_tools(home: Path) -> None:
         "posix_info",
     ]
     ieee802_server = registry.attribute(IEEE802, IEEE802.server, "server")
-    assert [tool.name for tool in asyncio.run(ieee802_server.list_tools())] == ["ieee802_outline"]
+    assert [tool.name for tool in asyncio.run(ieee802_server.list_tools())] == [
+        "ieee802_read",
+        "ieee802_outline",
+        "ieee802_search",
+        "ieee802_cite",
+    ]
 
 
 def test_a_tool_answers_text_and_a_failure_is_a_tool_error_naming_the_remedy(home: Path) -> None:

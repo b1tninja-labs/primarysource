@@ -294,6 +294,18 @@ def _index_after_import() -> None:
     print(f"indexed {written} section(s) into {posix_index.index_path()}")
 
 
+def _index_802_after_import() -> None:
+    """Rebuild the 802 search index after an import; a failure is reported, not fatal to the import."""
+    from primarysource.ieee import ieee802_index
+
+    try:
+        written = ieee802_index.build()
+    except LibError as exc:
+        print(f"search index not built:\n{exc.as_text()}", file=sys.stderr)
+        return
+    print(f"indexed {written} clause(s) into {ieee802_index.index_path()}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -302,6 +314,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             _index_after_import()
         elif len(args) == 3 and args[0] == "ieee802":
             report = import_pdf(args[1], args[2])
+            _index_802_after_import()
         else:
             print("usage: python -m primarysource.ieee.importer posix <susv5.tgz>", file=sys.stderr)
             print("       python -m primarysource.ieee.importer ieee802 <file.pdf> <designation>", file=sys.stderr)
