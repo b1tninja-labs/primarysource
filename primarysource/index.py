@@ -18,6 +18,10 @@ How it is opened is the point of most of this module:
 - **Both** check `PRAGMA user_version` against `SCHEMA_VERSION` and refuse a mismatch with a `LibError` whose
   `action` is the collection's rebuild command (PLAN.md §5.10: a command a human must run). There are no
   migrations: an index is derived data, rebuilt from the corpus.
+- **An incremental writer** (`transaction`, `index_document`, `remove_document`, `write_meta`) updates the file in
+  place: a collection whose index is fed by a delta (cve's CVE List changes) opens `open_write`, groups any number
+  of upserts, deletes and meta writes in one `transaction`, and a reader sees all of them or none. A collection
+  may create tables of its own in the same file after `open_write`; the core never touches them.
 - **A rebuild** (`rebuild`) writes a temporary file in the same directory and `os.replace`s it over the old index,
   so a reader sees the old index or the new one, never a half-built one.
 
@@ -31,7 +35,8 @@ import os
 import re
 import sqlite3
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -177,35 +182,66 @@ def index_document(conn: sqlite3.Connection, document: Document) -> int:
     back. Called inside a transaction the caller already holds, it joins that transaction and leaves the commit to
     the caller.
     """
-    own = not conn.in_transaction
-    if own:
-        conn.execute("BEGIN IMMEDIATE")
-    try:
+    with transaction(conn):
         written = _write_document(conn, document)
-        if own:
-            conn.execute("COMMIT")
-    except BaseException:
-        if own:
-            conn.execute("ROLLBACK")
-        raise
     return written
 
 
 def remove_document(conn: sqlite3.Connection, doc_id: str) -> bool:
     """Drop one document; True if it was there."""
-    own = not conn.in_transaction
-    if own:
-        conn.execute("BEGIN IMMEDIATE")
-    try:
+    with transaction(conn):
         conn.execute("DELETE FROM sections WHERE doc_id = ?", (doc_id,))
         removed = conn.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,)).rowcount > 0
-        if own:
-            conn.execute("COMMIT")
-    except BaseException:
-        if own:
-            conn.execute("ROLLBACK")
-        raise
     return removed
+
+
+@contextmanager
+def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """One write transaction around everything the block does: `BEGIN IMMEDIATE`, then commit or roll back.
+
+    The write lock is taken first, so a second writer waits (up to the busy timeout) before anything is read.
+    `index_document`, `remove_document` and `write_meta` inside the block join it and leave the commit to it, as do
+    statements the caller runs on a table of its own. A block entered while a transaction is already open joins
+    that one and neither commits nor rolls it back.
+    """
+    if conn.in_transaction:
+        yield conn
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+
+
+def write_meta(conn: sqlite3.Connection, values: Mapping[str, str | None]) -> None:
+    """Set meta keys in place; a value of None removes the key. Other keys are left as they are.
+
+    `rebuild(meta=...)` replaces the whole table with the new file; this is the incremental counterpart, for a
+    writer that records what its last delta covered. It is one transaction, or part of the caller's.
+    """
+    with transaction(conn):
+        for key, value in values.items():
+            if value is None:
+                conn.execute("DELETE FROM meta WHERE key = ?", (key,))
+            else:
+                conn.execute(
+                    "INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (key, value),
+                )
+
+
+def document_ids(conn: sqlite3.Connection, prefix: str | None = None) -> list[str]:
+    """The ids of the indexed documents in id order, optionally only those that start with `prefix`."""
+    if prefix is None:
+        rows = conn.execute("SELECT doc_id FROM documents ORDER BY doc_id")
+    else:
+        rows = conn.execute(
+            "SELECT doc_id FROM documents WHERE doc_id LIKE ? ESCAPE '!' ORDER BY doc_id", (_like_prefix(prefix),)
+        )
+    return [row[0] for row in rows]
 
 
 def _quiesce(path: Path, rebuild_command: str, busy_timeout_ms: int) -> None:
