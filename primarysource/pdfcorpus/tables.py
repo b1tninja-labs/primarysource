@@ -1,0 +1,136 @@
+"""Raw-mode text and a table list kept beside the layout text (`val.tables_layout_garbled`).
+
+`pdftotext -layout` is reliable for prose and not for tables: it detaches a cell from its row (columns interleave, a
+footnote number glues itself to a figure).
+`-raw` keeps the content stream's order, which for a table is one cell after another.
+There is no deterministic rule that says which layout table is garbled, so every table caption found in the layout
+text is flagged, and the flag carries the line range of the same page in the raw text, which a table reader uses
+instead of the layout lines.
+
+Two files are written beside the document's text, and neither is part of the index schema:
+
+- `<doc_id>.raw.txt`, the `pdftotext -raw` text, split on newline only like the layout text;
+- `<doc_id>.tables.json`, `{"raw_file": ..., "tables": [{"number", "title", "page", "layout_start", "layout_end",
+  "raw_start", "raw_end"}]}`, 1-based inclusive line ranges. A table's layout range runs to the line before the next
+  caption or to the end of its page; the raw range is the whole page (a table that continues on the next page is
+  followed by the next entry's page, not merged).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import re
+import subprocess  # noqa: S404 - runs the user's own pdftotext on a PDF, with a fixed argv and no shell
+from pathlib import Path
+
+from primarysource.errors import LibError
+from primarysource.readers import pdftotext
+
+_CAPTION = re.compile(r"^\f*\s*Table\s+(?P<number>[A-Z]?\d+(?:[-.]\d+)*)[.:]?\s+(?P<title>[A-Z]\S.*?)\s*$")
+_LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
+_MAX_TITLE = 160
+
+
+@dataclasses.dataclass(frozen=True)
+class TableRegion:
+    number: str
+    title: str
+    page: int  # 1-based
+    layout_start: int
+    layout_end: int
+    raw_start: int
+    raw_end: int
+
+
+def raw_text(pdf: Path, *, timeout: float = pdftotext.TIMEOUT) -> str:
+    """The text of `pdf` from `pdftotext -raw`, pages separated by form feeds."""
+    exe = pdftotext.find()
+    argv = [exe, "-raw", "-enc", "UTF-8", "-eol", "unix", "-q", str(pdf), "-"]
+    try:
+        done = subprocess.run(argv, capture_output=True, timeout=timeout, check=False)  # noqa: S603 - no shell
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise LibError(
+            f"pdftotext -raw could not be run: {exc}", pdftotext.INSTALL_HINT, pdftotext.INSTALL_ACTION
+        ) from exc
+    if done.returncode != 0:
+        raise LibError(f"pdftotext -raw failed (exit {done.returncode})", "check that the file is a PDF")
+    return pdftotext.decode(done.stdout)
+
+
+def _lines(text: str) -> list[str]:
+    lines = [line.removesuffix("\r") for line in text.split("\n")]
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def _page_ranges(lines: list[str]) -> list[tuple[int, int]]:
+    """1-based inclusive line range of each page; a form feed starts a page on the line that carries it."""
+    ranges: list[tuple[int, int]] = []
+    start = 1
+    for number, line in enumerate(lines, start=1):
+        if line.startswith("\f") and number > start:
+            ranges.append((start, number - 1))
+            start = number
+    ranges.append((start, max(len(lines), start)))
+    return ranges
+
+
+def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
+    """Every table caption in the layout text, with its page's range in the raw text. Contents rows (dot leaders)
+    and captions that cite another table ("Table 3 shows ...", a lower-case title) are not captions."""
+    layout = _lines(layout_text)
+    raw_ranges = _page_ranges(_lines(raw))
+    layout_ranges = _page_ranges(layout)
+    found: list[tuple[int, int, str, str]] = []  # (line, page index, number, title)
+    for page_index, (first, last) in enumerate(layout_ranges):
+        for at in range(first, last + 1):
+            line = layout[at - 1]
+            m = _CAPTION.match(line)
+            if m is None or _LEADER.search(line) or len(m.group("title")) > _MAX_TITLE:
+                continue
+            found.append((at, page_index, m.group("number"), m.group("title")))
+    regions: list[TableRegion] = []
+    for k, (at_line, page_index, number, title) in enumerate(found):
+        end = layout_ranges[page_index][1]
+        if k + 1 < len(found) and found[k + 1][1] == page_index:
+            end = found[k + 1][0] - 1
+        raw_start, raw_end = raw_ranges[min(page_index, len(raw_ranges) - 1)]
+        regions.append(TableRegion(number, title, page_index + 1, at_line, end, raw_start, raw_end))
+    return regions
+
+
+def write_sidecars(corpus: Path, doc_id: str, pdf: Path, layout_text: str) -> list[TableRegion]:
+    """Write `<doc_id>.raw.txt` and `<doc_id>.tables.json` into `corpus` and return the table regions. A document
+    with no table caption gets no sidecar. Raises `LibError` when `pdftotext -raw` cannot run."""
+    raw = raw_text(pdf)
+    regions = find_tables(layout_text, raw)
+    tables = corpus / f"{doc_id}.tables.json"
+    raw_file = corpus / f"{doc_id}.raw.txt"
+    if not regions:
+        tables.unlink(missing_ok=True)
+        raw_file.unlink(missing_ok=True)
+        return regions
+    raw_file.write_text(raw, encoding="utf-8", newline="")
+    payload = {"raw_file": raw_file.name, "tables": [dataclasses.asdict(r) for r in regions]}
+    tables.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return regions
+
+
+def load_tables(corpus: Path, doc_id: str) -> list[TableRegion]:
+    """The table regions recorded at ingest; empty when there is no sidecar."""
+    try:
+        data = json.loads((corpus / f"{doc_id}.tables.json").read_text(encoding="utf-8"))
+        return [TableRegion(**item) for item in data["tables"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def raw_lines(corpus: Path, doc_id: str, region: TableRegion) -> list[str]:
+    """The raw-mode lines of the page `region` is on: what a table reader uses in place of the layout lines."""
+    try:
+        lines = _lines((corpus / f"{doc_id}.raw.txt").read_text(encoding="utf-8"))
+    except OSError:
+        return []
+    return [line.lstrip("\f") for line in lines[region.raw_start - 1 : region.raw_end]]

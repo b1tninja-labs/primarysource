@@ -29,7 +29,9 @@ from primarysource.usb.ingest.index import read_index, sha256_bytes, sha256_file
 from primarysource.usb.ingest.sources import Source, SourcesError, load_sources
 from primarysource.usb.models import Document
 from primarysource.usb.spec import SPEC
+from primarysource.errors import LibError
 from primarysource.pdfcorpus.fts import build_after_fetch
+from primarysource.pdfcorpus.ingest import after_split
 
 USER_AGENT = "usblib-fetch/0.1 (corpus fetcher; one request per listed URL)"
 TIMEOUT_SECONDS = 120
@@ -95,11 +97,14 @@ def obtain_pdf(source: Source, corpus: Path, recorded: str, from_file: Path | No
     return digest
 
 
-def build_document(source: Source, corpus: Path, digest: str) -> Document:
+def build_document(source: Source, corpus: Path, digest: str, *, refuse_below: float | None = None) -> Document:
     """Extract text for ``source`` into the corpus and return its index entry."""
     text = extract_text(corpus / f"{source.doc_id}.pdf")
     text_name = f"{source.doc_id}.txt"
     (corpus / text_name).write_text(text, encoding="utf-8", newline="")
+    sections = split_sections(text)
+    pdf = corpus / f"{source.doc_id}.pdf"
+    after_split(corpus, source.doc_id, pdf, text, sections, refuse_below=refuse_below)
     return Document(
         doc_id=source.doc_id,
         number=source.number,
@@ -109,7 +114,7 @@ def build_document(source: Source, corpus: Path, digest: str) -> Document:
         url=source.url,
         sha256=digest,
         text_file=text_name,
-        sections=split_sections(text),
+        sections=sections,
     )
 
 
@@ -142,7 +147,12 @@ def default_sources(data_dir: Path) -> tuple[Source, ...]:
     return sources + tuple(s for s in load_sources(extra) if s.doc_id not in known)
 
 
-def run(data_dir: Path, from_files: dict[str, Path], only: Sequence[str]) -> int:
+def run(
+    data_dir: Path,
+    from_files: dict[str, Path],
+    only: Sequence[str],
+    min_outline_agreement: float | None = None,
+) -> int:
     """Fetch, verify, extract and index. Returns the process exit code."""
     sources = default_sources(data_dir)
     known = {s.doc_id for s in sources}
@@ -166,8 +176,8 @@ def run(data_dir: Path, from_files: dict[str, Path], only: Sequence[str]) -> int
         recorded = source.sha256 or (old.sha256 if old else "")
         try:
             digest = obtain_pdf(source, corpus, recorded, from_files.get(source.doc_id))
-            document = build_document(source, corpus, digest)
-        except (FetchError, ExtractError, OSError) as error:
+            document = build_document(source, corpus, digest, refuse_below=min_outline_agreement)
+        except (FetchError, ExtractError, LibError, OSError) as error:
             print(f"{source.doc_id}: {error}", file=sys.stderr)
             failures += 1
             continue
@@ -201,9 +211,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         nargs="*",
         help="only these documents (default: all, or those named by --from-file)",
     )
+    parser.add_argument(
+        "--min-outline-agreement",
+        type=float,
+        default=None,
+        metavar="FRACTION",
+        help="refuse a document whose sections cover less than this fraction of its PDF's numbered "
+        "bookmarks (default: only warn below 0.5)",
+    )
     args = parser.parse_args(argv)
     try:
-        return run(args.data_dir, parse_from_files(args.from_file), args.doc_ids)
+        return run(args.data_dir, parse_from_files(args.from_file), args.doc_ids, args.min_outline_agreement)
     except (SourcesError, ExtractError) as error:
         print(f"usblib-fetch: {error}", file=sys.stderr)
         return 2

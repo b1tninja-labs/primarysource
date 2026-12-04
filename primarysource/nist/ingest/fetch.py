@@ -21,6 +21,7 @@ from primarysource.nist.ingest.extract import (
     find_pdftotext,
     split_sections,
 )
+from primarysource.nist.ingest.apdu_check import find_mismatches
 from primarysource.nist.ingest.controls import split_control_sections
 from primarysource.nist.ingest.oscal import OscalError
 from primarysource.nist.ingest.oscal_controls import catalogue_from_oscal, locate_controls
@@ -29,7 +30,9 @@ from primarysource.nist.ingest.index import read_index, sha256_bytes, sha256_fil
 from primarysource.nist.ingest.sources import Source, SourcesError, load_sources
 from primarysource.nist.models import Document
 from primarysource.nist.spec import SPEC
+from primarysource.errors import LibError
 from primarysource.pdfcorpus.fts import build_after_fetch
+from primarysource.pdfcorpus.ingest import after_split
 
 USER_AGENT = "nistlib-fetch/0.1 (corpus fetcher; one request per listed URL)"
 TIMEOUT_SECONDS = 120
@@ -58,9 +61,7 @@ def download(url: str, *, timeout: float = TIMEOUT_SECONDS) -> bytes:
 def check_digest(doc_id: str, actual: str, expected: str) -> None:
     """Raise FetchError when a recorded digest exists and differs from ``actual``."""
     if expected and actual != expected:
-        raise FetchError(
-            f"{doc_id}: sha256 {actual} does not match the recorded {expected}"
-        )
+        raise FetchError(f"{doc_id}: sha256 {actual} does not match the recorded {expected}")
 
 
 def _store(pdf: Path, data: bytes) -> None:
@@ -69,9 +70,7 @@ def _store(pdf: Path, data: bytes) -> None:
     os.replace(temp, pdf)
 
 
-def obtain_pdf(
-    source: Source, corpus: Path, recorded: str, from_file: Path | None
-) -> str:
+def obtain_pdf(source: Source, corpus: Path, recorded: str, from_file: Path | None) -> str:
     """Make ``corpus/<doc_id>.pdf`` exist with a matching digest and return that digest.
 
     ``recorded`` is the digest from sources.toml, or failing that the one recorded by an earlier run.
@@ -99,7 +98,7 @@ def obtain_pdf(
     return digest
 
 
-def build_document(source: Source, corpus: Path, digest: str) -> Document:
+def build_document(source: Source, corpus: Path, digest: str, *, refuse_below: float | None = None) -> Document:
     """Extract text for ``source`` into the corpus and return its index entry."""
     text = extract_text(corpus / f"{source.doc_id}.pdf")
     text_name = f"{source.doc_id}.txt"
@@ -126,6 +125,11 @@ def build_document(source: Source, corpus: Path, digest: str) -> Document:
             by_layout = split_for_layout(text, layout)
             if len(by_layout) > len(sections):
                 sections = by_layout
+    pdf = corpus / f"{source.doc_id}.pdf"
+    after_split(corpus, source.doc_id, pdf, text, sections, refuse_below=refuse_below)
+    if source.doc_id.startswith("sp800-73"):
+        for mismatch in find_mismatches(text):
+            print(f"warning: {mismatch.message(source.doc_id)}", file=sys.stderr)
     return Document(
         doc_id=source.doc_id,
         number=source.number,
@@ -150,7 +154,12 @@ def parse_from_files(values: Sequence[str]) -> dict[str, Path]:
     return result
 
 
-def run(data_dir: Path, from_files: dict[str, Path], only: Sequence[str]) -> int:
+def run(
+    data_dir: Path,
+    from_files: dict[str, Path],
+    only: Sequence[str],
+    min_outline_agreement: float | None = None,
+) -> int:
     """Fetch, verify, extract and index. Returns the process exit code."""
     sources = load_sources(sources_file(data_dir))
     known = {s.doc_id for s in sources}
@@ -174,15 +183,13 @@ def run(data_dir: Path, from_files: dict[str, Path], only: Sequence[str]) -> int
         recorded = source.sha256 or (old.sha256 if old else "")
         try:
             digest = obtain_pdf(source, corpus, recorded, from_files.get(source.doc_id))
-            document = build_document(source, corpus, digest)
-        except (FetchError, ExtractError, OSError) as error:
+            document = build_document(source, corpus, digest, refuse_below=min_outline_agreement)
+        except (FetchError, ExtractError, LibError, OSError) as error:
             print(f"{source.doc_id}: {error}", file=sys.stderr)
             failures += 1
             continue
         note = "" if source.sha256 else " (digest recorded in index.json)"
-        print(
-            f"{source.doc_id}: {len(document.sections)} sections, sha256 {digest[:12]}{note}"
-        )
+        print(f"{source.doc_id}: {len(document.sections)} sections, sha256 {digest[:12]}{note}")
         documents.append(document)
     # Entries this run does not own (the -oscal catalogues from `nistlib.ingest.oscal`) are kept as they were.
     for doc_id, old in previous.items():
@@ -215,9 +222,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         nargs="*",
         help="only these documents (default: all, or those named by --from-file)",
     )
+    parser.add_argument(
+        "--min-outline-agreement",
+        type=float,
+        default=None,
+        metavar="FRACTION",
+        help="refuse a document whose sections cover less than this fraction of its PDF's numbered "
+        "bookmarks (default: only warn below 0.5)",
+    )
     args = parser.parse_args(argv)
     try:
-        return run(args.data_dir, parse_from_files(args.from_file), args.doc_ids)
+        return run(args.data_dir, parse_from_files(args.from_file), args.doc_ids, args.min_outline_agreement)
     except (SourcesError, ExtractError) as error:
         print(f"nistlib-fetch: {error}", file=sys.stderr)
         return 2
