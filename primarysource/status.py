@@ -113,6 +113,8 @@ INDEXED: dict[str, Probe] = {
     "pms": _pkgdocs("pms"),
     "pep": _pkgdocs("pep"),
     "kconfig": _pkgdocs("kconfig"),
+    "tianocore": _pkgdocs("tianocore"),
+    "uefi": Probe("primarysource uefi index"),
     "iso": Probe("primarysource iso index"),
     "iec": Probe(
         "",

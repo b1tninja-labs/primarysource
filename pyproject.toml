@@ -80,6 +80,8 @@ can = ["pypdf>=5"]
 sae = ["pypdf>=5"]
 # The UEFI and PI specifications (primarysource/uefi/): the HTML pages are fetched with the standard library.
 uefi = []
+# The EDK II specifications and the edk2 tree's prose (primarysource/tianocore/): pinned archives on pkgdocs, standard library only.
+tianocore = []
 # Kiwix libraries (primarysource/zim/, moved in from zimlore). libzim is a compiled extension (libzim + Xapian,
 # GPL-3.0-or-later); the wheel of this package ships only its own code, and the collection imports and lists
 # without it. PyPI carries libzim wheels for Windows x64, macOS and Linux; Windows on ARM has neither wheel nor a
