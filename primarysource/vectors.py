@@ -26,9 +26,11 @@ numpy is imported only here and only when a sidecar is built or read (`pip insta
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import sqlite3
-from collections.abc import Callable, Sequence
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -364,3 +366,66 @@ def _dense_only(conn: sqlite3.Connection, key: tuple[str, str]) -> index.Hit | N
     if row is None:
         return None
     return index.Hit(row[0], row[1], row[2], row[3], (row[4] or row[3])[:240], 0.0)
+
+
+# --- what a collection's library and command line call --------------------------------------------------------
+
+HYBRID_VARIABLE = "PRIMARYSOURCE_HYBRID"
+
+
+def hybrid_wanted(hybrid: bool | None, environ: Mapping[str, str] | None = None) -> bool:
+    """`hybrid` if the caller said, else whether `$PRIMARYSOURCE_HYBRID` is 1, true or yes."""
+    if hybrid is not None:
+        return hybrid
+    return (environ if environ is not None else os.environ).get(HYBRID_VARIABLE, "").lower() in ("1", "true", "yes")
+
+
+def search_collection(
+    conn: sqlite3.Connection,
+    index_file: Path,
+    query: str,
+    *,
+    ranking: index.Ranking | None,
+    limit: int,
+    hybrid: bool | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> tuple[index.SearchResult, str, str]:
+    """The search of a collection that keeps a core index at `index_file`: the result, the `engine:` footer text and
+    the `warning:` footer text. Without hybrid the result is `index.search` and both texts are empty, so a plain
+    search is unchanged. With it, vectors vote when they can, and `warning` says why when they could not."""
+    if not hybrid_wanted(hybrid, environ):
+        return index.search(conn, query, ranking=ranking, limit=limit), "", ""
+    from primarysource.ollama import Ollama
+
+    mixed = search(
+        conn,
+        sidecar_path(index_file),
+        query,
+        client=Ollama.from_environment(timeout=60),
+        ranking=ranking,
+        limit=limit,
+    )
+    engine = f"hybrid {mixed.model}" if mixed.engine == "hybrid" else "keyword (hybrid unavailable)"
+    return mixed.result, engine, (f"searched by keyword only: {mixed.note}" if mixed.note else "")
+
+
+def run_command(index_file: Path, action: str, model: str, rebuild_command: str) -> str:
+    """`<collection> vectors build|status` for a core index at `index_file`: the text to print. A build reports its
+    progress on stderr, is resumable, and embeds only what changed."""
+    from primarysource.ollama import Ollama
+
+    side = sidecar_path(index_file)
+    if action == "status":
+        return describe(side)
+    conn = index.open_read(index_file, rebuild_command=rebuild_command)
+    try:
+        stats = build(
+            conn,
+            side,
+            client=Ollama.from_environment(timeout=600),
+            model=model,
+            progress=lambda done, total: print(f"embedded {done}/{total}", file=sys.stderr),
+        )
+    finally:
+        conn.close()
+    return f"vectors: {stats.passages} passages, {stats.embedded} embedded, {stats.reused} reused ({model})"

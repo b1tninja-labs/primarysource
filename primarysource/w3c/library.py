@@ -11,7 +11,7 @@ from datetime import date as _date
 from pathlib import Path
 from typing import Any
 
-from primarysource import budget, cursor, index
+from primarysource import budget, cursor, index, vectors
 from primarysource.errors import LibError
 from primarysource.home import collection_home
 from primarysource.model import span_hash
@@ -219,9 +219,12 @@ def search(
     limit: int = 10,
     start: int = 0,
     home: Path | None = None,
+    hybrid: bool | None = None,
 ) -> str:
     """Sections containing every query word (else any, flagged `relaxed`), best first by BM25. Only the newest
-    imported version of each document is searched. `status` keeps one status (`recommendation`, `working-draft`)."""
+    imported version of each document is searched. `status` keeps one status (`recommendation`, `working-draft`).
+    With `hybrid` (or `$PRIMARYSOURCE_HYBRID`) the Ollama vectors vote too; see `vectors.py`.
+    """
     home = home or default_home()
     record = store.read_record(home)["documents"]
     if not record:
@@ -232,7 +235,9 @@ def search(
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     try:
-        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
+        found, engine, note = vectors.search_collection(
+            conn, home / store.INDEX_FILE, query, ranking=RANKING, limit=SEARCH_WINDOW, hybrid=hybrid
+        )
     finally:
         conn.close()
 
@@ -251,7 +256,13 @@ def search(
         for h in shown
     ]
     return render(
-        "\n".join(lines), {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else ""}
+        "\n".join(lines),
+        {
+            "next": nxt,
+            "relaxed": "only some query words matched" if found.relaxed else "",
+            "engine": engine,
+            "warning": note,
+        },
     )
 
 

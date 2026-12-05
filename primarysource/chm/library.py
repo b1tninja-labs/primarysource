@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from primarysource import budget, cursor, index
+from primarysource import budget, cursor, index, vectors
 from primarysource.chm import store
 from primarysource.chm.refs import GRAMMAR
 from primarysource.errors import LibError
@@ -123,8 +123,16 @@ def outline(token: str, start: int = 0, limit: int = 200, home: Path | None = No
     return render("\n".join([head, *shown]), {"next": nxt, "warning": "; ".join(entry.get("warnings", []))})
 
 
-def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, home: Path | None = None) -> str:
-    """Topics containing every query word (else any, flagged `relaxed`), best first by BM25."""
+def search(
+    query: str,
+    doc: str | None = None,
+    limit: int = 10,
+    start: int = 0,
+    home: Path | None = None,
+    hybrid: bool | None = None,
+) -> str:
+    """Topics containing every query word (else any, flagged `relaxed`), best first by BM25.
+    With `hybrid` (or `$PRIMARYSOURCE_HYBRID`) the Ollama vectors vote too; see `vectors.py`."""
     home = home or default_home()
     if not store.read_record(home)["documents"]:
         raise _nothing(home)
@@ -134,7 +142,9 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     try:
-        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
+        found, engine, note = vectors.search_collection(
+            conn, home / store.INDEX_FILE, query, ranking=RANKING, limit=SEARCH_WINDOW, hybrid=hybrid
+        )
     finally:
         conn.close()
     hits = [hit for hit in found.hits if wanted is None or hit.doc_id == wanted]
@@ -142,7 +152,12 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
         return render("no matches", {})
     shown, nxt = cursor.window(hits, start, limit)
     lines = [f"chm:{h.doc_id}§{h.section_id}  {h.title}: {' '.join(h.snippet.split())}" for h in shown]
-    footer = {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else ""}
+    footer = {
+        "next": nxt,
+        "relaxed": "only some query words matched" if found.relaxed else "",
+        "engine": engine,
+        "warning": note,
+    }
     return render("\n".join(lines), footer)
 
 

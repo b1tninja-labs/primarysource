@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from primarysource import budget, cursor, index
+from primarysource import budget, cursor, index, vectors
 from primarysource.errors import LibError
 from primarysource.fido import catalogue, store
 from primarysource.fido.refs import GRAMMAR
@@ -196,9 +196,18 @@ def outline(token: str, start: int = 0, limit: int = 200, home: Path | None = No
     return render("\n".join([head, *shown]), {"next": nxt, "warning": "; ".join(entry.get("warnings", []))})
 
 
-def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, home: Path | None = None) -> str:
+def search(
+    query: str,
+    doc: str | None = None,
+    limit: int = 10,
+    start: int = 0,
+    home: Path | None = None,
+    hybrid: bool | None = None,
+) -> str:
     """Sections containing every query word (else any, flagged `relaxed`), best first by BM25. `doc` is a document id
-    or a family (every imported version of it)."""
+    or a family (every imported version of it).
+    With `hybrid` (or `$PRIMARYSOURCE_HYBRID`) the Ollama vectors vote too; see `vectors.py`.
+    """
     home = home or default_home()
     documents = store.read_record(home)["documents"]
     if not documents:
@@ -212,7 +221,9 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     try:
-        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
+        found, engine, note = vectors.search_collection(
+            conn, home / store.INDEX_FILE, query, ranking=RANKING, limit=SEARCH_WINDOW, hybrid=hybrid
+        )
     finally:
         conn.close()
     hits = [h for h in found.hits if wanted is None or h.doc_id in wanted]
@@ -227,7 +238,12 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
         anchor = next((t.anchor for t in topics_by_doc[h.doc_id] if t.id == h.section_id), "")
         label = f"fido:{h.doc_id}§{h.section_id}" + (f"#{anchor}" if anchor and anchor != h.section_id else "")
         lines.append(f"{label}  {h.title}: {' '.join(h.snippet.split())}")
-    footer = {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else ""}
+    footer = {
+        "next": nxt,
+        "relaxed": "only some query words matched" if found.relaxed else "",
+        "engine": engine,
+        "warning": note,
+    }
     return render("\n".join(lines), footer)
 
 

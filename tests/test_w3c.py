@@ -686,3 +686,31 @@ def test_an_anchor_after_the_number_inside_an_old_heading_is_found() -> None:
     )
     found = extract.extract(page)
     assert [(p.id, p.anchor) for p in found.parts] == [("1.1", "scope"), ("1.2", "scope"), ("1.3", "")]
+
+
+def test_w3c_vectors_build_and_a_hybrid_search_names_its_engine(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("numpy")
+    from ollamafixture import serve
+
+    from primarysource import vectors
+
+    monkeypatch.setattr(library, "default_home", lambda: home)
+    monkeypatch.delenv("PRIMARYSOURCE_HYBRID", raising=False)
+    plain = library.search("sprocket", home=home)
+    assert "engine:" not in plain  # a plain search is unchanged
+    with serve() as fake:
+        monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", fake.url)
+        assert "engine: keyword (hybrid unavailable)" in library.search("sprocket", home=home, hybrid=True)
+        assert main(["vectors", "build", "--model", "fake-embed"]) == 0
+        assert main(["vectors", "status"]) == 0
+        assert "fake-embed" in capsys.readouterr().out
+        mixed = library.search("sprocket", home=home, hybrid=True)
+        assert "engine: hybrid fake-embed" in mixed
+        assert {line.split("  ")[0] for line in mixed.splitlines() if line.startswith("w3c:")} >= {
+            line.split("  ")[0] for line in plain.splitlines() if line.startswith("w3c:")
+        }
+        monkeypatch.setenv("PRIMARYSOURCE_HYBRID", "1")
+        assert "engine: hybrid fake-embed" in library.search("sprocket", home=home)
+    assert vectors.sidecar_path(home / "index.sqlite").is_file()

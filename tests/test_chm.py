@@ -120,3 +120,31 @@ def test_the_command_line(
     assert "chm:w§html/turn%20widget.htm" in capsys.readouterr().out
     assert main(["read", "chm:missing"]) == 1
     assert "error:" in capsys.readouterr().err
+
+
+def test_chm_vectors_build_and_a_hybrid_search_names_its_engine(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("numpy")
+    from ollamafixture import serve
+
+    from primarysource import vectors
+
+    monkeypatch.setattr(library, "default_home", lambda: home)
+    monkeypatch.delenv("PRIMARYSOURCE_HYBRID", raising=False)
+    plain = library.search("amber knob", home=home)
+    assert "engine:" not in plain  # a plain search is unchanged
+    with serve() as fake:
+        monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", fake.url)
+        assert "engine: keyword (hybrid unavailable)" in library.search("amber knob", home=home, hybrid=True)
+        assert main(["vectors", "build", "--model", "fake-embed"]) == 0
+        assert main(["vectors", "status"]) == 0
+        assert "fake-embed" in capsys.readouterr().out
+        mixed = library.search("amber knob", home=home, hybrid=True)
+        assert "engine: hybrid fake-embed" in mixed
+        assert {line.split("  ")[0] for line in mixed.splitlines() if line.startswith("chm:")} >= {
+            line.split("  ")[0] for line in plain.splitlines() if line.startswith("chm:")
+        }
+        monkeypatch.setenv("PRIMARYSOURCE_HYBRID", "1")
+        assert "engine: hybrid fake-embed" in library.search("amber knob", home=home)
+    assert vectors.sidecar_path(home / "index.sqlite").is_file()

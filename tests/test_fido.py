@@ -663,3 +663,31 @@ def test_the_command_line(
     assert main(["read", "fido:missing"]) == 1
     assert "error:" in capsys.readouterr().err
     assert main(["fetch", "nope"]) == 1
+
+
+def test_fido_vectors_build_and_a_hybrid_search_names_its_engine(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("numpy")
+    from ollamafixture import serve
+
+    from primarysource import vectors
+
+    monkeypatch.setattr(library, "default_home", lambda: home)
+    monkeypatch.delenv("PRIMARYSOURCE_HYBRID", raising=False)
+    plain = library.search("quokka", home=home)
+    assert "engine:" not in plain  # a plain search is unchanged
+    with serve() as fake:
+        monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", fake.url)
+        assert "engine: keyword (hybrid unavailable)" in library.search("quokka", home=home, hybrid=True)
+        assert main(["vectors", "build", "--model", "fake-embed"]) == 0
+        assert main(["vectors", "status"]) == 0
+        assert "fake-embed" in capsys.readouterr().out
+        mixed = library.search("quokka", home=home, hybrid=True)
+        assert "engine: hybrid fake-embed" in mixed
+        assert {line.split("  ")[0] for line in mixed.splitlines() if line.startswith("fido:")} >= {
+            line.split("  ")[0] for line in plain.splitlines() if line.startswith("fido:")
+        }
+        monkeypatch.setenv("PRIMARYSOURCE_HYBRID", "1")
+        assert "engine: hybrid fake-embed" in library.search("quokka", home=home)
+    assert vectors.sidecar_path(home / "index.sqlite").is_file()

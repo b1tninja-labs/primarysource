@@ -7,7 +7,8 @@ primarysource w3c index                         rebuild the search index from wh
 primarysource w3c docs [--status S] [--catalogue]
 primarysource w3c outline <doc> [--start N] [--limit N]
 primarysource w3c read <ref> [--max-tokens N]
-primarysource w3c search <query> [--doc DOC] [--status S] [--limit N] [--start N]
+primarysource w3c search <query> [--doc DOC] [--status S] [--limit N] [--start N] [--hybrid]
+primarysource w3c vectors build|status         optional Ollama vectors beside the index (the ollama extra)
 primarysource w3c cite <ref>
 
 `sync` with no `--only` takes every document whose status is `recommendation` (or each `--status`, or all with
@@ -21,6 +22,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from primarysource import vectors
 from primarysource.errors import LibError
 from primarysource.fsutil import bulk_lock
 from primarysource.w3c import catalogue, importer, library, store
@@ -61,6 +63,15 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--status")
     search.add_argument("--limit", type=int, default=10)
     search.add_argument("--start", type=int, default=0)
+    search.add_argument(
+        "--hybrid",
+        action="store_true",
+        default=None,
+        help="rank by BM25 and Ollama vectors together; falls back to BM25 with a warning",
+    )
+    vec = commands.add_parser("vectors", help="optional Ollama embeddings beside the index, for --hybrid search")
+    vec.add_argument("action", choices=("build", "status"))
+    vec.add_argument("--model", default=vectors.MODEL, help="an Ollama embedding model")
     commands.add_parser("cite", help="the citation for a ref").add_argument("ref")
     return parser
 
@@ -139,6 +150,8 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "index":
             with bulk_lock(home, "import"):
                 return _out(f"indexed {store.rebuild_index(home)} sections")
+        if args.command == "vectors":
+            return _out(vectors.run_command(home / store.INDEX_FILE, args.action, args.model, store.REBUILD))
         if args.command == "docs":
             return _out(library.docs(args.status, args.catalogue, args.start, args.limit))
         if args.command == "outline":
@@ -146,7 +159,7 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "read":
             return _out(library.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "search":
-            return _out(library.search(args.query, args.doc, args.status, args.limit, args.start))
+            return _out(library.search(args.query, args.doc, args.status, args.limit, args.start, hybrid=args.hybrid))
         return _out(library.cite(args.ref))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)

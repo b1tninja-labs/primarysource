@@ -19,6 +19,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from primarysource import vectors
 from primarysource.errors import LibError
 from primarysource.fido import catalogue, importer, library, store
 from primarysource.fsutil import bulk_lock
@@ -61,6 +62,15 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--doc")
     search.add_argument("--limit", type=int, default=10)
     search.add_argument("--start", type=int, default=0)
+    search.add_argument(
+        "--hybrid",
+        action="store_true",
+        default=None,
+        help="rank by BM25 and Ollama vectors together; falls back to BM25 with a warning",
+    )
+    vec = commands.add_parser("vectors", help="optional Ollama embeddings beside the index, for --hybrid search")
+    vec.add_argument("action", choices=("build", "status"))
+    vec.add_argument("--model", default=vectors.MODEL, help="an Ollama embedding model")
     commands.add_parser("cite", help="the citation for a ref").add_argument("ref")
     return parser
 
@@ -149,6 +159,8 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "index":
             with bulk_lock(home, "import"):
                 return _out(f"indexed {store.rebuild_index(home)} sections")
+        if args.command == "vectors":
+            return _out(vectors.run_command(home / store.INDEX_FILE, args.action, args.model, store.REBUILD))
         if args.command == "docs":
             return _out(library.docs())
         if args.command == "outline":
@@ -156,7 +168,9 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "read":
             return _out(library.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "search":
-            return _out(library.search(args.query, doc=args.doc, limit=args.limit, start=args.start))
+            return _out(
+                library.search(args.query, doc=args.doc, limit=args.limit, start=args.start, hybrid=args.hybrid)
+            )
         return _out(library.cite(args.ref))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
