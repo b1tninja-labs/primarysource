@@ -69,3 +69,37 @@ def test_auto_with_nothing_to_serve_is_an_error_naming_the_remedy(
 def test_the_report_names_the_remedy() -> None:
     text = autoserve.report(autoserve.Detection(("a",), {"b": "no data in /x"}))
     assert "served (1): a" in text and "b: no data in /x" in text and "restart" in text
+
+
+def test_a_named_collection_that_is_also_without_data_is_not_listed_as_skipped(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    install(home)
+    _only(monkeypatch, ("iana", "usbids"))
+    server = cli.build_server(["usbids", "auto"])
+    text = str(asyncio.run(server.call_tool("primarysource_collections", {})))
+    assert "usbids: no data" not in text and "served (2)" in text
+
+
+def test_a_clash_among_auto_collections_skips_one_instead_of_failing(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    from primarysource import scaffold
+
+    install(home)
+    (home / "usbids").mkdir()
+    (home / "usbids" / "x").write_text("x", encoding="utf-8")
+    _only(monkeypatch, ("iana", "usbids"))
+    real = scaffold.compose
+
+    def clash(served: object, *, bare: bool = False) -> object:
+        if len(served) > 1:  # type: ignore[arg-type]
+            raise LibError("tool 'read' is offered by both", "drop one")
+        return real(served, bare=bare)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(scaffold, "compose", clash)
+    server = cli.build_server(["auto"])
+    text = str(asyncio.run(server.call_tool("primarysource_collections", {})))
+    assert "served (1): iana" in text and "usbids: cannot be served beside the others" in text

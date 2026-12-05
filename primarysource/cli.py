@@ -115,7 +115,7 @@ def build_server(names: Sequence[str], *, bare: bool = False) -> Any:
     wanted = [n for n in unique if n != autoserve.AUTO]
     wanted += [n for n in (detection.served if detection else ()) if n not in wanted]
     named = set(unique)
-    served = []
+    served: list[scaffold.Served] = []
     for name in wanted:
         try:
             collection = registry.load(name)
@@ -123,16 +123,30 @@ def build_server(names: Sequence[str], *, bare: bool = False) -> Any:
             if not collection.server:
                 continue
             served.append(scaffold.Served(collection.name, collection.title, collection_server(collection)))
-        except LibError as exc:
+        except Exception as exc:  # noqa: BLE001 - an auto-detected collection must never stop the others
             if name in named:
                 raise
-            skipped[name] = f"cannot start: {exc.message}"
+            skipped[name] = f"cannot start: {getattr(exc, 'message', None) or exc}"
     if not served:
         raise LibError(
             f"none of {', '.join(unique)} serves MCP tools",
             "name a collection that serves tools, or import data for one so that auto finds it",
         )
-    server = scaffold.compose(served, bare=bare)
+    while True:
+        try:
+            server = scaffold.compose(served, bare=bare)
+            break
+        except LibError as exc:
+            # a clash (--bare-names) among auto-detected collections: drop the last one that was not named
+            drop = next((s for s in reversed(served) if s.name not in named), None)
+            if drop is None:
+                raise
+            served.remove(drop)
+            skipped[drop.name] = f"cannot be served beside the others: {exc.message}"
+            if not served:
+                raise
+    for item in served:
+        skipped.pop(item.name, None)
     if detection is not None:
         final = autoserve.Detection(tuple(s.name for s in served), skipped)
 
