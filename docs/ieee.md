@@ -313,7 +313,7 @@ page answered **HTTP 418** to every automated fetch, so what they say is **not v
   made available", and that amendments and corrigenda are made available to complete the associated active standard.
 - **There is no age rule** on the program page. A standard is free if sponsored, not because it is old. Free status is
   per standard: a product page says the PDF is available "at no cost compliments of the IEEE GET program" (seen on
-  802.1Q-2022 and, for the amendment 802.3.2-2025, on the 802.3 page). Other 802 pages show an
+  802.1Q-2022, 802.1AB-2016 and, for amendments, on the 802.3 and 802.11 pages). Other 802 pages show an
   "Access via the IEEE Get Program" button without saying so; 8802-1AB-2017 shows no GET button at all.
 - **Terms.** The program's website requires you to accept IEEE's Terms and Conditions of Use before the PDF file is
   available. The documents are labelled "not in the Public Domain" and IEEE remains the sole copyright holder. Whether
@@ -340,8 +340,8 @@ primarysource ieee802 import <file.pdf> <designation>
 |---|---|---|---|
 | Ethernet MAC frame, Length/Type field, minimum and maximum frame, preamble and FCS (cl. 3) | `802.3-2022` | <https://standards.ieee.org/ieee/802.3/10422/> | GET button; base entry did not say "no cost" |
 | VLAN tag (TPID 0x8100, TCI, PCP/DEI/VID), S-tag and C-tag, bridge frame handling | `802.1Q-2022` | <https://standards.ieee.org/ieee/802.1Q/10323/> | yes, "no cost compliments of the IEEE GET program" |
-| LLC (DSAP/SSAP/control) and SNAP (OUI + EtherType, 0xAA 0xAA 0x03) | `802.2-1998` (the ISO/IEC 8802-2 adoption) | <https://standards.ieee.org/ieee/8802-2/2348/> (older: <https://standards.ieee.org/ieee/802.2/10092/>) | **not verified**; may be paid only |
-| LLDP frames seen in captures (maybe) | `802.1AB-2016` | <https://standards.ieee.org/ieee/802.1AB/6047/> | page carries a GET statement; the current 8802-1AB-2017 page has no GET button |
+| LLC (DSAP/SSAP/control) and SNAP (OUI + EtherType, 0xAA 0xAA 0x03) | `802.2-1998` (the ISO/IEC 8802-2 adoption) | <https://standards.ieee.org/ieee/8802-2/2349> (the 1994 page `/2348/` and the 1985 802.2 page `/802.2/10092/` are superseded) | **probably not**: the 1994 and 1985 pages show Purchase and Subscription only, no GET button |
+| LLDP frames seen in captures (maybe) | `802.1AB-2016` | <https://standards.ieee.org/ieee/802.1AB/6047/> | yes, "no cost compliments of the IEEE GET program" on its page; it is superseded by 802.1AB-2026 (<https://standards.ieee.org/ieee/802.1AB/11787>, not catalogued); the 8802-1AB-2017 page has no GET button |
 | 802.1X / EAPOL (EtherType 0x888E) (maybe) | `802.1X-2020` | <https://standards.ieee.org/ieee/802.1X/7345> | GET button |
 | LACP / marker frames (maybe) | `802.1AX-2020` | <https://standards.ieee.org/ieee/802.1AX/6768> | GET button |
 | Wireless frames in captures (only if pcapkit decodes 802.11) | `802.11-2024` | <https://standards.ieee.org/ieee/802.11/10548/> | GET button |

@@ -82,12 +82,12 @@
           "title": "Information technology--Telecommunications and information exchange between systems--Local and metropolitan area networks--Specific requirements--Part 2: Logical link control",
           "publisher": "IEEE",
           "edition_date": "1998-05-07",
-          "page_url": "https://standards.ieee.org/ieee/8802-2/2348/",
+          "page_url": "https://standards.ieee.org/ieee/8802-2/2349",
           "source_url": null,
           "archive": null,
           "sha256": null,
           "size": null,
-          "get_program": "LLC (802.2) is published by IEEE as the ISO/IEC adoption 8802-2; a search snippet lists the 1998 edition as the active one. Whether it is free through the GET Program was NOT verified (2026-12-05)."
+          "get_program": "LLC (802.2) is published by IEEE as the ISO/IEC adoption 8802-2. The 1994 page (https://standards.ieee.org/ieee/8802-2/2348/, superseded by this 1998 edition) and the 1985 802.2 page show Purchase and Subscription buttons only, no GET button; this 1998 page itself was not read (2026-12-05). Probably not free through the GET Program."
         },
         {
           "id": "802.1AB-2016",
@@ -103,7 +103,7 @@
           "archive": null,
           "sha256": null,
           "size": null,
-          "get_program": "the 802.1AB-2016 page carries a GET statement (second-hand summary, read 2026-12-05 from the standards.ieee.org product page); the current ISO/IEC/IEEE 8802-1AB product page (https://standards.ieee.org/ieee/8802-1AB/11355) shows only Purchase and Subscription. Publication date of 802.1AB-2016 not read from the page."
+          "get_program": "the 802.1AB-2016 page says its PDF is available at no cost compliments of the IEEE GET program (read verbatim 2026-12-05); the page is superseded by 802.1AB-2026 (https://standards.ieee.org/ieee/802.1AB/11787, not catalogued); the current ISO/IEC/IEEE 8802-1AB product page (https://standards.ieee.org/ieee/8802-1AB/11355) shows only Purchase and Subscription. Publication date of 802.1AB-2016 not read from the page."
         },
         {
           "id": "802.1X-2020",
@@ -118,7 +118,7 @@
           "archive": null,
           "sha256": null,
           "size": null,
-          "get_program": "the page shows a GET button and a Purchase link; whether the PDF is free was not stated (read 2026-12-05 from the standards.ieee.org product page)."
+          "get_program": "the page shows a GET button; its own text does not say the PDF is free (read 2026-12-05 from the standards.ieee.org product page)."
         },
         {
           "id": "802.1AX-2020",
