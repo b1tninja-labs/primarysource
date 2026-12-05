@@ -78,6 +78,8 @@ bluetooth = ["pypdf>=5"]
 # pypdf reads them at import only, as for iso. No new dependency.
 can = ["pypdf>=5"]
 sae = ["pypdf>=5"]
+# The UEFI and PI specifications (primarysource/uefi/): the HTML pages are fetched with the standard library.
+uefi = []
 # Kiwix libraries (primarysource/zim/, moved in from zimlore). libzim is a compiled extension (libzim + Xapian,
 # GPL-3.0-or-later); the wheel of this package ships only its own code, and the collection imports and lists
 # without it. PyPI carries libzim wheels for Windows x64, macOS and Linux; Windows on ARM has neither wheel nor a
@@ -131,6 +133,8 @@ select = ["E", "F", "I", "UP", "S", "B", "SIM"]
 # iec talks to webstore.iec.ch over urllib (fixed hosts) for the owner's free downloads.
 "primarysource/iec/*" = ["S310"]
 "tests/test_iec*.py" = ["S105", "S106"]
+# uefi downloads the UEFI Forum's HTML editions from uefi.org.
+"primarysource/uefi/*" = ["S310"]
 
 [tool.mypy]
 strict = true

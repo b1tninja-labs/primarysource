@@ -234,7 +234,10 @@ def resolve_href(base: str, href: str) -> tuple[str | None, str]:
     """Resolve a link found in the article at `base` to (ZIM path, anchor). A scheme or `//host` target is
     external and has no path. ZIM paths have no leading slash and `..` is resolved against the article's own
     directory, which is how the scrapers write relative links."""
-    parts = urlsplit(href.strip())
+    try:
+        parts = urlsplit(href.strip())
+    except ValueError:  # an example URL such as tftp://[fe80::1];mode=octet is not a link to anything
+        return None, ""
     anchor = unquote(parts.fragment)
     if parts.scheme or parts.netloc:
         return None, anchor

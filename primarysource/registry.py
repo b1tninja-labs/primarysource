@@ -57,6 +57,7 @@ BUILTIN: dict[str, str] = {
     "bluetooth": "primarysource.bluetooth:COLLECTION [bluetooth]",
     "can": "primarysource.can:CAN [can]",
     "sae": "primarysource.sae:SAE [sae]",
+    "uefi": "primarysource.uefi:UEFI",
     "zim": "primarysource.zim.collection:COLLECTION [zim]",
     "cve": "primarysource.cve.collection:COLLECTION",
     "chm": "primarysource.chm:COLLECTION",
