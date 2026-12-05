@@ -296,3 +296,173 @@ def test_a_document_that_the_index_reads_is_still_a_core_document(home: Path) ->
         rebuild_command="primarysource w3c index",
     )
     assert status.check(["w3c"])[0].state == "ok"
+
+
+# --- generated commands are parsed by the real parser of the module they name ------------------------------------
+
+
+def test_the_iec_catalogue_command_is_accepted_by_the_webstore_parser(home: Path) -> None:
+    from primarysource.iso.webstore.__main__ import _parser
+
+    catalogue = home / "iec" / "webstore" / "catalog.sqlite"
+    catalogue.parent.mkdir(parents=True)
+    _stale_file(catalogue)
+    found = status.check(["iec"])[0]
+    (stale,) = [f for f in found.files if f.state == "stale"]
+    words = stale.action.split()
+    assert words[:3] == ["python", "-m", "primarysource.iso.webstore"], stale.action
+    parsed = _parser().parse_args(words[3:])  # argparse exits on a misplaced global option; nothing is executed
+    assert (parsed.command, parsed.root) == ("index", catalogue.parent)
+
+
+# --- itu: a stale index whose rebuild would fail is not offered the rebuild command ------------------------------
+
+BODY = b"%PDF-1.4 invented body\n%%EOF\n"
+
+
+def _stale_file(path: Path, version: int = 1) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.execute(f"PRAGMA user_version = {version}")
+    conn.execute("CREATE TABLE t(x)")
+    conn.commit()
+    conn.close()
+
+
+def _asset() -> dict[str, object]:
+    return {"fmt": "PDF", "lang": "E", "url": "x", "size": len(BODY), "posted": "2020-01-01", "access": "free"}
+
+
+def _edition_entry(rec: str, ident: str) -> dict[str, object]:
+    component: dict[str, object] = {
+        "id": ident,
+        "label": ident,
+        "kind": "edition",
+        "status": "in force",
+        "section": "in force",
+    }
+    component["assets"] = [_asset()]
+    return {"rec": rec, "title": f"Title of {rec}", "status": "active", "components": [component]}
+
+
+@pytest.fixture
+def itu_home(home: Path) -> Path:
+    """An invented ITU home: T.9001 fetched, T.9002 listed with a PDF that was never fetched, T.9006 listed
+    without details, T.9999 not listed at all. Every number is made up."""
+    root = home / "itu"
+    catalogue = {
+        "T.9001": _edition_entry("T.9001", "T-REC-T.9001-199802-I"),
+        "T.9002": _edition_entry("T.9002", "T-REC-T.9002-200001-I"),
+        "T.9006": {"rec": "T.9006", "title": "Listed only", "status": "active"},
+    }
+    (root / "catalog").mkdir(parents=True)
+    (root / "catalog" / "series-T.json").write_text(json.dumps({"series": "T", "recs": catalogue}), encoding="utf-8")
+    (root / "corpus").mkdir()
+    (root / "corpus" / "T.9001-1998-02.pdf").write_bytes(BODY)
+    return root
+
+
+def _itu_states(found: status.CollectionStatus) -> dict[str, status.IndexFile]:
+    return {f.path.name.removesuffix(".sqlite3"): f for f in found.files}
+
+
+def test_an_itu_index_whose_rebuild_would_fail_is_reported_apart_with_its_cause_and_remedy(itu_home: Path) -> None:
+    for name in ("T.9001-1998-02", "T.9002-2000-01", "T.9006-2001-01", "T.9999-1990-01"):
+        _stale_file(itu_home / "index" / f"{name}.sqlite3")
+    found = status.check(["itu"])[0]
+    files = _itu_states(found)
+
+    assert files["T.9001-1998-02"].state == "stale"  # listed, PDF present: the rebuild works
+    assert files["T.9001-1998-02"].action == "primarysource itu index T.9001#1998-02"
+
+    gap = files["T.9999-1990-01"]
+    assert (gap.state, gap.group) == ("unrebuildable", "not in the series catalogue")
+    assert gap.action == "primarysource itu catalog sync T"
+    assert "T.9999 is not listed in the series T catalogue" in gap.detail
+
+    unsynced = files["T.9006-2001-01"]
+    assert (unsynced.state, unsynced.group) == ("unrebuildable", "listed, details not synced")
+    assert unsynced.action == "primarysource itu catalog sync T --details --rec T.9006"
+
+    unfetched = files["T.9002-2000-01"]
+    assert (unfetched.state, unfetched.group) == ("unrebuildable", "its PDF is not in the corpus")
+    assert unfetched.action == "primarysource itu fetch T.9002#2000-01"
+
+    text = status.render([found])
+    assert "primarysource itu index T.9999#1990-01" not in text
+    assert "primarysource itu index T.9002#2000-01" not in text
+    assert "remedy: primarysource itu catalog sync T --details --rec T.9006" in text
+    assert "3 unrebuildable" in text
+    assert "1 stale (rebuildable)" in text
+
+
+def test_the_exit_code_counts_only_indexes_that_a_rebuild_can_fix(itu_home: Path) -> None:
+    _stale_file(itu_home / "index" / "T.9999-1990-01.sqlite3")
+    only_stuck = status.check(["itu"])
+    assert only_stuck[0].state == "unrebuildable"
+    assert status.exit_code(only_stuck) == 0
+    assert "unrebuildable" in status.render(only_stuck)
+
+    _stale_file(itu_home / "index" / "T.9001-1998-02.sqlite3")
+    both = status.check(["itu"])
+    assert both[0].state == "stale"
+    assert status.exit_code(both) == 1
+    payload = json.loads(status.to_json(both))
+    groups = {Path(i["path"]).name: i["group"] for i in payload["collections"][0]["indexes"]}
+    assert groups["T.9999-1990-01.sqlite3"] == "not in the series catalogue"
+
+
+def test_an_itu_index_the_catalogue_cannot_be_read_for_keeps_the_plain_command(itu_home: Path) -> None:
+    (itu_home / "catalog" / "series-T.json").write_text("{ not json", encoding="utf-8")
+    _stale_file(itu_home / "index" / "T.9001-1998-02.sqlite3")
+    found = status.check(["itu"])[0]
+    assert found.files[0].state == "stale"  # the plain command will say what is wrong with the catalogue
+
+
+# --- an index file the collection never opens is an orphan, never a failing action -------------------------------
+
+
+@pytest.mark.parametrize("name", ["bluetooth", "gm"])
+def test_a_root_index_that_the_pdf_corpus_never_opens_is_an_orphan_and_is_not_deleted(home: Path, name: str) -> None:
+    from primarysource.pdfcorpus import fts
+
+    assert fts.INDEX_FILE == "sections.sqlite"  # the one file bluetooth and gm read, under corpus/
+    root = home / name
+    orphan = root / "index.sqlite"
+    _stale_file(orphan)
+    alone = status.check([name])[0]
+    assert alone.state == "missing"  # only the orphan is there: the collection has no index it reads
+
+    index.rebuild(
+        root / "corpus" / "sections.sqlite",
+        [Document("d1", "Invented", Unit.BLOCK, (Section("1", "One", ("text",), 1),))],
+        rebuild_command=f"primarysource {name} index",
+    )
+    found = status.check([name])
+    assert found[0].state == "ok"
+    assert status.exit_code(found) == 0
+    kinds = {f.relative.replace(os.sep, "/"): f.state for f in found[0].files}
+    assert kinds == {"index.sqlite": "orphan", "corpus/sections.sqlite": "current"}
+    (listed,) = [f for f in found[0].files if f.state == "orphan"]
+    assert listed.action == ""
+    assert "safe to delete" in listed.detail
+    text = status.render(found)
+    assert "orphan" in text and "1 orphan" in text and "0 stale" in text
+    assert orphan.exists()  # status reports; it never deletes
+
+
+# --- a rebuild behind the terms gate is the owner's decision first -----------------------------------------------
+
+
+def test_a_terms_gated_rebuild_names_the_variable_as_a_decision_until_it_is_set(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stale_file(home / "can" / "index.sqlite")
+    refused = status.check(["can"])[0].files[0].action
+    assert refused.startswith("a decision for the owner first, not a command to run blindly")
+    assert "PRIMARYSOURCE_CAN_ACCEPT_TERMS=1" in refused
+    assert refused.endswith("Then: primarysource can index")
+    assert status.exit_code(status.check(["can"])) == 1  # still stale: the index does need rebuilding
+
+    monkeypatch.setenv("PRIMARYSOURCE_CAN_ACCEPT_TERMS", "1")
+    assert status.check(["can"])[0].files[0].action == "primarysource can index"

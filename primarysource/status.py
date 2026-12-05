@@ -10,9 +10,23 @@ SQLite header holds `user_version` at offset 60), never through a connection, be
 database can create its `-shm` file. A file with an unflushed `-wal` beside it whose header disagrees is reported
 as unreadable rather than guessed at.
 
-Exit code: 0 when every index found is current, 1 when any is stale, 2 when a check could not be made (a file that
-is not an index, an unknown collection, a pending journal). A collection with no index yet is reported with its
-`action:` and does not change the exit code: nothing present is stale.
+Exit code: 0 when every index found is current, 1 when any is stale *and can be rebuilt*, 2 when a check could not
+be made (a file that is not an index, an unknown collection, a pending journal). A collection with no index yet is
+reported with its `action:` and does not change the exit code: nothing present is stale.
+
+Two kinds of file are reported apart from the stale ones, because "run the rebuild command" is the wrong answer
+for them and neither changes the exit code:
+
+- `unrebuildable` (itu): the stale index belongs to an edition whose rebuild would fail, which the catalogue and
+  the manifest on disk show without the network: the catalogue does not list it, lists it without details, or its
+  PDF is not in the corpus. The report gives the reason and the command that fixes the cause (a catalogue sync or
+  a fetch), not the index command.
+- `orphan`: an index file the collection's own code never opens (a second `index.sqlite` beside the corpus in
+  `bluetooth` and `gm`, which read `corpus/sections.sqlite`). It is reported as unused and safe to delete; status
+  never deletes anything.
+
+A collection behind the terms gate (`can`) whose variable is not set to a yes names the variable as a decision for
+the owner, then the command, instead of printing the command alone.
 
 Every collection in `registry.BUILTIN` is either in `INDEXED` (its home is scanned and a rebuild command is
 recorded) or in `NO_INDEX` (with the reason); `tests/test_status.py` fails when a collection is in neither, so a
@@ -31,7 +45,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from primarysource import index, registry
+from primarysource import index, registry, terms
 from primarysource.errors import LibError
 from primarysource.home import collection_home
 
@@ -64,6 +78,22 @@ class Probe:
     legacy: str | None = None
     per_file: Mapping[str, str] = field(default_factory=dict)
     note: str = ""
+    orphans: Mapping[str, str] = field(default_factory=dict)
+    """Home-relative `/` paths of index files the collection's code never opens, each with why."""
+    terms: str = ""
+    """`module:NAME` of the collection's `terms.Terms` when its rebuild is behind the terms gate."""
+
+
+_PDFCORPUS_ORPHAN = (
+    "unused: this collection reads corpus/sections.sqlite (primarysource.pdfcorpus) and never opens this file; "
+    "it is safe to delete, and status does not delete it"
+)
+
+
+_IEC_ORPHAN = (
+    "unused: iec is sync-only and has no reader, so nothing opens this file; it is safe to delete, "
+    "and status does not delete it"
+)
 
 
 def _pkgdocs(name: str) -> Probe:
@@ -86,12 +116,13 @@ INDEXED: dict[str, Probe] = {
     "iso": Probe("primarysource iso index"),
     "iec": Probe(
         "",
-        per_file={"webstore/catalog.sqlite": "python -m primarysource.iso.webstore index --root {parent}"},
+        per_file={"webstore/catalog.sqlite": "python -m primarysource.iso.webstore --root {parent} index"},
+        orphans={"index.sqlite": _IEC_ORPHAN},
         note="iec has no index command of its own: only the webstore catalogue is rebuilt from its stubs",
     ),
-    "gm": Probe("primarysource gm index"),
-    "bluetooth": Probe("primarysource bluetooth index"),
-    "can": Probe("primarysource can index"),
+    "gm": Probe("primarysource gm index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "bluetooth": Probe("primarysource bluetooth index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "can": Probe("primarysource can index", terms="primarysource.can:TERMS"),
     "sae": Probe("primarysource sae index"),
     "cve": Probe("primarysource cve sync --full", home="primarysource.cve.config:home", legacy="cvelib"),
     "chm": Probe("primarysource chm index"),
@@ -116,7 +147,9 @@ _LEGACY = {"rfc": "rfclib", "zim": "zimlore"}
 
 @dataclass(frozen=True, slots=True)
 class IndexFile:
-    """One index file. `state` is `current`, `stale` (another schema version) or `unreadable` (`detail` says why)."""
+    """One index file. `state` is `current`, `stale` (another schema version), `unrebuildable` (stale, and the rebuild
+    would fail: `group` names the cause and `action` is what fixes it), `orphan` (the collection never opens it) or
+    `unreadable` (`detail` says why)."""
 
     path: Path
     relative: str
@@ -126,12 +159,14 @@ class IndexFile:
     mtime: datetime | None
     action: str = ""
     detail: str = ""
+    group: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class CollectionStatus:
-    """One collection. `state`: `ok` (every index current), `stale`, `missing` (a home with no index file),
-    `absent` (no home folder), `unreadable`, `no-index` (see `NO_INDEX`) or `no-probe` (an installed plugin)."""
+    """One collection. `state`: `ok` (every index current), `stale`, `unrebuildable` (only stale indexes whose rebuild
+    would fail), `missing` (a home with no index file), `absent` (no home folder), `unreadable`, `no-index` (see
+    `NO_INDEX`) or `no-probe` (an installed plugin). An orphan file does not change the state."""
 
     name: str
     home: Path | None
@@ -202,17 +237,71 @@ def _stamp(path: Path) -> tuple[int | None, str]:
     return version, ""
 
 
+def _itu_key(path: Path) -> str:
+    """`X.690#2021-02` from `index/X.690-2021-02.sqlite3`, or "" when the name is not an edition's."""
+    stem = path.name.removesuffix(".sqlite3")
+    number, dash, edition = stem.rpartition("-")
+    head, _, year = number.rpartition("-")
+    if dash and head and year.isdigit() and len(year) == 4:
+        return f"{head}#{year}-{edition}"
+    return ""
+
+
+def _quoted(path: Path) -> str:
+    text = str(path)
+    return f'"{text}"' if " " in text else text
+
+
 def _action_for(name: str, probe: Probe, relative: str, path: Path) -> str:
     for suffix, command in probe.per_file.items():
         if relative.replace(os.sep, "/").endswith(suffix):
-            return command.format(parent=path.parent)
-    if name == "itu":
-        stem = path.name.removesuffix(".sqlite3")
-        number, dash, edition = stem.rpartition("-")
-        head, _, year = number.rpartition("-")
-        if dash and head and year.isdigit() and len(year) == 4:
-            return f"primarysource itu index {head}#{year}-{edition}"
+            return command.format(parent=_quoted(path.parent))
+    if name == "itu" and (key := _itu_key(path)):
+        return f"primarysource itu index {key}"
     return probe.rebuild
+
+
+def _itu_blocker(key: str) -> tuple[str, str, str] | None:
+    """(group, why, the command that removes the cause) when `primarysource itu index <key>` cannot work, found from
+    the catalogue and the manifest on disk alone (no network, no PDF parsing), else None."""
+    from primarysource.itu import admit, corpus, sources
+
+    try:
+        edition = sources.resolve(key)
+    except KeyError:
+        pass
+    except (LibError, OSError, ValueError):
+        return None  # a catalogue that cannot be read is its own error; the plain command will say so
+    else:
+        if corpus.has(edition):
+            return None
+        return (
+            "its PDF is not in the corpus",
+            f"{key} is registered but its PDF is not in the corpus now",
+            f"primarysource itu fetch {key}",
+        )
+    reason, action = admit.explain_action(key)
+    letter = key[:1]
+    if "is not listed in the series" in reason:
+        return ("not in the series catalogue", reason, f"primarysource itu catalog sync {letter}")
+    if "details were not synced" in reason:
+        return ("listed, details not synced", reason, action or f"primarysource itu catalog sync {letter} --details")
+    return ("not admitted", reason, action)
+
+
+def _gated(probe: Probe, home: Path, action: str) -> str:
+    """`action`, led by the owner's decision when the collection's terms variable is not a yes."""
+    if not probe.terms or not action:
+        return action
+    module_name, _, attr = probe.terms.partition(":")
+    gate: terms.Terms = getattr(importlib.import_module(module_name), attr)
+    try:
+        if terms.accepted(gate):
+            return action
+        hint = terms.refusal(gate, home, "the rebuild").hint
+    except LibError as exc:
+        hint = exc.hint
+    return f"a decision for the owner first, not a command to run blindly ({hint}). Then: {action}"
 
 
 def _inspect(name: str, probe: Probe, home: Path, path: Path) -> IndexFile:
@@ -222,13 +311,19 @@ def _inspect(name: str, probe: Probe, home: Path, path: Path) -> IndexFile:
         mtime = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     except OSError:
         mtime = None
-    action = _action_for(name, probe, relative, path)
+    action = _gated(probe, home, _action_for(name, probe, relative, path))
     if version is None:
         return IndexFile(path, relative, "unreadable", None, index.SCHEMA_VERSION, mtime, action, why)
-    state = "current" if version == index.SCHEMA_VERSION else "stale"
-    return IndexFile(
-        path, relative, state, version, index.SCHEMA_VERSION, mtime, "" if state == "current" else action
-    )
+    orphan = probe.orphans.get(relative.replace(os.sep, "/"))
+    if orphan is not None:
+        return IndexFile(path, relative, "orphan", version, index.SCHEMA_VERSION, mtime, "", orphan)
+    if version == index.SCHEMA_VERSION:
+        return IndexFile(path, relative, "current", version, index.SCHEMA_VERSION, mtime)
+    if name == "itu" and (key := _itu_key(path)) and (blocked := _itu_blocker(key)):
+        group, why_not, remedy = blocked
+        detail = f"rebuilding it would fail: {why_not}"
+        return IndexFile(path, relative, "unrebuildable", version, index.SCHEMA_VERSION, mtime, remedy, detail, group)
+    return IndexFile(path, relative, "stale", version, index.SCHEMA_VERSION, mtime, action)
 
 
 def _one(name: str) -> CollectionStatus:
@@ -240,18 +335,22 @@ def _one(name: str) -> CollectionStatus:
         return CollectionStatus(name, None, False, "no-probe", note="an installed collection with no status probe")
     home = _resolve_home(name, probe)
     if not home.is_dir():
-        return CollectionStatus(name, home, False, "absent", action=probe.rebuild, note=probe.note)
+        action = _gated(probe, home, probe.rebuild)
+        return CollectionStatus(name, home, False, "absent", action=action, note=probe.note)
     files = tuple(_inspect(name, probe, home, path) for path in _walk(home))
-    states = {f.state for f in files}
-    if not files:
+    states = {f.state for f in files if f.state != "orphan"}
+    if not states:
         state = "missing"
     elif "unreadable" in states:
         state = "unreadable"
     elif "stale" in states:
         state = "stale"
+    elif "unrebuildable" in states:
+        state = "unrebuildable"
     else:
         state = "ok"
-    return CollectionStatus(name, home, True, state, files, probe.rebuild if state == "missing" else "", probe.note)
+    action = _gated(probe, home, probe.rebuild) if state == "missing" else ""
+    return CollectionStatus(name, home, True, state, files, action, probe.note)
 
 
 def _openspecs(
@@ -331,7 +430,8 @@ def check(
 
 
 def exit_code(statuses: Sequence[CollectionStatus]) -> int:
-    """2 when a check could not be made, else 1 when any index is stale, else 0."""
+    """2 when a check could not be made, else 1 when any index is stale and can be rebuilt, else 0. Indexes that
+    cannot be rebuilt (`unrebuildable`) and orphans are reported but do not count: a rebuild fixes neither."""
     if any(s.state == "unreadable" or s.error for s in statuses):
         return 2
     return 1 if any(s.state == "stale" for s in statuses) else 0
@@ -352,11 +452,28 @@ def _age(mtime: datetime | None, now: datetime) -> str:
 
 def _describe(f: IndexFile, now: datetime) -> list[str]:
     schema = "unreadable" if f.version is None else f"schema {f.version}"
-    lines = [f"  {f.state:<10} {f.relative}  ({schema}, this code reads {f.expected}; {_age(f.mtime, now)})"]
+    lines = [f"  {f.state:<13} {f.relative}  ({schema}, this code reads {f.expected}; {_age(f.mtime, now)})"]
     if f.detail:
-        lines.append(f"             {f.detail}")
+        lines.append(f"                {f.detail}")
     if f.action:
-        lines.append(f"             action: {f.action}")
+        lines.append(f"                action: {f.action}")
+    return lines
+
+
+def _rank(f: IndexFile) -> int:
+    return {"current": 2, "orphan": 1}.get(f.state, 0)
+
+
+def _unrebuildable_block(files: Sequence[IndexFile]) -> list[str]:
+    """The files whose rebuild would fail, grouped by cause: one entry per cause with its remedy."""
+    lines = [f"  cannot be rebuilt by the index command: {len(files)} index file(s), grouped by cause"]
+    causes: dict[tuple[str, str], list[IndexFile]] = {}
+    for f in files:
+        causes.setdefault((f.group, f.action), []).append(f)
+    for (group, action), members in sorted(causes.items(), key=lambda item: (-len(item[1]), item[0])):
+        names = [f.path.name.removesuffix(".sqlite3") for f in members]
+        lines.append(f"    {len(members)} x {group}: {', '.join(names[:4])}{', ...' if len(names) > 4 else ''}")
+        lines.append(f"      remedy: {action}")
     return lines
 
 
@@ -375,18 +492,25 @@ def render(statuses: Sequence[CollectionStatus], now: datetime | None = None) ->
             lines.append(f"  error: {s.error}")
         lines.extend(f"  {d}" for d in s.details)
         # what needs attention comes first; a long list of current files is counted, not printed
-        ordered = sorted(s.files, key=lambda f: (f.state == "current", f.relative))
+        stuck = [f for f in s.files if f.state == "unrebuildable"]
+        ordered = sorted((f for f in s.files if f.state != "unrebuildable"), key=lambda f: (_rank(f), f.relative))
         for f in ordered[:_SHOWN]:
             lines.extend(_describe(f, stamp))
         if len(ordered) > _SHOWN:
             rest = ordered[_SHOWN:]
-            counts = ", ".join(f"{sum(f.state == k for f in rest)} {k}" for k in ("stale", "unreadable", "current"))
-            lines.append(f"  ... and {len(rest)} more index files ({counts.replace('0 stale, ', '')})")
-    stale = sum(s.state == "stale" for s in statuses)
+            kinds = ("stale", "unreadable", "orphan", "current")
+            counts = ", ".join(f"{n} {k}" for k in kinds if (n := sum(f.state == k for f in rest)))
+            lines.append(f"  ... and {len(rest)} more index files ({counts})")
+        if stuck:
+            lines.extend(_unrebuildable_block(stuck))
+    stale = sum(f.state == "stale" for s in statuses for f in s.files)
+    stuck_total = sum(f.state == "unrebuildable" for s in statuses for f in s.files)
+    orphans = sum(f.state == "orphan" for s in statuses for f in s.files)
     bad = sum(s.state == "unreadable" for s in statuses)
     present = sum(len(s.files) for s in statuses)
     lines.append(
-        f"{len(statuses)} collections, {present} index files; {stale} stale, {bad} unreadable. "
+        f"{len(statuses)} collections, {present} index files; {stale} stale (rebuildable), "
+        f"{stuck_total} unrebuildable, {orphans} orphan, {bad} unreadable. "
         f"The core index reads schema {index.SCHEMA_VERSION}."
     )
     return "\n".join(lines)
@@ -405,6 +529,7 @@ def to_json(statuses: Sequence[CollectionStatus], now: datetime | None = None) -
             "age_seconds": int((stamp - f.mtime).total_seconds()) if f.mtime else None,
             "action": f.action,
             "detail": f.detail,
+            "group": f.group,
         }
 
     payload = {
