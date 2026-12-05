@@ -36,7 +36,7 @@ from primarysource.home import atomic_write
 from primarysource.home import collection_home as core_collection_home
 from primarysource.ieee import POSIX_PAGE
 from primarysource.ieee.catalogue import POSIX_2024, Edition, edition
-from primarysource.terms import Terms, record_acceptance, require_accepted
+from primarysource.terms import RECORD_KEY, Terms, record_acceptance, require_accepted
 
 INSTALL_RECORD = "install.json"
 TERMS = Terms("ieee802", "IEEE", "https://standards.ieee.org/products-programs/ieee-get-program/")
@@ -262,6 +262,12 @@ def import_pdf(
         "pages": len(pages),
         "imported": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    try:
+        earlier = json.loads((target / INSTALL_RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        earlier = None
+    if isinstance(earlier, dict) and isinstance(earlier.get(RECORD_KEY), dict):
+        record[RECORD_KEY] = earlier[RECORD_KEY]  # a re-import keeps the first acknowledgement time
     record_acceptance(TERMS, record, [pinned.id])
     atomic_write(target / "outline.json", (json.dumps(outline, indent=1) + "\n").encode("utf-8"))
     atomic_write(target / "pages.json", json.dumps(pages).encode("utf-8"))

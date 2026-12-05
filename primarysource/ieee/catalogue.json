@@ -92,8 +92,7 @@
         {
           "id": "802.1AB-2016",
           "designations": [
-            "IEEE Std 802.1AB-2016",
-            "IEEE 8802-1AB-2017"
+            "IEEE Std 802.1AB-2016"
           ],
           "title": "IEEE Standard for Local and Metropolitan Area Networks--Station and Media Access Control Connectivity Discovery (LLDP)",
           "publisher": "IEEE",

@@ -68,9 +68,19 @@ def installed(designation: str, home: Path | None = None) -> Path:
             f"obtain the PDF yourself from {pinned.page_url} (IEEE GET Program terms, see docs/ieee.md), then run "
             f"primarysource ieee802 import <file.pdf> {pinned.id}",
         )
+    try:
+        record = json.loads((root / INSTALL_RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = None
+    if not isinstance(record, dict):
+        raise LibError(
+            f"{root / INSTALL_RECORD} is not a readable install record",
+            "",
+            f"primarysource ieee802 import <file.pdf> {pinned.id}",
+        )
     require_served(
         TERMS,
-        json.loads((root / INSTALL_RECORD).read_text(encoding="utf-8")),
+        record,
         [pinned.id],
         root,
         f"reading {pinned.id}",

@@ -299,7 +299,7 @@ the owner's, in the client configuration, which this repository does not edit:
 4. Importing needs `pypdf` (`pip install "primarysource[ieee]"` in the venv that runs the CLI). Serving and reading
    do not.
 
-`primarysource identify <pdf>` says whether a PDF is one the collection recognises, and the exact import command.
+`primarysource identify <pdf>` says whether a PDF is one the collection recognises, and the exact import command. It reads `IEEE Std 802…-YYYY` on the cover, so it may not recognise 802.2 (published as ISO/IEC 8802-2): import that one by designation, `802.2-1998`. With the terms variable unset, a tool says the standard is "not imported" before it reaches the gate.
 
 ## 10. How the IEEE GET Program works (read 2026-12-05)
 

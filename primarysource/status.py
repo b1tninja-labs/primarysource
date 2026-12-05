@@ -105,7 +105,7 @@ INDEXED: dict[str, Probe] = {
     "usb": Probe("primarysource usb index", home="primarysource.usb.paths:data_dir", legacy="usblib"),
     "itu": Probe("primarysource itu index <edition>", home="primarysource.itu.corpus:home"),
     "posix": Probe("primarysource posix index"),
-    "ieee802": Probe("primarysource ieee802 index"),
+    "ieee802": Probe("primarysource ieee802 index", terms="primarysource.ieee.importer:TERMS"),
     "openspecs": Probe("primarysource openspecs index"),
     "gitdocs": _pkgdocs("gitdocs"),
     "debpolicy": _pkgdocs("debpolicy"),

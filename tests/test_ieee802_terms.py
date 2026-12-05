@@ -81,3 +81,34 @@ def test_a_value_that_is_neither_yes_nor_no_is_an_error(tmp_path: Path, monkeypa
     monkeypatch.setenv(VAR, "maybe")
     with pytest.raises(LibError, match="not a yes or a no"):
         import_pdf(_pdf(tmp_path), DESIGNATION, home=tmp_path / "home")
+
+
+def test_search_checks_the_gate_before_it_reads_the_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv(VAR, "1")
+    import_pdf(_pdf(tmp_path), DESIGNATION, home=home)
+    monkeypatch.delenv(VAR)
+    with pytest.raises(LibError, match=VAR):  # no index was built, so only the gate can be what refuses
+        ieee802_index.search("zzzz", home=home)
+
+
+def test_a_reimport_keeps_the_first_acknowledgement_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv(VAR, "1")
+    path = home / "ieee802" / DESIGNATION / INSTALL_RECORD
+    import_pdf(_pdf(tmp_path), DESIGNATION, home=home)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record[terms.RECORD_KEY]["documents"][DESIGNATION] = "2020-01-01T00:00:00+00:00"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    import_pdf(_pdf(tmp_path), DESIGNATION, home=home)
+    again = json.loads(path.read_text(encoding="utf-8"))
+    assert again[terms.RECORD_KEY]["documents"][DESIGNATION] == "2020-01-01T00:00:00+00:00"
+
+
+def test_a_corrupt_install_record_is_an_error_with_a_remedy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv(VAR, "1")
+    import_pdf(_pdf(tmp_path), DESIGNATION, home=home)
+    (home / "ieee802" / DESIGNATION / INSTALL_RECORD).write_text("{", encoding="utf-8")
+    with pytest.raises(LibError, match="not a readable install record"):
+        ieee802.outline(DESIGNATION, home=home)
