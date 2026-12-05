@@ -342,3 +342,16 @@ def test_the_command_line(home: Path, monkeypatch: pytest.MonkeyPatch, capsys: p
     assert main(["fetch", "nonesuch"]) == 1 and "not a catalogued document" in capsys.readouterr().err
     assert main(["info"]) == 0 and "invented" in capsys.readouterr().out
     assert main(["index"]) == 0 and "indexed" in capsys.readouterr().out
+
+
+def test_the_hyperv_and_pktmon_pages_are_catalogued_from_learn() -> None:
+    wanted = {
+        "hyperv-generation": "should-i-create-a-generation-1-or-2-virtual-machine-in-hyper-v",
+        "pktmon-start": "windows-commands/pktmon-start",
+        "pktmon-filter-add": "windows-commands/pktmon-filter-add",
+        "pktmon-etl2pcap": "windows-commands/pktmon-etl2pcap",
+    }
+    for doc, tail in wanted.items():
+        entry = catalogue.find(doc)
+        assert entry is not None and entry.kind == catalogue.LEARN
+        assert entry.url.startswith(catalogue.LEARN_BASE) and entry.url.endswith(tail)

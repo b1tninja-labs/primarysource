@@ -115,6 +115,54 @@ ENTRIES: tuple[Entry, ...] = (
         "windows/win32/api/winnt/ns-winnt-image_load_config_directory64",
         "load-config",
     ),
+    _learn(
+        "hyperv-generation",
+        "Should I create a generation 1 or 2 virtual machine in Hyper-V?",
+        "windows-server/virtualization/hyper-v/plan/should-i-create-a-generation-1-or-2-virtual-machine-in-hyper-v",
+        "hyperv",
+        "the Generation 1 (BIOS, legacy network adapter) versus Generation 2 (UEFI, synthetic adapter) comparison",
+    ),
+    _learn(
+        "hyperv-create-vm",
+        "Create a virtual machine in Hyper-V",
+        "windows-server/virtualization/hyper-v/get-started/create-a-virtual-machine-in-hyper-v",
+        "hyperv",
+    ),
+    _learn(
+        "hyperv-set-vmfirmware",
+        "Set-VMFirmware (Hyper-V)",
+        "powershell/module/hyper-v/set-vmfirmware",
+        "hyperv",
+        "boot order, including the network adapter as a boot device on a Generation 2 VM",
+    ),
+    _learn(
+        "hyperv-add-vmnetworkadapter",
+        "Add-VMNetworkAdapter (Hyper-V)",
+        "powershell/module/hyper-v/add-vmnetworkadapter",
+        "hyperv",
+        "-IsLegacy adds the legacy network adapter a Generation 1 VM uses for PXE",
+    ),
+    _learn(
+        "pktmon",
+        "Packet Monitor (Pktmon)",
+        "windows-server/networking/technologies/pktmon/pktmon",
+        "pktmon",
+    ),
+    _learn("pktmon-command", "pktmon", "windows-server/administration/windows-commands/pktmon", "pktmon"),
+    _learn("pktmon-start", "pktmon start", "windows-server/administration/windows-commands/pktmon-start", "pktmon"),
+    _learn(
+        "pktmon-filter-add",
+        "pktmon filter add",
+        "windows-server/administration/windows-commands/pktmon-filter-add",
+        "pktmon",
+    ),
+    _learn(
+        "pktmon-etl2pcap",
+        "pktmon etl2pcap",
+        "windows-server/administration/windows-commands/pktmon-etl2pcap",
+        "pktmon",
+        "converts a capture to pcapng for Wireshark",
+    ),
 )
 
 
@@ -148,6 +196,12 @@ NOT_FOUND: tuple[Missing, ...] = (
     Missing(
         "Common Arm64EC porting issues (a page of that name)",
         "not found under that name; the closest are arm64ec-abi, arm64ec-abi-conventions and arm-migration-issues.",
+    ),
+    Missing(
+        "Hyper-V PXE or network boot (a page of that name)",
+        "not found: Learn searches for Hyper-V PXE and network boot on 2026-12-05 returned no such page. The "
+        "relevant facts are in hyperv-generation (Generation 1 legacy adapter, Generation 2 network boot), "
+        "hyperv-set-vmfirmware (boot order) and hyperv-add-vmnetworkadapter (-IsLegacy).",
     ),
     Missing(
         "PDB / MSF file format",
