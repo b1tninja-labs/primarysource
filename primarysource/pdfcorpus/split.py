@@ -389,3 +389,31 @@ def split_sections(text: str) -> tuple[Section, ...]:
         end = found[index + 1][2] - 1 if index + 1 < len(found) else len(lines)
         sections.append(Section(id=sec_id, heading=heading, start_line=start, end_line=end))
     return tuple(sections)
+
+
+def sequence_errors(sections: Iterable[Section]) -> list[str]:
+    """Where section ids stop running in document order (ROADMAP us.sequence_errors); empty when they run.
+
+    Three things are reported: a section that does not start after the one before it, a section whose number is
+    not above the previous sibling's under the same parent (the splitter's own rule makes this impossible for
+    its output, so a hit means a stale index or another splitter), and a numbered chapter after an appendix.
+    """
+    errors: list[str] = []
+    last_child: dict[str, int] = {}
+    seen_appendix = False
+    previous_start = 0
+    for section in sections:
+        sec_id = section.id
+        if section.start_line <= previous_start:
+            errors.append(f"{sec_id}: starts at line {section.start_line}, not after line {previous_start}")
+        previous_start = section.start_line
+        key = _parent_key(sec_id)
+        ordinal = _ordinal(sec_id.rpartition(".")[2])
+        if key in last_child and ordinal <= last_child[key]:
+            errors.append(f"{sec_id}: not after its previous sibling {last_child[key]} under {key}")
+        last_child[key] = ordinal
+        if sec_id.isalpha():
+            seen_appendix = True
+        elif sec_id.isdigit() and seen_appendix:
+            errors.append(f"{sec_id}: a chapter after an appendix")
+    return errors
