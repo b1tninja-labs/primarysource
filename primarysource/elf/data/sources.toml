@@ -41,9 +41,9 @@ status = "superseded"
 format = "pdf"
 publisher = "TIS Committee, hosted by the Linux Foundation at refspecs.linuxfoundation.org"
 licence = "no licence stated in the document or on the host; fetched for local reading only"
-urls = ["https://refspecs.linuxfoundation.org/elf/elf.pdf"]
-manual = true
-note = "refspecs.linuxfoundation.org answers automated clients with a bot check, so this one is not fetched by `fetch`: save the PDF from a browser as elf-tis-1-2.pdf into the collection's drop/ folder (`$PRIMARYSOURCE_HOME/elf/drop`); the next `fetch` imports it, or run `primarysource elf fetch elf-tis-1-2 --file elf-tis-1-2=<path>`. The original ELF specification; the gABI above supersedes its generic parts. Kept because most references to 'the ELF spec' name it."
+cite_url = "https://refspecs.linuxfoundation.org/elf/elf.pdf"
+urls = ["https://web.archive.org/web/20261109071413id_/https://refspecs.linuxfoundation.org/elf/elf.pdf"]
+note = "The Linux Foundation host serves this PDF only to clients that pass a bot check, so the bytes come from the Internet Archive capture of 2026-11-09 07:14 UTC of the same address (raw, id_ form). The original ELF specification; the gABI above supersedes its generic parts. Kept because most references to the ELF spec name it. A copy saved by hand into drop/ as elf-tis-1-2.pdf is used instead of the network."
 
 [[source]]
 doc_id = "x86-64-psabi"

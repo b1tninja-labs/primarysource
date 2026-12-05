@@ -152,7 +152,8 @@ def test_the_shipped_lists_name_the_documents_the_collections_are_for() -> None:
     assert {"dwarf5", "dwarf4", "dwarf3", "dwarf2", "aadwarf64", "gdb-separate-debug-files"} <= set(dwarf)
     assert dwarf["dwarf5"].margin_numbers and dwarf["dwarf5"].status == "final"
     assert dwarf["dwarf4"].status == "superseded"
-    assert elf["elf-tis-1-2"].manual  # the host's bot check: a bare fetch never tries it
+    tis = elf["elf-tis-1-2"]  # the host bot-checks clients: the bytes come from an archive capture of its address
+    assert tis.urls[0].startswith("https://web.archive.org/web/") and tis.url.startswith("https://refspecs.")
     assert elf["gabi"].url.endswith("/contents.html") and len(elf["gabi"].urls) > 1
 
 
@@ -375,3 +376,34 @@ def test_the_interval_is_read_from_the_list_and_has_a_floor() -> None:
     assert refdocs.parse_sources(_block("a", "pdf", [BASE + "a.pdf"])).interval == 1.0
     with pytest.raises(LibError, match="1 second floor"):
         refdocs.parse_sources("interval = 0.1\n" + _block("a", "pdf", [BASE + "a.pdf"]))
+
+
+def test_a_busy_host_is_retried_after_each_delay_then_given_up_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(refdocs, "sleeper", slept.append)
+
+    class Busy:
+        calls = 0
+
+        def get(self, url: str, limit: int) -> bytes:
+            self.calls += 1
+            if self.calls <= 2:
+                raise LibError(f"{url}: HTTP 429", "retry later")
+            return b"ok"
+
+    busy = Busy()
+    assert refdocs.get_patiently(busy, "u", 1, (5.0, 10.0)) == b"ok"  # type: ignore[arg-type]
+    assert slept == [5.0, 10.0]
+    never = Busy()
+    never.calls = -9
+    with pytest.raises(LibError, match="HTTP 429"):
+        refdocs.get_patiently(never, "u", 1, (1.0,))  # type: ignore[arg-type]
+
+    class Gone:
+        def get(self, url: str, limit: int) -> bytes:
+            raise LibError(f"{url}: HTTP 404", "")
+
+    slept.clear()
+    with pytest.raises(LibError, match="404"):
+        refdocs.get_patiently(Gone(), "u", 1, (1.0,))  # type: ignore[arg-type]
+    assert slept == []  # a 404 is not retried

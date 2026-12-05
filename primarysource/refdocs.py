@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -297,6 +298,24 @@ def combined_digest(urls: Sequence[str], digests: Sequence[str]) -> str:
     return sha256_bytes("".join(f"{u} {d}\n" for u, d in zip(urls, digests, strict=True)).encode("utf-8"))
 
 
+RETRY_DELAYS = (30.0, 60.0, 120.0)
+"""Seconds to wait before each retry of a request the host answered 429 or 503 (it is busy, not refusing)."""
+_BUSY = re.compile(r"HTTP (?:429|503)")
+sleeper: Callable[[float], None] = time.sleep
+
+
+def get_patiently(fetcher: Fetcher, url: str, limit: int, delays: Sequence[float] | None = None) -> bytes:
+    """`fetcher.get`, retried after each of `delays` when the host says it is busy (HTTP 429 or 503)."""
+    waits = list(RETRY_DELAYS if delays is None else delays)
+    while True:
+        try:
+            return fetcher.get(url, limit)
+        except LibError as exc:
+            if not waits or _BUSY.search(exc.message) is None:
+                raise
+            sleeper(waits.pop(0))
+
+
 DROP = "drop"
 _CHALLENGE = re.compile(rb"not a bot|are you human|captcha|checking your browser|attention required", re.IGNORECASE)
 
@@ -396,7 +415,7 @@ def fetch_sources(
                 bodies.append(files[source.doc_id].read_bytes())
             else:
                 limit = MAX_PDF if source.format == "pdf" else MAX_PAGE
-                bodies = [fetcher.get(url, limit) for url in source.urls]
+                bodies = [get_patiently(fetcher, url, limit) for url in source.urls]
             if source.format == "pdf" and not bodies[0].startswith(b"%PDF-"):
                 if looks_like_challenge(bodies[0]):
                     raise LibError(
