@@ -347,3 +347,46 @@ def matches(record: Record, query: str) -> bool:
         if span is not None and span[0] <= wanted <= span[1]:
             return True
     return False
+
+
+_HEX_SPAN = re.compile(r"([0-9A-Fa-f]+)(?:\s*-\s*([0-9A-Fa-f]+))?")
+_BYTE_GAP = re.compile(r"\s+0[xX]")
+_PLACEHOLDER = re.compile(r"\s*(unassigned|reserved)\.?\s*", re.IGNORECASE)
+
+
+def _column_span(text: str, hex_digits: bool) -> tuple[int, int] | None:
+    """A column's number or range. Bytes written apart (`0x00 0x07`) join up; in a hex column bare digits (`0800`,
+    `0000-05DC`) are hexadecimal."""
+    text = _BYTE_GAP.sub("", text.strip())
+    found = _HEX_SPAN.fullmatch(text)
+    if hex_digits and found and text[:2].lower() != "0x":
+        text = f"0x{found[1]}" + (f"-0x{found[2]}" if found[2] else "")
+    return numeric_range(text)
+
+
+def matches_in(record: Record, query: str, columns: tuple[str, ...], hex_columns: tuple[str, ...] = ()) -> bool:
+    """Like `matches`, but a number is looked for in the named columns (a range in one counts); any other text
+    is `matches` as before."""
+    wanted = number_of(query)
+    if wanted is None:
+        return matches(record, query)
+    for column in columns:
+        text = record.field(column)
+        span = _column_span(text, column in hex_columns) if text else None
+        if span is not None and span[0] <= wanted <= span[1]:
+            return True
+    return False
+
+
+def is_exact(record: Record, query: str) -> bool:
+    """Is this row's own value `query`, as opposed to a range that merely contains it? Text always is."""
+    wanted = number_of(query)
+    if wanted is None:
+        return True
+    return any(number_of(candidate) == wanted for candidate in (record.key, record.field("hex")) if candidate)
+
+
+def is_placeholder(record: Record) -> bool:
+    """A row that says nothing is assigned: its description (or name) is just `Unassigned` or `Reserved`.
+    A longer one, `Reserved (Private Use)`, says something."""
+    return any(_PLACEHOLDER.fullmatch(record.field(name)) for name in ("description", "name"))

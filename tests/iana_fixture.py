@@ -95,6 +95,24 @@ WIDGETS = (
 NAME = "demo-widgets"
 
 
+def table(name: str, registry_id: str, rows: list[dict[str, str]], title: str = "Invented Table") -> bytes:
+    """An invented registry file named `name` with one registry `registry_id` and a record per dict, its columns
+    in dict order. Real file and registry names are used by the alias tests; the rows are made up."""
+    records = "".join("<record>" + "".join(f"<{k}>{v}</{k}>" for k, v in row.items()) + "</record>" for row in rows)
+    inner = f"<title>{title}</title>{records}"
+    if registry_id == name:
+        body = (
+            f'<registry xmlns="http://www.iana.org/assignments" id="{name}">'
+            f"<updated>2031-02-03</updated>{inner}</registry>"
+        )
+    else:
+        body = (
+            f'<registry xmlns="http://www.iana.org/assignments" id="{name}"><title>Invented File</title>'
+            f'<updated>2031-02-03</updated><registry id="{registry_id}">{inner}</registry></registry>'
+        )
+    return (HEAD.replace("{name}", name) + body).encode("utf-8")
+
+
 def widgets(name: str = NAME) -> bytes:
     return WIDGETS.replace("{name}", name).encode("utf-8")
 

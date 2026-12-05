@@ -10,6 +10,7 @@ Refs (grammar in `docs/iana.md`):
     bgp-parameters§bgp-parameters-2¶4       from the 4th record of the registry, in file order
     bgp-parameters§bgp-parameters-2#3¶2     from the 2nd record whose value is 3
     dns-parameters¶5                        the file's registry listing, from its 5th registry
+    dhcp-option#93                          an alias (`aliases.py`) names a registry: here, the record with value 93
 
 A read's `next:` footer is the ref that reads the next page; a `¶n` read starts at record n and runs on.
     iana:bgp-parameters§bgp-parameters-2¶4  an `iana:` prefix is accepted and dropped
@@ -17,16 +18,25 @@ A read's `next:` footer is the ref that reads the next page; a `¶n` read starts
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from primarysource import cursor
 from primarysource.budget import page as budget_page
 from primarysource.errors import LibError
-from primarysource.iana import catalogue, store
+from primarysource.iana import aliases, catalogue, store
 from primarysource.iana import index as iana_index
 from primarysource.iana.catalogue import BASE, NAME
-from primarysource.iana.model import Record, Registry, RegistryFile, matches
+from primarysource.iana.model import (
+    Record,
+    Registry,
+    RegistryFile,
+    is_exact,
+    is_placeholder,
+    matches,
+    matches_in,
+)
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
 from primarysource.render import next_start, render
@@ -51,6 +61,8 @@ class Target:
     registry: str | None = None
     value: str | None = None
     para: int | None = None
+    alias: str | None = None
+    """The alias the ref was spelled with, if any; `file` and `registry` are then what it stands for."""
 
 
 def parse_ref(text: str) -> Target:
@@ -66,6 +78,14 @@ def parse_ref(text: str) -> Target:
         raise LibError(
             f"not an iana ref: {text!r}", "start with the registry file's name, e.g. dns-parameters§dns-parameters-4"
         )
+    alias = aliases.ALIASES.get(parsed.doc)
+    if alias is not None:
+        if parsed.section is not None:
+            raise LibError(
+                f"{parsed.doc} is an alias for {format_ref(alias.file, alias.registry)}, which it already names",
+                f"use {parsed.doc}#<value> or {parsed.doc}¶<n>",
+            )
+        return Target(alias.file, alias.registry, parsed.anchor, parsed.para or listing_para, alias.name)
     if parsed.section is not None:
         return Target(parsed.doc, parsed.section, parsed.anchor, parsed.para)
     if parsed.anchor is not None:
@@ -105,6 +125,27 @@ GRAMMAR = IanaRefs()
 
 def _url(file: str, registry: str | None = None) -> str:
     return f"{BASE}{file}" + (f"#{registry}" if registry and registry != file else "")
+
+
+def _load(target: Target, base: Path | None) -> store.Loaded:
+    """`store.load`, where a name that is neither a file nor an alias gets an error that lists the aliases."""
+    try:
+        return store.load(target.file, base)
+    except LibError as exc:
+        known = {e.name for e in catalogue.ENTRIES} | set(store.imported(base))
+        if target.alias is None and target.file not in known:
+            raise LibError(
+                f"{target.file!r} is neither an imported registry file nor a known alias",
+                f"aliases: {aliases.names()}; iana_list shows the catalogue",
+            ) from exc
+        raise
+
+
+def _predicate(target: Target, value: str) -> Callable[[Record], bool]:
+    alias = aliases.ALIASES.get(target.alias or "")
+    if alias is None:
+        return lambda r: matches(r, value)
+    return lambda r: matches_in(r, value, alias.columns, alias.hex_columns)
 
 
 def _registry(loaded: store.Loaded, target: Target) -> Registry:
@@ -172,7 +213,7 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
     """Read by ref (see the module docstring). Pages are whole records; the `next:` footer is the ref that reads the
     next page."""
     target = parse_ref(ref)
-    loaded = store.load(target.file, base)
+    loaded = _load(target, base)
     file = loaded.file
     if target.registry is None:
         units = tuple(
@@ -192,7 +233,8 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
     registry = _registry(loaded, target)
     records: tuple[Record, ...] = registry.records
     if target.value is not None:
-        records = tuple(r for r in records if matches(r, target.value or ""))
+        hit = _predicate(target, target.value)
+        records = tuple(r for r in records if hit(r))
         if not records:
             return render(
                 f"no record in {registry.id} has value {target.value!r}",
@@ -245,25 +287,43 @@ def _depth(file: RegistryFile, registry: Registry) -> int:
 def lookup(where: str, value: str, base: Path | None = None) -> str:
     """The record(s) with this value in a registry, or in every registry of a file if `where` is a file name.
 
-    A single number matches a record whose value is that number or a range containing it (decimal or 0x hex). Any
-    other text matches a value equal to it, ignoring case; failing that, a column equal to it (`A` is an RR type)."""
+    `where` may be an alias (`dhcp-option`, `port`, ...; see `aliases.py`), which also says which columns hold the
+    number. A single number matches a record whose value is that number or a range containing it (decimal or 0x
+    hex). Any other text matches a value equal to it, ignoring case; failing that, a column equal to it (`A` is an
+    RR type).
+
+    Over a whole file the rows that name the value come first and the `Unassigned` and `Reserved` ranges that merely
+    contain it are left out, unless nothing else matched, which the result says."""
     if not value.strip() or len(value) > MAX_QUERY:
         raise LibError(f"not a value to look up: {value!r}", f"give 1 to {MAX_QUERY} characters")
     target = parse_ref(where)
-    loaded = store.load(target.file, base)
+    loaded = _load(target, base)
     file = loaded.file
     scope = [_registry(loaded, target)] if target.registry else list(file.visible_registries())
-    lines: list[str] = []
+    hit = _predicate(target, value)
+    wanted = value.strip().casefold()
     pool: list[tuple[Registry, Record]] = []
     for registry in scope:
-        hits = [r for r in registry.records if matches(r, value)]
+        hits = [r for r in registry.records if hit(r)]
         if not hits:
-            wanted = value.strip().casefold()
             hits = [r for r in registry.records if any(text.casefold() == wanted for _, text in r.fields)]
-        for record in hits:
-            pool.append((registry, record))
-    for registry, record in pool:
-        lines.append(f"{format_ref(file.name, registry.id, para=record.ordinal)}  {registry.title}: {record.text()}")
+        pool.extend((registry, record) for record in hits)
+    notes: list[str] = []
+    if not target.registry and pool:
+        exact = [(g, r) for g, r in pool if is_exact(r, value)]
+        ranges = [(g, r) for g, r in pool if not is_exact(r, value)]
+        real = [(g, r) for g, r in ranges if not is_placeholder(r)]
+        empty = [(g, r) for g, r in ranges if is_placeholder(r)]
+        if exact or real:
+            pool = exact + real
+            if empty:
+                notes.append(f"note: {len(empty)} Unassigned or Reserved range(s) also contain {value}; left out")
+        else:
+            notes.append(f"note: no assigned record has value {value}; only Unassigned or Reserved ranges contain it")
+    lines = [
+        f"{format_ref(file.name, registry.id, para=record.ordinal)}  {registry.title}: {record.text()}"
+        for registry, record in pool
+    ]
     if not lines:
         return render(
             f"no record has value {value!r} in {where}",
@@ -276,7 +336,7 @@ def lookup(where: str, value: str, base: Path | None = None) -> str:
         "span": span_hash("\n".join(lines)),
         "warning": _warning(loaded),
     }
-    return render("\n".join(lines), footer)
+    return render("\n".join([*lines, *notes]), footer)
 
 
 def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, base: Path | None = None) -> str:
@@ -339,4 +399,9 @@ def listing(base: Path | None = None) -> str:
         lines.append(f"{entry.name}  {entry.title}  [{state}]")
     for name in sorted(present - {e.name for e in catalogue.ENTRIES}):
         lines.append(f"{name}  (not in the catalogue)  [imported]")
+    lines.append("")
+    lines.append("aliases (accepted wherever a ref is; `<alias>#<value>` is a lookup):")
+    for alias in aliases.ALIASES.values():
+        state = "imported" if alias.file in present else "not imported"
+        lines.append(f"{alias.name}  ->  {format_ref(alias.file, alias.registry)}  {alias.note}  [{state}]")
     return render("\n".join(lines), {})
