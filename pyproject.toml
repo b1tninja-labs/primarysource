@@ -94,6 +94,9 @@ fido = ["pypdf>=5"]
 # W3C Technical Reports (primarysource/w3c/): the catalogue is W3C's public API, the pages are www.w3.org/TR/.
 # Standard library only, so the extra names the collection.
 w3c = []
+# Microsoft PE/COFF, Authenticode and Windows on Arm documents (primarysource/msdocs/): Learn markdown and one .docx,
+# read with the core readers. Standard library only, so the extra names the collection.
+msdocs = []
 
 [project.scripts]
 primarysource = "primarysource.cli:main"

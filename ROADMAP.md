@@ -356,6 +356,24 @@ documents, the full catalogue) is measured in `docs/w3c.md` §4 and is not a tes
 | `w3c.dfn_anchors` | docs/w3c.md §5 | `[part]` | a linked-to `<dfn id>` reads the section that holds it: `tests/test_w3c.py::test_a_linked_term_id_reads_the_section_that_holds_it`. Gap: it reads the whole section, not the definition, and the cite names the section's anchor |
 | `w3c.editors_drafts` | docs/w3c.md §5 | `[ ]` | editor's drafts on `w3c.github.io` are not fetched; only dated TR versions |
 
+## 4c. Microsoft PE/COFF, Authenticode and Windows on Arm documents (`primarysource/msdocs/`, `docs/msdocs.md`)
+
+Asked for by the owner 2026-12-04 (for `pekit`): Learn pages (markdown) and one Word document, fetched by the user into
+`$PRIMARYSOURCE_MSDOCS_HOME`. Tests use invented pages and an invented `.docx` and pass with no corpus; the real fetch is
+recorded in `docs/msdocs.md` §2.
+
+| Obligation | Spec | Status | Where |
+|---|---|---|---|
+| `msdocs.collection` | docs/msdocs.md | `[ok]` | registered as `msdocs`, prefix `msdocs_`, extra `[msdocs]` (empty), five tools: `tests/test_msdocs.py::test_the_collection_is_registered`, `tests/test_msdocs.py::test_the_mcp_tools_are_the_five_named_ones`, `tests/test_msdocs.py::test_refs_parse_and_format` |
+| `msdocs.fetch_markdown_header` | docs/msdocs.md §1 | `[ok]` | `fetch.urllib_transport` sends extra headers (`Accept: text/markdown`) and keeps its own User-Agent: `tests/test_fetch.py::test_extra_headers_are_sent_and_the_user_agent_cannot_be_replaced` |
+| `msdocs.convert_learn` | docs/msdocs.md §1 | `[ok]` | sections named by Learn's anchor slugs, tables and fenced code kept, `\_` unescaped, front matter dates read: `tests/test_msdocs.py::test_a_learn_page_becomes_sections_named_by_learns_anchor_slugs` |
+| `msdocs.convert_docx` | docs/msdocs.md §1 | `[ok]` | headings, code, term/definition, lists, tables, version and date from a Word file; contents dropped; a non-Word file refused: `tests/test_msdocs.py::test_a_word_document_keeps_headings_code_terms_lists_and_tables`, `tests/test_msdocs.py::test_a_file_that_is_not_a_word_document_is_refused_with_a_remedy` |
+| `msdocs.fetch_pin` | docs/msdocs.md §1 | `[ok]` | two hosts only, pinned by sha256, dates and status recorded, a changed page refused until `--repin`, one failure does not stop the rest: `tests/test_msdocs.py::test_fetch_stores_pins_records_dates_and_indexes`, `tests/test_msdocs.py::test_a_second_fetch_asks_for_nothing_and_a_changed_page_is_refused_until_repinned`, `tests/test_msdocs.py::test_one_failure_is_reported_and_the_rest_go_on`, `tests/test_msdocs.py::test_only_the_two_microsoft_hosts_may_be_asked`, `tests/test_msdocs.py::test_reparse_converts_the_stored_files_with_no_request` |
+| `msdocs.serve` | docs/msdocs.md | `[ok]` | read with nested sections and unique-prefix section names, paging, cite with date, address and span hash, search, outline, `info` with date, status and not-found topics, errors name the command: `tests/test_msdocs.py::test_a_section_reads_with_what_is_nested_under_it_and_a_unique_beginning_names_it`, `tests/test_msdocs.py::test_paging_by_block_and_cite_carry_the_date_the_address_and_a_span_hash`, `tests/test_msdocs.py::test_search_outline_and_the_historical_warning`, `tests/test_msdocs.py::test_info_lists_date_and_status_and_what_was_not_found`, `tests/test_msdocs.py::test_nothing_imported_is_an_error_that_names_the_command`, `tests/test_msdocs.py::test_the_command_line` |
+| `msdocs.catalogue` | docs/msdocs.md §2 | `[ok]` | the documents asked for are catalogued with Microsoft addresses only: `tests/test_msdocs.py::test_the_shipped_catalogue_is_what_the_task_names` |
+| `msdocs.real_corpus` | docs/msdocs.md §2 | `[part]` | all 13 documents fetched 2026-12-05 UTC (a script run, not CI); no Arm64EC, Arm64X or CHPE binary exists on this machine to check the text against |
+| `msdocs.chpe_layout` | docs/msdocs.md §4 | `[no]` | Microsoft publishes no page for the CHPE or Arm64EC metadata structure or the dynamic value relocation records; `info` says "not found" |
+
 ## 5. Proposed collections, not started
 
 Licence and placement as group F recorded them (side-session notes, `roadmap-F-reference/SUMMARY.md`, 2026-11-13). (m) means the licence was given from memory and is **unverified**: read it before the collection is built.

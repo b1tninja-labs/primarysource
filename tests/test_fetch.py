@@ -276,3 +276,29 @@ def test_a_refusal_carries_the_hosts_retry_after(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(urllib.request.OpenerDirector, "open", refuse)
     with pytest.raises(LibError, match=r"HTTP 429 \(Retry-After: 120\)"):
         urllib_transport(("example.org",))("https://example.org/x", 10)
+
+
+def test_extra_headers_are_sent_and_the_user_agent_cannot_be_replaced(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.request
+
+    seen: dict[str, str] = {}
+
+    class Body:
+        def __enter__(self) -> Body:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self, size: int) -> bytes:
+            return b"ok"
+
+    def opened(self: object, request: urllib.request.Request, timeout: float | None = None) -> Body:
+        seen.update({k.lower(): v for k, v in request.header_items()})
+        return Body()
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", opened)
+    body = urllib_transport(("example.org",), {"Accept": "text/markdown", "User-Agent": "other"})(
+        "https://example.org/x", 10
+    )
+    assert body == b"ok" and seen["accept"] == "text/markdown" and seen["user-agent"].startswith("primarysource-")

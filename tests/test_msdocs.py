@@ -1,0 +1,344 @@
+"""The msdocs collection, with invented pages and an invented Word file: no Microsoft text is in the tree."""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from primarysource import registry
+from primarysource.errors import LibError
+from primarysource.fetch import Fetcher
+from primarysource.msdocs import catalogue, extract, importer, library, store
+from primarysource.msdocs.cli import main
+
+PAGE = """---
+title: Invented Format - Win32 apps | Microsoft Learn
+canonicalUrl: https://learn.microsoft.com/en-us/invented/format
+ms.date: 2026-01-02T00:00:00.0000000Z
+updated_at: 2026-01-03T05:00:00.0000000Z
+---
+# Invented Format - Win32 apps | Microsoft Learn
+
+Opening words about the quokka layout.
+
+## Header Fields
+
+The header holds a zebra count.
+
+### Alignment Rules
+
+| Offset | Field |
+| --- | --- |
+| 0 | IMAGE\\_ZEBRA\\_COUNT |
+
+```
+# not a heading
+struct Quokka { int a; };
+```
+
+## Appendix A: Hashing Procedure
+
+Hash the wombat bytes.
+
+## Appendix B: Other
+
+Nothing of note.
+"""
+
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def _p(text: str, style: str = "", numbered: bool = False) -> str:
+    props = (f'<w:pStyle w:val="{style}"/>' if style else "") + ("<w:numPr/>" if numbered else "")
+    return f"<w:p><w:pPr>{props}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+
+def _table(*rows: tuple[str, str]) -> str:
+    cells = "".join(
+        "<w:tr>" + "".join(f"<w:tc><w:p><w:r><w:t>{c}</w:t></w:r></w:p></w:tc>" for c in row) + "</w:tr>"
+        for row in rows
+    )
+    return f"<w:tbl>{cells}</w:tbl>"
+
+
+def _docx(extra_body: str = "") -> bytes:
+    body = (
+        _p("Invented Signature Format", "Title")
+        + _p("Version 2.5 \u2013 March 21, 2008", "Version")
+        + _p("Abstract", "Procedure")
+        + _p("Plover signing in brief.", "BodyText")
+        + _p("Contents", "Contents")
+        + _p("Intro4", "TOC1")
+        + _p("Overview", "Heading1")
+        + _p("A line of prose.", "BodyText")
+        + _p("Thing ::= SEQUENCE {", "PlainText")
+        + _p("    field INTEGER }", "PlainText")
+        + _p("version", "DT")
+        + _p("Must be one.", "DL")
+        + _p("Sub part", "Heading2")
+        + "<w:p><w:r><w:t>1.</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>Load the header.</w:t></w:r></w:p>"
+        + _p("A bullet", "BulletList")
+        + _table(("Value", "Name"), ("0x0100", "REV_ONE"))
+        + extra_body
+    )
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{W}"><w:body>{body}</w:body></w:document>'
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("word/document.xml", xml)
+    return out.getvalue()
+
+
+class Site:
+    """A transport that serves what was put in `pages` and records what was asked."""
+
+    def __init__(self, pages: dict[str, bytes]) -> None:
+        self.pages = pages
+        self.asked: list[str] = []
+
+    def __call__(self, url: str, max_bytes: int) -> bytes:
+        self.asked.append(url)
+        if url not in self.pages:
+            raise LibError(f"{url}: HTTP 404", "")
+        return self.pages[url]
+
+
+def _entry(doc: str = "invented", kind: str = catalogue.LEARN) -> catalogue.Entry:
+    url = "https://learn.microsoft.com/en-us/invented/format"
+    if kind == catalogue.DOCX:
+        url = "https://download.microsoft.com/download/x/Invented.docx"
+    return catalogue.Entry(
+        doc, "Invented Format", url, kind, "pe", "current" if kind == catalogue.LEARN else "historical", "old"
+    )
+
+
+def _fetch(home: Path, entries: list[catalogue.Entry], site: Site, **kw: object) -> list[importer.Outcome]:
+    fetcher = Fetcher(catalogue.HOSTS, site, min_interval=0, collection="msdocs")
+    return importer.fetch(
+        home,
+        entries,
+        fetcher,
+        now=lambda: datetime(2026, 12, 4, tzinfo=UTC),
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    h = tmp_path / "msdocs"
+    monkeypatch.setenv("PRIMARYSOURCE_MSDOCS_HOME", str(h))
+    return h
+
+
+def _loaded(home: Path) -> Site:
+    learn, docx = _entry(), _entry("invented-docx", catalogue.DOCX)
+    site = Site({learn.url: PAGE.encode(), docx.url: _docx()})
+    outcomes = _fetch(home, [learn, docx], site)
+    assert [o.status for o in outcomes] == ["imported", "imported"]
+    return site
+
+
+def test_a_learn_page_becomes_sections_named_by_learns_anchor_slugs() -> None:
+    found = extract.convert_learn(PAGE.encode())
+    ids = [t.id for t in found.topics]
+    assert ids == [
+        "invented-format---win32-apps",
+        "header-fields",
+        "alignment-rules",
+        "appendix-a-hashing-procedure",
+        "appendix-b-other",
+    ]
+    assert found.title == "Invented Format - Win32 apps"
+    assert found.meta["ms.date"].startswith("2026-01-02") and "canonicalUrl" in found.meta
+    # a section's own blocks stop at the next heading of any level; a `#` inside a fence is not a heading
+    alignment = next(t for t in found.topics if t.id == "alignment-rules")
+    assert alignment.blocks[0] == "### Alignment Rules"
+    assert any("# not a heading" in b for b in alignment.blocks) and len(alignment.blocks) == 3
+    assert "IMAGE_ZEBRA_COUNT" in alignment.blocks[1]  # markdown escapes of underscores are undone
+
+
+def test_a_word_document_keeps_headings_code_terms_lists_and_tables() -> None:
+    found = extract.convert_docx(_docx())
+    ids = [t.id for t in found.topics]
+    assert ids == ["front", "abstract", "overview", "sub-part"]
+    assert found.meta == {"version": "2.5", "date": "2008-03-21"}
+    overview = found.topics[2].blocks
+    assert "```\nThing ::= SEQUENCE {\n    field INTEGER }\n```" in overview  # code is one fenced block
+    assert "version: Must be one." in overview
+    sub = found.topics[3].blocks
+    assert "1. Load the header." in sub and "- A bullet" in sub
+    assert any(b.startswith("| Value | Name |") and "| 0x0100 | REV_ONE |" in b for b in sub)
+    assert not any("Intro4" in b for t in found.topics for b in t.blocks)  # the table of contents is dropped
+
+
+def test_a_file_that_is_not_a_word_document_is_refused_with_a_remedy() -> None:
+    with pytest.raises(LibError, match="not a Word document"):
+        extract.convert_docx(b"PK nothing")
+
+
+def test_fetch_stores_pins_records_dates_and_indexes(home: Path) -> None:
+    site = _loaded(home)
+    assert site.asked == [_entry().url, _entry("invented-docx", catalogue.DOCX).url]
+    record = store.read_record(home)["documents"]
+    one = record["invented"]
+    assert (one["date"], one["date_source"], one["retrieved"], one["status"]) == (
+        "2026-01-02",
+        "ms.date",
+        "2026-12-04",
+        "current",
+    )
+    assert len(one["sha256"]) == 64 and one["canonical"].endswith("/invented/format")
+    two = record["invented-docx"]
+    assert (two["date"], two["version"], two["status"]) == ("2008-03-21", "2.5", "historical")
+    assert (home / "raw" / "invented.md").is_file() and (home / "raw" / "invented-docx.docx").is_file()
+    assert (home / "index.sqlite").is_file()
+
+
+def test_a_second_fetch_asks_for_nothing_and_a_changed_page_is_refused_until_repinned(home: Path) -> None:
+    site = _loaded(home)
+    site.asked.clear()
+    assert _fetch(home, [_entry()], site)[0].status == "unchanged" and not site.asked
+    site.pages[_entry().url] = PAGE.replace("zebra", "okapi").encode()
+    again = _fetch(home, [_entry()], site, force=True)[0]
+    assert again.status == "changed" and "--repin" in again.note
+    assert "zebra" in "\n".join(b for t in store.load_topics(home, "invented") for b in t.blocks)
+    assert _fetch(home, [_entry()], site, force=True, repin=True)[0].status == "imported"
+    assert "okapi" in "\n".join(b for t in store.load_topics(home, "invented") for b in t.blocks)
+
+
+def test_one_failure_is_reported_and_the_rest_go_on(home: Path) -> None:
+    good, missing = _entry(), _entry("gone")
+    missing = catalogue.Entry(
+        "gone", "Gone", "https://learn.microsoft.com/en-us/gone", catalogue.LEARN, "pe", "current"
+    )
+    outcomes = _fetch(home, [missing, good], Site({good.url: PAGE.encode()}))
+    assert [o.status for o in outcomes] == ["failed", "imported"]
+
+
+def test_only_the_two_microsoft_hosts_may_be_asked(home: Path) -> None:
+    fetcher = Fetcher(catalogue.HOSTS, Site({}), min_interval=0, collection="msdocs")
+    with pytest.raises(LibError, match="refusing to fetch"):
+        fetcher.get("https://example.org/pe-format", 10)
+
+
+def test_a_section_reads_with_what_is_nested_under_it_and_a_unique_beginning_names_it(home: Path) -> None:
+    _loaded(home)
+    whole = library.read("msdocs:invented§header-fields")
+    assert "zebra count" in whole and "Quokka" in whole and "Hash the wombat" not in whole
+    assert "Hash the wombat bytes." in library.read("msdocs:invented§appendix-a")
+    with pytest.raises(LibError, match="matches several sections"):
+        library.read("msdocs:invented§appendix")
+    with pytest.raises(LibError, match="has no section"):
+        library.read("msdocs:invented§nonesuch")
+
+
+def test_paging_by_block_and_cite_carry_the_date_the_address_and_a_span_hash(home: Path) -> None:
+    _loaded(home)
+    first = library.read("msdocs:invented§header-fields", max_tokens=20)
+    assert "next: msdocs:invented§header-fields¶" in first
+    cite = library.cite("msdocs:invented§appendix-a-hashing-procedure¶2")
+    assert "Hash the wombat bytes." not in cite  # cite gives the string and the hash, not the text
+    assert (
+        "ms.date 2026-01-02; retrieved 2026-12-04" in cite
+        and "https://learn.microsoft.com/en-us/invented/format" in cite
+    )
+    assert "span: sha256:" in cite and "§Appendix A: Hashing Procedure ¶2" in cite
+
+
+def test_search_outline_and_the_historical_warning(home: Path) -> None:
+    _loaded(home)
+    hits = library.search("wombat")
+    assert hits.startswith("msdocs:invented§appendix-a-hashing-procedure")
+    assert "msdocs:invented-docx§" in library.search("plover") and "[historical]" in library.search("plover")
+    assert "no matches" in library.search("zzzz", doc="invented")
+    out = library.outline("invented-docx")
+    assert (
+        "  Sub part  msdocs:invented-docx§sub-part" in out
+        and "warning: msdocs:invented-docx is historical: old" in out
+    )
+
+
+def test_info_lists_date_and_status_and_what_was_not_found(home: Path) -> None:
+    _loaded(home)
+    one = library.info("invented-docx")
+    assert "status: historical" in one and "date: v2.5, 2008-03-21" in one and "terms: " in one
+    everything = library.info()
+    assert "msdocs:pe-format" in everything and "not imported" in everything
+    assert "CHPE" in everything and "not found" in everything
+
+
+def test_the_shipped_catalogue_is_what_the_task_names() -> None:
+    ids = {e.id for e in catalogue.ENTRIES}
+    assert {"pe-format", "authenticode-pe", "arm64ec", "arm64ec-abi", "arm64x-pe", "arm64x-build"} <= ids
+    assert all(
+        e.url.startswith(("https://learn.microsoft.com/", "https://download.microsoft.com/"))
+        for e in catalogue.ENTRIES
+    )
+    assert len(ids) == len(catalogue.ENTRIES)
+    assert catalogue.find("authenticode-pe") is not None and catalogue.find("authenticode-pe").kind == catalogue.DOCX  # type: ignore[union-attr]
+
+
+def test_nothing_imported_is_an_error_that_names_the_command(home: Path) -> None:
+    with pytest.raises(LibError) as err:
+        library.read("msdocs:pe-format")
+    assert "primarysource msdocs fetch" in err.value.as_text()
+
+
+def test_reparse_converts_the_stored_files_with_no_request(home: Path) -> None:
+    _loaded(home)
+    # the catalogue entries are the real ones; point the record at one by id to reparse a stored page
+    record = store.read_record(home)
+    record["documents"]["arm64ec"] = record["documents"].pop("invented")
+    store.write_record(home, record)
+    (home / "raw" / "invented.md").rename(home / "raw" / "arm64ec.md")
+    record["documents"].pop("invented-docx")
+    store.write_record(home, record)
+    done = importer.reparse(home)
+    assert [(o.doc, o.status) for o in done] == [("arm64ec", "imported")]
+
+
+def test_refs_parse_and_format() -> None:
+    grammar = registry.load("msdocs").grammar
+    ref = grammar.parse("msdocs:pe-format§appendix-a¶3")
+    assert (ref.doc, ref.section, ref.para) == ("pe-format", "appendix-a", 3)
+    assert grammar.parse("msdocs:pe-format¶5").para == 5
+    with pytest.raises(LibError):
+        grammar.parse("msdocs:")
+
+
+def test_the_collection_is_registered() -> None:
+    collection = registry.load("msdocs")
+    assert collection.prefix == "msdocs_" and collection.unit.value == "block"
+    assert "msdocs" in registry.available()
+
+
+def test_the_mcp_tools_are_the_five_named_ones() -> None:
+    pytest.importorskip("mcp")
+    from primarysource.msdocs import server
+
+    assert [t.__name__ for t in (server.read, server.search, server.outline, server.cite, server.info)] == [
+        "read",
+        "search",
+        "outline",
+        "cite",
+        "info",
+    ]
+
+
+def test_the_command_line(home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    learn = _entry()
+    site = Site({learn.url: PAGE.encode()})
+    monkeypatch.setattr(catalogue, "ENTRIES", (learn,))
+    monkeypatch.setattr(
+        importer, "new_fetcher", lambda *a, **k: Fetcher(catalogue.HOSTS, site, min_interval=0, collection="msdocs")
+    )
+    assert main(["fetch", "--dry-run"]) == 0 and "would fetch 1 documents" in capsys.readouterr().out
+    assert main(["fetch"]) == 0 and "imported  invented" in capsys.readouterr().out
+    assert main(["search", "wombat"]) == 0 and "appendix-a" in capsys.readouterr().out
+    assert main(["read", "msdocs:invented§appendix-a"]) == 0 and "Hash the wombat" in capsys.readouterr().out
+    assert main(["fetch", "nonesuch"]) == 1 and "not a catalogued document" in capsys.readouterr().err
+    assert main(["info"]) == 0 and "invented" in capsys.readouterr().out
+    assert main(["index"]) == 0 and "indexed" in capsys.readouterr().out
