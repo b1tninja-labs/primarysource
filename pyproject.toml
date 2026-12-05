@@ -49,6 +49,8 @@ rpmdocs = []
 pms = []
 pep = []
 kconfig = []
+sysvabi = []
+plan9 = []
 # Microsoft Open Specifications (primarysource/openspecs/): the Learn HTML is fetched with the standard library.
 openspecs = []
 
