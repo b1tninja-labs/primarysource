@@ -13,6 +13,7 @@ acknowledgement must be recorded for each document answered from.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +32,8 @@ from primarysource.render import render
 
 RANKING = index.Ranking(doc_title=1.0, title=4.0, body=1.0)
 SEARCH_WINDOW = 500
+HYBRID_VARIABLE = "PRIMARYSOURCE_HYBRID"
+_TRUE = ("1", "true", "yes")
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,9 +182,12 @@ def search(
     start: int = 0,
     home: Path | None = None,
     environ: Mapping[str, str] | None = None,
+    hybrid: bool | None = None,
 ) -> str:
     """Sections containing every query word (else any, flagged `relaxed`), best first by BM25: one line per hit,
-    `<ref>  <section title>: <snippet>`."""
+    `<ref>  <section title>: <snippet>`. With `hybrid`, BM25 and the Ollama vectors rank together (`vectors.py`);
+    if they cannot be used the BM25 result is returned with a `warning:` saying why. `hybrid=None` follows
+    `$PRIMARYSOURCE_HYBRID` (1, true or yes), which is how a server operator turns it on for the MCP tool."""
     home = home or default_home(spec)
     terms.require_accepted(spec.terms, home, f"a {spec.name} search", environ)
     record = read_record(home)
@@ -199,8 +205,25 @@ def search(
         conn = index.open_read(home / INDEX_FILE, rebuild_command=spec.rebuild_command)
     except LibError as exc:
         raise LibError(exc.message, "", spec.rebuild_command) from exc
+    if hybrid is None:
+        hybrid = (environ if environ is not None else os.environ).get(HYBRID_VARIABLE, "").lower() in _TRUE
+    note = ""
     try:
-        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
+        if hybrid:
+            from primarysource import vectors
+            from primarysource.ollama import Ollama
+
+            mixed = vectors.search(
+                conn,
+                vectors.sidecar_path(home / INDEX_FILE),
+                query,
+                client=Ollama.from_environment(timeout=60),
+                ranking=RANKING,
+                limit=SEARCH_WINDOW,
+            )
+            found, note = mixed.result, (f"searched by keyword only: {mixed.note}" if mixed.note else "")
+        else:
+            found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
     finally:
         conn.close()
     hits = [hit for hit in found.hits if wanted is None or hit.doc_id == wanted]
@@ -210,7 +233,7 @@ def search(
     lines = [
         f"{spec.name}:{hit.doc_id}§{hit.section_id}  {hit.title}: {' '.join(hit.snippet.split())}" for hit in shown
     ]
-    footer = {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else ""}
+    footer = {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else "", "warning": note}
     return render("\n".join(lines), footer)
 
 

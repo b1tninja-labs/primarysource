@@ -65,6 +65,9 @@ usb = []
 itu = ["pypdf>=5"]
 # ISO standards from the owner's own purchased PDFs (primarysource/iso/): pypdf reads them at import only.
 iso = ["pypdf>=5"]
+# Ollama (primarysource/ollama.py, vectors.py): the client is standard library only; numpy holds the vector sidecar.
+# OCR through an Ollama vision model needs no extra; the Ollama server and the models are installed separately.
+ollama = ["numpy>=1.26"]
 # OCR of scanned PDFs (primarysource/readers/ocr.py): pytesseract (Apache-2.0) drives the Tesseract program
 # (Apache-2.0, Leptonica BSD-style), which is installed separately; pillow (MIT-CMU) decodes the page images.
 ocr = ["pypdf>=5", "pytesseract>=0.3.10", "pillow>=10"]
