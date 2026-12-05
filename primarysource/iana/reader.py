@@ -38,6 +38,10 @@ MAX_QUERY = 200
 _SNIPPET = 200
 
 
+def _count(registry: Registry) -> str:
+    return f"{len(registry.records)} records" + (", hidden" if registry.hidden else "")
+
+
 @dataclass(frozen=True, slots=True)
 class Target:
     """A parsed ref: the file, the registry (None for the file itself), a value to look up and a record ordinal."""
@@ -132,7 +136,10 @@ def _header(file: RegistryFile, registry: Registry) -> str:
     for span in registry.ranges:
         extra = f" (hex {span.hex})" if span.hex else ""
         note = f"; {span.note}" if span.note else ""
-        lines.append(f"range {span.value}{extra}: {span.rule}{note}")
+        size = f" (entry size {span.entry_size})" if span.entry_size else ""
+        lines.append(f"range {span.value}{extra}{size}: {span.rule}{note}")
+    if registry.hidden:
+        lines.append("hidden: IANA marks this registry <hide/>; whole-file lookup and search skip it")
     if registry.experts:
         lines.append("expert: " + "; ".join(registry.experts))
     for note in registry.notes:
@@ -168,7 +175,7 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
     file = loaded.file
     if target.registry is None:
         units = tuple(
-            f"{'  ' * _depth(file, r)}{format_ref(file.name, r.id)}  {r.title}  ({len(r.records)} records)"
+            f"{'  ' * _depth(file, r)}{format_ref(file.name, r.id)}  {r.title}  ({_count(r)})"
             for r in file.registries
         )
         result = budget_page(units, cursor.first_unit(target.para, len(units), "registries", ref), max_tokens)
@@ -201,6 +208,8 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
     elif target.value is not None:
         body = f"{registry.title}  [{registry.id}]\n\n" + body
     one = records[result.first - 1] if len(result.units) == 1 and (target.para or target.value) else None
+    if one is not None and one.field("template"):
+        body += f"\ntemplate: {_url(file.name)}/{one.field('template')}"
     footer = {
         "cite": _cite(file, registry, one),
         "unit": UNIT,
@@ -242,7 +251,7 @@ def lookup(where: str, value: str, base: Path | None = None) -> str:
     target = parse_ref(where)
     loaded = store.load(target.file, base)
     file = loaded.file
-    scope = [_registry(loaded, target)] if target.registry else list(file.registries)
+    scope = [_registry(loaded, target)] if target.registry else list(file.visible_registries())
     lines: list[str] = []
     pool: list[tuple[Registry, Record]] = []
     for registry in scope:
@@ -290,7 +299,7 @@ def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, 
         loaded = store.load(name, base)
         if loaded.digest_ok is False:
             warnings.append(name)
-        for registry in loaded.file.registries:
+        for registry in loaded.file.visible_registries():
             title = registry.title.casefold()
             for record in registry.records:
                 row = record.text()
