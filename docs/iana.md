@@ -117,7 +117,14 @@ A real import of four registries (names and counts are IANA's, not in the tree):
 
 ## Not done
 
-- No full-text index: search scans parsed rows in memory (one file parsed once per mtime), which is enough at this size.
+- **Search index.** `$PRIMARYSOURCE_HOME/iana/index.sqlite` is a core FTS5 index (`primarysource/index.py`): a document per
+  imported file, a section per record (`<registry>¶<ordinal>`). `primarysource iana import` indexes the files it fetched
+  (all of them if there is no index yet) and `primarysource iana index` rebuilds it from every imported file. The meta
+  table holds the sha256 each file was indexed from; a search whose file no longer has that digest, or that finds no
+  index, is a `LibError` with `action: primarysource iana index`. Matching is unchanged: every word, case-insensitive, a
+  substring of the registry title or the record, at most 200 characters, in file order with `next: start=N`. It runs in
+  SQLite over the stored rows, so no XML is parsed per search; the `sections_fts` table is built beside the rows and is
+  not queried yet, because stemmed tokens would change what a word matches (`80` must keep finding `8080`).
 - The catalogue is the registries the portfolio is thought to need (`likely_users` is indicative). Only the four above were
   imported and read end to end; the other URLs were confirmed to answer HTTP 200 on 2026-11-13.
 - CSV, HTML, text and JSON renderings of the registries are not used. A registry's `hide` and `file`

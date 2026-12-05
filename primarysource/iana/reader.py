@@ -24,11 +24,12 @@ from primarysource import cursor
 from primarysource.budget import page as budget_page
 from primarysource.errors import LibError
 from primarysource.iana import catalogue, store
+from primarysource.iana import index as iana_index
 from primarysource.iana.catalogue import BASE, NAME
 from primarysource.iana.model import Record, Registry, RegistryFile, matches
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
-from primarysource.render import render
+from primarysource.render import next_start, render
 
 DOC = r"[a-z0-9][a-z0-9._-]*"
 REGISTRY = r"[A-Za-z_][A-Za-z0-9_.\-]*"
@@ -282,22 +283,25 @@ def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, 
             "iana_list shows the catalogue",
             "primarysource iana import --all  (or name one, e.g. dns-parameters)",
         )
-    hits: list[str] = []
+    if start < 0:
+        raise LibError(f"start is a 0-based offset, not {start}", "pass the start= value of the last next: line")
+    if limit < 1:
+        raise LibError(f"limit must be 1 or more, not {limit}", "")
     warnings: list[str] = []
+    manifest = store.read_manifest(base or store.home())
     for name in names:
         if not NAME.fullmatch(name):
             raise LibError(f"{name!r} is not a registry file name", "")
-        loaded = store.load(name, base)
-        if loaded.digest_ok is False:
+        recorded = manifest.get(name, {}).get("sha256")
+        if recorded is not None and recorded != iana_index.file_digest(name, base):
             warnings.append(name)
-        for registry in loaded.file.registries:
-            title = registry.title.casefold()
-            for record in registry.records:
-                row = record.text()
-                if all(w in title or w in row.casefold() for w in words):
-                    snippet = row if len(row) <= _SNIPPET else row[: _SNIPPET - 1] + "…"
-                    hits.append(f"{format_ref(name, registry.id, para=record.ordinal)}  {registry.title}: {snippet}")
-    shown, nxt = cursor.window(hits, start, limit)
+    rows, more = iana_index.search_rows(names, tuple(words), start, limit, base)
+    shown = []
+    for name, section, title, row in rows:
+        registry, _, ordinal = section.rpartition("¶")
+        snippet = row if len(row) <= _SNIPPET else row[: _SNIPPET - 1] + "…"
+        shown.append(f"{format_ref(name, registry, para=int(ordinal))}  {title}: {snippet}")
+    nxt = next_start(start + limit if more else None)
     body = "\n".join(shown) if shown else f"no record matches {text!r}"
     footer = {
         "unit": UNIT,
