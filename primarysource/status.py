@@ -128,6 +128,7 @@ INDEXED: dict[str, Probe] = {
     "chm": Probe("primarysource chm index"),
     "fido": Probe("primarysource fido index"),
     "w3c": Probe("primarysource w3c index"),
+    "virtio": Probe("primarysource virtio index"),
 }
 
 NO_INDEX: dict[str, str] = {
