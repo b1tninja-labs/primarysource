@@ -63,6 +63,24 @@
    }
   },
   {
+   "name": "draft-ietf-intarea-dhcp-rate-signaling",
+   "why": "DHCP Explicit Rate Signaling: the only active DHCP-option draft found for the boot clients (datatracker, 2026-12-05).",
+   "consumers": [
+    "dhcpkit"
+   ],
+   "rev_read": "00",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-02-28",
+   "checked": "2026-12-05",
+   "pins": {
+    "00": {
+     "txt": "f91c047953cd99d09719498ebf73605c52b050eeb9c8a504d209422b03e035cf"
+    }
+   }
+  },
+  {
    "name": "draft-ietf-sidrops-8210bis",
    "why": "RPKI-to-Router protocol version 2 and the ASPA PDU: the specification rtrkit implements beyond RFC 8210.",
    "consumers": [

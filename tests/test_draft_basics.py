@@ -188,6 +188,21 @@ def test_the_capture_format_drafts_are_tracked_for_pcapkit() -> None:
         assert list(catalogue.tracked(name).consumers) == ["pcapkit"]
 
 
+def test_a_stored_tracked_revision_matches_its_catalogue_pin() -> None:
+    """Runs against the reader's own volume; with no draft stored there is nothing to compare and it skips."""
+    from primarysource.draft.store import Store
+
+    store = Store()
+    compared = 0
+    for name, tracked in catalogue.TRACKED.items():
+        for rev, pin in tracked.pins.items():
+            if pin.txt is not None and store.has(name, rev):
+                assert store.meta(name, rev).txt_sha256 == pin.txt, f"{name}-{rev}"
+                compared += 1
+    if not compared:
+        pytest.skip("no tracked draft is stored on this machine")
+
+
 def test_a_malformed_catalogue_is_a_packaging_bug_and_raises() -> None:
     good = json.dumps(
         {
