@@ -18,7 +18,10 @@ import json
 import os
 import pathlib
 import time
+import urllib.parse
 import urllib.request
+from collections.abc import Callable
+from typing import Any
 
 from primarysource.errors import LibError
 
@@ -28,6 +31,13 @@ Document = Edition | Amendment
 
 # itulib's own default, kept so an existing library is found after the move into primarysource.
 DEFAULT_HOME = pathlib.Path.home() / ".itulib"
+
+# The most one download may write. The largest recommendation PDF measured is a few tens of MiB; 256 MiB leaves
+# room for a bigger one and still stops a server that never ends from filling the disk.
+MAX_FETCH_BYTES = 256 * 1024 * 1024
+_CHUNK = 64 * 1024
+_ITU_HOST = "www.itu.int"
+_STDLIB_URLOPEN = urllib.request.urlopen
 
 
 def home() -> pathlib.Path:
@@ -53,12 +63,26 @@ def manifest_path() -> pathlib.Path:
 
 def recorded() -> dict[str, dict[str, object]]:
     """What the manifest says arrived: key -> sha256, octets, time and source. It is also the pin store for
-    editions admitted by series policy (`admit.py`), which carry no digest in the source."""
+    editions admitted by series policy (`admit.py`), which carry no digest in the source.
+
+    A manifest that cannot be read is an error and never an empty answer: `{}` would silently drop every pin, and
+    `has` would then accept any bytes."""
     path = manifest_path()
     if not path.is_file():
         return {}
-    loaded = json.loads(path.read_text(encoding="utf-8"))
-    return loaded if isinstance(loaded, dict) else {}
+    problem = ""
+    try:
+        loaded: Any = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as error:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
+        loaded, problem = None, str(error)
+    if not isinstance(loaded, dict):
+        raise LibError(
+            f"{path} cannot be read as the manifest of fetched editions ({problem or 'it is not a JSON object'})",
+            "restore manifest.json from a backup: the pins it holds are what detect a changed PDF",
+            f"restore {path} from a backup, or delete it and run `primarysource itu fetch <edition>` for each "
+            "edition (deleting it drops every pin, so the next fetch trusts whatever bytes ITU serves)",
+        )
+    return loaded
 
 
 def has(edition: Document) -> bool:
@@ -68,7 +92,15 @@ def has(edition: Document) -> bool:
         return False
     if not edition.sha256:
         return True
-    return hashlib.sha256(path.read_bytes()).hexdigest() == edition.sha256
+    return _sha256_of(path) == edition.sha256
+
+
+def _sha256_of(path: pathlib.Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def require(edition: Document) -> pathlib.Path:
@@ -88,56 +120,176 @@ class CorpusMissing(LibError, RuntimeError):
     """The corpus has not been fetched. The remedy is a command (`action`), never a committed file."""
 
 
-def forget_pin(edition: Document) -> None:
-    """Drop the manifest's digest for an edition admitted by series policy, so the next fetch pins afresh.
+class FetchRefused(LibError, RuntimeError):
+    """A download, or a file already on disk, that was refused. Nothing was pinned and no file was replaced."""
 
-    An edition whose digest is written in code is refused: a code pin changes in a reviewed commit, not on a flag."""
+
+def _refuse_code_pinned(edition: Document) -> None:
+    """A digest written in code changes in a reviewed commit, not on a flag."""
     from .sources import AMENDMENTS, IN_FORCE, SUPERSEDED
 
     if edition in (*IN_FORCE, *SUPERSEDED, *AMENDMENTS) or edition.key in {e.key for e in (*IN_FORCE, *SUPERSEDED)}:
-        raise RuntimeError(
-            f"{edition.key}: its digest is registered in code and cannot be re-pinned from the command line"
+        raise FetchRefused(
+            f"{edition.key}: its digest is registered in code and cannot be re-pinned from the command line",
+            "a code-pinned digest changes in a reviewed commit to primarysource/itu/sources.py",
         )
-    records = recorded()
-    if records.pop(edition.key, None) is not None:
-        manifest_path().write_text(json.dumps(records, indent=2), encoding="utf-8")
 
 
-def fetch(edition: Document, *, refresh: bool = False) -> pathlib.Path:
-    """Download one edition, verify it against the registered digest, and record what arrived."""
-    path = pdf_path(edition)
-    if has(edition) and not refresh:
-        return path
-    url = edition.pdf_url
-    if url is None:
-        raise RuntimeError(f"{edition.key}: no download id is registered, so there is nothing to fetch")
+def _write_manifest(records: dict[str, dict[str, object]]) -> None:
+    """Temp file in the same directory, then `os.replace`: a crash leaves the old manifest, never half of one."""
+    path = manifest_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "itulib-fetch"})  # noqa: S310
-    with urllib.request.urlopen(request, timeout=300) as response:  # noqa: S310
-        body = response.read()
-    if not body.startswith(b"%PDF"):
-        raise RuntimeError(f"{edition.key}: server returned {len(body)} bytes that are not a PDF")
-    digest = hashlib.sha256(body).hexdigest()
-    if edition.sha256 and digest != edition.sha256:
-        raise RuntimeError(
-            f"{edition.key}: digest {digest} does not match the registered {edition.sha256}. "
-            f"ITU may have re-published the edition; re-verify before trusting any citation from it. "
-            f"To accept the new bytes on purpose: primarysource itu fetch {edition.key} --repin"
-        )
-    if not edition.sha256 and edition.octets and len(body) != edition.octets:
-        # Nothing pins this edition yet, so the size ITU's own page listed is the only check there is. Pinning
-        # bytes that disagree with it would make a truncated or substituted file the reference.
-        raise RuntimeError(
-            f"{edition.key}: {len(body)} octets arrived but ITU's page lists {edition.octets}, and no digest is "
-            "pinned to settle it. Refusing to pin it; retry, or re-sync the catalogue if ITU re-published it."
-        )
-    path.write_bytes(body)
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        temporary.write_text(json.dumps(records, indent=2), encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _record(edition: Document, digest: str, octets: int, source: str) -> None:
     records = recorded()
     records[edition.key] = {
         "sha256": digest,
-        "octets": len(body),
+        "octets": octets,
         "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "source": url,
+        "source": source,
     }
-    manifest_path().write_text(json.dumps(records, indent=2), encoding="utf-8")
+    _write_manifest(records)
+
+
+class _ItuOnly(urllib.request.HTTPRedirectHandler):
+    """A redirect is followed only to https on www.itu.int: the PDF is pinned from whatever arrives, so where it
+    comes from is checked before any of its bytes are read."""
+
+    def redirect_request(self, req: Any, fp: Any, code: Any, msg: Any, headers: Any, newurl: Any) -> Any:
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        _require_itu(target)
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+def _require_itu(url: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    try:
+        port = parsed.port
+    except ValueError:
+        port = -1
+    if parsed.scheme != "https" or parsed.hostname != _ITU_HOST or port not in (None, 443):
+        raise FetchRefused(
+            f"refusing {url}: a download may only come from https://{_ITU_HOST}",
+            "ITU may have moved the file; check the address on itu.int",
+        )
+
+
+def _open(request: urllib.request.Request) -> Any:
+    """`urlopen` with the redirect allow-list. When `urllib.request.urlopen` has been replaced (tests fake it) the
+    replacement is called as it is, and the final-address check in `_download` is what applies."""
+    urlopen: Callable[..., Any] = urllib.request.urlopen
+    if urlopen is _STDLIB_URLOPEN:
+        urlopen = urllib.request.build_opener(_ItuOnly).open
+    return urlopen(request, timeout=300)
+
+
+def _download(edition: Document, url: str, part: pathlib.Path) -> tuple[str, int]:
+    """Stream `url` into `part`, capped at `MAX_FETCH_BYTES`; return the sha256 and the octet count. The first
+    bytes must be `%PDF` and the last KiB must hold `%%EOF`, or the body is a login page or was cut short."""
+    _require_itu(url)
+    request = urllib.request.Request(url, headers={"User-Agent": "itulib-fetch"})  # noqa: S310
+    digest = hashlib.sha256()
+    total = 0
+    with _open(request) as response, part.open("wb") as out:
+        _require_itu(getattr(response, "geturl", lambda: url)())
+        while chunk := response.read(_CHUNK):
+            if total == 0 and not chunk.startswith(b"%PDF"):
+                raise FetchRefused(
+                    f"{edition.key}: server returned bytes that are not a PDF",
+                    "a login page or an error page was served; retry later or check the id",
+                    f"primarysource itu fetch {edition.key}",
+                )
+            total += len(chunk)
+            if total > MAX_FETCH_BYTES:
+                raise FetchRefused(
+                    f"{edition.key}: the download passed the {MAX_FETCH_BYTES:,}-byte cap and was stopped",
+                    "the server may be sending something other than the PDF",
+                )
+            digest.update(chunk)
+            out.write(chunk)
+    if total == 0:
+        raise FetchRefused(f"{edition.key}: server returned no bytes", "retry later")
+    with part.open("rb") as written:
+        written.seek(max(0, total - 1024))
+        tail = written.read()
+    if b"%%EOF" not in tail:
+        raise FetchRefused(
+            f"{edition.key}: {total} bytes arrived but the PDF has no %%EOF in its last KiB, so it was cut short",
+            "the partial file was discarded; retry the fetch",
+            f"primarysource itu fetch {edition.key}",
+        )
+    return digest.hexdigest(), total
+
+
+def _check_listed_size(edition: Document, size: int) -> None:
+    if edition.octets and size != edition.octets:
+        # Nothing pins this edition yet, so the size ITU's own page listed is the only check there is. Pinning
+        # bytes that disagree with it would make a truncated or substituted file the reference.
+        raise FetchRefused(
+            f"{edition.key}: {size} octets arrived but ITU's page lists {edition.octets}, and no digest is "
+            "pinned to settle it. Refusing to pin it; retry, or re-sync the catalogue if ITU re-published it.",
+            "primarysource itu catalog sync re-reads ITU's listing",
+            f"primarysource itu fetch {edition.key}",
+        )
+
+
+def fetch(edition: Document, *, refresh: bool = False, repin: bool = False) -> pathlib.Path:
+    """Download one edition, verify it against the registered digest, and record what arrived.
+
+    Trust on first use applies to bytes already on disk too: a file that is present for an edition with no pin is
+    hashed, checked against the listed octets when ITU's page gave them, and pinned, instead of being trusted
+    unhashed for ever.
+
+    `repin` accepts different bytes for an edition pinned in the manifest: it skips the digest comparison and
+    nothing else. The old pin stays in the manifest until the new bytes have passed every other check and been
+    renamed into place, so a failed or refused download leaves the old pin intact. A digest written in code is
+    refused. The body streams into a `.part` beside the PDF, capped at `MAX_FETCH_BYTES`, and is renamed into
+    place only when complete."""
+    if repin:
+        _refuse_code_pinned(edition)
+    path = pdf_path(edition)
+    if has(edition) and not (refresh or repin):
+        if not edition.sha256:
+            _pin_existing(edition, path)
+        return path
+    url = edition.pdf_url
+    if url is None:
+        raise FetchRefused(
+            f"{edition.key}: no download id is registered, so there is nothing to fetch",
+            "itu_info lists the editions that can be fetched",
+        )
+    recorded()  # a manifest that cannot be read raises here, before anything is downloaded or replaced
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    try:
+        digest, size = _download(edition, url, part)
+        if edition.sha256 and not repin and digest != edition.sha256:
+            raise FetchRefused(
+                f"{edition.key}: digest {digest} does not match the registered {edition.sha256}. "
+                f"ITU may have re-published the edition; re-verify before trusting any citation from it. "
+                f"To accept the new bytes on purpose: primarysource itu fetch {edition.key} --repin",
+                "the file already on disk was left as it was",
+                f"primarysource itu fetch {edition.key} --repin",
+            )
+        if not edition.sha256 or repin:
+            _check_listed_size(edition, size)
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
+    _record(edition, digest, size, url)
     return path
+
+
+def _pin_existing(edition: Document, path: pathlib.Path) -> None:
+    size = path.stat().st_size
+    _check_listed_size(edition, size)
+    digest = _sha256_of(path)
+    if recorded().get(edition.key, {}).get("sha256") != digest:
+        _record(edition, digest, size, str(path))

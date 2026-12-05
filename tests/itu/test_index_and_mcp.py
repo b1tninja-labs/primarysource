@@ -7,6 +7,7 @@ bytes because the index only hashes the file. That is what lets these run withou
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import sqlite3
 import stat
@@ -20,7 +21,8 @@ from mcp.client.stdio import stdio_client
 
 from primarysource import index as core
 from primarysource.errors import LibError
-from primarysource.itu import corpus, index, text
+from primarysource.itu import corpus, index, sources, text
+from primarysource.itu import mcp as itu_mcp
 from primarysource.itu.sources import Edition
 
 SYNTHETIC = Edition(
@@ -113,8 +115,8 @@ def test_a_read_only_index_file_serves(home: Path) -> None:
 
 def test_a_failed_rebuild_leaves_the_old_index_serving(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     index.build(SYNTHETIC)
-    monkeypatch.setattr(text, "pages", lambda _path: ["no numbered headings here"])
-    with pytest.raises(LibError, match="0 clauses"):
+    monkeypatch.setattr(text, "pages", lambda _path: [""])
+    with pytest.raises(LibError, match="no text on any"):
         index.build(SYNTHETIC)
     assert [hit.number for hit in index.search(SYNTHETIC, "widgets").hits] == ["1.1"]
     assert [p.name for p in index._db_path(SYNTHETIC).parent.iterdir()] == ["T.0-0000-00.sqlite3"], "no temp left"
@@ -137,13 +139,51 @@ def test_an_itulib_index_file_is_refused_with_the_rebuild_command(home: Path) ->
     assert old.value.action == "primarysource itu index T.0#0000-00", "the command is a human's, so it is the action"
 
 
-def test_an_extractor_that_finds_nothing_refuses_to_write_an_index(
+def test_a_pdf_with_no_text_layer_is_refused_with_its_cause_and_remedy(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(text, "pages", lambda _path: ["no numbered headings here"])
-    with pytest.raises(LibError, match="0 clauses"):
+    monkeypatch.setattr(text, "pages", lambda _path: ["", "  ", ""])
+    with pytest.raises(LibError, match="no text on any of its 3 pages") as refused:
         index.build(SYNTHETIC)
+    assert "OCR" in refused.value.hint, "the remedy is named, not left for the reader to guess"
     assert not index._db_path(SYNTHETIC).exists()
+
+
+UNNUMBERED = [
+    "Table of signal codes\nAlpha is sent as one unit and Bravo is sent as two units.\n",
+    "",
+    "Charlie follows Bravo on the same channel, and Delta ends the sequence of codes.\n",
+]
+
+
+def test_a_recommendation_without_numbered_clauses_is_indexed_a_page_at_a_time_and_says_so(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sources, "IN_FORCE", (SYNTHETIC, *sources.IN_FORCE))
+    monkeypatch.setattr(text, "pages", lambda _path: UNNUMBERED)
+    assert index.build(SYNTHETIC) == 2, "the empty page 2 is skipped, not indexed"
+    assert index.unstructured(SYNTHETIC) == index.UNSTRUCTURED
+    assert [number for number, _title in index.outline(SYNTHETIC)] == ["0.1", "0.3"], "numbers are PDF pages"
+    page = index.read(SYNTHETIC, "0.3")
+    assert page is not None and "Charlie" in page.body and page.title == "page 3"
+    assert [hit.number for hit in index.search(SYNTHETIC, "Delta").hits] == ["0.3"]
+
+    tool = itu_mcp.itu_read("T.0#0000-00§0.3", edition="T.0#0000-00")
+    assert "Charlie follows Bravo" in tool
+    assert "warning: no numbered clauses" in tool, "a reader of one page is told the numbers are pages"
+    assert "warning: no numbered clauses" in itu_mcp.itu_search("Delta", edition="T.0#0000-00")
+    assert "warning: no numbered clauses" in itu_mcp.itu_outline(edition="T.0#0000-00")
+
+
+def test_a_recommendation_with_numbered_clauses_is_unaffected_by_the_page_fallback(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sources, "IN_FORCE", (SYNTHETIC, *sources.IN_FORCE))
+    assert index.build(SYNTHETIC) == 2
+    assert index.unstructured(SYNTHETIC) == ""
+    assert [number for number, _title in index.outline(SYNTHETIC)] == ["1.1", "1.2"]
+    assert "warning" not in itu_mcp.itu_read("T.0#0000-00§1.1", edition="T.0#0000-00")
+    assert "warning" not in itu_mcp.itu_search("widgets", edition="T.0#0000-00")
 
 
 def test_mcp_stdio_handshake_lists_fourteen_text_tools_and_reports_a_missing_corpus(tmp_path: Path) -> None:
@@ -201,3 +241,27 @@ def test_mcp_without_the_extra_exits_2_with_the_install_hint(
     monkeypatch.setitem(sys.modules, "mcp.server.mcpserver", None)
     assert cli.main(["mcp"]) == 2
     assert "primarysource[mcp]" in capsys.readouterr().err
+
+
+def _mangled_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        text, "pages", lambda _path: ["3.1 Marker segme nt codes carry a length counted in whole octets and bits.\n"]
+    )
+    monkeypatch.setattr(text, "headings", lambda _path, _pages=None: [("3.1", "Marker segment codes")])
+
+
+def test_a_policy_admitted_edition_splits_loosely_and_a_registered_key_strictly(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _mangled_pages(monkeypatch)
+    index.build(SYNTHETIC)
+    admitted = index.read(SYNTHETIC, "3.1")
+    assert admitted is not None and admitted.title == "Marker segment codes"
+    registered = sources.IN_FORCE[0]
+    frozen = dataclasses.replace(SYNTHETIC, key=registered.key)
+    pdf = corpus.pdf_path(frozen)
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    pdf.write_bytes(b"first edition")
+    index.build(frozen)
+    strict = index.read(frozen, "3.1")
+    assert strict is None or strict.title != "Marker segment codes", "the registered edition keeps the strict split"

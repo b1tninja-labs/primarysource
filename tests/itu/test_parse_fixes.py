@@ -204,8 +204,9 @@ def _build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, page: str, listed: l
 
 def test_the_index_schema_was_bumped_for_the_new_clause_parser() -> None:
     """An index built before annex letters past I, unbookmarked annexes and kept short headings has other clause
-    counts. The schema is part of the index's meta, and an index with another one is refused until rebuilt."""
-    assert index.SCHEMA == "7"
+    counts. The schema is part of the index's meta, and an index with another one is refused until rebuilt. "8" is
+    the first that also carries the loose title matcher for admitted editions and the page-by-page marker."""
+    assert index.SCHEMA == "8"
 
 
 def test_a_clause_containing_an_annex_heading_carries_a_warning(
@@ -219,7 +220,9 @@ def test_a_clause_containing_an_annex_heading_carries_a_warning(
 def _fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> Edition:
     """An index whose clause 8.1 has `body`, built from rows directly so the splitter cannot divide it."""
     monkeypatch.setattr(
-        text, "clauses", lambda _pages, _listed=None: (text.Clause("8.1", "", body), text.Clause("8.2", "", "x" * 30))
+        text,
+        "clauses",
+        lambda _pages, _listed=None, **_kw: (text.Clause("8.1", "", body), text.Clause("8.2", "", "x" * 30)),
     )
     _build(tmp_path, monkeypatch, "unused", [("8", "Rules")])
     return SYNTHETIC
@@ -230,7 +233,7 @@ def test_a_clause_far_longer_than_its_siblings_carries_a_warning(
 ) -> None:
     rows = tuple(text.Clause(f"8.{n}", "", "A rule of ordinary length for this test." * 3) for n in range(1, 6))
     rows += (text.Clause("8.6", "", "A very long clause. " * 600),)
-    monkeypatch.setattr(text, "clauses", lambda _pages, _listed=None: rows)
+    monkeypatch.setattr(text, "clauses", lambda _pages, _listed=None, **_kw: rows)
     _build(tmp_path, monkeypatch, "unused", [("8", "Rules")])
     assert "siblings" in index.merge_warning(SYNTHETIC, "8.6")
     assert index.merge_warning(SYNTHETIC, "8.2") == ""

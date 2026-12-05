@@ -22,13 +22,17 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import os
 import re
+import tempfile
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from primarysource.errors import LibError
 
 from . import __version__, corpus
 
@@ -310,6 +314,10 @@ def series_url(letter: str) -> str:
     return f"{BASE}/rec/T-REC-{letter}/en"
 
 
+class CatalogCorrupt(LibError):
+    """A series file that is not the JSON this module wrote (truncated by a crash, or edited by hand)."""
+
+
 def load(series: str) -> dict[str, dict[str, object]]:
     path = _manifest(series)
     if not path.is_file():
@@ -318,16 +326,33 @@ def load(series: str) -> dict[str, dict[str, object]]:
             "",
             f"primarysource itu catalog sync {series} --details",
         )
-    loaded = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise CatalogCorrupt(
+            f"the series {series} catalogue {path} is not valid JSON ({error})",
+            "delete the file, or let the sync below rewrite it",
+            f"primarysource itu catalog sync {series} --details",
+        ) from None
     recs = loaded.get("recs", {}) if isinstance(loaded, dict) else {}
     return recs if isinstance(recs, dict) else {}
 
 
 def _save(series: str, recs: dict[str, dict[str, object]]) -> None:
+    """Write the manifest through a temp file in the same directory and `os.replace`, so a crash or a full disk
+    leaves the previous file whole instead of a truncated one."""
     path = _manifest(series)
     path.parent.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    path.write_text(json.dumps({"series": series, "updated": stamp, "recs": recs}, indent=1), encoding="utf-8")
+    body = json.dumps({"series": series, "updated": stamp, "recs": recs}, indent=1)
+    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(body)
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
 
 
 def sync_listing(letter: str, fetcher: Fetcher, *, refresh: bool = False) -> int:
@@ -340,7 +365,7 @@ def sync_listing(letter: str, fetcher: Fetcher, *, refresh: bool = False) -> int
         )
     try:
         recs = load(letter)
-    except corpus.CorpusMissing:
+    except (corpus.CorpusMissing, CatalogCorrupt):  # a corrupt file is replaced by the listing just read
         recs = {}
     for item in listings:
         entry = recs.setdefault(item.rec, {})

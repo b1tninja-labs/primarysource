@@ -41,12 +41,14 @@ from primarysource.grepbound import DEFAULT_SECONDS, compile_pattern, grep_bound
 from primarysource.model import Document, Section, Unit
 
 from . import corpus, text
-from .sources import Amendment, Edition
+from .sources import IN_FORCE, SUPERSEDED, Amendment, Edition
 
 # This collection's layout on the core schema; the core's own version is its PRAGMA user_version. It is also the
-# version of the clause parser: "7" is the first with annex letters past I, unbookmarked annex clauses and kept short
-# headings, so an index built by "6" has other clause counts and is refused until rebuilt.
-SCHEMA = "7"
+# version of the clause parser. "7" was the first with annex letters past I, unbookmarked annex clauses and kept
+# short headings; "8" adds the loose title matcher (`text._locate`) for policy-admitted editions and the
+# page-by-page `structure` marker, so an index built by "7" has other clause sets or no marker and is refused
+# until rebuilt. Hand-registered editions split strictly and come out the same.
+SCHEMA = "8"
 META_KEY = "edition"
 CANDIDATES = 150
 DEMOTION = 0.6  # score multiplier for clauses that are rarely the answer; flat optimum between 0.4 and 0.8
@@ -113,12 +115,17 @@ def build(edition: Edition) -> int:
     stat = pdf.stat()
     digest = _sha256(pdf)
     extracted = text.pages(pdf)
-    rows = text.clauses(extracted, text.headings(pdf, extracted))
+    registered = edition.key in {known.key for known in (*IN_FORCE, *SUPERSEDED)}
+    rows = text.clauses(extracted, text.headings(pdf, extracted), loose=not registered)
+    structure = "clauses"
+    if not rows:
+        rows = text.unnumbered(extracted)
+        structure = "pages"
     if not rows:
         raise LibError(
-            f"{edition.key}: extracted 0 clauses. The corpus exists but nothing parsed, which is a failure of the "
-            "extractor, not an empty document. Refusing to write an empty index.",
-            "",
+            f"{edition.key}: no numbered clauses and no text on any of its {len(extracted)} pages. The PDF has no "
+            "text layer (scanned pages), so there is nothing to index; refusing to write an empty index.",
+            "this extractor does not OCR: read the PDF itself, or OCR it and keep the result outside this collection",
             f"check that {pdf} opens as a PDF, then run: primarysource itu fetch {edition.key} --refresh",
         )
     meta: dict[str, object] = {
@@ -128,6 +135,7 @@ def build(edition: Edition) -> int:
         "pdf_octets": stat.st_size,
         "pdf_mtime_ns": stat.st_mtime_ns,
         "clauses": len(rows),
+        "structure": structure,
     }
     core.rebuild(
         _db_path(edition),
@@ -186,6 +194,19 @@ def _open(edition: Edition) -> Iterator[sqlite3.Connection]:
         yield connection
     finally:
         connection.close()
+
+
+UNSTRUCTURED = (
+    "no numbered clauses were found in this recommendation, so each PDF page is indexed as one clause numbered "
+    "0.<page>: those are page numbers, not the document's clause numbers. Cite the page and check the PDF"
+)
+
+
+def unstructured(edition: Edition) -> str:
+    """`UNSTRUCTURED` when the edition was indexed page by page because it has no numbered clauses, else ''."""
+    with _open(edition) as connection:
+        recorded = core.read_meta(connection).get(META_KEY)
+    return UNSTRUCTURED if recorded and json.loads(recorded).get("structure") == "pages" else ""
 
 
 def _display(title: str, body: str) -> str:

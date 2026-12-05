@@ -41,12 +41,32 @@ writes into `$PRIMARYSOURCE_HOME/itu/catalog/`:
 The hand-registered editions answer first and unchanged: `sources.resolve` consults `IN_FORCE` and `SUPERSEDED`
 before it asks `admit`, so X.660, X.680-X.697 and X.500-X.530 keep their code-pinned digests.
 
+Behaviours worth knowing:
+
+- An edition's key is its month, not its component id: two components of one month (different state letters) are one
+  edition, and the one in the "in force" section is kept. Two different months in force remain an ambiguity.
+- A series file that is truncated or not JSON is an error naming the file and the `catalog sync <letter> --details`
+  action; it is never read as an empty catalogue. Only a file that does not exist means "not synced". The catalogue is
+  written through a temp file and `os.replace`, and `catalog sync` of a listing replaces a corrupt file.
+- A hand-registered edition still wins over a newer catalogue edition of the same number. `admit.shadowed(letter)`
+  lists the catalogue in-force keys it hides, and `catalog sync` prints one line when that is not empty.
+- Refs are case-sensitive: `t.125` is refused, and the message says to write `T.125`. `admit.explain_action(key)`
+  returns (reason, action); `explain(key)` joins them for one-line messages, and the MCP error puts the action in
+  `action:`.
+- The manifest that holds the pins is read once per call and cached on its mtime and size, so a fetch that rewrites it
+  is seen on the next resolve.
+- `primarysource itu info` counts, per series, the hand-registered and the policy-admitted in-force editions apart.
+
 ### Pins
 
 An admitted edition has no digest in the source. The first `fetch` checks the size against what ITU's page listed
 (refusing to pin bytes that disagree), then records the digest in `manifest.json`. From then on `resolve` returns the
 edition carrying that digest, `corpus.has` verifies the file against it, and `fetch --refresh` refuses bytes that
-differ; `fetch <edition> --repin` accepts the new bytes on purpose (digests written in code are never re-pinned). This is trust on first use, as nistlib and usblib do. It
+differ; `fetch <edition> --repin` accepts the new bytes on purpose (digests written in code are never re-pinned, and a
+failed repin leaves the old pin in place). A file already on disk with no pin is hashed and pinned by the next `fetch`.
+A download streams into a `.part` capped at 256 MiB, must come from https www.itu.int (redirects included) and end in
+`%%EOF`, and is renamed into place only when complete. An unreadable `manifest.json` is an error, never an empty pin
+store: restore it, or delete it and refetch (which drops the pins). This is trust on first use, as nistlib and usblib do. It
 detects tampering and silent re-publication after the first fetch; it does not detect either before it, and no
 digests for the admitted editions are shipped. Shipping a generated digest file for T and X is possible later and would
 close that gap for people who fetch after a re-publication.
