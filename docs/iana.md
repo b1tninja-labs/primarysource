@@ -120,6 +120,33 @@ A real import of four registries (names and counts are IANA's, not in the tree):
 - No full-text index: search scans parsed rows in memory (one file parsed once per mtime), which is enough at this size.
 - The catalogue is the registries the portfolio is thought to need (`likely_users` is indicative). Only the four above were
   imported and read end to end; the other URLs were confirmed to answer HTTP 200 on 2026-11-13.
-- CSV, HTML, text and JSON renderings of the registries are not used. A registry's `hide` and `file`
-  (MIB, YANG, template links) elements and a range's `entry_size` are ignored; a record's `file` column is kept as text.
-- Registries with columns that are not flat text (none seen in the four) would be flattened to their text.
+- CSV, HTML, text and JSON renderings of the registries are not used.
+- A column that is not flat text keeps its words: an inline `xref` reads `[RFC1234]`, `br` and `paragraph` read as a
+  space. Other nested markup would be flattened to its text (none seen, see the survey below).
+
+## Survey of the registry files, 2026-12-05
+
+Measured over the 23 files of a local mirror (21,764 records, 257 registries, element and attribute counts only):
+
+| Feature | Count | Where | Kept as |
+|---|---|---|---|
+| `<hide/>` (empty, a child of a registry) | 12 | `media-types` (11, every type registry), `ieee-802-numbers` (1, no records) | `Registry.hidden` |
+| record `<file type="template">` | 2,777 | `media-types` 2,394; `uri-schemes` 352 (+1 empty); `dns-parameters` 30 | `template` column |
+| `file` with a `name` attribute | 2 | `media-types` | the attribute is dropped |
+| registry-level `<file>` | 0 | | |
+| `range` `<entry_size>` | 0 | no file | `Range.entry_size` (read if present) |
+| column with child elements | 19 shapes | `xref` inside `description`, `note`, `assignee` (1,376), `name`, ...; `br` 189; `paragraph` 2 | inline text |
+| `category` (child of a registry) | 7 | | ignored |
+| `range` children | `value` 131, `registration_rule` 131, `hex` 15, `note` 12 | | all kept |
+| xref `type` | `person` 15,460, `rfc` 5,140, `uri` 291, `draft` 192, `text` 90, `note` 30, `registry` 24, `rfc-errata` 19 | | all kept |
+| xref attributes beyond `type`, `data`, `section`, `appendix` | `label-format` 19 | | ignored |
+
+- `hide` is a display hint, not a deletion. In `media-types` every record (2,394) sits in a hidden registry, so hiding
+  by default would empty the file. A whole-file lookup or search therefore skips hidden registries only when some other
+  registry of the file has records (`RegistryFile.visible_registries`); reading a registry by its ref always shows it,
+  with a `hidden:` line in its header, and the file listing says `hidden` beside it.
+- A template path has one slash (`<type>/<name>` in `media-types`, `<scheme>` or `<registry>/<name>` elsewhere) and is
+  relative to the registry file's directory: `https://www.iana.org/assignments/<file>/<path>`. Reading a single
+  record prints it as `template: <url>`; the row keeps `template: <path>`.
+- `entry_size` shows in the registry header as `range <span> (entry size <n>): ...`. No real file has one, so that path
+  is pinned only by an invented fixture.
