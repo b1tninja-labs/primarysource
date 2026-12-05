@@ -18,7 +18,10 @@ Code is stdlib only. Serving needs `mcp`.
 The tools exist only in a server that serves the collection. The simplest setup is one server with
 `primarysource mcp --collection auto`, which serves every collection that has data under `PRIMARYSOURCE_HOME` (and tells
 you, in its `primarysource_collections` tool, which it skipped and why): importing a registry is then all it takes, after a
-client restart. A server that names collections (`--collection rfc --collection itu ...`) never lists `iana_*` until
+client restart. A folder with only `.gitkeep`, logs, temp or partial files or empty subfolders is not data. To keep a client
+from being flooded, `--exclude-collection NAME` (repeatable) takes a collection out of `auto` (the report says `excluded`),
+and `--only-tools search,read,cite,lookup` keeps only the tools with those unprefixed names (`primarysource_collections`
+stays). A server that names collections (`--collection rfc --collection itu ...`) never lists `iana_*` until
 `--collection iana` is added to its `args`; the registries are read from
 `$PRIMARYSOURCE_HOME/iana/`, so set `PRIMARYSOURCE_HOME` to where `primarysource iana import` wrote them. An unimported
 registry is a tool error whose `action:` is the import command. Notes from using it for DHCP/PXE work:

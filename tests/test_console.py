@@ -57,7 +57,7 @@ def test_the_mcp_stdio_path_is_not_reconfigured(monkeypatch: pytest.MonkeyPatch)
     raw, stream = _cp1252()
     monkeypatch.setattr(sys, "stdout", stream)
     monkeypatch.delenv("PYTHONIOENCODING", raising=False)
-    monkeypatch.setattr(cli, "build_server", lambda names, bare=False: FakeServer())
+    monkeypatch.setattr(cli, "build_server", lambda names, bare=False, **_: FakeServer())
     assert cli.main(["mcp", "--collection", "rfc"]) == 0
     assert seen["encoding"] == "cp1252"
     assert raw.getvalue() == b""
