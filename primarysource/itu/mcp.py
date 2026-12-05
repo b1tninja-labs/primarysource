@@ -71,11 +71,13 @@ def _ref_defaulted(edition: str, target: text.Target) -> str:
 def _edition(key: str) -> sources.Edition:
     try:
         return sources.resolve(key or DEFAULT_EDITION)
-    except KeyError as error:
+    except KeyError:
         hint = "itu_info lists the registered editions"
+        action = ""
         if key[:1] in admit.ADMITTED_SERIES:  # an admitted series misses for a reason the catalogue can name
-            hint += f"; {error.args[0]}"
-        raise LibError(f"unknown edition {key!r}", hint) from None
+            reason, action = admit.explain_action(key)
+            hint += f"; {reason}"
+        raise LibError(f"unknown edition {key!r}", hint, action) from None
 
 
 def _doc(item: sources.Edition) -> str:
@@ -102,13 +104,16 @@ def _no_clause(item: sources.Edition, number: str) -> LibError:
 
 
 def _fragments_warning(item: sources.Edition, number: str) -> str:
+    if flat := index.unstructured(item):
+        return flat
     extra = index.fragments(item, number) - 1
+    merged = index.merge_warning(item, number)
     if not extra:
-        return ""
+        return merged
     return (
         f"{extra} other extracted fragment(s) carry the number {number} (a numbered sub-item, table cell or history "
         "row the splitter could not tell from a heading); this is the first. Check the PDF before relying on it "
-        "for a normative claim."
+        "for a normative claim." + (f" Also: {merged}" if merged else "")
     )
 
 
@@ -173,7 +178,15 @@ def itu_search(query: str, edition: str = "", limit: int = 8, start: int = 0, ma
     more = start + len(kept) if len(kept) < len(entries) else found.next_start
     body = "\n".join(kept) if kept else f"no clause of {item.key} matches {query!r}"
     relaxed = "no clause holds every term; these hold some of them" if found.relaxed and kept else ""
-    return render(body, {"next": next_start(more), "relaxed": relaxed, "defaulted": _defaulted(edition)})
+    return render(
+        body,
+        {
+            "next": next_start(more),
+            "relaxed": relaxed,
+            "warning": index.unstructured(item),
+            "defaulted": _defaulted(edition),
+        },
+    )
 
 
 def itu_read(ref: str, edition: str = "", max_tokens: int = 2000, view: str = "text") -> str:
@@ -387,9 +400,8 @@ def itu_outline(edition: str = "", prefix: str = "", depth: int = 0, start: int 
         )
     shown, more = index.slice_rows(rows, start, max_tokens)
     head = f"{item.key}: {len(rows)} clauses"
-    return render(
-        "\n".join([head, *_rows(shown, _doc(item))]), {"next": next_start(more), "defaulted": _defaulted(edition)}
-    )
+    footer = {"next": next_start(more), "warning": index.unstructured(item), "defaulted": _defaulted(edition)}
+    return render("\n".join([head, *_rows(shown, _doc(item))]), footer)
 
 
 GREP_SECONDS = 5.0

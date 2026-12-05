@@ -306,6 +306,16 @@ def _author_text(a: ET.Element) -> str:
 # --------------------------------------------------------------------------
 # parsing
 
+def _references_numbered(pn: str, depth: int, top_numbered: int) -> bool:
+    """RFCXML gives an unnumbered References section a pn like a numbered one, and the pn counts
+    every top-level section, unnumbered ones included. When Acknowledgements (unnumbered) comes
+    first, References is 'section-7' while the text prints no number. A numbered top-level section
+    is always the next one after the numbered sections before it, so a pn past that is unnumbered.
+    """
+    m = re.fullmatch(r"section-(\d+)", pn)
+    return depth > 1 or not m or int(m.group(1)) == top_numbered + 1
+
+
 def parse(xml_text: str, doc_id: str) -> ParsedXml:
     root = ET.fromstring(xml_text.encode("utf-8"))
     if root.tag != "rfc" or root.get("version") != "3":
@@ -361,7 +371,10 @@ def parse(xml_text: str, doc_id: str) -> ParsedXml:
                     xrefs.append(XRef(pn, sec.sec_num, dst,
                                       x.get("section") or "", anchor, norm))
 
-    def walk(e: ET.Element, depth: int):
+    top_numbered = 0     # numbered top-level sections seen so far
+
+    def walk(e: ET.Element, depth: int, parent_numbered: bool = True):
+        nonlocal top_numbered
         for c in e:
             if c.tag not in ("section", "references"):
                 continue
@@ -372,11 +385,17 @@ def parse(xml_text: str, doc_id: str) -> ParsedXml:
             title = _ws(r.inline(name)) if name is not None else ""
             numbered = c.get("numbered", "true") != "false" and \
                 not pn.startswith("section-boilerplate")
+            if c.tag == "references" and numbered:
+                numbered = parent_numbered and _references_numbered(
+                    pn, depth, top_numbered)
+            if depth == 1 and numbered and re.fullmatch(r"section-\d+", pn):
+                top_numbered += 1
             sec = XSection(pn, c.get("anchor") or "",
                            sec_num_of(pn, numbered), title, depth)
             sections.append(sec)
             add_blocks(sec, list(c))
-            walk(c, depth + 1)
+            walk(c, depth + 1,
+                 numbered if c.tag == "references" else True)
 
     front = root.find("front")
     if front is not None:

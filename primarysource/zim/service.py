@@ -15,12 +15,13 @@ import re
 from bisect import bisect_left
 from collections import OrderedDict
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 from primarysource import budget
 from primarysource.model import span_hash
 
-from . import _libzim, library, manage, snapshot
+from . import _libzim, docsplan, library, manage, sbom, snapshot
 from .errors import LibraryNotFound, ZimloreError
 from .library import Book
 from .markdown import MAX_OUTPUT_CHARS, Document, Heading, convert, join_blocks, to_plain
@@ -186,6 +187,17 @@ def available(query: str, limit: int = 8, start: int = 0) -> dict[str, Any]:
     if found["matches"] > start + len(found["available"]):
         found["next"] = start + len(found["available"])
     return found
+
+
+def docs_plan(purl_text: str) -> dict[str, Any]:
+    """The options for obtaining documentation of exactly one package version, by trust tier, from local state
+    and static rules only: no network, nothing downloaded or run (`docsplan`)."""
+    return docsplan.plan(purl_text)
+
+
+def sbom_docs(path: str) -> dict[str, Any]:
+    """Which components of a CycloneDX or SPDX JSON file have docs installed, buildable or none (`sbom`)."""
+    return sbom.report(Path(path))
 
 
 def _book(name: str, scanned: library.Scan | None = None) -> Book:

@@ -2,6 +2,8 @@
 
     primarysource collections                       list what is registered
     primarysource identify <pdf or folder> ...      which collection knows each PDF, and how to import it
+    primarysource validate <collection> [--list] [--verbose]
+                                                    rerun the collection's scripts/<collection>_*.py
     primarysource mcp --collection rfc [--collection nist ...] [--bare-names]
                       [--transport http] [--host H] [--port P] [--allowed-host H] [--read-only]
     primarysource rfc <command> ...                 the collection's own commands (sync, index, status, ...)
@@ -36,6 +38,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("collections", help="list the registered collections")
     ident = commands.add_parser("identify", help="say which collection knows each PDF, and how to import it")
     ident.add_argument("paths", nargs="+", type=Path, help="PDFs, or folders of PDFs")
+    commands.add_parser("validate", help="rerun a collection's validation scripts and report agreement")
     mcp = commands.add_parser("mcp", help="run the MCP server for one or more collections")
     mcp.add_argument(
         "--collection", action="append", required=True, help="a collection to serve, e.g. rfc (repeatable)"
@@ -90,6 +93,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             entry = registry.attribute(collection, collection.cli, "command line")
             result = entry(args_in[1:])
             return int(result or 0)
+        if args_in and args_in[0] == "validate":
+            from primarysource import validate
+
+            return validate.main(args_in[1:])
         args = _parser().parse_args(args_in)
         if args.command == "collections":
             for name in registry.available():

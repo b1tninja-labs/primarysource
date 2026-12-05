@@ -384,8 +384,9 @@ ANNEXED = (
 
 def test_annex_paragraphs_are_found_when_the_bookmarks_skip_the_annex_heading() -> None:
     numbers = [c.number for c in text.clauses(ANNEXED, [("5", "Last clause")])]
-    # B has no numbered paragraphs and is skipped; the preamble before C.1 does not stop it either.
-    assert numbers == ["5", "5.1", "A.1", "A.2", "C.1"]
+    # Annex headings are found by their status line without a bookmark (tests/itu/test_parse_fixes.py): A, B and
+    # C are clauses of their own, and B has no numbered paragraphs.
+    assert numbers == ["5", "5.1", "A", "A.1", "A.2", "B", "C", "C.1"]
 
 
 def test_an_annex_shaped_number_without_the_annex_heading_is_not_a_paragraph() -> None:

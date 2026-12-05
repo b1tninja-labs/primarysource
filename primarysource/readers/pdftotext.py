@@ -13,11 +13,13 @@ path. It is the PDF that touches disk, never an archive's members as a tree.
 
 from __future__ import annotations
 
+import codecs
 import os
 import re
 import shutil
 import subprocess  # noqa: S404 - runs the user's own pdftotext on a PDF, with a fixed argv and no shell
 import tempfile
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
@@ -27,7 +29,39 @@ INSTALL_ACTION = "install poppler-utils (Windows MSYS2: pacman -S mingw-w64-x86_
 INSTALL_HINT = "readers.pdf reads bookmarked PDFs with pypdf and needs no system program"
 TIMEOUT = 300.0
 
+_SURROGATE = re.compile("[" + chr(0xD800) + "-" + chr(0xDFFF) + "]")
+_LIGATURE = re.compile("[" + chr(0xFB00) + "-" + chr(0xFB06) + "]")
 _VERSION = re.compile(rb"pdftotext\s+version\s+(\S+)", re.IGNORECASE)
+
+
+def _surrogates_or_replace(exc: UnicodeError) -> tuple[str, int]:
+    """Error handler: a UTF-8 encoded surrogate is kept (for `decode` to rejoin), any other bad byte is U+FFFD."""
+    try:
+        kept, end = codecs.lookup_error("surrogatepass")(exc)
+        return str(kept), end
+    except UnicodeError:
+        replaced, end = codecs.replace_errors(exc)
+        return str(replaced), end
+
+
+codecs.register_error("primarysource.surrogates_or_replace", _surrogates_or_replace)
+
+
+def argv_for(exe: str, path: str, layout: bool) -> list[str]:
+    """The fixed command line. `-eol unix` keeps a lone CR in the PDF from becoming a line break on Windows, and
+    `-enc UTF-8` is the only encoding `decode` understands."""
+    return [exe, *(["-layout"] if layout else []), "-enc", "UTF-8", "-eol", "unix", "-q", path, "-"]
+
+
+def decode(raw: bytes) -> str:
+    """`pdftotext`'s UTF-8 as text. xpdf 4.00 writes a character outside the BMP as two UTF-8 encoded surrogates;
+    `surrogatepass` reads them and a UTF-16 round trip rejoins each pair into one character. A lone surrogate or
+    any other invalid byte becomes U+FFFD, as before. Ligature presentation forms (U+FB00 to U+FB06) are folded to
+    their letters; no other character is normalised."""
+    text = raw.decode("utf-8", errors="primarysource.surrogates_or_replace")
+    if _SURROGATE.search(text):
+        text = text.encode("utf-16-le", errors="surrogatepass").decode("utf-16-le", errors="replace")
+    return _LIGATURE.sub(lambda m: unicodedata.normalize("NFKC", m.group()), text)
 
 
 def find() -> str:
@@ -85,7 +119,7 @@ def _with_file(data: bytes, run: Callable[[str], str]) -> str:
 
 def _run(path: str, layout: bool, timeout: float) -> str:
     exe = find()
-    argv = [exe, *(["-layout"] if layout else []), "-enc", "UTF-8", "-q", path, "-"]
+    argv = argv_for(exe, path, layout)
     try:
         done = subprocess.run(argv, capture_output=True, timeout=timeout, check=False)  # noqa: S603
     except subprocess.TimeoutExpired as exc:
@@ -99,4 +133,4 @@ def _run(path: str, layout: bool, timeout: float) -> str:
         raise LibError(
             f"pdftotext failed (exit {done.returncode}): {detail}", "check that the file is a PDF that is not damaged"
         )
-    return done.stdout.decode("utf-8", errors="replace")
+    return decode(done.stdout)

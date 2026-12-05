@@ -42,19 +42,28 @@ def cmd_info(_args: argparse.Namespace) -> int:
     for letter in sorted(admit.ADMITTED_SERIES):
         listed = admit.editions(letter)
         have = sum(1 for item in listed if corpus.has(item))
-        print(f"series {letter}: {len(listed)} in-force editions admitted by policy, {have} fetched")
+        by_hand = sum(1 for item in listed if item in sources.IN_FORCE)
+        print(
+            f"series {letter}: {by_hand} hand-registered, {len(listed) - by_hand} policy-admitted "
+            f"in-force editions, {have} fetched"
+        )
     print(f"corpus home: {corpus.home()}")
     return 0
 
 
 def cmd_fetch(args: argparse.Namespace) -> int:
     document = sources.resolve_document(args.target)
-    if args.repin:
-        corpus.forget_pin(document)
-        document = sources.resolve_document(args.target)  # now without the digest the manifest held
-    path = corpus.fetch(document, refresh=args.refresh or args.repin)
+    path = corpus.fetch(document, refresh=args.refresh or args.repin, repin=args.repin)
     print(f"fetched {document.key} -> {path} ({path.stat().st_size:,} B)")
     return 0
+
+
+def _unstructured(edition: sources.Edition) -> bool:
+    """Only labels a line of the sync report, so an index that cannot be opened reads as the usual unit."""
+    try:
+        return bool(index.unstructured(edition))
+    except LibError:
+        return False
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
@@ -77,7 +86,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
         try:
             corpus.fetch(edition)
             count = index.build(edition)
-            print(f"{edition.key:16} ok  {count:>5} clauses")
+            unit = "pages (unstructured)" if _unstructured(edition) else "clauses"
+            print(f"{edition.key:16} ok  {count:>5} {unit}")
         except LibError as error:
             failed.append(edition.key)
             print(f"{edition.key:16} FAILED  {error.as_text()}", file=sys.stderr)
@@ -89,7 +99,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 def cmd_index(args: argparse.Namespace) -> int:
     edition = sources.resolve(args.edition)
-    print(f"{edition.key}: {index.build(edition)} clauses indexed")
+    count = index.build(edition)
+    if index.unstructured(edition):
+        print(f"{edition.key}: {count} pages indexed, one clause each (no numbered clauses found)")
+    else:
+        print(f"{edition.key}: {count} clauses indexed")
     return 0
 
 
@@ -106,6 +120,8 @@ def cmd_search(args: argparse.Namespace) -> int:
         print(f"{index.citation(edition, hit.number)}  {hit.title}\n    {hit.excerpt}\n")
     if found.next_start is not None:
         print(f"[more: continue with --start {found.next_start}]")
+    if flat := index.unstructured(edition):
+        print(f"warning: {flat}", file=sys.stderr)
     return 0
 
 
@@ -157,6 +173,8 @@ def cmd_read(args: argparse.Namespace) -> int:
         print(
             f"\n[¶{page.first}-{page.last} of {page.total}; continue with: read '{doc}§{page.number}¶{page.next}-']"
         )
+    if flat := index.unstructured(edition):
+        print(f"\nwarning: {flat}", file=sys.stderr)
     extra = index.fragments(edition, number) - 1
     if extra:
         print(
@@ -233,6 +251,12 @@ def cmd_catalog_sync(args: argparse.Namespace) -> int:
                 progress=lambda message: print("  " + message, flush=True),
             )
             print(f"series {letter}: {done} recommendations detailed, {pages} component pages read")
+        hidden = admit.shadowed(letter)
+        if hidden:
+            print(
+                f"series {letter}: {len(hidden)} hand-registered edition(s) hide a newer catalogue edition: "
+                f"{', '.join(hidden)}"
+            )
     print(f"{fetcher.requests} request(s) made to itu.int")
     return 0
 
