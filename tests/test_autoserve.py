@@ -22,7 +22,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _only(monkeypatch: pytest.MonkeyPatch, names: tuple[str, ...]) -> None:
     real = autoserve.detect
-    monkeypatch.setattr(autoserve, "detect", lambda n=None: real(names))
+    monkeypatch.setattr(autoserve, "detect", lambda n=None, exclude=(): real(names, exclude))
 
 
 def test_a_collection_with_data_is_served_and_one_without_is_skipped_with_the_folder(home: Path) -> None:
@@ -103,3 +103,115 @@ def test_a_clash_among_auto_collections_skips_one_instead_of_failing(
     server = cli.build_server(["auto"])
     text = str(asyncio.run(server.call_tool("primarysource_collections", {})))
     assert "served (1): iana" in text and "usbids: cannot be served beside the others" in text
+
+
+def test_only_scratch_is_no_data(home: Path) -> None:
+    folder = home / "iana"
+    (folder / "sub" / "empty").mkdir(parents=True)
+    (folder / ".gitkeep").write_text("", encoding="utf-8")
+    (folder / "run.log").write_text("noise", encoding="utf-8")
+    (folder / "sub" / "x.tmp").write_text("noise", encoding="utf-8")
+    (folder / "sub" / "y.part").write_text("noise", encoding="utf-8")
+    (folder / "sub" / "manifest.json").write_text("{}", encoding="utf-8")
+    (folder / "zero.xml").write_text("", encoding="utf-8")
+    (folder / ".hidden").mkdir()
+    (folder / ".hidden" / "real.xml").write_text("<a/>", encoding="utf-8")
+    assert autoserve.detect(("iana",)).served == ()
+    assert "no data in" in autoserve.detect(("iana",)).skipped["iana"]
+
+
+def test_one_real_file_below_a_subfolder_is_data(home: Path) -> None:
+    (home / "iana" / "sub").mkdir(parents=True)
+    (home / "iana" / "run.log").write_text("noise", encoding="utf-8")
+    assert autoserve.detect(("iana",)).served == ()
+    (home / "iana" / "sub" / "registry.xml").write_text("<a/>", encoding="utf-8")
+    assert autoserve.detect(("iana",)).served == ("iana",)
+
+
+def test_an_indexed_collection_needs_an_index_file(home: Path) -> None:
+    folder = home / "nist"
+    folder.mkdir()
+    (folder / "doc.pdf").write_bytes(b"%PDF")
+    assert not autoserve._has_data(folder, "nist")
+    assert autoserve._has_data(folder)  # without a probe a real file is enough
+    (folder / "index.sqlite").write_bytes(b"SQLite format 3\x00" + b"\x00" * 100)
+    assert autoserve._has_data(folder, "nist")
+
+
+def test_an_excluded_collection_is_not_served_and_the_report_says_excluded(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    install(home)
+    _only(monkeypatch, ("iana", "usbids"))
+    found = autoserve.detect(("iana", "usbids"), exclude=("iana",))
+    assert found.served == () and found.skipped["iana"] == "excluded"
+    with pytest.raises(LibError, match="none of auto"):
+        cli.build_server(["auto"], exclude=["iana"])
+    server = cli.build_server(["auto", "usbids"], exclude=["iana"])
+    text = str(asyncio.run(server.call_tool("primarysource_collections", {})))
+    assert "iana: excluded" in text and "served (1): usbids" in text
+
+
+def test_a_named_collection_is_still_served_when_excluded_from_auto(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    install(home)
+    _only(monkeypatch, ("iana",))
+    server = cli.build_server(["iana", "auto"], exclude=["iana"])
+    text = str(asyncio.run(server.call_tool("primarysource_collections", {})))
+    assert "served (1): iana" in text and "excluded" not in text
+
+
+def test_exclude_needs_auto_and_a_known_collection(home: Path) -> None:
+    with pytest.raises(LibError, match="only applies with --collection auto"):
+        cli.build_server(["iana"], exclude=["usbids"])
+    with pytest.raises(LibError, match="no collection called nosuch"):
+        cli.build_server(["auto"], exclude=["nosuch"])
+
+
+def test_only_tools_keeps_the_listed_unprefixed_names_and_the_collections_tool(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    install(home)
+    _only(monkeypatch, ("iana",))
+    everything = {t.name for t in asyncio.run(cli.build_server(["auto"]).list_tools())}
+    kept = {t.name for t in asyncio.run(cli.build_server(["auto"], only_tools=["read, cite"]).list_tools())}
+    assert kept == {"iana_read", "iana_cite", "primarysource_collections"}
+    assert kept < everything
+
+
+def test_only_tools_is_repeatable_and_an_unknown_name_is_an_error_naming_the_tools(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    install(home)
+    _only(monkeypatch, ("iana",))
+    kept = {t.name for t in asyncio.run(cli.build_server(["auto"], only_tools=["read", "cite"]).list_tools())}
+    assert {"iana_read", "iana_cite"} <= kept
+    with pytest.raises(LibError, match="no tool called frobnicate") as caught:
+        cli.build_server(["auto"], only_tools=["read", "frobnicate"])
+    assert "read" in caught.value.hint
+    with pytest.raises(LibError, match="names no tool"):
+        cli.build_server(["auto"], only_tools=[" , "])
+
+
+def test_the_mcp_parser_takes_the_new_options() -> None:
+    args = cli._parser().parse_args(
+        [
+            "mcp",
+            "--collection",
+            "auto",
+            "--exclude-collection",
+            "a",
+            "--exclude-collection",
+            "b",
+            "--only-tools",
+            "x,y",
+        ]
+    )
+    assert args.exclude_collection == ["a", "b"] and args.only_tools == ["x,y"]
+    plain = cli._parser().parse_args(["mcp", "--collection", "auto"])
+    assert plain.exclude_collection == [] and plain.only_tools == []
