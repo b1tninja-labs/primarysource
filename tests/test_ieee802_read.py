@@ -29,6 +29,12 @@ def _body(text: str) -> str:
     return text.rstrip("\n").rpartition("\n\n")[0]
 
 
+@pytest.fixture(autouse=True)
+def _terms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's assertion, on invented PDFs only; tests/test_ieee802_terms.py covers the gate itself."""
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+
+
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     pytest.importorskip("pypdf")

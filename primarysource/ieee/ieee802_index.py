@@ -21,7 +21,7 @@ from pathlib import Path
 from primarysource import index
 from primarysource.errors import LibError
 from primarysource.ieee import IEEE802
-from primarysource.ieee.ieee802 import installed_designations, load, record_digest, ref_text
+from primarysource.ieee.ieee802 import installed, installed_designations, load, record_digest, ref_text
 from primarysource.ieee.importer import collection_home
 from primarysource.model import Document, Section
 from primarysource.render import next_start, render
@@ -140,6 +140,8 @@ def search(
             "imported: " + (", ".join(installed_designations(home)) or "none"),
         )
     limit = min(limit, MAX_HITS)
+    for name in installed_designations(home):
+        installed(name, home)  # a snippet is text of that standard: the terms gate covers every imported one
     conn = open_index(home=home)
     try:
         result = index.search(conn, query, ranking=RANKING, limit=limit, start=start, doc_id=standard)

@@ -1,6 +1,6 @@
 # The terms-acknowledgement gate
 
-Recorded 2026-11-15. The gate is used by the `gm` and `can` collections and is meant for `autosar` later. The
+Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae` and `ieee802` collections and is meant for `autosar` later. The
 code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the gate tests in `tests/test_gm.py` and
 `tests/test_can.py`.
 

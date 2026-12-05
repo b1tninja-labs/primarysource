@@ -291,7 +291,12 @@ the owner's, in the client configuration, which this repository does not edit:
 2. Import at least one PDF (sections 4 and 11). With `PRIMARYSOURCE_HOME=D:/reference` (from the `.env`), the text
    lands in `D:/reference/ieee802/<designation>/`. Until then every tool answers with an error whose `hint:` names the
    import command, which is the correct empty state.
-3. Importing needs `pypdf` (`pip install "primarysource[ieee]"` in the venv that runs the CLI). Serving and reading
+3. **The terms gate.** `ieee802` is behind the core's terms-acknowledgement gate (`primarysource/terms.py`,
+   `docs/terms-gate.md`): import, outline, read, cite and search refuse unless `PRIMARYSOURCE_IEEE802_ACCEPT_TERMS` is
+   `1`, `true` or `yes` in the server's environment (the checkout `.env` supplies it). It is your assertion that you
+   accepted IEEE's GET terms; it is not checked against anything. An import with it set records the acknowledgement in
+   the standard's `install.json`, and serving needs both the variable and that record. `posix` is not gated.
+4. Importing needs `pypdf` (`pip install "primarysource[ieee]"` in the venv that runs the CLI). Serving and reading
    do not.
 
 `primarysource identify <pdf>` says whether a PDF is one the collection recognises, and the exact import command.

@@ -29,11 +29,12 @@ from primarysource.cite import STYLES, Citation, render_citation
 from primarysource.errors import LibError
 from primarysource.ieee import IEEE802
 from primarysource.ieee.catalogue import Edition, edition
-from primarysource.ieee.importer import INSTALL_RECORD, collection_home, normalise_designation
+from primarysource.ieee.importer import INSTALL_RECORD, TERMS, collection_home, normalise_designation
 from primarysource.model import Section, span_hash
 from primarysource.readers.bookmarks import cut
 from primarysource.refs import Ref
 from primarysource.render import render
+from primarysource.terms import require_served
 
 _CLAUSE = re.compile(r"(?:[0-9]+|[A-Z])(?:\.[0-9A-Za-z]+)*")
 """A clause or annex number: `5`, `5.4`, `A`, `A.1`. Any other id is a slug (`bibliography`, `contents`)."""
@@ -67,6 +68,14 @@ def installed(designation: str, home: Path | None = None) -> Path:
             f"obtain the PDF yourself from {pinned.page_url} (IEEE GET Program terms, see docs/ieee.md), then run "
             f"primarysource ieee802 import <file.pdf> {pinned.id}",
         )
+    require_served(
+        TERMS,
+        json.loads((root / INSTALL_RECORD).read_text(encoding="utf-8")),
+        [pinned.id],
+        root,
+        f"reading {pinned.id}",
+        f"primarysource ieee802 import <file.pdf> {pinned.id}",
+    )
     return root
 
 

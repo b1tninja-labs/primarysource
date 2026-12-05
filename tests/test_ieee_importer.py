@@ -18,6 +18,12 @@ from primarysource.ieee.catalogue import EDITIONS, POSIX_2024
 from primarysource.ieee.importer import Limits, clause_of, import_pdf, import_posix, normalise_designation
 
 
+@pytest.fixture(autouse=True)
+def _terms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's assertion, on invented PDFs only; tests/test_ieee802_terms.py covers the gate itself."""
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+
+
 def test_a_verified_archive_installs_only_its_html_pages(tmp_path: Path) -> None:
     path, pinned = archive(tmp_path, symlink="susv5-html/functions/style.css")
     report = import_posix(path, home=tmp_path / "home", pinned=pinned)

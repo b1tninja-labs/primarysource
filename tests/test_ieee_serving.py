@@ -13,6 +13,12 @@ from primarysource.ieee import IEEE802, POSIX
 from primarysource.ieee.importer import import_posix
 
 
+@pytest.fixture(autouse=True)
+def _terms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's assertion, on invented PDFs only; tests/test_ieee802_terms.py covers the gate itself."""
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+
+
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path, pinned = archive(tmp_path)

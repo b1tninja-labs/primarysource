@@ -36,8 +36,11 @@ from primarysource.home import atomic_write
 from primarysource.home import collection_home as core_collection_home
 from primarysource.ieee import POSIX_PAGE
 from primarysource.ieee.catalogue import POSIX_2024, Edition, edition
+from primarysource.terms import Terms, record_acceptance, require_accepted
 
 INSTALL_RECORD = "install.json"
+TERMS = Terms("ieee802", "IEEE", "https://standards.ieee.org/products-programs/ieee-get-program/")
+"""The GET Program page was read (docs/ieee.md section 10); the terms page itself was not, so the owner reads it."""
 INSTALL_HINT = 'pip install "primarysource[ieee]"'
 _PAGE = re.compile(POSIX_PAGE)
 _CHUNK = 1 << 20
@@ -228,6 +231,7 @@ def import_pdf(
     list, a file that is not a PDF, a digest that differs from a pin, and an encrypted PDF (never decrypted)."""
     limits = limits or Limits()
     pinned = edition("ieee802", normalise_designation(designation))
+    require_accepted(TERMS, collection_home("ieee802", home), f"importing {pinned.id}")
     path = Path(pdf)
     if not path.is_file():
         raise LibError(f"no file at {path}", f"download {pinned.id} from {pinned.page_url} yourself first")
@@ -258,6 +262,7 @@ def import_pdf(
         "pages": len(pages),
         "imported": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    record_acceptance(TERMS, record, [pinned.id])
     atomic_write(target / "outline.json", (json.dumps(outline, indent=1) + "\n").encode("utf-8"))
     atomic_write(target / "pages.json", json.dumps(pages).encode("utf-8"))
     atomic_write(target / INSTALL_RECORD, (json.dumps(record, indent=2) + "\n").encode("utf-8"))
