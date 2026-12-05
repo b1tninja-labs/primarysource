@@ -13,6 +13,7 @@ prints every document with its status, address and licence.
 primarysource elf list
 primarysource elf fetch [DOC_ID ...] [--force] [--repin] [--file DOC_ID=PATH]
 primarysource elf index
+primarysource elf verify
 ```
 
 (`dwarf` takes the same verbs.) `pdftotext` on PATH is used for PDFs when present, else `pypdf` (`pip install
@@ -49,6 +50,14 @@ fixed (a rolling build, an HTML page) the first fetch is pinned in `pins.json` a
 For the HTML documents (`gabi`, `itanium-cxx-abi`, the two `gdb-*` pages) the sha256 is that of the one page, or, for the
 ten-page gABI, of the `url sha256` lines of its pages.
 
+## The fetcher
+
+`primarysource/refdocs.py`, shared by both collections and configured by each `sources.toml`: https only, to the
+hosts the list names; one request per `interval` seconds (default and floor 1); a byte ceiling; sha256 checked against
+the list and pinned in `pins.json`; a `drop/` folder for files saved by hand (single-file sources); a bot-check page
+is reported as such, never retried; `verify` rechecks the stored PDFs against their pins. Not done: conditional
+requests and `robots.txt` (the shared `primarysource.fetch.Fetcher` has neither yet).
+
 ## Which edition is current
 
 - **gABI.** The page the Linux Foundation hosts (`refspecs.linuxfoundation.org/elf/gabi4+/`) is the eleventh draft,
@@ -72,8 +81,8 @@ ABI state no redistribution terms: they are fetched for the owner's local readin
 ## Not fetched, and why
 
 - `elf-tis-1-2` (marked `manual`): `refspecs.linuxfoundation.org` answers this importer with a bot check instead of
-  the PDF, and the check is not bypassed. Save the PDF from a browser, then
-  `primarysource elf fetch elf-tis-1-2 --file elf-tis-1-2=<path>`.
+  the PDF, which the fetcher recognises and reports with the file name to use. Save the PDF from a browser as
+  `elf-tis-1-2.pdf` in `$PRIMARYSOURCE_HOME/elf/drop/`; the next `fetch` imports it (or pass `--file`).
 - The 1997 i386 supplement (`refspecs.linuxfoundation.org/elf/abi386-4.pdf`) and the x86-64 0.99 PDF: older than what
   is fetched, on the same host.
 - Arm's `bpabi32`, `aapcs`-adjacent and Morello documents; the DWARF 5 errata page; the GCC wiki "DebugFission" page

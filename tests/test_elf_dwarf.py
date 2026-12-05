@@ -282,7 +282,7 @@ def test_the_digest_in_the_source_list_is_checked_and_repin_does_not_override_it
 
 def test_a_page_that_is_not_a_pdf_and_a_missing_page_fail_alone(tmp_path: Path) -> None:
     served = dict(SERVED)
-    served[BASE + "x.pdf"] = b"<html>Making sure you're not a bot</html>"
+    served[BASE + "x.pdf"] = b"<html>moved</html>"
     del served[BASE + "abi.html"]
     report, _ = _run(tmp_path, served, [])
     statuses = {o.doc_id: o.status for o in report.outcomes}
@@ -334,3 +334,44 @@ def test_the_server_names_its_tools_with_the_collection_prefix() -> None:
 
     names = {t.name for t in asyncio.run(mcp.list_tools())}
     assert {"search", "read", "outline", "info", "cite"} <= names
+
+
+# ---- bot checks, the drop folder, verify, interval --------------------------------------------------------------
+
+
+def test_a_bot_check_page_is_named_as_one_and_says_where_to_save_the_file(tmp_path: Path) -> None:
+    served = dict(SERVED)
+    served[BASE + "x.pdf"] = b"<!doctype html><html><title>Making sure you're not a bot!</title></html>"
+    report, _ = _run(tmp_path, served, ["sheet"])
+    note = report.outcomes[0].note
+    assert report.outcomes[0].status == "failed" and "bot check" in note
+    assert "sheet.pdf" in note and str(tmp_path / "drop") in note
+    assert refdocs.looks_like_challenge(b"<html>Are you human?</html>")
+    assert not refdocs.looks_like_challenge(b"%PDF-1.5 not a bot")
+    assert not refdocs.looks_like_challenge(b"<html><p>A plain page.</p></html>")
+
+
+def test_a_file_saved_into_the_drop_folder_is_found_for_a_single_file_source(tmp_path: Path) -> None:
+    listed = refdocs.parse_sources(SOURCES)
+    assert refdocs.dropped(tmp_path, listed.sources) == {}
+    (tmp_path / "drop").mkdir()
+    (tmp_path / "drop" / "hand.pdf").write_bytes(PDF)
+    (tmp_path / "drop" / "multi.html").write_bytes(b"<html></html>")  # a multi-page source never takes one file
+    assert refdocs.dropped(tmp_path, listed.sources) == {"hand": tmp_path / "drop" / "hand.pdf"}
+
+
+def test_verify_reports_a_stored_pdf_that_changed_or_vanished(tmp_path: Path) -> None:
+    listed = refdocs.parse_sources(SOURCES)
+    _run(tmp_path, SERVED, ["sheet"])
+    assert refdocs.verify(listed.sources, tmp_path) == []
+    (tmp_path / "raw" / "sheet.pdf").write_bytes(b"%PDF-tampered")
+    assert "no longer matches" in refdocs.verify(listed.sources, tmp_path)[0]
+    (tmp_path / "raw" / "sheet.pdf").unlink()
+    assert "is missing" in refdocs.verify(listed.sources, tmp_path)[0]
+
+
+def test_the_interval_is_read_from_the_list_and_has_a_floor() -> None:
+    assert refdocs.parse_sources("interval = 5\n" + _block("a", "pdf", [BASE + "a.pdf"])).interval == 5.0
+    assert refdocs.parse_sources(_block("a", "pdf", [BASE + "a.pdf"])).interval == 1.0
+    with pytest.raises(LibError, match="1 second floor"):
+        refdocs.parse_sources("interval = 0.1\n" + _block("a", "pdf", [BASE + "a.pdf"]))

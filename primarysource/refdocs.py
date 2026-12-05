@@ -82,6 +82,8 @@ class Source:
 class SourceList:
     hosts: tuple[str, ...]
     sources: tuple[Source, ...]
+    interval: float = 1.0
+    """Seconds between requests, from `interval = ...` in the list (a slow host can be given more)."""
 
 
 def parse_sources(text: str) -> SourceList:
@@ -143,7 +145,10 @@ def parse_sources(text: str) -> SourceList:
                 cite_url=str(entry.get("cite_url", "")),
             )
         )
-    return SourceList(tuple(sorted(hosts)), tuple(sources))
+    interval = float(data.get("interval", 1.0))
+    if interval < 1.0:
+        raise LibError(f"interval {interval} is under the 1 second floor", "")
+    return SourceList(tuple(sorted(hosts)), tuple(sources), interval)
 
 
 def load_sources(path: Path) -> SourceList:
@@ -292,6 +297,49 @@ def combined_digest(urls: Sequence[str], digests: Sequence[str]) -> str:
     return sha256_bytes("".join(f"{u} {d}\n" for u, d in zip(urls, digests, strict=True)).encode("utf-8"))
 
 
+DROP = "drop"
+_CHALLENGE = re.compile(rb"not a bot|are you human|captcha|checking your browser|attention required", re.IGNORECASE)
+
+
+def looks_like_challenge(body: bytes) -> bool:
+    """A page a site serves in place of a file to decide whether the client is a person."""
+    head = body[:4096].lstrip().lower()
+    return head.startswith((b"<!doctype html", b"<html")) and _CHALLENGE.search(body[:8192]) is not None
+
+
+def drop_name(source: Source) -> str:
+    return f"{source.doc_id}.{source.format}"
+
+
+def dropped(home: Path, sources: Sequence[Source]) -> dict[str, Path]:
+    """Files the user saved by hand into `<home>/drop/` as `<doc_id>.pdf` or `.html`, for a single-file source."""
+    found: dict[str, Path] = {}
+    for source in sources:
+        candidate = home / DROP / drop_name(source)
+        if len(source.urls) == 1 and candidate.is_file():
+            found[source.doc_id] = candidate
+    return found
+
+
+def verify(sources: Sequence[Source], home: Path) -> list[str]:
+    """Problems found rechecking each stored PDF against its pin (and the source list's sha256): empty if none."""
+    pins = _json(home / PINS, {})
+    problems: list[str] = []
+    for source in sources:
+        pin = pins.get(source.doc_id)
+        if pin is None:
+            continue
+        raw = home / "raw" / f"{source.doc_id}.pdf"
+        if source.format == "pdf":
+            if not raw.is_file():
+                problems.append(f"{source.doc_id}: the stored PDF {raw} is missing")
+            elif sha256_bytes(raw.read_bytes()) != pin["sha256"]:
+                problems.append(f"{source.doc_id}: the stored PDF no longer matches its pin")
+        if source.sha256 and pin["sha256"] != source.sha256:
+            problems.append(f"{source.doc_id}: the pin differs from the sha256 in the source list")
+    return problems
+
+
 def select(sources: Sequence[Source], doc_ids: Sequence[str]) -> list[Source]:
     """The documents named, or every one a bare fetch takes (those not marked `manual`)."""
     by_id = {s.doc_id: s for s in sources}
@@ -350,6 +398,11 @@ def fetch_sources(
                 limit = MAX_PDF if source.format == "pdf" else MAX_PAGE
                 bodies = [fetcher.get(url, limit) for url in source.urls]
             if source.format == "pdf" and not bodies[0].startswith(b"%PDF-"):
+                if looks_like_challenge(bodies[0]):
+                    raise LibError(
+                        f"{source.url} answered with a bot check, not the PDF",
+                        f"save it from a browser as {drop_name(source)} in {home / DROP}, then run fetch again",
+                    )
                 raise LibError(f"{source.url} is not a PDF", "the publisher may have moved it; nothing was written")
             digests = [sha256_bytes(b) for b in bodies]
             digest = combined_digest(source.urls, digests)
@@ -435,11 +488,18 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
     fetch.add_argument("--repin", action="store_true", help="accept a document whose sha256 differs from its pin")
     fetch.add_argument("--file", action="append", default=[], metavar="DOC_ID=PATH", help="use a copy you have")
     commands.add_parser("index", help="rebuild the search index from the imported text")
+    commands.add_parser("verify", help="recheck the stored PDFs against their pins and the source list")
     args = parser.parse_args(list(argv))
     try:
         listed = load_sources(sources_file)
         if args.command == "index":
             return fts.main(spec, [])
+        if args.command == "verify":
+            problems = verify(listed.sources, home)
+            for line in problems:
+                print(line)
+            print(f"{len(problems)} problem(s)" if problems else "every stored PDF matches its pin")
+            return 1 if problems else 0
         if args.command == "list":
             for s in listed.sources:
                 kind = f"{s.status}, {s.format}" + (", manual" if s.manual else "")
@@ -452,8 +512,16 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
             if not sep or not doc_id or not path:
                 raise LibError(f"--file expects DOC_ID=PATH, got {item!r}", "")
             files[doc_id] = Path(path)
-        chosen = select(listed.sources, sorted({*args.doc_ids, *files}))
-        fetcher = new_fetcher(listed.hosts, spec.name)
+        for doc_id, path in dropped(home, listed.sources).items():
+            files.setdefault(doc_id, path)  # a file saved by hand into drop/ is used instead of the network
+        if args.doc_ids or args.file:
+            chosen = select(
+                listed.sources, sorted({*args.doc_ids, *(d for d, _ in (i.partition("=")[::2] for i in args.file))})
+            )
+        else:
+            chosen = select(listed.sources, [])
+            chosen += [s for s in listed.sources if s.manual and s.doc_id in files]
+        fetcher = new_fetcher(listed.hosts, spec.name, interval=listed.interval)
 
         def show(outcome: Outcome) -> None:
             print(

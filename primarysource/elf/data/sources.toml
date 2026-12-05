@@ -43,7 +43,7 @@ publisher = "TIS Committee, hosted by the Linux Foundation at refspecs.linuxfoun
 licence = "no licence stated in the document or on the host; fetched for local reading only"
 urls = ["https://refspecs.linuxfoundation.org/elf/elf.pdf"]
 manual = true
-note = "refspecs.linuxfoundation.org answers automated clients with a bot check, so this one is not fetched by `fetch`: save the PDF from a browser and run `primarysource elf fetch elf-tis-1-2 --file elf-tis-1-2=<path>`. The original ELF specification; the gABI above supersedes its generic parts. Kept because most references to 'the ELF spec' name it."
+note = "refspecs.linuxfoundation.org answers automated clients with a bot check, so this one is not fetched by `fetch`: save the PDF from a browser as elf-tis-1-2.pdf into the collection's drop/ folder (`$PRIMARYSOURCE_HOME/elf/drop`); the next `fetch` imports it, or run `primarysource elf fetch elf-tis-1-2 --file elf-tis-1-2=<path>`. The original ELF specification; the gABI above supersedes its generic parts. Kept because most references to 'the ELF spec' name it."
 
 [[source]]
 doc_id = "x86-64-psabi"
