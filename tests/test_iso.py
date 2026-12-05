@@ -271,3 +271,24 @@ def test_the_server_serves_five_prefixed_text_tools(home: Path) -> None:
         "iso_cite",
         "iso_docs",
     ]
+
+
+def test_iso_vectors_build_and_a_hybrid_search_names_its_engine(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("numpy")
+    from ollamafixture import serve
+
+    monkeypatch.setattr(library, "default_home", lambda: home)
+    monkeypatch.delenv("PRIMARYSOURCE_HYBRID", raising=False)
+    plain = library.search("gasket", home=home)
+    assert "engine:" not in plain  # a plain search is unchanged
+    with serve() as fake:
+        monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", fake.url)
+        assert "engine: keyword (hybrid unavailable)" in library.search("gasket", home=home, hybrid=True)
+        assert cli.main(["iso", "vectors", "build", "--model", "fake-embed"]) == 0
+        assert cli.main(["iso", "vectors", "status"]) == 0
+        assert "fake-embed" in capsys.readouterr().out
+        assert "engine: hybrid fake-embed" in library.search("gasket", home=home, hybrid=True)
+        monkeypatch.setenv("PRIMARYSOURCE_HYBRID", "1")
+        assert "engine: hybrid fake-embed" in library.search("gasket", home=home)

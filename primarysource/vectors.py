@@ -387,6 +387,7 @@ def search_collection(
     *,
     ranking: index.Ranking | None,
     limit: int,
+    start: int = 0,
     hybrid: bool | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> tuple[index.SearchResult, str, str]:
@@ -394,7 +395,7 @@ def search_collection(
     the `warning:` footer text. Without hybrid the result is `index.search` and both texts are empty, so a plain
     search is unchanged. With it, vectors vote when they can, and `warning` says why when they could not."""
     if not hybrid_wanted(hybrid, environ):
-        return index.search(conn, query, ranking=ranking, limit=limit), "", ""
+        return index.search(conn, query, ranking=ranking, limit=limit, start=start), "", ""
     from primarysource.ollama import Ollama
 
     mixed = search(
@@ -404,6 +405,7 @@ def search_collection(
         client=Ollama.from_environment(timeout=60),
         ranking=ranking,
         limit=limit,
+        start=start,
     )
     engine = f"hybrid {mixed.model}" if mixed.engine == "hybrid" else "keyword (hybrid unavailable)"
     return mixed.result, engine, (f"searched by keyword only: {mixed.note}" if mixed.note else "")

@@ -154,3 +154,26 @@ def test_the_command_and_the_tool_search(
 
     result = asyncio.run(posix_server.call_tool("posix_search", {"query": "flanges"}))
     assert "posix-2024§functions/frob#tag_99_01_02_01¶1" in str(result)
+
+
+def test_posix_vectors_build_and_a_hybrid_search_names_its_engine(
+    installed: tuple[Path, Edition], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("numpy")
+    from ollamafixture import serve
+
+    home, pinned = installed
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(home))
+    posix_index.build(edition=pinned, home=home)
+    monkeypatch.delenv("PRIMARYSOURCE_HYBRID", raising=False)
+    assert "engine:" not in posix_index.search("gaskets", edition=pinned, home=home)
+    with serve() as fake:
+        monkeypatch.setenv("PRIMARYSOURCE_OLLAMA_URL", fake.url)
+        fallback = posix_index.search("gaskets", edition=pinned, home=home, hybrid=True)
+        assert "engine: keyword (hybrid unavailable)" in fallback
+        assert cli.main(["posix", "vectors", "build", "--model", "fake-embed"]) == 0
+        assert cli.main(["posix", "vectors", "status"]) == 0
+        assert "fake-embed" in capsys.readouterr().out
+        found = posix_index.search("gaskets", edition=pinned, home=home, hybrid=True)
+        assert "engine: hybrid fake-embed" in found
+        assert "posix-2024§functions/frob#tag_99_01_02¶2" in found

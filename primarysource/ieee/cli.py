@@ -18,6 +18,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 
+from primarysource import vectors
 from primarysource.errors import LibError
 from primarysource.ieee import ieee802, importer, posix, posix_index
 
@@ -37,6 +38,15 @@ def _posix_parser() -> argparse.ArgumentParser:
     search.add_argument("query")
     search.add_argument("--limit", type=int, default=8)
     search.add_argument("--start", type=int, default=0)
+    search.add_argument(
+        "--hybrid",
+        action="store_true",
+        default=None,
+        help="rank by BM25 and Ollama vectors together; falls back to BM25 with a warning",
+    )
+    vec = commands.add_parser("vectors", help="optional Ollama embeddings beside the index, for --hybrid search")
+    vec.add_argument("action", choices=("build", "status"))
+    vec.add_argument("--model", default=vectors.MODEL, help="an Ollama embedding model")
     grep = commands.add_parser("grep", help="find blocks containing text")
     grep.add_argument("text")
     grep.add_argument("--volume")
@@ -75,8 +85,12 @@ def posix_main(argv: Sequence[str]) -> int:
             return _run(posix.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "index":
             return _run(f"indexed {posix_index.build()} section(s) into {posix_index.index_path()}")
+        if args.command == "vectors":
+            return _run(
+                vectors.run_command(posix_index.index_path(), args.action, args.model, posix_index.INDEX_COMMAND)
+            )
         if args.command == "search":
-            return _run(posix_index.search(args.query, limit=args.limit, start=args.start))
+            return _run(posix_index.search(args.query, limit=args.limit, start=args.start, hybrid=args.hybrid))
         return _run(posix.grep(args.text, volume=args.volume, limit=args.limit, start=args.start))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)

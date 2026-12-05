@@ -22,7 +22,7 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
-from primarysource import index
+from primarysource import index, vectors
 from primarysource.errors import LibError
 from primarysource.ieee import POSIX
 from primarysource.ieee.catalogue import POSIX_2024, Edition
@@ -139,9 +139,11 @@ def search(
     start: int = 0,
     edition: Edition = POSIX_2024,
     home: Path | None = None,
+    hybrid: bool | None = None,
 ) -> str:
     """The best sections for `query`, best first, `limit` from the 0-based `start`: one `<ref>  <title>` line per
-    hit with a snippet under it. `next: start=<n>` continues. No hits means nothing matched."""
+    hit with a snippet under it. `next: start=<n>` continues. No hits means nothing matched. With `hybrid` (or
+    `$PRIMARYSOURCE_HYBRID`) the Ollama vectors vote too; see `vectors.py`."""
     if not index.query_terms(query) or len(query) > MAX_QUERY:
         raise LibError(
             f"search needs between 1 and {MAX_QUERY} characters with at least one word",
@@ -154,7 +156,9 @@ def search(
     limit = min(limit, MAX_HITS)
     conn = open_index(edition=edition, home=home)
     try:
-        result = index.search(conn, query, ranking=RANKING, limit=limit, start=start)
+        result, engine, note = vectors.search_collection(
+            conn, index_path(edition, home), query, ranking=RANKING, limit=limit, start=start, hybrid=hybrid
+        )
     finally:
         conn.close()
     if not result.hits:
@@ -171,5 +175,7 @@ def search(
         "unit": POSIX.unit,
         "next": next_start(result.next_start),
         "relaxed": "no section holds every query word; these hold some" if result.relaxed else "",
+        "engine": engine,
+        "warning": note,
     }
     return render("\n".join(lines), footer)
