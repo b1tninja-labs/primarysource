@@ -215,3 +215,26 @@ def test_the_mcp_parser_takes_the_new_options() -> None:
     assert args.exclude_collection == ["a", "b"] and args.only_tools == ["x,y"]
     plain = cli._parser().parse_args(["mcp", "--collection", "auto"])
     assert plain.exclude_collection == [] and plain.only_tools == []
+
+
+def test_a_collection_whose_extra_is_missing_is_skipped_and_named_not_a_crash(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    install(home)
+    (home / "usbids").mkdir()
+    (home / "usbids" / "x").write_text("x", encoding="utf-8")
+    _only(monkeypatch, ("iana", "usbids"))
+    real = cli.collection_server
+
+    def server_for(collection: object) -> object:
+        if getattr(collection, "name", "") == "usbids":
+            raise ImportError("No module named 'pypdf'")
+        return real(collection)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(cli, "collection_server", server_for)
+    server = cli.build_server(["auto"])
+    text = str(asyncio.run(server.call_tool("primarysource_collections", {})))
+    assert "served (1): iana" in text and "usbids: cannot start: No module named 'pypdf'" in text
+    with pytest.raises(ImportError):
+        cli.build_server(["usbids"])
