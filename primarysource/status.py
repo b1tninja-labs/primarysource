@@ -128,6 +128,8 @@ INDEXED: dict[str, Probe] = {
     "chm": Probe("primarysource chm index"),
     "fido": Probe("primarysource fido index"),
     "w3c": Probe("primarysource w3c index"),
+    "elf": Probe("primarysource elf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "dwarf": Probe("primarysource dwarf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }
 
 NO_INDEX: dict[str, str] = {

@@ -94,6 +94,10 @@ fido = ["pypdf>=5"]
 # W3C Technical Reports (primarysource/w3c/): the catalogue is W3C's public API, the pages are www.w3.org/TR/.
 # Standard library only, so the extra names the collection.
 w3c = []
+# ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
+# at import; the HTML ones are read with the standard library.
+elf = ["pypdf>=5"]
+dwarf = ["pypdf>=5"]
 
 [project.scripts]
 primarysource = "primarysource.cli:main"
