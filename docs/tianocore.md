@@ -55,5 +55,6 @@ the digests of the tar and the gzip to `<home>/tianocore/<tree>/<commit>/edition
 ## Ids and refs
 
 `<tree>/<path without .md>`, lower-cased, other characters written `-`:
-`tianocore:dsc/3_edk_ii_dsc_file_format/39_pcd_sections§3.9`. The printed section number is in the chapter's
-heading, so `§3.9` resolves by the heading's text.
+`tianocore:dsc/3_edk_ii_dsc_file_format/39_pcd_sections§1.2` (`§1.2` is the document's own ordinal id: `[PcdsFixedAtBuild]`
+section 3.9.2). The printed number is part of the heading's text, so `§3.9` alone is a partial match and is refused
+when it matches several sections; `§3.9.2 [PcdsFixedAtBuild] Section` or `§1.2` names one.

@@ -327,10 +327,11 @@ SPEC = Spec(
         "BREAKING-CHANGES and package notes. Loop: tianocore_search('<words>') -> tianocore_outline('<doc>') -> "
         "tianocore_read('<ref>'). A document id is '<tree>/<path>' (dsc/3_edk_ii_dsc_file_format/39_pcd_sections); "
         "tianocore_docs('dsc') lists one tree. tianocore_status gives each tree's pinned commit, specification "
-        "revision and digest. A section is an id, an anchor, a heading or a unique part of one (§3.9)."
+        "revision and digest. A section is an id (§1.2), an anchor or a heading; "
+        "a printed number alone (§3.9) is a part of a heading and may name several."
     ),
     example_refs=(
-        "tianocore:dsc/3_edk_ii_dsc_file_format/39_pcd_sections§3.9",
-        "tianocore:inf/3_edk_ii_inf_file_format/34_defines_section§3.4",
+        "tianocore:dsc/3_edk_ii_dsc_file_format/39_pcd_sections§1.2",
+        "tianocore:dsc/2_dsc_overview/27_pcd_section_processing§1.1.2",
     ),
 )
