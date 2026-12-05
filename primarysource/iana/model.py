@@ -145,6 +145,8 @@ class RegistryFile:
     updated: str
     registries: tuple[Registry, ...]
     people: dict[str, str] = field(default_factory=dict)
+    curated: str = ""
+    """For a curated file (`curation.py`), the RFCs it was compiled from, comma separated; empty for IANA's XML."""
 
     def registry(self, registry_id: str) -> Registry | None:
         return next((r for r in self.registries if r.id == registry_id), None)

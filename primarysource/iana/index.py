@@ -21,7 +21,7 @@ from pathlib import Path
 
 from primarysource import index
 from primarysource.errors import LibError
-from primarysource.iana import store
+from primarysource.iana import curation, store
 from primarysource.model import Document, Section, Unit
 
 REBUILD = "primarysource iana index"
@@ -42,6 +42,8 @@ def file_digest(name: str, base: Path | None = None) -> str:
     """sha256 of an imported file as it is now. A missing file is the error that names the import command."""
     root = base or store.home()
     target = root / f"{name}.xml"
+    if not target.is_file() and name in curation.names():
+        return curation.load(name)[1]
     if not target.is_file():
         raise LibError(
             f"registry {name!r} is not imported (looked in {root})",
@@ -64,7 +66,7 @@ def _document(name: str, base: Path | None) -> tuple[Document, str]:
 
 def build(base: Path | None = None) -> int:
     """Index every imported file, replacing the old index atomically. Returns the number of records."""
-    names = store.imported(base)
+    names = store.available(base)
     if not names:
         raise LibError(
             "no registry is imported",
