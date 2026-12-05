@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from iana_fixture import HEAD, install
 
+from primarysource.iana import index as iana_index
 from primarysource.iana import reader, xmlsafe
 from primarysource.iana.model import Registry, RegistryFile, from_tree
 
@@ -108,6 +109,7 @@ def test_a_file_whose_records_are_all_hidden_still_offers_them() -> None:
 
 
 def test_lookup_and_search_skip_a_hidden_registry_unless_it_is_named(home: Path) -> None:
+    iana_index.build()
     whole = reader.lookup(NAME, "1", base=home / "iana")
     assert "zork" in whole
     assert "zork-hidden" not in whole

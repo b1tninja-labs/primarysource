@@ -12,6 +12,7 @@ from iana_fixture import NAME, install, widgets
 from primarysource import cli, registry
 from primarysource.errors import LibError
 from primarysource.iana import COLLECTION, reader
+from primarysource.iana import index as iana_index
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +25,7 @@ def _writable(monkeypatch: pytest.MonkeyPatch) -> None:
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
     install(tmp_path)
+    iana_index.build()
     return tmp_path
 
 
@@ -175,6 +177,7 @@ def test_search_with_nothing_imported_names_the_import_command(
 def test_a_file_that_differs_from_its_recorded_sha256_is_flagged(home: Path) -> None:
     path = home / "iana" / f"{NAME}.xml"
     path.write_bytes(path.read_bytes().replace(b"HELLO", b"HELLX"))
+    iana_index.build()
     assert "warning: the file differs from the sha256 recorded" in reader.read(f"{NAME}§{NAME}-1")
     assert "files differ from their recorded sha256" in reader.search("hellx")
 

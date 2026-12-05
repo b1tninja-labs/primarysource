@@ -2,6 +2,7 @@
 
 primarysource iana list
 primarysource iana import <name>... | --all | --stale [--force] [--interval SECONDS]
+primarysource iana index
 primarysource iana read <ref> [--max-tokens N]
 primarysource iana lookup <registry-ref> <value>
 primarysource iana cite <ref>
@@ -16,6 +17,7 @@ from collections.abc import Sequence
 
 from primarysource.errors import LibError
 from primarysource.iana import importer, reader
+from primarysource.iana import index as iana_index
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -30,6 +32,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     imp.add_argument("--force", action="store_true", help="fetch even if the server says nothing changed")
     imp.add_argument("--interval", type=float, default=importer.MIN_INTERVAL, help="seconds between requests (>= 1)")
+    commands.add_parser("index", help="(re)build the search index from the imported files")
     read = commands.add_parser("read", help="read by ref")
     read.add_argument("ref")
     read.add_argument("--max-tokens", type=int, default=2000)
@@ -73,7 +76,12 @@ def main(argv: Sequence[str]) -> int:
             report = importer.import_registries(names, force=args.force, interval=args.interval)
             for o in report.outcomes:
                 print(f"{o.name}: {o.status}, updated {o.updated or '-'}, {o.size:,} bytes, sha256 {o.sha256[:16]}")
+            changed = [o.name for o in report.outcomes if o.status != "unchanged"]
+            if changed:
+                print(f"index: {iana_index.update(changed):,} records indexed")
             return 0
+        if args.command == "index":
+            return _out(f"{iana_index.build():,} records indexed in {iana_index.path()}")
         if args.command == "read":
             return _out(reader.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "cite":
