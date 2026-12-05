@@ -25,7 +25,7 @@ from pathlib import Path
 from primarysource import cursor
 from primarysource.budget import page as budget_page
 from primarysource.errors import LibError
-from primarysource.iana import aliases, catalogue, store
+from primarysource.iana import aliases, catalogue, curation, store
 from primarysource.iana import index as iana_index
 from primarysource.iana.catalogue import BASE, NAME
 from primarysource.iana.model import (
@@ -132,7 +132,7 @@ def _load(target: Target, base: Path | None) -> store.Loaded:
     try:
         return store.load(target.file, base)
     except LibError as exc:
-        known = {e.name for e in catalogue.ENTRIES} | set(store.imported(base))
+        known = {e.name for e in catalogue.ENTRIES} | set(store.available(base))
         if target.alias is None and target.file not in known:
             raise LibError(
                 f"{target.file!r} is neither an imported registry file nor a known alias",
@@ -160,6 +160,11 @@ def _registry(loaded: store.Loaded, target: Target) -> Registry:
 
 
 def _warning(loaded: store.Loaded) -> str:
+    if loaded.file.curated:
+        return (
+            f"curated: true; compiled by hand from {loaded.file.curated}, not published by IANA. "
+            "Each row's refs name its RFC passage; check it there before relying on the value"
+        )
     if loaded.digest_ok is False:
         return "the file differs from the sha256 recorded when it was imported; import it again to trust it"
     if loaded.digest_ok is None:
@@ -167,12 +172,19 @@ def _warning(loaded: store.Loaded) -> str:
     return ""
 
 
+def _source(file: RegistryFile, registry_id: str | None = None) -> str:
+    """Where a file's rows come from: IANA's URL, or for a curated file the RFCs it was compiled from."""
+    if file.curated:
+        return f"curated from {file.curated}; no IANA registry (verified {file.updated})"
+    return _url(file.name, registry_id)
+
+
 def _header(file: RegistryFile, registry: Registry) -> str:
     lines = [f"{registry.title}  [{registry.id}]  (file updated {file.updated or 'unknown'}"]
     if registry.updated and registry.updated != file.updated:
         lines[0] += f", registry updated {registry.updated}"
     lines[0] += ")"
-    lines.append(f"source: {_url(file.name, registry.id)}")
+    lines.append(f"source: {_source(file, registry.id)}")
     for rule in registry.rules:
         lines.append(f"registration procedure: {rule}")
     for span in registry.ranges:
@@ -202,6 +214,11 @@ def _row(record: Record) -> str:
 
 def _cite(file: RegistryFile, registry: Registry | None = None, record: Record | None = None) -> str:
     title = registry.title if registry else file.title
+    if file.curated:
+        out = f'Curated registry "{title}" ({file.name}'
+        out += f"§{registry.id}" if registry else ""
+        out += f", from {file.curated})"
+        return out + (f", value {record.key}" if record is not None else "") + f", verified {file.updated}"
     out = f'IANA, "{title}"'
     if record is not None:
         out += f", value {record.key}"
@@ -221,7 +238,7 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
             for r in file.registries
         )
         result = budget_page(units, cursor.first_unit(target.para, len(units), "registries", ref), max_tokens)
-        body = f"{file.title}  (file updated {file.updated or 'unknown'})\nsource: {_url(file.name)}\n\n"
+        body = f"{file.title}  (file updated {file.updated or 'unknown'})\nsource: {_source(file)}\n\n"
         body += "\n".join(result.units)
         footer = {
             "cite": _cite(file),
@@ -251,7 +268,7 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
     elif target.value is not None:
         body = f"{registry.title}  [{registry.id}]\n\n" + body
     one = records[result.first - 1] if len(result.units) == 1 and (target.para or target.value) else None
-    if one is not None and one.field("template"):
+    if one is not None and one.field("template") and not file.curated:
         body += f"\ntemplate: {_url(file.name)}/{one.field('template')}"
     footer = {
         "cite": _cite(file, registry, one),
@@ -345,7 +362,7 @@ def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, 
     words = text.casefold().split()
     if not words or len(text) > MAX_QUERY:
         raise LibError(f"not a search: {text!r}", f"give 1 to {MAX_QUERY} characters")
-    names = (file,) if file else store.imported(base)
+    names = (file,) if file else store.available(base)
     if not names:
         raise LibError(
             "no registry is imported",
@@ -397,11 +414,20 @@ def listing(base: Path | None = None) -> str:
             else "not imported"
         )
         lines.append(f"{entry.name}  {entry.title}  [{state}]")
-    for name in sorted(present - {e.name for e in catalogue.ENTRIES}):
+    for name in sorted(present - {e.name for e in catalogue.ENTRIES} - set(curation.names())):
         lines.append(f"{name}  (not in the catalogue)  [imported]")
+    shipped = [n for n in curation.names() if n not in present]
+    if shipped:
+        lines.append("")
+        lines.append("curated (compiled from RFCs, no IANA registry; every read says `curated: true`):")
+        for name in shipped:
+            curated = curation.load(name)[0]
+            lines.append(f"{name}  {curated.title}  [curated from {curated.curated}, verified {curated.updated}]")
     lines.append("")
     lines.append("aliases (accepted wherever a ref is; `<alias>#<value>` is a lookup):")
     for alias in aliases.ALIASES.values():
-        state = "imported" if alias.file in present else "not imported"
+        state = (
+            "imported" if alias.file in present else "curated" if alias.file in curation.names() else "not imported"
+        )
         lines.append(f"{alias.name}  ->  {format_ref(alias.file, alias.registry)}  {alias.note}  [{state}]")
     return render("\n".join(lines), {})

@@ -33,8 +33,34 @@ registry is a tool error whose `action:` is the import command. Notes from using
 - Ethertypes are in `ieee-802-numbers` (`Ethertypes`), ARP hardware types in `arp-parameters`, port numbers in
   `service-names-port-numbers`, snoop (not libpcap) datalink types in `snoop-datalink-types`.
 - No TFTP registry is published as XML: `/assignments/tftp-parameters/` answered HTTP 404 on 2026-12-05 and the
-  protocols index lists none. TFTP option codes come from RFC 1782/2347/2348/2349/7440.
-- libpcap link-layer types (LINKTYPE_*) are maintained by tcpdump.org, not IANA, so they are not here.
+  protocols index lists none. The package therefore ships a **curated** `tftp-parameters` (next section): opcodes,
+  error codes and option names compiled from RFC 1350, 2347, 2348, 2349 and 7440.
+- libpcap link-layer types (LINKTYPE_*) are maintained by tcpdump.org, not IANA, and are **not here**: no primary source
+  for them is readable through this project's tools (a search of the RFC corpus found none that lists them), and values are
+  not written from memory. A curated `pcap-linktypes` can be added the day a citable source is importable.
+
+## Curated registries
+
+For a protocol whose values live in RFC text and not in an IANA registry, `primarysource/iana/curated/<name>.json`
+(package data, format in `primarysource/iana/curation.py`) holds a hand-compiled table. The reader serves it like an
+imported registry: the same refs (`tftp-parameters§tftp-options#blksize`), lookups, search, footer and `cite:`. It differs
+in what it admits:
+
+- `source:` reads `curated from RFC1350, RFC2347, ...; no IANA registry (verified <date>)`, and `cite:` reads
+  `Curated registry "<title>" (<file>§<registry>, from <RFCs>), value <v>, verified <date>`, never an iana.org URL.
+- every result carries `warning: curated: true; compiled by hand from ..., not published by IANA`.
+- every record has `refs`, the RFC passage it comes from (`RFC1350§5`, `RFC1350§Appendix I`, or a line range
+  `RFC2347:125-127` for the RFCs whose headings are not numbered, lines as the `rfc` collection counts them). The file's
+  `sources` list the RFCs, and a ref to any other document is refused. A malformed file is a `LibError`, never a partial
+  registry. `verified` is the date the rows were last checked against the RFC text and status.
+- an imported XML file of the same name hides a curated one. `iana_list` has a curated section, and `primarysource iana
+  index` indexes curated files with the imported ones (a search before that is the usual "index does not match" error).
+
+`tftp-parameters` (verified 2026-12-05; none of the five RFCs is obsoleted, 1350 is STD 33 and updated by the other
+2348 and 2349): `tftp-opcodes` (1 to 5 from RFC 1350 section 5, 6 OACK from RFC 2347), `tftp-error-codes` (0 to 7 from RFC 1350
+Appendix I, 8 from RFC 2347) and `tftp-options` (`blksize` RFC 2348, `timeout` and `tsize` RFC 2349, `windowsize`
+RFC 7440 section 3, with the valid range each states). Aliases: `tftp-opcode`, `tftp-error`, `tftp-option`. TFTP modes
+(netascii, octet, mail) are not listed. The tests check the shipped files' structure only.
 
 ## Source, read 2026-11-13
 
@@ -127,6 +153,7 @@ columns were read from the real files on 2026-12-05 (`primarysource/iana/aliases
 | `http-status` | `http-status-codes§http-status-codes-1` | `value` |
 | `http-method` | `http-methods§methods` | `value` (a name: `get`) |
 | `protocol-number` | `protocol-numbers§protocol-numbers-1` | `value`; `udp` finds it by name |
+| `tftp-opcode`, `tftp-error`, `tftp-option` | the curated `tftp-parameters` registries | `value` (an option by name) |
 
 Text still matches a value, else any column, equal to it ignoring case. IANA renumbers registry ids now and then (a
 `dhcpv6-parameters-2` can become another), so a changed id surfaces as "has no registry" with the file's registry
