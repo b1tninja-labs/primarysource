@@ -126,7 +126,7 @@ def test_a_pdf_import_stores_the_clause_outline(tmp_path: Path) -> None:
 
 
 def test_an_unknown_designation_is_refused_and_lists_the_known_ones(tmp_path: Path) -> None:
-    with pytest.raises(LibError, match=r"not in the ieee802 catalogue \(known: 802.1Q-2022, 802.3-2022\)"):
+    with pytest.raises(LibError, match=r"not in the ieee802 catalogue \(known: .*802\.1Q-2022.*802\.3-2022"):
         import_pdf(tmp_path / "x.pdf", "802.99-2030", home=tmp_path)
 
 

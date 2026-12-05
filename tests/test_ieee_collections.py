@@ -133,7 +133,7 @@ def test_a_malformed_catalogue_is_refused() -> None:
 # --- tripwire: no corpus text in the tree -----------------------------------------------------------------------
 
 CODE_LIMIT = 96_000
-DATA_LIMIT = 16_000
+DATA_LIMIT = 32_000
 NOTICE = "IEEE and The Open " + "Group, All Rights Reserved"  # split so this file does not match itself
 
 

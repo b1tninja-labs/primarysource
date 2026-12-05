@@ -71,6 +71,84 @@
           "sha256": null,
           "size": null,
           "get_program": "the standard's page links the GET program; whether this edition is free there was not stated (read 2026-11-12)"
+        },
+        {
+          "id": "802.2-1998",
+          "designations": [
+            "ISO/IEC 8802-2:1998",
+            "IEEE 8802-2-1998",
+            "IEEE Std 802.2"
+          ],
+          "title": "Information technology--Telecommunications and information exchange between systems--Local and metropolitan area networks--Specific requirements--Part 2: Logical link control",
+          "publisher": "IEEE",
+          "edition_date": "1998-05-07",
+          "page_url": "https://standards.ieee.org/ieee/8802-2/2348/",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "LLC (802.2) is published by IEEE as the ISO/IEC adoption 8802-2; a search snippet lists the 1998 edition as the active one. Whether it is free through the GET Program was NOT verified (2026-12-05)."
+        },
+        {
+          "id": "802.1AB-2016",
+          "designations": [
+            "IEEE Std 802.1AB-2016",
+            "IEEE 8802-1AB-2017"
+          ],
+          "title": "IEEE Standard for Local and Metropolitan Area Networks--Station and Media Access Control Connectivity Discovery (LLDP)",
+          "publisher": "IEEE",
+          "edition_date": "2016-03-11",
+          "page_url": "https://standards.ieee.org/ieee/802.1AB/6047/",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the 802.1AB-2016 page carries a GET statement (second-hand summary, read 2026-12-05 from the standards.ieee.org product page); the current ISO/IEC/IEEE 8802-1AB product page (https://standards.ieee.org/ieee/8802-1AB/11355) shows only Purchase and Subscription. Publication date of 802.1AB-2016 not read from the page."
+        },
+        {
+          "id": "802.1X-2020",
+          "designations": [
+            "IEEE Std 802.1X-2020"
+          ],
+          "title": "IEEE Standard for Local and Metropolitan Area Networks--Port-Based Network Access Control",
+          "publisher": "IEEE",
+          "edition_date": "2020-02-28",
+          "page_url": "https://standards.ieee.org/ieee/802.1X/7345",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the page shows a GET button and a Purchase link; whether the PDF is free was not stated (read 2026-12-05 from the standards.ieee.org product page)."
+        },
+        {
+          "id": "802.1AX-2020",
+          "designations": [
+            "IEEE Std 802.1AX-2020"
+          ],
+          "title": "IEEE Standard for Local and Metropolitan Area Networks--Link Aggregation",
+          "publisher": "IEEE",
+          "edition_date": "2020-05-29",
+          "page_url": "https://standards.ieee.org/ieee/802.1AX/6768",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the page shows a GET button; whether the PDF is free was not stated (read 2026-12-05 from the standards.ieee.org product page)."
+        },
+        {
+          "id": "802.11-2024",
+          "designations": [
+            "IEEE Std 802.11-2024"
+          ],
+          "title": "IEEE Standard for Information Technology--Telecommunications and Information Exchange between Systems--Local and Metropolitan Area Networks--Specific Requirements--Part 11: Wireless LAN Medium Access Control (MAC) and Physical Layer (PHY) Specifications",
+          "publisher": "IEEE",
+          "edition_date": "2025-04-28",
+          "page_url": "https://standards.ieee.org/ieee/802.11/10548/",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the page shows a GET button; whether the PDF is free was not stated (read 2026-12-05 from the standards.ieee.org product page)."
         }
       ]
     }
