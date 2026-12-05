@@ -156,3 +156,61 @@ def test_the_catalogue_lists_dated_registries_with_the_layout_url_and_the_terms(
 
 def test_a_response_is_a_plain_value() -> None:
     assert Response(200, {}, b"x").status == 200
+
+
+def test_stale_candidates_are_the_imported_catalogue_registries_in_catalogue_order(tmp_path: Path) -> None:
+    from primarysource.iana.importer import stale_candidates
+
+    assert stale_candidates(tmp_path) == []
+    fake = FakeIana({"dns-parameters": widgets("dns-parameters"), "bgp-parameters": widgets("bgp-parameters")})
+    import_registries(["bgp-parameters", "dns-parameters"], base=tmp_path, transport=fake, sleep=lambda _: None)
+    (tmp_path / "not-in-catalogue.xml").write_bytes(b"x")
+    assert stale_candidates(tmp_path) == [
+        n for n in importer.catalogue_names() if n in ("dns-parameters", "bgp-parameters")
+    ]
+
+
+def test_stale_cli_refetches_only_imported_files_and_the_server_decides_what_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource.iana import cli, importer
+
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
+    fake = FakeIana({"dns-parameters": widgets("dns-parameters"), "bgp-parameters": widgets("bgp-parameters")})
+    import_registries(["dns-parameters"], transport=fake, sleep=lambda _: None)
+    real = importer.import_registries
+    monkeypatch.setattr(
+        importer, "import_registries", lambda names, **kw: real(names, transport=fake, sleep=lambda _: None, **kw)
+    )
+    fake.requests.clear()
+    assert cli.main(["import", "--stale"]) == 0
+    assert [u.rsplit("/", 1)[-1] for u, _ in fake.requests] == ["dns-parameters.xml"]
+    assert "If-Modified-Since" in fake.requests[0][1]
+    assert "dns-parameters: unchanged" in capsys.readouterr().out
+    fake.last_modified = "Wed, 04 Feb 2031 00:00:00 GMT"
+    assert cli.main(["import", "--stale"]) == 0
+    assert "dns-parameters: identical" in capsys.readouterr().out
+    assert not (tmp_path / "iana" / "bgp-parameters.xml").exists()
+
+
+def test_stale_with_nothing_imported_says_what_to_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource.iana import cli
+
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
+    assert cli.main(["import", "--stale"]) == 1
+    assert "primarysource iana import" in capsys.readouterr().err
+
+
+def test_the_listing_shows_updated_and_fetched_dates_of_an_imported_file(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from primarysource.iana import reader
+
+    fake = FakeIana({"dns-parameters": widgets("dns-parameters")})
+    import_registries(
+        ["dns-parameters"], base=tmp_path, transport=fake, now=lambda: datetime(2031, 2, 4, 5, 6, 7, tzinfo=UTC)
+    )
+    line = next(x for x in reader.listing(tmp_path).splitlines() if x.startswith("dns-parameters  "))
+    assert "updated 2031-02-03, fetched 2031-02-04," in line

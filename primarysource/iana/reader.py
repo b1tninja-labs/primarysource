@@ -315,8 +315,11 @@ def listing(base: Path | None = None) -> str:
     lines = []
     for entry in catalogue.ENTRIES:
         recorded = manifest.get(entry.name, {})
+        updated = recorded.get("updated") or "?"
+        fetched = str(recorded.get("fetched") or "?")[:10]
+        digest = str(recorded.get("sha256", ""))[:12]
         state = (
-            f"imported, updated {recorded.get('updated') or '?'}, sha256 {str(recorded.get('sha256', ''))[:12]}"
+            f"imported, updated {updated}, fetched {fetched}, sha256 {digest}"
             if entry.name in present
             else "not imported"
         )

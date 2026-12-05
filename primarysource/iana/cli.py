@@ -1,7 +1,7 @@
 """`primarysource iana ...`: the collection's own commands.
 
 primarysource iana list
-primarysource iana import <name>... | --all [--force] [--interval SECONDS]
+primarysource iana import <name>... | --all | --stale [--force] [--interval SECONDS]
 primarysource iana read <ref> [--max-tokens N]
 primarysource iana lookup <registry-ref> <value>
 primarysource iana cite <ref>
@@ -25,6 +25,9 @@ def _parser() -> argparse.ArgumentParser:
     imp = commands.add_parser("import", help="fetch registry XML from iana.org (at most 1 request per second)")
     imp.add_argument("names", nargs="*", help="registry file names, e.g. dns-parameters")
     imp.add_argument("--all", action="store_true", help="every registry in the catalogue")
+    imp.add_argument(
+        "--stale", action="store_true", help="only the registries already imported; unchanged ones cost a 304"
+    )
     imp.add_argument("--force", action="store_true", help="fetch even if the server says nothing changed")
     imp.add_argument("--interval", type=float, default=importer.MIN_INTERVAL, help="seconds between requests (>= 1)")
     read = commands.add_parser("read", help="read by ref")
@@ -57,7 +60,16 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "list":
             return _out(reader.listing())
         if args.command == "import":
-            names = importer.catalogue_names() if args.all else args.names
+            if args.stale:
+                names = importer.stale_candidates()
+                if not names:
+                    raise LibError(
+                        "no catalogue registry is imported, so nothing can be stale",
+                        "",
+                        "primarysource iana import <name>",
+                    )
+            else:
+                names = importer.catalogue_names() if args.all else args.names
             report = importer.import_registries(names, force=args.force, interval=args.interval)
             for o in report.outcomes:
                 print(f"{o.name}: {o.status}, updated {o.updated or '-'}, {o.size:,} bytes, sha256 {o.sha256[:16]}")

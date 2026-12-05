@@ -115,6 +115,29 @@ A real import of four registries (names and counts are IANA's, not in the tree):
 | `bgp-parameters` | 2026-09-09 | 42 | 313 | 62,175 |
 | `stun-parameters` | 2024-12-20 | 7 | 143 | 25,151 |
 
+Imported 2026-12-05 (catalogue entries not in the table above; every URL answered HTTP 200):
+
+| File | `updated` | Registries | Records | Bytes |
+|---|---|---|---|---|
+| `dnskey-flags` | 2026-07-20 | 2 | 6 | 1,890 |
+| `ds-rr-types` | 2026-01-13 | 2 | 11 | 4,924 |
+| `dnssec-nsec3-parameters` | 2021-12-03 | 4 | 7 | 1,976 |
+| `bgp-extended-communities` | 2026-11-25 | 34 | 281 | 63,396 |
+| `bgp-well-known-communities` | 2026-09-22 | 2 | 21 | 4,993 |
+| `bgp-tunnel-encapsulation` | 2026-11-16 | 12 | 135 | 31,403 |
+| `bgp-ls-parameters` | 2026-11-13 | 11 | 226 | 45,412 |
+| `rpki` | 2026-11-18 | 8 | 54 | 13,485 |
+| `pkix-parameters` | 2023-10-16 | 4 | 13 | 3,928 |
+| `ikev2-parameters` | 2026-11-13 | 31 | 448 | 93,991 |
+| `ipfix` | 2026-12-01 | 31 | 774 | 465,692 |
+| `ppp-numbers` | 2026-04-24 | 33 | 378 | 70,271 |
+| `radius-types` | 2026-10-09 | 31 | 573 | 106,292 |
+| `syslog-parameters` | 2016-04-26 | 10 | 117 | 19,811 |
+
+`primarysource iana import --stale` re-asks the server about only the catalogue registries already imported
+(conditional requests, so an unchanged file costs a 304); `primarysource iana list` shows each imported file's
+`updated` and fetched dates.
+
 ## Not done
 
 - No full-text index: search scans parsed rows in memory (one file parsed once per mtime), which is enough at this size.
