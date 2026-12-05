@@ -268,3 +268,71 @@ def test_the_collection_grammar_is_the_real_parser() -> None:
     assert grammar.parse(grammar.format(ref)) == ref
     with pytest.raises(LibError):
         grammar.parse("static-ct-api#x")
+
+
+# --- the search index ------------------------------------------------------------------------------------------
+
+
+def test_the_index_is_a_core_index_with_a_document_per_spec_and_a_section_per_heading(home: Path) -> None:
+    from primarysource import index as core_index
+    from primarysource.c2sp import index as c2sp_index
+
+    conn = core_index.open_read(c2sp_index.path(home), rebuild_command="x")
+    try:
+        docs = [r[0] for r in conn.execute("SELECT doc_id FROM documents ORDER BY doc_id")]
+        assert docs == ["0123456/invented-log", "0123456/invented-note"]
+        ids = [
+            r[0] for r in conn.execute("SELECT section_id FROM sections WHERE doc_id = ? ORDER BY ord", (docs[0],))
+        ]
+        assert ids[:3] == ["The Invented Log", "log-entries", "entry-format-details"] and "log-entries-1" in ids
+        assert core_index.read_meta(conn)[f"sha256:{docs[1]}"] == sha(DOCS["invented-note"].encode())
+        assert conn.execute("SELECT count(*) FROM sections_fts WHERE sections_fts MATCH 'gasket'").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+def test_search_without_an_index_names_the_index_command(tmp_path: Path) -> None:
+    bare = install(tmp_path / "c2sp", index=False)
+    with pytest.raises(LibError) as caught:
+        library.search("gasket", home=bare)
+    assert caught.value.action == "primarysource c2sp index"
+
+
+def test_a_changed_or_newly_imported_file_makes_the_index_stale_until_it_is_rebuilt(tmp_path: Path) -> None:
+    from primarysource.c2sp import index as c2sp_index
+
+    bare = install(tmp_path / "c2sp", index=False)
+    c2sp_index.build(bare)
+    assert "invented-log" in library.search("gasket", home=bare)
+    changed = {**DOCS, "invented-note": DOCS["invented-note"].replace("signatures", "cosigners")}
+    import_specs(bare, cat=catalogue(changed), transport=transport(changed))  # same commit: file and record replaced
+    with pytest.raises(LibError) as caught:
+        library.search("gasket", home=bare)
+    assert caught.value.action == "primarysource c2sp index"
+    c2sp_index.build(bare)
+    assert "cosigners" in library.search("cosigners", home=bare)
+    assert library.search("gasket", home=bare).startswith("invented-log@0123456")
+
+
+def test_the_import_command_builds_the_index_and_the_index_command_rebuilds_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        "primarysource.c2sp.importer.import_specs",
+        lambda home, only=(), **_: import_specs(home, only, cat=catalogue(), transport=transport()),
+    )
+    assert cli.main(["c2sp", "index"]) == 1
+    assert "primarysource c2sp import" in capsys.readouterr().err
+    assert cli.main(["c2sp", "import"]) == 0
+    assert "sections indexed" in capsys.readouterr().out
+    assert "invented-log@0123456§log-entries¶1" in library.search("gasket", home=tmp_path / "c2sp")
+    assert cli.main(["c2sp", "index"]) == 0
+    assert "sections indexed in" in capsys.readouterr().out
+
+
+def test_a_heading_match_outranks_a_body_match_and_the_block_shown_is_the_best_one(home: Path) -> None:
+    hits = library.search("format", home=home).splitlines()
+    assert hits[0].startswith("invented-note@0123456§Format¶1")
+    best = library.search("origin line", home=home)
+    assert best.startswith("invented-log@0123456§log-entries¶2: Second entry paragraph")

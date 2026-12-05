@@ -2,7 +2,7 @@
 
 ```
 pip install "primarysource[c2sp]"                 # the standard library only; add ,mcp to serve it
-primarysource c2sp import                         # 31 specifications, one request per second
+primarysource c2sp import                         # 31 specifications, one request per second; builds the index
 primarysource c2sp read "static-ct-api@09f3e51§Log Entries"
 primarysource mcp --collection c2sp               # tools c2sp_read, c2sp_search, c2sp_outline, c2sp_cite, c2sp_docs
 ```
@@ -55,14 +55,25 @@ later extraction can be checked against it.
 | Tool | What it does |
 |---|---|
 | `c2sp_read(ref, start, max_tokens)` | the text of a ref, cut at block boundaries; `next: start=N` continues |
-| `c2sp_search(query, doc, limit, start)` | blocks containing every word (else at least half, flagged `relaxed:`); `<ref>¶n: <snippet>` |
+| `c2sp_search(query, doc, limit, start)` | sections matching every word (else any, flagged `relaxed:`), best first; `<ref>¶n: <snippet>` |
 | `c2sp_outline(doc)` | headings, indented, each with its ref and block count |
 | `c2sp_cite(ref)` | `cite:`, `unit: block` and `span:` lines |
 | `c2sp_docs()` | the catalogue and what is imported |
 
-`primarysource c2sp import | docs | outline | read | search | cite` are the same operations. Results are text with the
-fixed footer (`cite`, `unit`, `span`, `next`, `relaxed`, `warning`). Search is a plain scan with term-frequency
-scoring (no index yet: the core's `cl.index_fts5` is not built); it is fast enough for 2,829 top-level blocks.
+`primarysource c2sp import | index | docs | outline | read | search | cite` are the same operations. Results are text with the
+fixed footer (`cite`, `unit`, `span`, `next`, `relaxed`, `warning`). Search reads the core FTS5 index (section 3a).
+
+### 3a. The search index
+
+`$PRIMARYSOURCE_HOME/c2sp/index.sqlite` is a core index (`primarysource.index`): one document per installed
+specification (id `<commit7>/<spec id>`) and one section per heading that has blocks of its own (the blocks before
+its first subsection, which is searched under its own heading). A heading match weighs four times a body match, BM25
+with Porter stemming. `primarysource c2sp import` rebuilds it after installing; `primarysource c2sp index` rebuilds
+it from what is installed. The `meta` table holds the sha256 each document was indexed from, and a search compares
+it with the file on disk: a changed, newly imported or never indexed file is a `LibError` whose `action:` is
+`primarysource c2sp index`, and so is a missing index. A hit line is still `<ref>¶n: <snippet>`, `n` being the block
+of that section that holds most of the query words; `next: start=N` and `relaxed:` are unchanged. Without `doc`,
+the newest import is searched; `doc` may carry `@commit` to search an older one.
 
 ## 4. The reader and what it distrusts
 
@@ -81,5 +92,5 @@ case-insensitively.
 
 ## 6. Open
 
-See the roadmap rows `c2sp.*` in the coordinator's report: tag-per-spec pins, the core FTS5 index, an
+See the roadmap rows `c2sp.*` in the coordinator's report: tag-per-spec pins, an
 `https://c2sp.org/<spec>@<version>` URL in `cite:` once a tag is pinned, and `Section.anchor` from the core model.

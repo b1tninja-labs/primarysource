@@ -1,6 +1,7 @@
 """`primarysource c2sp ...`: the collection's own commands.
 
 primarysource c2sp import [--only ID ...]
+primarysource c2sp index
 primarysource c2sp docs
 primarysource c2sp outline <doc>
 primarysource c2sp read <ref> [--max-tokens N]
@@ -15,6 +16,7 @@ import sys
 from collections.abc import Sequence
 
 from primarysource.c2sp import importer, library
+from primarysource.c2sp import index as c2sp_index
 from primarysource.errors import LibError
 
 
@@ -23,6 +25,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     imp = commands.add_parser("import", help="fetch and verify the pinned specifications (one request per second)")
     imp.add_argument("--only", action="append", default=[], metavar="ID", help="import only this specification")
+    commands.add_parser("index", help="(re)build the search index from the imported files")
     commands.add_parser("docs", help="the catalogue and what is imported")
     commands.add_parser("outline", help="a specification's headings with refs").add_argument("doc")
     read = commands.add_parser("read", help="read by ref")
@@ -47,7 +50,10 @@ def main(argv: Sequence[str]) -> int:
     try:
         if args.command == "import":
             result = importer.import_specs(library.default_home(), args.only)
-            return _out(f"imported {len(result.files)} specifications at {result.commit[:7]} into {result.directory}")
+            print(f"imported {len(result.files)} specifications at {result.commit[:7]} into {result.directory}")
+            return _out(f"index: {c2sp_index.build(library.default_home()):,} sections indexed")
+        if args.command == "index":
+            return _out(f"{c2sp_index.build():,} sections indexed in {c2sp_index.path()}")
         if args.command == "docs":
             return _out(library.docs())
         if args.command == "outline":

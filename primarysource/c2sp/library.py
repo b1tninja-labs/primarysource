@@ -23,13 +23,13 @@ from primarysource.errors import LibError
 from primarysource.home import collection_home
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
-from primarysource.render import render
+from primarysource.render import next_start, render
 
 PREFIX = "c2sp:"
 IMPORT = "primarysource c2sp import"
 _COMMIT_PREFIX = re.compile(r"[0-9a-f]{7,40}")
 _UNSAFE_IN_REF = re.compile(r"[:#¶§]")
-_HEADING_LINE = re.compile(r"#{1,6}(?: |$)")
+HEADING_LINE = re.compile(r"#{1,6}(?: |$)")
 _TERM = re.compile(r"\w+", re.UNICODE)
 MAX_QUERY_TERMS = 16
 
@@ -227,6 +227,19 @@ def _snippet(text: str, terms: list[str]) -> str:
     return ("..." if begin else "") + flat[begin : begin + 160] + ("..." if begin + 160 < len(flat) else "")
 
 
+def _pick_block(blocks: list[str], terms: list[str]) -> int:
+    """The 1-based number of the block holding most of the query words (the first on a tie, and the first of all
+    when the match was in the heading or by stem)."""
+    best, best_key = 1, (0, 0)
+    for number, block in enumerate(blocks, start=1):
+        words = _TERM.findall(block.casefold())
+        counts = [words.count(t) for t in terms]
+        key = (sum(1 for c in counts if c), sum(counts))
+        if key > best_key:
+            best, best_key = number, key
+    return best
+
+
 def search(
     query: str,
     doc: str | None = None,
@@ -234,46 +247,54 @@ def search(
     start: int = 0,
     home: Path | None = None,
 ) -> str:
-    """Blocks containing every query word (else at least half of them, flagged `relaxed`), best first: one line
-    per hit, `<ref>¶n: <snippet>`. Ranked by term frequency with a bonus for a match in the heading."""
+    """Sections matching the query on the core FTS5 index (every word, else any, flagged `relaxed`), best first: one
+    line per hit, `<ref>¶n: <snippet>`, where `n` is the section's own block that holds most of the words. A heading
+    match weighs four times a body match. The index is built by `primarysource c2sp import` or `c2sp index`; one
+    that does not match the files as they are is a `LibError` naming that command."""
+    from primarysource import index as core
+    from primarysource.c2sp import index as c2sp_index
+
     terms = _terms(query)
     home = home or default_home()
     available = installs(home)
     if not available:
         raise LibError("no C2SP specifications are imported", "c2sp_docs lists the catalogue", IMPORT)
-    ids: list[str] = []
     if doc:
-        ids = [doc]
+        loaded = load(doc, home)
+        targets = [(loaded.commit, loaded.id)]
+        scope: dict[str, str] = {"doc_id": c2sp_index.doc_key(loaded.commit, loaded.id)}
     else:
-        record_files = available[0][1].get("files")
-        ids = sorted(record_files) if isinstance(record_files, dict) else []
-    scored: list[tuple[float, int, str, str]] = []
-    relaxed = False
-    for need_all in (True, False):
-        for order, token in enumerate(ids):
-            loaded = load(token, home)
-            for heading in loaded.document.headings:
-                title = heading.title.casefold()
-                for index, block in enumerate(heading.units, start=1):
-                    if _HEADING_LINE.match(block):
-                        break  # what follows belongs to a subsection, which is searched under its own heading
-                    words = _TERM.findall(block.casefold())
-                    hits = [words.count(t) for t in terms]
-                    present = sum(1 for h in hits if h)
-                    if present == 0 or (need_all and present < len(terms)) or present * 2 < len(terms):
-                        continue
-                    score = sum(hits) + 3 * present + sum(2 for t in terms if t in title)
-                    ref = f"{section_ref(loaded, heading)}¶{index}"
-                    scored.append((-score, order, ref, _snippet(block, terms)))
-        if scored:
-            relaxed = not need_all
-            break
-    if not scored:
+        commit, record = available[0]
+        files = record.get("files")
+        targets = [(commit, spec) for spec in sorted(files)] if isinstance(files, dict) else []
+        scope = {"doc_prefix": f"{commit[:7]}/"}
+    conn = core.open_read(c2sp_index.path(home), rebuild_command=c2sp_index.REBUILD)
+    try:
+        c2sp_index.check(conn, home, targets)
+        result = core.search(
+            conn,
+            " ".join(terms),
+            ranking=core.Ranking(doc_title=0.5, title=4.0, body=1.0),
+            limit=limit,
+            start=start,
+            **scope,
+        )
+        lines = []
+        for hit in result.hits:
+            row = conn.execute(
+                "SELECT body FROM sections WHERE doc_id = ? AND section_id = ? ORDER BY ord LIMIT 1",
+                (hit.doc_id, hit.section_id),
+            ).fetchone()
+            blocks = (row[0] if row else "").split(c2sp_index.SEPARATOR)
+            number = _pick_block(blocks, terms)
+            short, _, spec = hit.doc_id.partition("/")
+            lines.append(f"{spec}@{short}§{hit.section_id}¶{number}: {_snippet(blocks[number - 1], terms)}")
+    finally:
+        conn.close()
+    if not lines:
         return render("no matches", {})
-    scored.sort()
-    shown, nxt = cursor.window(scored, start, limit)
-    body = "\n".join(f"{ref}: {snip}" for _, _, ref, snip in shown)
-    return render(body, {"next": nxt, "relaxed": "only some query words matched" if relaxed else ""})
+    relaxed = "only some query words matched" if result.relaxed else ""
+    return render("\n".join(lines), {"next": next_start(result.next_start), "relaxed": relaxed})
 
 
 def cite(ref_text: str, home: Path | None = None) -> str:
