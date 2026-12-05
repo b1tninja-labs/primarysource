@@ -183,6 +183,11 @@ def test_the_tracked_catalogue_is_well_formed_and_pins_the_revision_it_read() ->
         catalogue.tracked("draft-nobody-nothing")
 
 
+def test_the_capture_format_drafts_are_tracked_for_pcapkit() -> None:
+    for name in ("draft-ietf-opsawg-pcap", "draft-ietf-opsawg-pcapng", "draft-ietf-opsawg-pcaplinktype"):
+        assert list(catalogue.tracked(name).consumers) == ["pcapkit"]
+
+
 def test_a_malformed_catalogue_is_a_packaging_bug_and_raises() -> None:
     good = json.dumps(
         {
