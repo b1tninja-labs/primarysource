@@ -121,7 +121,7 @@ def test_an_unreadable_index_says_how_to_recover_and_the_named_flag_exists(
     code, _out, err = run(capsys, "search", "anything")
     assert code == 2
     lines = err.splitlines()
-    assert "is unusable" in lines[0]
+    assert "not a readable index" in lines[0]
     assert lines[-1] == "action: primarysource cve sync --full"
     # the flag the hint names is one the parser has, and the recovery the hint describes works
     index.unlink()
