@@ -23,7 +23,10 @@ INSTRUCTIONS = (
     "at iana.org/assignments, which is CC0. Registry values are authoritative data: use iana_lookup for 'what is "
     "DHCP option 53' and iana_search to find a registry. Refs: 'dns-parameters' (the file's registries), "
     "'dns-parameters§dns-parameters-4' (one registry), 'bgp-parameters§bgp-parameters-2#3' (the record with value "
-    "3), '...¶4' (the 4th record). Each row carries its RFC citations (RFC4271§4.3 reads in the rfc collection). "
+    "3), '...¶4' (the 4th record). Aliases name a registry by its subject, so no file or registry id is needed: "
+    "iana_lookup('dhcp-option', '93'), 'port' 443 (tcp and udp rows), 'ethertype' 0x86dd, 'dns-rr-type' AAAA, "
+    "'http-status', 'http-method', 'protocol-number', 'pxe-arch', 'dhcpv6-option'; iana_list shows them. "
+    "Each row carries its RFC citations (RFC4271§4.3 reads in the rfc collection). "
     "The cite: footer line is the citation. If a registry is not imported the error says how."
 )
 
@@ -34,7 +37,8 @@ def iana_read(ref: str, max_tokens: int = 2000) -> str:
 
     ref: 'dns-parameters' (list its registries) | 'dns-parameters§dns-parameters-4' (a registry: procedure,
       notes, then records) | 'bgp-parameters§bgp-parameters-2#3' (records whose value is 3) |
-      'bgp-parameters§bgp-parameters-2¶4' (from the 4th record). 'dns-parameters#dns-parameters-4' also works."""
+      'bgp-parameters§bgp-parameters-2¶4' (from the 4th record). 'dns-parameters#dns-parameters-4' also works.
+      An alias reads its registry: 'dhcp-option', 'dhcp-option#93' (see iana_list for the aliases)."""
     return reader.read(ref, max_tokens=max_tokens)
 
 
@@ -42,7 +46,10 @@ def iana_lookup(registry: str, value: str) -> str:
     """The record(s) with a value in a registry, e.g. registry 'bootp-dhcp-parameters§message-type-53', value '5'.
     registry may be just a file name ('dns-parameters') to try every registry in it. A number matches a record whose
     value is that number or a range containing it (decimal or 0x hex); text matches a value or a column exactly,
-    ignoring case ('A' finds RR type A)."""
+    ignoring case ('A' finds RR type A). registry may also be an alias: 'dhcp-option', 'dhcpv6-option', 'pxe-arch',
+    'ethertype' (decimal or hex), 'port' (every transport), 'dns-rr-type', 'http-status', 'http-method',
+    'protocol-number'. A whole-file lookup puts the record with that value first and leaves out Unassigned and
+    Reserved ranges unless nothing else matched."""
     return reader.lookup(registry, value)
 
 
@@ -54,7 +61,8 @@ def iana_search(text: str, file: str | None = None, limit: int = 20, start: int 
 
 
 def iana_list() -> str:
-    """The catalogue of registries this collection knows, each marked imported or not, with its updated date."""
+    """The catalogue of registries this collection knows, each marked imported or not, with its updated date, then the
+    aliases (what each stands for)."""
     return reader.listing()
 
 

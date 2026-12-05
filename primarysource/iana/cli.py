@@ -3,7 +3,7 @@
 primarysource iana list
 primarysource iana import <name>... | --all [--force] [--interval SECONDS]
 primarysource iana read <ref> [--max-tokens N]
-primarysource iana lookup <registry-ref> <value>
+primarysource iana lookup <registry-ref | alias> <value>    e.g. dhcp-option 93, port 443
 primarysource iana search <text> [--file NAME] [--limit N] [--start N]
 """
 
@@ -30,7 +30,7 @@ def _parser() -> argparse.ArgumentParser:
     read.add_argument("ref")
     read.add_argument("--max-tokens", type=int, default=2000)
     look = commands.add_parser("lookup", help="the record(s) with a value")
-    look.add_argument("registry")
+    look.add_argument("registry", help="a registry ref, or an alias such as dhcp-option, port, ethertype")
     look.add_argument("value")
     find = commands.add_parser("search", help="find records containing every word")
     find.add_argument("text")

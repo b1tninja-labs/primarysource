@@ -7,6 +7,7 @@ build) imports the XML.
 
     primarysource iana import dns-parameters bootp-dhcp-parameters     # or --all for the catalogue
     primarysource iana lookup "bootp-dhcp-parameters§message-type-53" 5
+    primarysource iana lookup dhcp-option 93                            # an alias: no file or registry id needed
     primarysource iana read "bgp-parameters§bgp-parameters-2#14"
     primarysource iana search stun software
     primarysource mcp --collection iana                                 # tools iana_read, iana_lookup, iana_search, iana_list
@@ -84,6 +85,39 @@ Grammar, on the core's `RefGrammar`: `<file>[§<registry-id>][#<value>][¶<n>]`,
 A result's `cite:` footer reads `IANA, "<title>", value <v>, <iana.org URL>#<registry-id>, file updated <date>`. Each
 row lists its citations as `refs: RFC4271, Section 4.3`; the `rfc` collection reads `RFC4271§4.3`. Inline citations in notes
 appear as `[RFC9108]`.
+
+## Aliases
+
+An alias names a registry by what it holds, so a caller need not know IANA's file and registry ids. It is accepted
+wherever a ref is (`iana_lookup`, `iana_read`, the CLI), takes `#<value>` and `¶<n>` like a registry does
+(`dhcp-option#93`), and refuses `§` because it already names its registry. `iana_list` ends with the table below, each
+marked imported or not. An unknown name that is not a file either gets an error whose hint lists the aliases. Ids and
+columns were read from the real files on 2026-12-05 (`primarysource/iana/aliases.py`).
+
+| Alias | Stands for | Number matched in |
+|---|---|---|
+| `dhcp-option` | `bootp-dhcp-parameters§options` | `value` |
+| `pxe-arch` | `dhcpv6-parameters§processor-architecture` | `value` (`0x00 0x07` reads as 7) |
+| `dhcpv6-option` | `dhcpv6-parameters§dhcpv6-parameters-2` | `value` |
+| `ethertype` | `ieee-802-numbers§ieee-802-numbers-1` | `type_decimal`, and `type_hex` (bare hex digits) |
+| `port` | `service-names-port-numbers` | `number`; every transport's row (tcp, udp, sctp, ...) comes back |
+| `dns-rr-type` | `dns-parameters§dns-parameters-4` | `value`; `AAAA` finds it by mnemonic |
+| `http-status` | `http-status-codes§http-status-codes-1` | `value` |
+| `http-method` | `http-methods§methods` | `value` (a name: `get`) |
+| `protocol-number` | `protocol-numbers§protocol-numbers-1` | `value`; `udp` finds it by name |
+
+Text still matches a value, else any column, equal to it ignoring case. IANA renumbers registry ids now and then (a
+`dhcpv6-parameters-2` can become another), so a changed id surfaces as "has no registry" with the file's registry
+list; fix the table, not the caller.
+
+## Whole-file lookups
+
+`iana_lookup` with a file name (`bootp-dhcp-parameters`) tries every registry in it, and most of them hold a catch-all
+`Unassigned` range. So the result is ranked: rows whose own value is the one asked for come first, then other ranges
+that contain it, and a row whose whole description (or name) is `Unassigned` or `Reserved` and that only contains the
+value as a range is left out, with a `note:` line that counts them. If only such ranges match, they are shown under a
+note that says no assigned record has the value. A row that is itself the value (`0`, `Reserved`) is kept. A lookup in
+one registry (or an alias) is not filtered.
 
 ## Measured, 2026-11-13
 
