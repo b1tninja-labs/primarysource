@@ -211,6 +211,17 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
     return render(body, footer)
 
 
+def cite(ref: str, base: Path | None = None) -> str:
+    """The citation of a ref: the `cite:` line, the sha256 prefix of the text a read of it returns (`span:`) and the
+    ref to cite it by. The first page is cited; a long registry is cited by narrowing the ref (`#value`, `¶n`)."""
+    text = read(ref, max_tokens=2000, base=base)
+    body, _, footer = text.rpartition("\n\n")
+    keep = [ln for ln in footer.splitlines() if ln.split(":", 1)[0] in ("cite", "span", "warning")]
+    if not any(ln.startswith("span:") for ln in keep):
+        keep.append(f"span: {span_hash(body)}")
+    return render(f"ref: {ref}", {k: v for k, _, v in (ln.partition(": ") for ln in keep)})
+
+
 def _depth(file: RegistryFile, registry: Registry) -> int:
     depth = 0
     parent = registry.parent

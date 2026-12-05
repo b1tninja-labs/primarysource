@@ -25,6 +25,7 @@ _RFC = re.compile(r"(rfc|bcp|std)(\d+)")
 _NUMBER = r"(?:0[xX][0-9A-Fa-f]+|\d+)"
 _RANGE = re.compile(rf"\s*({_NUMBER})(?:\s*-\s*({_NUMBER}))?\s*")
 _SPACE = re.compile(r"\s+")
+_BYTES = re.compile(r"\s*(?:0[xX][0-9A-Fa-f]{2}\s+)+0[xX][0-9A-Fa-f]{2}\s*")
 
 
 def _local(element: ET.Element) -> str:
@@ -298,6 +299,10 @@ def _int(text: str) -> int:
 
 def numeric_range(text: str) -> tuple[int, int] | None:
     """`6-255` -> (6, 255); `0x0010` -> (16, 16); anything else (a name, `*`, `1.2`) -> None."""
+    if _BYTES.fullmatch(text):
+        # `0x00 0x07`: big-endian bytes of one number (DHCPv6 Processor Architecture Types, 2 bytes)
+        number = int("".join(part[2:] for part in text.split()), 16)
+        return (number, number)
     match = _RANGE.fullmatch(text)
     if match is None:
         return None

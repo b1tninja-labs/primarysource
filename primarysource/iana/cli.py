@@ -4,6 +4,7 @@ primarysource iana list
 primarysource iana import <name>... | --all [--force] [--interval SECONDS]
 primarysource iana read <ref> [--max-tokens N]
 primarysource iana lookup <registry-ref> <value>
+primarysource iana cite <ref>
 primarysource iana search <text> [--file NAME] [--limit N] [--start N]
 """
 
@@ -29,6 +30,8 @@ def _parser() -> argparse.ArgumentParser:
     read = commands.add_parser("read", help="read by ref")
     read.add_argument("ref")
     read.add_argument("--max-tokens", type=int, default=2000)
+    cite = commands.add_parser("cite", help="the citation and text hash for a ref")
+    cite.add_argument("ref")
     look = commands.add_parser("lookup", help="the record(s) with a value")
     look.add_argument("registry")
     look.add_argument("value")
@@ -61,6 +64,8 @@ def main(argv: Sequence[str]) -> int:
             return 0
         if args.command == "read":
             return _out(reader.read(args.ref, max_tokens=args.max_tokens))
+        if args.command == "cite":
+            return _out(reader.cite(args.ref))
         if args.command == "lookup":
             return _out(reader.lookup(args.registry, args.value))
         return _out(reader.search(args.text, file=args.file, limit=args.limit, start=args.start))

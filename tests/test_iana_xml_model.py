@@ -139,3 +139,11 @@ def test_numbers_ranges_and_hex_match_by_value() -> None:
     assert [r.key for r in records if matches(r, "10")] == ["010"]
     assert [r.key for r in records if matches(r, "reserved")] == []
     assert [r.key for r in records if matches(r, "0xc8".upper())] == ["0xC8"]
+
+
+def test_a_value_written_as_two_hex_bytes_is_one_number() -> None:
+    # DHCPv6 Processor Architecture Types are written `0x00 0x07`; a lookup of 7 or 0x7 must find them
+    assert numeric_range("0x00 0x07") == (7, 7)
+    assert number_of("0x01 0x00") == 256
+    assert numeric_range("0x00") == (0, 0)
+    assert numeric_range("0x00 7") is None
