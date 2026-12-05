@@ -34,7 +34,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from primarysource import registry, scaffold, serve
+from primarysource import autoserve, registry, scaffold, serve
 from primarysource.console import utf8_console
 from primarysource.envfile import load_env
 from primarysource.errors import LibError
@@ -61,7 +61,10 @@ def _parser() -> argparse.ArgumentParser:
         tool.add_argument(what, nargs="+", help=f"the {what}; several words are joined by spaces")
     mcp = commands.add_parser("mcp", help="run the MCP server for one or more collections")
     mcp.add_argument(
-        "--collection", action="append", required=True, help="a collection to serve, e.g. rfc (repeatable)"
+        "--collection",
+        action="append",
+        required=True,
+        help="a collection to serve, e.g. rfc (repeatable); `auto` adds every collection that has local data",
     )
     mcp.add_argument(
         "--bare-names",
@@ -102,19 +105,48 @@ async def _await(awaitable: Any) -> Any:
 
 
 def build_server(names: Sequence[str], *, bare: bool = False) -> Any:
-    """The one server for `names`, in the order given; a name given twice is served once."""
+    """The one server for `names`, in the order given; a name given twice is served once.
+
+    `auto` among the names adds every registered collection that has local data (`autoserve`); one of those that
+    cannot be built is skipped and reported by the `primarysource_collections` tool, where a named one is an error."""
+    unique = list(dict.fromkeys(names))
+    detection = autoserve.detect() if autoserve.AUTO in unique else None
+    skipped = dict(detection.skipped) if detection else {}
+    wanted = [n for n in unique if n != autoserve.AUTO]
+    wanted += [n for n in (detection.served if detection else ()) if n not in wanted]
+    named = set(unique)
     served = []
-    for name in dict.fromkeys(names):
-        collection = registry.load(name)
-        # A sync-only collection (iec) declares no server: it has no MCP tools, so it is not served.
-        if not collection.server:
-            continue
-        served.append(scaffold.Served(collection.name, collection.title, collection_server(collection)))
+    for name in wanted:
+        try:
+            collection = registry.load(name)
+            # A sync-only collection (iec) declares no server: it has no MCP tools, so it is not served.
+            if not collection.server:
+                continue
+            served.append(scaffold.Served(collection.name, collection.title, collection_server(collection)))
+        except LibError as exc:
+            if name in named:
+                raise
+            skipped[name] = f"cannot start: {exc.message}"
     if not served:
         raise LibError(
-            f"none of {', '.join(dict.fromkeys(names))} serves MCP tools", "name a collection that serves tools"
+            f"none of {', '.join(unique)} serves MCP tools",
+            "name a collection that serves tools, or import data for one so that auto finds it",
         )
-    return scaffold.compose(served, bare=bare)
+    server = scaffold.compose(served, bare=bare)
+    if detection is not None:
+        final = autoserve.Detection(tuple(s.name for s in served), skipped)
+
+        def primarysource_collections() -> str:
+            """Which collections this server serves, and why each other registered collection is not served."""
+            return autoserve.report(final)
+
+        from mcp.types import ToolAnnotations
+
+        read_only = ToolAnnotations(
+            read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False
+        )
+        scaffold.add_tools(server, (primarysource_collections,), annotations=read_only)
+    return server
 
 
 def main(argv: Sequence[str] | None = None) -> int:
