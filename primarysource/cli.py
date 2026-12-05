@@ -2,6 +2,9 @@
 
     primarysource collections                       list what is registered
     primarysource identify <pdf or folder> ...      which collection knows each PDF, and how to import it
+    primarysource status [<collection> ...] [--json] [--upstream]
+                                                    which local indexes are current, stale or missing, and the
+                                                    command that rebuilds each; exit 0 current, 1 stale, 2 unchecked
     primarysource validate <collection> [--list] [--verbose]
                                                     rerun the collection's scripts/<collection>_*.py
     primarysource mcp --collection rfc [--collection nist ...] [--bare-names]
@@ -38,6 +41,14 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("collections", help="list the registered collections")
     ident = commands.add_parser("identify", help="say which collection knows each PDF, and how to import it")
     ident.add_argument("paths", nargs="+", type=Path, help="PDFs, or folders of PDFs")
+    status = commands.add_parser("status", help="report which local indexes are current; read-only and offline")
+    status.add_argument("collections", nargs="*", help="collections to check (default: all registered)")
+    status.add_argument("--json", action="store_true", help="machine-readable output")
+    status.add_argument(
+        "--upstream",
+        action="store_true",
+        help="openspecs: also fetch Learn's tables of contents (network, 1 request a second) and diff the catalogue",
+    )
     commands.add_parser("validate", help="rerun a collection's validation scripts and report agreement")
     mcp = commands.add_parser("mcp", help="run the MCP server for one or more collections")
     mcp.add_argument(
@@ -112,6 +123,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 except LibError as exc:
                     print(f"{path.name}: {exc.message}")
             return 0
+        if args.command == "status":
+            from primarysource import status as status_report
+
+            return status_report.run(args.collections, args.json, upstream=args.upstream)
         transport = serve.normalise_transport(args.transport)
         if args.read_only:
             os.environ["PRIMARYSOURCE_READONLY"] = "1"
