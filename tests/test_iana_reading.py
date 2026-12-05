@@ -236,12 +236,19 @@ def test_the_server_offers_prefixed_tools_and_a_failure_is_a_tool_error(home: Pa
         "iana_read",
         "iana_lookup",
         "iana_search",
+        "iana_cite",
         "iana_list",
     ]
     result = asyncio.run(server.call_tool("iana_lookup", {"registry": f"{NAME}§{NAME}-1", "value": "1"}))
     assert "name: HELLO" in str(result)
     with pytest.raises(Exception, match="primarysource iana import dns-parameters"):
         asyncio.run(server.call_tool("iana_read", {"ref": "dns-parameters"}))
+
+
+def test_a_cite_names_the_registry_the_url_and_the_hash_of_the_text_read(home: Path) -> None:
+    out = reader.cite(f"{NAME}§{NAME}-1#1")
+    assert out.startswith(f"ref: {NAME}§{NAME}-1#1")
+    assert "cite: IANA," in out and "span: " in out
 
 
 def test_the_collection_grammar_is_the_real_parser() -> None:
@@ -251,3 +258,9 @@ def test_the_collection_grammar_is_the_real_parser() -> None:
     assert grammar.format(grammar.parse("iana:widgets#widgets-1")) == "widgets§widgets-1"
     with pytest.raises(LibError):
         grammar.parse("§widgets-1")
+
+
+def test_the_cli_cites_a_ref(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["iana", "cite", f"{NAME}§{NAME}-1#1"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith(f"ref: {NAME}§{NAME}-1#1") and "cite: IANA," in out and "span: " in out

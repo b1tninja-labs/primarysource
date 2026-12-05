@@ -9,9 +9,28 @@ build) imports the XML.
     primarysource iana lookup "bootp-dhcp-parameters§message-type-53" 5
     primarysource iana read "bgp-parameters§bgp-parameters-2#14"
     primarysource iana search stun software
-    primarysource mcp --collection iana                                 # tools iana_read, iana_lookup, iana_search, iana_list
+    primarysource mcp --collection iana                                 # tools iana_read, iana_lookup, iana_search, iana_cite, iana_list
 
 Code is stdlib only. Serving needs `mcp`.
+
+## Seeing the tools in an MCP client
+
+The tools exist only in a server that serves the collection. The simplest setup is one server with
+`primarysource mcp --collection auto`, which serves every collection that has data under `PRIMARYSOURCE_HOME` (and tells
+you, in its `primarysource_collections` tool, which it skipped and why): importing a registry is then all it takes, after a
+client restart. A server that names collections (`--collection rfc --collection itu ...`) never lists `iana_*` until
+`--collection iana` is added to its `args`; the registries are read from
+`$PRIMARYSOURCE_HOME/iana/`, so set `PRIMARYSOURCE_HOME` to where `primarysource iana import` wrote them. An unimported
+registry is a tool error whose `action:` is the import command. Notes from using it for DHCP/PXE work:
+
+- The PXE client system architecture table (RFC 4578 option 93) is `dhcpv6-parameters§processor-architecture`
+  (`0x00 0x07` is x64 UEFI); a lookup of `7` or `0x7` finds it. A lookup over a whole file also returns every
+  `Unassigned` range containing the number, so name the registry (`bootp-dhcp-parameters§options`) when the file has many.
+- Ethertypes are in `ieee-802-numbers` (`Ethertypes`), ARP hardware types in `arp-parameters`, port numbers in
+  `service-names-port-numbers`, snoop (not libpcap) datalink types in `snoop-datalink-types`.
+- No TFTP registry is published as XML: `/assignments/tftp-parameters/` answered HTTP 404 on 2026-12-05 and the
+  protocols index lists none. TFTP option codes come from RFC 1782/2347/2348/2349/7440.
+- libpcap link-layer types (LINKTYPE_*) are maintained by tcpdump.org, not IANA, so they are not here.
 
 ## Source, read 2026-11-13
 

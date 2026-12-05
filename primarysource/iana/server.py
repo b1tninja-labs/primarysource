@@ -53,6 +53,12 @@ def iana_search(text: str, file: str | None = None, limit: int = 20, start: int 
     return reader.search(text, file=file, limit=limit, start=start)
 
 
+def iana_cite(ref: str) -> str:
+    """The citation for a ref (a registry, a record by '#value' or '¶n'): the cite: line naming the registry, its
+    iana.org URL and the file's updated date, and span: the sha256 prefix of the text a read of that ref returns."""
+    return reader.cite(ref)
+
+
 def iana_list() -> str:
     """The catalogue of registries this collection knows, each marked imported or not, with its updated date."""
     return reader.listing()
@@ -60,7 +66,7 @@ def iana_list() -> str:
 
 def _server() -> Any:
     server = MCPServer("primarysource-iana", version=__version__, instructions=INSTRUCTIONS)
-    add_tools(server, (iana_read, iana_lookup, iana_search, iana_list), annotations=READ_ONLY)
+    add_tools(server, (iana_read, iana_lookup, iana_search, iana_cite, iana_list), annotations=READ_ONLY)
     return server
 
 
