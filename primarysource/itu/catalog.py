@@ -22,9 +22,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
-import os
 import re
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -32,6 +30,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from primarysource import fsutil
 from primarysource.errors import LibError
 
 from . import __version__, corpus
@@ -342,17 +341,9 @@ def _save(series: str, recs: dict[str, dict[str, object]]) -> None:
     """Write the manifest through a temp file in the same directory and `os.replace`, so a crash or a full disk
     leaves the previous file whole instead of a truncated one."""
     path = _manifest(series)
-    path.parent.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     body = json.dumps({"series": series, "updated": stamp, "recs": recs}, indent=1)
-    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write(body)
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
+    fsutil.atomic_write(path, body.encode("utf-8"))
 
 
 def sync_listing(letter: str, fetcher: Fetcher, *, refresh: bool = False) -> int:
