@@ -22,6 +22,20 @@ library and the `rfc` collection's text segmenter, which ships in the same packa
 `PRIMARYSOURCE_READONLY=1` (or `primarysource mcp --read-only`) makes `import` and `refresh` refuse and stops
 the server writing its segmentation cache, so a shared server can run on a read-only volume.
 
+## Enabling the tools in an MCP client
+
+The `draft_*` tools exist (`primarysource/draft/server.py`) but a client sees them only when its MCP server
+entry names the collection. A config that lists `--collection rfc --collection nist ...` serves those and nothing
+else; draft is not implied by rfc. Add `--collection draft` to that entry, or give drafts their own entry:
+
+    primarysource mcp --collection draft          (env: PRIMARYSOURCE_HOME=<the volume that holds draft/>)
+
+or, where `--collection auto` exists (`primarysource/autoserve.py`), use `--collection auto`: it serves every
+collection whose home folder holds data, so `draft` is served once `$PRIMARYSOURCE_HOME/draft/` has a draft, and the
+`primarysource_collections` tool says why any other is not. Either way, restart the client (stdio servers are started once per session). With several collections in one process
+the tools are named `draft_read`, `draft_search`, `draft_outline`, `draft_info`, `draft_cite`, `draft_list`.
+Drafts are imported by a person (`primarysource draft import --tracked`); the server never fetches.
+
 ## Refs
 
 `draft-ietf-sidrops-8210bis-17§5.1¶2` is draft, revision, section, paragraph. `¶n` counts the paragraph blocks

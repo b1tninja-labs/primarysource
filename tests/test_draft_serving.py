@@ -76,6 +76,11 @@ def test_refresh_reports_state_and_a_failed_draft_does_not_stop_the_rest(
     assert f"{NAME}: latest -03" in captured.out
 
 
+def test_refresh_flags_a_draft_that_is_not_alive(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["draft", "refresh", "draft-example-gone-proto"]) == 0
+    assert "[EXPIRED:" in capsys.readouterr().out
+
+
 def test_import_needs_a_name_or_tracked_and_a_digest_needs_one_explicit_revision(
     home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
