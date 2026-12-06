@@ -90,6 +90,21 @@
           "get_program": "LLC (802.2) is published by IEEE as the ISO/IEC adoption 8802-2. The 1994 page (https://standards.ieee.org/ieee/8802-2/2348/, superseded by this 1998 edition) and the 1985 802.2 page show Purchase and Subscription buttons only, no GET button; this 1998 page itself was not read (2026-12-05). Probably not free through the GET Program."
         },
         {
+          "id": "802.1AB-2026",
+          "designations": [
+            "IEEE Std 802.1AB-2026"
+          ],
+          "title": "IEEE Standard for Local and Metropolitan Area Networks--Station and Media Access Control Connectivity Discovery (LLDP)",
+          "publisher": "IEEE",
+          "edition_date": "2026",
+          "page_url": "https://standards.ieee.org/ieee/802.1AB/11787",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the successor of 802.1AB-2016, named by that page's 'Superseded by' link (read 2026-12-05); this page itself was not read, so its title, exact date and GET status are unverified (title copied from 802.1AB-2016, date is the year in the designation)."
+        },
+        {
           "id": "802.1AB-2016",
           "designations": [
             "IEEE Std 802.1AB-2016"

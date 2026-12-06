@@ -46,8 +46,8 @@ The collection holds the HTML edition: four volumes, XBD (`basedefs/`), XSH (`fu
 and XRAT (`xrat/`), plus front matter, index and help pages.
 
 **IEEE 802** standards are free through the IEEE GET Program, which per the research notes opens a standard six
-months after publication (not re-verified here). The catalogue lists seven editions (section 10): 802.1Q-2022 and 802.3-2022 (read 2026-11-12), and 802.2-1998,
-802.1AB-2016, 802.1X-2020, 802.1AX-2020 and 802.11-2024 (read 2026-12-05). The GET listing itself
+months after publication (not re-verified here). The catalogue lists eight editions (section 10): 802.1Q-2022 and 802.3-2022 (read 2026-11-12), and 802.2-1998,
+802.1AB-2016, 802.1AB-2026, 802.1X-2020, 802.1AX-2020 and 802.11-2024 (read 2026-12-05). The GET listing itself
 (ieeexplore.ieee.org) answered HTTP 418 to an automated fetch, so more entries need a person to read it.
 
 **Out of reach:** paid standards. IEEE 754, 1588 and 1284 are sold, not in the GET Program as far as the
@@ -341,7 +341,7 @@ primarysource ieee802 import <file.pdf> <designation>
 | Ethernet MAC frame, Length/Type field, minimum and maximum frame, preamble and FCS (cl. 3) | `802.3-2022` | <https://standards.ieee.org/ieee/802.3/10422/> | GET button; base entry did not say "no cost" |
 | VLAN tag (TPID 0x8100, TCI, PCP/DEI/VID), S-tag and C-tag, bridge frame handling | `802.1Q-2022` | <https://standards.ieee.org/ieee/802.1Q/10323/> | yes, "no cost compliments of the IEEE GET program" |
 | LLC (DSAP/SSAP/control) and SNAP (OUI + EtherType, 0xAA 0xAA 0x03) | `802.2-1998` (the ISO/IEC 8802-2 adoption) | <https://standards.ieee.org/ieee/8802-2/2349> (the 1994 page `/2348/` and the 1985 802.2 page `/802.2/10092/` are superseded) | **probably not**: the 1994 and 1985 pages show Purchase and Subscription only, no GET button |
-| LLDP frames seen in captures (maybe) | `802.1AB-2016` | <https://standards.ieee.org/ieee/802.1AB/6047/> | yes, "no cost compliments of the IEEE GET program" on its page; it is superseded by 802.1AB-2026 (<https://standards.ieee.org/ieee/802.1AB/11787>, not catalogued); the 8802-1AB-2017 page has no GET button |
+| LLDP frames seen in captures (maybe) | `802.1AB-2016` (or its successor `802.1AB-2026`, page not read) | <https://standards.ieee.org/ieee/802.1AB/6047/> | yes, "no cost compliments of the IEEE GET program" on its page; it is superseded by 802.1AB-2026 (<https://standards.ieee.org/ieee/802.1AB/11787>, not catalogued); the 8802-1AB-2017 page has no GET button |
 | 802.1X / EAPOL (EtherType 0x888E) (maybe) | `802.1X-2020` | <https://standards.ieee.org/ieee/802.1X/7345> | GET button |
 | LACP / marker frames (maybe) | `802.1AX-2020` | <https://standards.ieee.org/ieee/802.1AX/6768> | GET button |
 | Wireless frames in captures (only if pcapkit decodes 802.11) | `802.11-2024` | <https://standards.ieee.org/ieee/802.11/10548/> | GET button |
