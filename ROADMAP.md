@@ -373,6 +373,12 @@ recorded in `docs/msdocs.md` §2.
 | `msdocs.catalogue` | docs/msdocs.md §2 | `[ok]` | the documents asked for are catalogued with Microsoft addresses only: `tests/test_msdocs.py::test_the_shipped_catalogue_is_what_the_task_names` |
 | `msdocs.real_corpus` | docs/msdocs.md §2 | `[part]` | all 13 documents fetched 2026-12-05 UTC (a script run, not CI); no Arm64EC, Arm64X or CHPE binary exists on this machine to check the text against |
 | `msdocs.chpe_layout` | docs/msdocs.md §4 | `[no]` | Microsoft publishes no page for the CHPE or Arm64EC metadata structure or the dynamic value relocation records; `info` says "not found" |
+| `msdocs.mi_reference` | docs/cim-sources.md §2.1 | `[ok]` | the Management Infrastructure reference (`mi-api`, `mi-guide`) is catalogued from Learn with the core functions, structures and enumerations named, and counts that may only grow: `tests/test_msdocs.py::test_the_management_infrastructure_reference_is_catalogued_from_learn` |
+| `msdocs.hyperv_wmi` | docs/cim-sources.md §2.1 | `[ok]` | the Hyper-V WMI v2 provider pages are exactly the 20 named: `tests/test_msdocs.py::test_the_hyperv_v2_provider_pages_are_catalogued_from_learn` |
+| `msdocs.catalogue_integrity` | docs/msdocs.md §6 | `[ok]` | addresses are unique and every id is a valid ref document: `tests/test_msdocs.py::test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document` |
+| `msdocs.fetch_family` | docs/msdocs.md §6 | `[ok]` | `fetch --family` takes a whole family and refuses an unknown one: `tests/test_msdocs.py::test_fetch_takes_a_whole_family_and_refuses_an_unknown_one` |
+| `msdocs.sdk_header_import` | docs/cim-sources.md §1.2 | `[no]` | a local-only importer for SDK headers is a design only: the project has no source-code collection to follow |
+| `dmtf.collection` | docs/cim-sources.md §1.3 | `[no]` | DSP0004, DSP0200, DSP0201 and DSP0207: terms unread (dmtf.org refused the fetch), nothing imported |
 
 ## 5. Proposed collections, not started
 

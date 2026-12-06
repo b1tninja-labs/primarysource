@@ -1,6 +1,7 @@
 """`primarysource msdocs ...`.
 
-primarysource msdocs fetch [ID ...] [--force] [--repin] [--dry-run]   fetch, pin, convert and index (default: all)
+primarysource msdocs fetch [ID ...] [--family F] [--force] [--repin] [--dry-run]
+                                                                      fetch, pin, convert and index (default: all)
 primarysource msdocs reparse                                          convert the stored files again, no request
 primarysource msdocs index                                            rebuild the search index
 primarysource msdocs info [DOC]                                       documents with date and status; not-found topics
@@ -25,6 +26,12 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser("fetch", help="fetch, pin, convert and index documents")
     fetch.add_argument("names", nargs="*", help="document ids (see `info`); default: all")
+    fetch.add_argument(
+        "--family",
+        action="append",
+        default=[],
+        help="every document of a family (repeatable): " + ", ".join(sorted({e.family for e in catalogue.ENTRIES})),
+    )
     fetch.add_argument("--force", action="store_true")
     fetch.add_argument("--repin", action="store_true", help="accept a document whose sha256 differs from its pin")
     fetch.add_argument("--dry-run", action="store_true")
@@ -69,7 +76,7 @@ def main(argv: Sequence[str]) -> int:
     home = library.default_home()
     try:
         if args.command == "fetch":
-            chosen = [catalogue.find(n) or _unknown(n) for n in args.names] if args.names else list(catalogue.ENTRIES)
+            chosen = _chosen(args.names, args.family)
             if args.dry_run:
                 return _out(f"would fetch {len(chosen)} documents into {home}: {', '.join(e.id for e in chosen)}")
             with bulk_lock(home, "import"):
@@ -98,6 +105,18 @@ def main(argv: Sequence[str]) -> int:
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
         return 1
+
+
+def _chosen(names: Sequence[str], families: Sequence[str]) -> list[catalogue.Entry]:
+    if not names and not families:
+        return list(catalogue.ENTRIES)
+    known = {e.family for e in catalogue.ENTRIES}
+    for family in families:
+        if family not in known:
+            raise LibError(f"{family!r} is not a catalogued family", f"families: {', '.join(sorted(known))}")
+    chosen = [catalogue.find(n) or _unknown(n) for n in names]
+    chosen += [e for e in catalogue.ENTRIES if e.family in families and e not in chosen]
+    return chosen
 
 
 def _unknown(name: str) -> catalogue.Entry:

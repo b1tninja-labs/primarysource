@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from primarysource.msdocs import wmi_pages
+
 LEARN = "learn"
 DOCX = "docx"
 HOSTS = ("learn.microsoft.com", "download.microsoft.com")
@@ -163,6 +165,144 @@ ENTRIES: tuple[Entry, ...] = (
         "pktmon",
         "converts a capture to pcapng for Wireshark",
     ),
+)
+
+
+_MI_KINDS = (
+    ("nf", "function", wmi_pages.FUNCTIONS),
+    ("ns", "structure", wmi_pages.STRUCTURES),
+    ("ne", "enumeration", wmi_pages.ENUMERATIONS),
+    ("nc", "callback", wmi_pages.CALLBACKS),
+)
+
+
+def _mi_api() -> tuple[Entry, ...]:
+    """The MI API pages of `wmi_pages`; the id is `<kind>-<name>`, e.g. `nf-mi_session_getinstance`."""
+    found = [
+        _learn(
+            f"{kind}-{name}",
+            f"{name} {label} (mi.h)",
+            f"windows/win32/api/mi/{kind}-mi-{name}",
+            "mi-api",
+        )
+        for kind, label, names in _MI_KINDS
+        for name in names
+    ]
+    return (
+        _learn("mi-header", "Mi.h header", "windows/win32/api/mi/", "mi-api", "the index of every mi.h page"),
+        _learn(
+            "mi-overview",
+            "Windows Management Infrastructure (MI) - Win32 apps",
+            "windows/win32/api/_wmi_v2/",
+            "mi-api",
+            "the reference overview: every function, structure and enumeration with a one-line description",
+        ),
+        *found,
+    )
+
+
+_MI_GUIDE = "previous-versions/windows/desktop/wmi_v2/"
+_MI_GUIDE_PAGES = (
+    ("mi-guide", "Windows Management Infrastructure (MI)", "windows-management-infrastructure"),
+    ("mi-guide-why", "Why Use MI", "why-use-mi-"),
+    ("mi-guide-whats-new", "What's New in MI", "what-s-new-in-mi"),
+    ("mi-guide-clients", "MI Providers and Clients", "mi-providers-and-clients-node-page"),
+    ("mi-guide-best-practices", "Best Practices for MI Provider and Client Development", "wmi-best-practices"),
+    (
+        "mi-guide-dev-environment",
+        "How to Configure the MI Development Environment",
+        "how-to--configure-the-mi-development-environment",
+    ),
+    ("mi-guide-native-client", "How to Implement a Native MI Client", "how-to-implement-a-native-mi-client"),
+    (
+        "mi-guide-native-enumerate",
+        "How to Enumerate All Instances of a Class (C/C++)",
+        "how-to--enumerate-all-instances-of-a-class",
+    ),
+    (
+        "mi-guide-native-get",
+        "How to Get a Specific Instance of a Class (C/C++)",
+        "how-to--get-a-specific-instance-of-a-class--c-c---",
+    ),
+    (
+        "mi-guide-native-query",
+        "How to Query for Specific Instances of a Class (C/C++)",
+        "how-to--query-for-specific-instances-of-a-class--c-c---",
+    ),
+    ("mi-guide-managed-client", "How to Implement a Managed MI Client", "how-to-implement-a-managed-mi-client"),
+    (
+        "mi-guide-managed-enumerate",
+        "How to Enumerate All Instances of a Class (C#)",
+        "how-to-enumerate-all-instances-of-a-class",
+    ),
+    (
+        "mi-guide-managed-get",
+        "How to Get a Specific Instance of a Class (C#)",
+        "how-to-get-a-specific-instance-of-a-class",
+    ),
+    (
+        "mi-guide-managed-query",
+        "How to Query for Specific Instances of a Class (C#)",
+        "how-to-query-for-specific-instances-of-a-class",
+    ),
+)
+_HYPERV_V2 = "windows/win32/hyperv_v2/"
+_HYPERV_V2_PAGES = (
+    ("hyperv-v2-portal", "Hyper-V WMI provider (V2)", "windows-virtualization-portal"),
+    ("msvm-computersystem", "Msvm_ComputerSystem class", "msvm-computersystem"),
+    ("msvm-virtualsystemsettingdata", "Msvm_VirtualSystemSettingData class", "msvm-virtualsystemsettingdata"),
+    (
+        "msvm-virtualsystemmanagementservice",
+        "Msvm_VirtualSystemManagementService class",
+        "msvm-virtualsystemmanagementservice",
+    ),
+    ("msvm-securityservice", "Msvm_SecurityService class", "msvm-securityservice"),
+    (
+        "msvm-securityservice-setkeyprotector",
+        "SetKeyProtector method of the Msvm_SecurityService class",
+        "msvm-securityservice-setkeyprotector",
+    ),
+    (
+        "msvm-securityservice-getkeyprotector",
+        "GetKeyProtector method of the Msvm_SecurityService class",
+        "msvm-securityservice-getkeyprotector",
+    ),
+    (
+        "msvm-securityservice-modifysecuritysettings",
+        "ModifySecuritySettings method of the Msvm_SecurityService class",
+        "msvm-securityservice-modifysecuritysettings",
+    ),
+    ("msvm-securitysettingdata", "Msvm_SecuritySettingData class", "msvm-securitysettingdata"),
+    (
+        "msvm-emulatedethernetportsettingdata",
+        "Msvm_EmulatedEthernetPortSettingData class",
+        "msvm-emulatedethernetportsettingdata",
+    ),
+    (
+        "msvm-syntheticethernetportsettingdata",
+        "Msvm_SyntheticEthernetPortSettingData class",
+        "msvm-syntheticethernetportsettingdata",
+    ),
+    (
+        "msvm-ethernetportallocationsettingdata",
+        "Msvm_EthernetPortAllocationSettingData class",
+        "msvm-ethernetportallocationsettingdata",
+    ),
+    ("msvm-virtualethernetswitch", "Msvm_VirtualEthernetSwitch class", "msvm-virtualethernetswitch"),
+    ("msvm-externalethernetport", "Msvm_ExternalEthernetPort class", "msvm-externalethernetport"),
+    ("msvm-bootsourcesettingdata", "Msvm_BootSourceSettingData class", "msvm-bootsourcesettingdata"),
+    ("msvm-memorysettingdata", "Msvm_MemorySettingData class", "msvm-memorysettingdata"),
+    ("msvm-processorsettingdata", "Msvm_ProcessorSettingData class", "msvm-processorsettingdata"),
+    ("msvm-imagemanagementservice", "Msvm_ImageManagementService class", "msvm-imagemanagementservice"),
+    ("msvm-concretejob", "Msvm_ConcreteJob class", "msvm-concretejob"),
+    ("hyperv-v2-querying-networking", "Querying networking objects", "querying-networking-objects"),
+)
+
+ENTRIES = (
+    *ENTRIES,
+    *_mi_api(),
+    *(_learn(doc, title, _MI_GUIDE + tail, "mi-guide") for doc, title, tail in _MI_GUIDE_PAGES),
+    *(_learn(doc, title, _HYPERV_V2 + tail, "hyperv-wmi") for doc, title, tail in _HYPERV_V2_PAGES),
 )
 
 

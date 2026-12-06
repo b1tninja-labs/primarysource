@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -355,3 +356,88 @@ def test_the_hyperv_and_pktmon_pages_are_catalogued_from_learn() -> None:
         entry = catalogue.find(doc)
         assert entry is not None and entry.kind == catalogue.LEARN
         assert entry.url.startswith(catalogue.LEARN_BASE) and entry.url.endswith(tail)
+
+
+MI_BASE = catalogue.LEARN_BASE + "windows/win32/api/mi/"
+MI_CORE = {
+    "nf-mi_application_initializev1": "nf-mi-mi_application_initializev1",
+    "nf-mi_application_newsession": "nf-mi-mi_application_newsession",
+    "nf-mi_session_getinstance": "nf-mi-mi_session_getinstance",
+    "nf-mi_session_queryinstances": "nf-mi-mi_session_queryinstances",
+    "nf-mi_session_invoke": "nf-mi-mi_session_invoke",
+    "nf-mi_operation_getinstance": "nf-mi-mi_operation_getinstance",
+    "nf-mi_instance_getelement": "nf-mi-mi_instance_getelement",
+    "nf-mi_class_getelement": "nf-mi-mi_class_getelement",
+    "ne-mi_result": "ne-mi-mi_result",
+    "ne-mi_type": "ne-mi-mi_type",
+    "ns-mi_value": "ns-mi-mi_value",
+    "ns-mi_datetime": "ns-mi-mi_datetime",
+    "ns-mi_sessionft": "ns-mi-mi_sessionft",
+}
+HYPERV_V2 = {
+    "msvm-computersystem",
+    "msvm-virtualsystemsettingdata",
+    "msvm-virtualsystemmanagementservice",
+    "msvm-securityservice",
+    "msvm-securityservice-setkeyprotector",
+    "msvm-securityservice-getkeyprotector",
+    "msvm-securityservice-modifysecuritysettings",
+    "msvm-securitysettingdata",
+    "msvm-emulatedethernetportsettingdata",
+    "msvm-syntheticethernetportsettingdata",
+    "msvm-ethernetportallocationsettingdata",
+    "msvm-virtualethernetswitch",
+    "msvm-externalethernetport",
+    "msvm-bootsourcesettingdata",
+    "msvm-memorysettingdata",
+    "msvm-processorsettingdata",
+    "msvm-imagemanagementservice",
+    "msvm-concretejob",
+    "hyperv-v2-querying-networking",
+    "hyperv-v2-portal",
+}
+
+
+def test_the_management_infrastructure_reference_is_catalogued_from_learn() -> None:
+    for doc, tail in MI_CORE.items():
+        entry = catalogue.find(doc)
+        assert entry is not None and entry.kind == catalogue.LEARN and entry.family == "mi-api"
+        assert entry.url == MI_BASE + tail
+    header = catalogue.find("mi-header")
+    assert header is not None and header.url == MI_BASE
+    overview = catalogue.find("mi-overview")
+    assert overview is not None and overview.url.endswith("/windows/win32/api/_wmi_v2/")
+    by_kind = {k: sum(1 for e in catalogue.ENTRIES if e.id.startswith(k + "-mi_")) for k in ("nf", "ns", "ne", "nc")}
+    # the floors are what was chosen on 2026-12-06: 166 functions, 51 structures, 11 enumerations, 1 callback
+    assert by_kind["nf"] >= 166 and by_kind["ns"] >= 51 and by_kind["ne"] >= 11 and by_kind["nc"] >= 1
+    guide = [e for e in catalogue.ENTRIES if e.family == "mi-guide"]
+    assert len(guide) >= 14 and all("/previous-versions/windows/desktop/wmi_v2/" in e.url for e in guide)
+
+
+def test_the_hyperv_v2_provider_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in catalogue.ENTRIES if e.family == "hyperv-wmi"}
+    assert set(found) == HYPERV_V2
+    for doc, entry in found.items():
+        assert entry.url.startswith(catalogue.LEARN_BASE + "windows/win32/hyperv_v2/"), doc
+    assert found["msvm-computersystem"].url.endswith("/hyperv_v2/msvm-computersystem")
+    assert found["hyperv-v2-querying-networking"].url.endswith("/hyperv_v2/querying-networking-objects")
+
+
+def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document() -> None:
+    from primarysource.msdocs import refs
+
+    urls = [e.url for e in catalogue.ENTRIES]
+    assert len(urls) == len(set(urls))
+    for entry in catalogue.ENTRIES:
+        assert re.fullmatch(refs.DOC_PATTERN, entry.id), entry.id
+        assert refs.GRAMMAR.parse(f"msdocs:{entry.id}§x").doc == entry.id
+
+
+def test_fetch_takes_a_whole_family_and_refuses_an_unknown_one(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["fetch", "--family", "hyperv-wmi", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "would fetch 20 documents" in out and "msvm-securityservice-setkeyprotector" in out
+    assert main(["fetch", "--family", "nonesuch", "--dry-run"]) == 1
+    assert "not a catalogued family" in capsys.readouterr().err

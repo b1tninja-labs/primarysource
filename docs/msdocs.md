@@ -6,7 +6,8 @@ Authenticode PE document were in no local corpus and had to be read from the web
 of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
-primarysource msdocs fetch                  # all 13 documents (13 requests, 2 s apart), into the home
+primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -98,3 +99,14 @@ values `0xA641` and `0xA64E` (`pe-format`, Machine Types), the load-configuratio
 - No real Arm64EC, Arm64X or CHPE binary was available (this machine is x64): nothing here has been checked against one.
 - `microsoft-pdb` and the Windows SDK's `winnt.h` are not fetched (source and a licensed SDK, not documents).
 - Figure 1 of the Authenticode document is a picture and is not kept.
+
+## 6. Management Infrastructure and Hyper-V WMI pages (added 2026-12-06)
+
+Asked for by the CimSharp project (`docs/cim-sources.md` has the licensing reading and the page counts). Three families
+on top of the PE and Arm documents: `mi-api` (the `mi.h` reference, 231 pages), `mi-guide` (the MI guide, 14 pages) and
+`hyperv-wmi` (the Hyper-V WMI v2 provider classes, 20 pages). The ids are the Learn address tails
+(`msdocs:nf-mi_session_getinstance`, `msdocs:ns-mi_value`, `msdocs:ne-mi_result`, `msdocs:msvm-computersystem`).
+`msdocs info <doc>` gives the address and pin. The page lists live in `primarysource/msdocs/wmi_pages.py` and the guide
+and Hyper-V lists in `catalogue.py`; `tests/test_msdocs.py` pins the core pages, the exact Hyper-V list and counts
+that may only grow.
+

@@ -128,7 +128,11 @@ INDEXED: dict[str, Probe] = {
     "chm": Probe("primarysource chm index"),
     "fido": Probe("primarysource fido index"),
     "w3c": Probe("primarysource w3c index"),
-    "msdocs": Probe("primarysource msdocs index"),
+    "msdocs": Probe(
+        "primarysource msdocs index",
+        note="a fixed catalogue fetched by id or `--family` (pe, arm, mi-api, mi-guide, hyperv-wmi, ...): "
+        "`primarysource msdocs info` says which documents are stored",
+    ),
 }
 
 NO_INDEX: dict[str, str] = {
