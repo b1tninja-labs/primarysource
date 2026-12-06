@@ -276,6 +276,33 @@ outside the standard library to import or read, and `mcp` only to be served. The
 document reader needs. The owner's self-sufficiency rule (no third-party runtime dependencies) against optional
 extras is still an open question in PLAN.md §7.
 
+## 8b. The whole 802 family, not a list of entries
+
+`ieee802` imports **any well-formed 802 designation**, `802.<group><letters>-<year>`: a base standard
+(`802.1Q-2022`), an amendment (`802.3bz-2016`, `802.1Qbv-2015`), a dotted group (`802.15.4-2020`) or a corrigendum
+edition if you hold it. A designation outside the catalogue is imported as an *uncatalogued* edition: title
+`IEEE Std <designation>`, date the year, no pin, no page URL beyond the GET listing. The catalogue
+(`primarysource/ieee/catalogue.json`) only adds what was read from IEEE's pages (section 10); it is no longer a
+gate. A malformed designation is refused and the error lists the catalogued ones.
+
+`ieee802_docs` (and `primarysource ieee802 docs`) lists what is imported, what the catalogue knows to fetch, and
+the working groups of the family as the 802 committee lists them (read 2026-12-06 from
+<https://www.ieee802.org/> and <https://www.ieee802.org/NADots.shtml>):
+
+- active, as listed on the 802 home page: 802.1 Higher Layer LAN Protocols; 802.3 Ethernet; 802.11 Wireless LAN;
+  802.15 Wireless Specialty Network; 802.18 Radio Regulatory TAG; 802.19 Wireless Coexistence; 802.24 Vertical
+  Applications TAG;
+- disbanded: 802.2 Logical Link Control; 802.5 Token Ring; 802.16 Broadband Wireless Access; 802.17 Resilient
+  Packet Ring; 802.20 MBWA; 802.21 Media Independent Handover; 802.22 Wireless Regional Area Networks; 802.23
+  Emergency Services; and 802.4, .6, .7, .8, .9, .10, .12, .14 (titles not stated).
+
+A disbanded group's standard may still be imported if you hold the PDF; whether IEEE offers it free is per
+standard. The page that lists every free 802 PDF is
+<https://ieeexplore.ieee.org/browse/standards/get-program/page/series?id=68>; it answered HTTP 418 to automated
+fetches, so go through it in a browser and save each family's PDFs, then import them by designation. Amendment
+letters follow the group number (`802.1ABcu-2021`, `802.1AXdz-2025`, `802.11be-2024`); that is read from examples,
+not from a stated rule.
+
 ## 9. Turning the 802 tools on in an MCP client
 
 The tools exist (`ieee802_read`, `ieee802_outline`, `ieee802_search`, `ieee802_cite`, in

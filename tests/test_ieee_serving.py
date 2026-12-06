@@ -64,6 +64,7 @@ def test_each_collection_serves_prefixed_tools(home: Path) -> None:
         "ieee802_outline",
         "ieee802_search",
         "ieee802_cite",
+        "ieee802_docs",
     ]
 
 

@@ -35,7 +35,7 @@ from primarysource.errors import LibError
 from primarysource.home import atomic_write
 from primarysource.home import collection_home as core_collection_home
 from primarysource.ieee import POSIX_PAGE
-from primarysource.ieee.catalogue import POSIX_2024, Edition, edition
+from primarysource.ieee.catalogue import POSIX_2024, Edition, edition802
 from primarysource.terms import RECORD_KEY, Terms, record_acceptance, require_accepted
 
 INSTALL_RECORD = "install.json"
@@ -230,7 +230,7 @@ def import_pdf(
     """Store the bookmarks and page text of a user-supplied 802 PDF. Refuses a designation the catalogue does not
     list, a file that is not a PDF, a digest that differs from a pin, and an encrypted PDF (never decrypted)."""
     limits = limits or Limits()
-    pinned = edition("ieee802", normalise_designation(designation))
+    pinned = edition802(normalise_designation(designation))
     require_accepted(TERMS, collection_home("ieee802", home), f"importing {pinned.id}")
     path = Path(pdf)
     if not path.is_file():

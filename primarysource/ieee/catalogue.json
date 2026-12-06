@@ -422,5 +422,128 @@
         "read": "2026-11-13"
       }
     ]
+  },
+  "ieee802_family": {
+    "note": "The IEEE 802 working groups, read 2026-12-06 from https://www.ieee802.org/ and https://www.ieee802.org/NADots.shtml. Metadata only. A standard of any of them is imported by its designation (802.<group><letters>-<year>), whether or not it is an edition in this catalogue. Disbanded groups' standards may still be imported if you hold the PDF; GET availability is per standard.",
+    "listing_url": "https://ieeexplore.ieee.org/browse/standards/get-program/page/series?id=68",
+    "listing_note": "The 'Get 802 Standards' page named by ieee802.org; ieeexplore.ieee.org answered HTTP 418 to automated fetches, so its contents are unverified.",
+    "amendments": "Amendments take letters after the group number and a year (802.1ABcu-2021, 802.1AXdz-2025, 802.11be-2024, 802.3 drafts P802.3dj); corrigenda read '/Cor N-YEAR'. Seen as examples on the pages, not as a stated rule.",
+    "groups": [
+      {
+        "number": "802.1",
+        "title": "Higher Layer LAN Protocols Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.3",
+        "title": "Ethernet Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.11",
+        "title": "Wireless LAN Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.15",
+        "title": "Wireless Specialty Network (WSN) Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.18",
+        "title": "Radio Regulatory TAG",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.19",
+        "title": "Wireless Coexistence Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.24",
+        "title": "Vertical Applications TAG",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.2",
+        "title": "Logical Link Control Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.5",
+        "title": "Token Ring Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.16",
+        "title": "Broadband Wireless Access Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.17",
+        "title": "Resilient Packet Ring Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.20",
+        "title": "Mobile Broadband Wireless Access (MBWA) Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.21",
+        "title": "Media Independent Handover Services Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.22",
+        "title": "Wireless Regional Area Networks",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.23",
+        "title": "Emergency Services Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.4",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.6",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.7",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.8",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.9",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.10",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.12",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.14",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      }
+    ]
   }
 }

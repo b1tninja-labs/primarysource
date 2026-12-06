@@ -13,8 +13,8 @@ import pytest
 from ieee_posixfixture import FROB, archive
 
 from primarysource.errors import LibError
-from primarysource.ieee import importer
-from primarysource.ieee.catalogue import EDITIONS, POSIX_2024
+from primarysource.ieee import ieee802, importer
+from primarysource.ieee.catalogue import EDITIONS, POSIX_2024, edition802
 from primarysource.ieee.importer import Limits, clause_of, import_pdf, import_posix, normalise_designation
 
 
@@ -132,8 +132,21 @@ def test_a_pdf_import_stores_the_clause_outline(tmp_path: Path) -> None:
 
 
 def test_an_unknown_designation_is_refused_and_lists_the_known_ones(tmp_path: Path) -> None:
-    with pytest.raises(LibError, match=r"not in the ieee802 catalogue \(known: .*802\.1Q-2022.*802\.3-2022"):
-        import_pdf(tmp_path / "x.pdf", "802.99-2030", home=tmp_path)
+    with pytest.raises(LibError, match="not an 802 designation") as raised:
+        import_pdf(tmp_path / "x.pdf", "803.1-2030", home=tmp_path)
+    assert "802.1Q-2022" in raised.value.hint and "802.3-2022" in raised.value.hint
+
+
+def test_any_well_formed_802_designation_imports_and_reads_as_an_uncatalogued_edition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The whole 802 family is importable: an amendment or another group needs no catalogue entry."""
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+    report = import_pdf(_pdf(tmp_path), "IEEE Std 802.3bz-2016", home=tmp_path)
+    assert report.edition == "802.3bz-2016"
+    assert "5 Invented clause  802.3bz-2016§5" in ieee802.outline("802.3bz-2016", home=tmp_path)
+    assert edition802("802.15.4-2020").designations == ("IEEE Std 802.15.4-2020",)
+    assert edition802("802.3-2022").title == "IEEE Standard for Ethernet"
 
 
 def test_a_file_that_is_not_a_pdf_is_refused(tmp_path: Path) -> None:
