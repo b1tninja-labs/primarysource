@@ -1,0 +1,100 @@
+# `msdocs`: Microsoft's PE/COFF, Authenticode and Windows on Arm documents
+
+Recorded 2026-12-04, asked for by the owner while building `pekit` (a PE/COFF reader): the PE Format page and the
+Authenticode PE document were in no local corpus and had to be read from the web, and the Windows-on-Arm hybrid binaries
+(Arm64EC, Arm64X, CHPE) needed their documentation next to them. `openspecs` holds only `[MS-*]` documents and neither
+of these is one, so this is a separate collection; nothing is duplicated.
+
+```
+primarysource msdocs fetch                  # all 13 documents (13 requests, 2 s apart), into the home
+primarysource msdocs fetch pe-format --force --repin
+primarysource msdocs info                   # each document's date and status; the topics not found
+primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
+primarysource msdocs search "attribute certificate table"
+primarysource msdocs read "msdocs:pe-format§appendix-a"
+primarysource mcp --collection msdocs       # msdocs_read, msdocs_search, msdocs_outline, msdocs_cite, msdocs_info
+```
+
+The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRIMARYSOURCE_MSDOCS_HOME`, else
+`$PRIMARYSOURCE_HOME/msdocs` (`D:\reference\msdocs` here).
+
+## 1. How it works
+
+- A fixed catalogue (`primarysource/msdocs/catalogue.py`): each document has an id, an address and a kind. Nothing is
+  discovered from a site.
+- **Learn pages are read as markdown.** `learn.microsoft.com` answers `Accept: text/markdown` with the page's markdown
+  source (front matter with `ms.date`, `updated_at`, `canonicalUrl`). The shared fetcher could not send that header, so
+  `fetch.urllib_transport` gained an optional `headers` argument (the User-Agent cannot be replaced). The markdown goes
+  through `readers/markdown.py`; a section's id is its heading's slug, which is Learn's own page anchor, so
+  `msdocs:pe-format§appendix-a-calculating-authenticode-pe-image-hash` names `#appendix-a-calculating-authenticode-pe-image-hash`.
+  A unique beginning also resolves (`§appendix-a`).
+- **The Word document** is read from `word/document.xml` with `readers/zipstream.py` and `readers/xml.py` (nothing is
+  unpacked to disk): headings from the Heading1 to Heading3 styles, `PlainText` runs as one fenced block (ASN.1, C),
+  term and definition pairs as one block, list items with their printed numbers, tables as pipe tables. The table of
+  contents and Figure 1 (a picture) are dropped.
+- Each fetched file is pinned by sha256 on first fetch; a later fetch whose bytes differ is `changed` and refused until
+  `--repin`, because Learn pages are edited in place. Learn publishes no status: a live page is `current` as of its
+  retrieval date, and the 2008 document is `historical`. The date of a page is its `ms.date`, else `updated_at`
+  (`date_source` says which); the retrieval date is UTC.
+- Refs and results follow the other collections (`¶n` counts blocks; `cite:`, `span:`, `next:` footer lines).
+
+## 2. Documents (retrieved 2026-12-05 UTC; sha256 is of the bytes fetched)
+
+| id | page | date | sha256 (first 16) |
+|---|---|---|---|
+| `pe-format` | learn.microsoft.com/en-us/windows/win32/debug/pe-format | ms.date 2026-09-10 | 563f2dd952e16ca8 |
+| `authenticode-pe` | download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx | v1.0, 2008-03-21 (history: 2008-07-29, two URLs) | 8f918de101954972 |
+| `arm64ec` | .../windows/arm/arm64ec | ms.date 2026-03-24 | 60a88f2aad808cb2 |
+| `arm64ec-build` | .../windows/arm/arm64ec-build | updated_at 2025-11-07 | fd78f69167d7c22b |
+| `arm64ec-abi` | .../windows/arm/arm64ec-abi | ms.date 2025-11-06 | 54a6e032786d0114 |
+| `arm64x-pe` | .../windows/arm/arm64x-pe | updated_at 2025-11-07 | 5e4566f6bea650ff |
+| `arm64x-build` | .../windows/arm/arm64x-build | updated_at 2025-11-07 | 6bf436a97c7c4b5c |
+| `arm-x86-emulation` | .../windows/arm/apps-on-arm-x86-emulation | ms.date 2025-11-06 | 4c42748e7b8840ad |
+| `arm64ec-abi-conventions` | .../cpp/build/arm64ec-windows-abi-conventions | updated_at 2025-11-05 | 11128e8ad8de8492 |
+| `arm64-abi-conventions` | .../cpp/build/arm64-windows-abi-conventions | updated_at 2025-11-05 | b9c483e73b74ead4 |
+| `arm-migration-issues` | .../cpp/build/common-visual-cpp-arm-migration-issues | updated_at 2025-11-05 | df196c4b61e941a1 |
+| `load-config-32` | .../windows/win32/api/winnt/ns-winnt-image_load_config_directory32 | updated_at 2025-05-19 | a1e131ba5789dd0f |
+| `load-config-64` | .../windows/win32/api/winnt/ns-winnt-image_load_config_directory64 | updated_at 2025-05-19 | 5dd3eccf72bf28bd |
+
+(Prefix `https://learn.microsoft.com/en-us/` for the `...` rows. The three `cpp/build` pages redirect to `?view=msvc-180`.)
+`msdocs info <doc>` prints the full sha256 and the address as recorded.
+
+## 3. Terms, as read 2026-12-04
+
+- **Learn pages.** Microsoft Learn Terms of Use (<https://learn.microsoft.com/en-us/legal/termsofuse>, ms.date
+  2025-05-12): the Services are "for your personal and non-commercial use"; one may not "modify, copy, distribute,
+  transmit, publicly display ... reproduce, publish" them without prior written consent. Documents may be used for
+  informational, non-commercial or personal use, unmodified, and "will not be copied or posted on any network
+  computer". Consequence: a private local copy and index for the owner's own work; **no text in the repository, a
+  wheel or an image**; the tests use invented text. `robots.txt` (read 2026-12-04) disallows only answers, search,
+  attachments and similar paths and sets no `Crawl-delay`; requests are 2 s apart.
+- **The Authenticode PE document.** Its own LICENSE AGREEMENT (in the file): the specification is provided to aid
+  development of certificate-signing tools, reproduction and derivative works need permission, and Microsoft will grant
+  a royalty-free patent license on reasonable and non-discriminatory terms for "software tools to generate digital
+  signatures and in EFI firmware to verify the signatures, each exclusively in Portable Executable and Common Object
+  File Format images". It is indexed locally only. The copyright is 2008 Microsoft Corporation.
+- **microsoft-pdb** (GitHub): MIT licence (its `LICENSE`), archived (last push 2023-04-27). See §4.
+
+## 4. Searched for and not found
+
+`msdocs info` prints this list. In short:
+
+| Topic | Result |
+|---|---|
+| CHPE / x86-on-Arm hybrid binary layout | **not found**: no Microsoft page; `arm-x86-emulation` does not name CHPE |
+| CHPE / Arm64EC metadata structure (`IMAGE_ARM64EC_METADATA`) | **not found**: `load-config-64` names the field `CHPEMetadataPointer` and nothing defines what it points to |
+| Dynamic value relocation table records (and the Arm64X relocations) | **not found**: only the field names `DynamicValueRelocTable*` in `load-config-64` |
+| A page called "Common Arm64EC porting issues" | **not found** under that name; closest `arm64ec-abi`, `arm64ec-abi-conventions`, `arm-migration-issues` |
+| PDB / MSF file format | **not found as a document**: only the archived `microsoft-pdb` source repository (MIT), not fetched |
+| CodeView symbol and type records | **partly**: the PE page's debug directory and debug types; records are in `microsoft-pdb`'s `cvinfo.h` (source), not fetched |
+
+What Microsoft documents for Windows on Arm: the Arm64EC concept, interoperability and how to identify Arm64EC binaries
+(`arm64ec`), the register mapping and thunk and helper conventions (`arm64ec-abi`, `arm64ec-abi-conventions`), Arm64X as a
+file that carries both sets of code and entry points and the pure forwarder DLL (`arm64x-pe`, `arm64x-build`), the machine
+values `0xA641` and `0xA64E` (`pe-format`, Machine Types), the load-configuration field list (`load-config-64`).
+
+## 5. Not done
+
+- No real Arm64EC, Arm64X or CHPE binary was available (this machine is x64): nothing here has been checked against one.
+- `microsoft-pdb` and the Windows SDK's `winnt.h` are not fetched (source and a licensed SDK, not documents).
+- Figure 1 of the Authenticode document is a picture and is not kept.

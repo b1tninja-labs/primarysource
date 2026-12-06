@@ -101,13 +101,16 @@ class _Guard(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def urllib_transport(hosts: Sequence[str]) -> Transport:
-    """The real transport: urllib over https, redirects checked, the body read up to the ceiling plus one byte."""
+def urllib_transport(hosts: Sequence[str], headers: Mapping[str, str] | None = None) -> Transport:
+    """The real transport: urllib over https, redirects checked, the body read up to the ceiling plus one byte.
+    `headers` are sent with every request after the User-Agent (an `Accept`, for a site that serves a page in
+    more than one form); the User-Agent cannot be replaced."""
     opener = urllib.request.build_opener(_Guard(hosts))
 
     def fetch(url: str, max_bytes: int) -> bytes:
         check_url(url, hosts)
-        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 - checked above
+        sent = {**(headers or {}), "User-Agent": USER_AGENT}
+        request = urllib.request.Request(url, headers=sent)  # noqa: S310 - checked above
         try:
             with opener.open(request, timeout=TIMEOUT) as response:
                 body: bytes = response.read(max_bytes + 1)
