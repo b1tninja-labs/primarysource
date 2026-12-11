@@ -1,4 +1,4 @@
-# `ecma`: Ecma International standards, starting with ECMA-427
+# `ecma`: Ecma International standards (ECMA-427, ECMA-335)
 
 ```
 pip install "primarysource[ecma]"                 # pypdf, needed only to import; add ,mcp to serve it
@@ -79,7 +79,57 @@ extraction succeeds. A stored PDF or extraction that no longer matches (hash, JS
 `primarysource ecma import 427`: one request, 80 sections (every one non-empty), 394 sentences, `pdftotext`
 backend, well under a second. `ecma:427§5.3` is "Separator characters" (the brief's example).
 
-## 7. Open
+## 7. ECMA-335, the Common Language Infrastructure
+
+```
+primarysource ecma import 335                       # the PDF and the XML zip, two requests
+primarysource ecma read "ecma:335§II.22.30"         # a metadata table
+primarysource ecma read "ecma:335§III.3.19"         # a CIL instruction
+primarysource ecma cli types "console writeline"    # types and members by name
+primarysource ecma cli type System.String --member Concat
+primarysource ecma cli xml System.Action            # one type's XML
+primarysource ecma cli xml > CLILibraryTypes.xml    # the whole file, for your own parser
+```
+
+Sources, retrieved 2026-12-10 from the standard's page
+<https://ecma-international.org/publications-and-standards/standards/ecma-335/> (no form or login):
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `ECMA-335_6th_edition_june_2012.pdf` (574 pages) | 4,982,145 | `8c1decf6d482f020776a12dd601537e024d5d5f30df130a3ea3bbf3c51adb1d6` |
+| `Ecma-335_6th_edition-xml.zip` (`CLILibraryTypes.xml`, `.dtd`) | 851,681 | `8f620f1f127eb1b4bdf0b0a3990abb223d68ae3d60c4628c2da6419de0b0be71` |
+
+The PDF carries the same Ecma copyright notice as ECMA-427 (§1), so placement is `volume`. The XML file's own
+header says it is a normative part of Partition IV. The page also links a Microsoft patent statement for the 4th
+edition, and editions 1 to 5; none of those is catalogued.
+
+**Clauses.** The PDF has no usable bookmarks and its numbers restart in each of six partitions, so
+`ecma/partitions.py` cuts it: a heading is a line starting with a clause number of the current partition that is
+later than the one before (`II.22.30`, `III.3.19`, annexes `VI.B`). A real import gives 725 sections, with every
+entry of the table of contents present. A partition is `II`; the index is left out. Tables and figures are
+flattened into sentences, so check the PDF before relying on a table's layout.
+
+**The XML.** `ecma/clilib.py` parses `CLILibraryTypes.xml` with the standard library (the DTD it names is never
+fetched): 374 types and 4,094 members in 8 libraries (BCL, ExtendedNumerics, Networking, Parallel, Reflection,
+RuntimeInfrastructure, Vararg, XML). The zip is kept as downloaded, checked against its digest at every load and
+read from memory. From Python:
+
+```python
+from primarysource.ecma import clilib
+
+for member in clilib.load().type("System.String").members:
+    print(member.signature("C#"), member.summary)
+```
+
+The tools are `ecma_cli_types(query, library, limit, start)`, `ecma_cli_type(name, member, language, start,
+max_tokens)` and `ecma_cli_xml(name, start, max_tokens)`. `ecma_search` searches the PDF only.
+
+With `--file`, nothing is fetched: add `--xml <zip>` for the library description, or the import says it is missing.
+
+Not collected: the .NET runtime's notes on where it extends or departs from ECMA-335, and the Portable PDB format
+(both in `dotnet/runtime`, not Ecma publications).
+
+## 8. Open
 
 See the `ecma.*` roadmap rows in the coordinator's report: Ecmarkup source from `Ecma-TC54/ECMA-427`, other Ecma
 standards, a layer placement decision, and table extraction.

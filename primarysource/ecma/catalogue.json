@@ -30,6 +30,27 @@
    "sha256": "9577ad2514c411584b274ef7a4b3238c80aa93defbb349b18b8c78f78873f450"
   },
   {
+   "number": "335",
+   "edition": 6,
+   "designation": "ECMA-335",
+   "title": "Common Language Infrastructure (CLI)",
+   "edition_name": "6th edition, June 2012",
+   "page_url": "https://ecma-international.org/publications-and-standards/standards/ecma-335/",
+   "source_url": "https://ecma-international.org/wp-content/uploads/ECMA-335_6th_edition_june_2012.pdf",
+   "size": 4982145,
+   "sha256": "8c1decf6d482f020776a12dd601537e024d5d5f30df130a3ea3bbf3c51adb1d6",
+   "layout": "partitions",
+   "companions": [
+    {
+     "key": "cli-xml",
+     "title": "Partition IV library description (CLILibraryTypes.xml)",
+     "source_url": "https://ecma-international.org/wp-content/uploads/Ecma-335_6th_edition-xml.zip",
+     "size": 851681,
+     "sha256": "8f620f1f127eb1b4bdf0b0a3990abb223d68ae3d60c4628c2da6419de0b0be71"
+    }
+   ]
+  },
+  {
    "number": "427",
    "edition": 1,
    "designation": "ECMA-427",
