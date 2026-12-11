@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "name": "tftp-parameters",
+  "title": "TFTP Parameters (curated from RFCs)",
+  "verified": "2026-12-05",
+  "sources": ["RFC1350", "RFC2347", "RFC2348", "RFC2349", "RFC7440"],
+  "registries": [
+    {
+      "id": "tftp-opcodes",
+      "title": "TFTP Opcodes",
+      "notes": ["Opcodes 1 to 5 are from RFC 1350; opcode 6 was added by the option extension (RFC 2347)."],
+      "records": [
+        {"fields": {"value": "1", "name": "RRQ", "description": "Read request"}, "refs": ["RFC1350§5"]},
+        {"fields": {"value": "2", "name": "WRQ", "description": "Write request"}, "refs": ["RFC1350§5"]},
+        {"fields": {"value": "3", "name": "DATA", "description": "Data"}, "refs": ["RFC1350§5"]},
+        {"fields": {"value": "4", "name": "ACK", "description": "Acknowledgment"}, "refs": ["RFC1350§5"]},
+        {"fields": {"value": "5", "name": "ERROR", "description": "Error"}, "refs": ["RFC1350§5"]},
+        {"fields": {"value": "6", "name": "OACK", "description": "Option acknowledgment"}, "refs": ["RFC2347:125-127"]}
+      ]
+    },
+    {
+      "id": "tftp-error-codes",
+      "title": "TFTP Error Codes",
+      "notes": ["Codes 0 to 7 are from RFC 1350; code 8 was added by the option extension (RFC 2347)."],
+      "records": [
+        {"fields": {"value": "0", "name": "Not defined", "description": "Not defined, see the error message, if any"}, "refs": ["RFC1350§Appendix I"]},
+        {"fields": {"value": "1", "name": "File not found", "description": "File not found"}, "refs": ["RFC1350§Appendix I"]},
+        {"fields": {"value": "2", "name": "Access violation", "description": "Access violation"}, "refs": ["RFC1350§Appendix I"]},
+        {"fields": {"value": "3", "name": "Disk full", "description": "Disk full or allocation exceeded"}, "refs": ["RFC1350§Appendix I"]},
+        {"fields": {"value": "4", "name": "Illegal operation", "description": "Illegal TFTP operation"}, "refs": ["RFC1350§Appendix I"]},
+        {"fields": {"value": "5", "name": "Unknown transfer ID", "description": "Unknown transfer ID"}, "refs": ["RFC1350§Appendix I"]},
+        {"fields": {"value": "6", "name": "File exists", "description": "File already exists"}, "refs": ["RFC1350§Appendix I"]},
+        {"fields": {"value": "7", "name": "No such user", "description": "No such user"}, "refs": ["RFC1350§Appendix I"]},
+        {"fields": {"value": "8", "name": "Option negotiation", "description": "Terminate the transfer because of option negotiation"}, "refs": ["RFC2347:53-55"]}
+      ]
+    },
+    {
+      "id": "tftp-options",
+      "title": "TFTP Option Names",
+      "notes": ["Option names are case-insensitive ASCII strings carried in RRQ and WRQ packets and echoed in an OACK (RFC 2347)."],
+      "records": [
+        {"fields": {"value": "blksize", "description": "Blocksize: octets of data per block", "valid": "8 to 65464"}, "refs": ["RFC2348:72-72"]},
+        {"fields": {"value": "timeout", "description": "Timeout interval: seconds before retransmitting", "valid": "1 to 255"}, "refs": ["RFC2349:73-73"]},
+        {"fields": {"value": "tsize", "description": "Transfer size: size of the file in octets", "valid": "0 in a read request, else the size"}, "refs": ["RFC2349:126-126"]},
+        {"fields": {"value": "windowsize", "description": "Windowsize: blocks sent before waiting for an acknowledgment", "valid": "1 to 65535"}, "refs": ["RFC7440§3"]}
+      ]
+    }
+  ]
+}

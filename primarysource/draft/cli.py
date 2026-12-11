@@ -22,6 +22,7 @@ from collections.abc import Callable, Sequence
 
 from primarysource.draft import catalogue, importer, names, views
 from primarysource.draft.net import Fetcher
+from primarysource.draft.status import lifecycle
 from primarysource.draft.store import Store
 from primarysource.errors import LibError
 
@@ -121,7 +122,11 @@ def _refresh(args: argparse.Namespace, store: Store) -> int:
         extra = (f", replaced by {', '.join(status.replaced_by)}" if status.replaced_by else "") + (
             f", became {status.became_rfc}" if status.became_rfc else ""
         )
-        print(f"{name}: latest -{status.rev}, state {status.state}, expires {status.expires[:10] or '?'}{extra}")
+        standing = lifecycle(status)
+        warn = "" if standing.alive else f" [{standing.level.upper()}: {standing.text}]"
+        print(
+            f"{name}: latest -{status.rev}, state {status.state}, expires {status.expires[:10] or '?'}{extra}{warn}"
+        )
     return 1 if failed else 0
 
 

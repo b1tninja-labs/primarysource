@@ -469,6 +469,29 @@ def test_saving_the_catalogue_is_atomic(home: Path, monkeypatch: pytest.MonkeyPa
     assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-T.json", "series-X.json"]
 
 
+def test_saving_the_catalogue_retries_a_replace_the_os_refuses_for_a_moment(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from primarysource.itu import catalog
+
+    real = os.replace
+    calls: list[int] = []
+
+    def busy_twice(source: object, target: object) -> None:
+        calls.append(1)
+        if len(calls) <= 2:
+            raise PermissionError(13, "in use by another process")
+        real(source, target)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(os, "replace", busy_twice)
+    catalog._save("T", {"T.1": {"rec": "T.1"}})
+    assert len(calls) == 3
+    assert list(catalog.load("T")) == ["T.1"]
+    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-T.json", "series-X.json"]
+
+
 def test_a_sync_can_repair_a_corrupt_series_file(home: Path) -> None:
     from primarysource.itu import catalog
 

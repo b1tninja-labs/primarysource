@@ -116,9 +116,13 @@ class Clock:
         self.now += seconds
 
 
-def install(home: Path) -> Path:
-    """Import the invented documents under `home` and return `home`."""
+def install(home: Path, index: bool = True) -> Path:
+    """Import the invented documents under `home`, build the search index beside them, and return `home`."""
     from primarysource.c2sp.importer import import_specs
 
     import_specs(home, cat=catalogue(), transport=transport())
+    if index:
+        from primarysource.c2sp import index as c2sp_index
+
+        c2sp_index.build(home)
     return home

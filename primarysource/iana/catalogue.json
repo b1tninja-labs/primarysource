@@ -239,6 +239,48 @@
       "url": "https://www.iana.org/assignments/tcp-parameters/tcp-parameters.xml",
       "likely_users": "h3tunnel",
       "read": "2026-11-13"
+    },
+    {
+      "name": "service-names-port-numbers",
+      "title": "Service Name and Transport Protocol Port Number Registry",
+      "url": "https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xml",
+      "likely_users": "pxekit, httpkit, tftpkit, dnskit",
+      "read": "2026-12-05"
+    },
+    {
+      "name": "media-types",
+      "title": "Media Types",
+      "url": "https://www.iana.org/assignments/media-types/media-types.xml",
+      "likely_users": "httpkit",
+      "read": "2026-12-05"
+    },
+    {
+      "name": "uri-schemes",
+      "title": "Uniform Resource Identifier (URI) Schemes",
+      "url": "https://www.iana.org/assignments/uri-schemes/uri-schemes.xml",
+      "likely_users": "httpkit",
+      "read": "2026-12-05"
+    },
+    {
+      "name": "arp-parameters",
+      "title": "Address Resolution Protocol (ARP) Parameters (hardware types)",
+      "url": "https://www.iana.org/assignments/arp-parameters/arp-parameters.xml",
+      "likely_users": "pcapkit, pxekit",
+      "read": "2026-12-05"
+    },
+    {
+      "name": "ieee-802-numbers",
+      "title": "IEEE 802 Numbers (EtherTypes, LLC/SNAP)",
+      "url": "https://www.iana.org/assignments/ieee-802-numbers/ieee-802-numbers.xml",
+      "likely_users": "pcapkit",
+      "read": "2026-12-05"
+    },
+    {
+      "name": "snoop-datalink-types",
+      "title": "Snoop Datalink Types",
+      "url": "https://www.iana.org/assignments/snoop-datalink-types/snoop-datalink-types.xml",
+      "likely_users": "pcapkit",
+      "read": "2026-12-05"
     }
   ]
 }

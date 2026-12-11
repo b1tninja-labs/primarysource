@@ -16,7 +16,7 @@ from typing import Any
 
 from primarysource.errors import LibError
 from primarysource.home import collection_home
-from primarysource.iana import xmlsafe
+from primarysource.iana import curation, xmlsafe
 from primarysource.iana.catalogue import NAME
 from primarysource.iana.model import RegistryFile, from_tree
 
@@ -51,6 +51,17 @@ def imported(base: Path | None = None) -> tuple[str, ...]:
     return tuple(sorted(p.stem for p in root.glob("*.xml") if NAME.fullmatch(p.stem)))
 
 
+def available(base: Path | None = None) -> tuple[str, ...]:
+    """Imported files and the curated ones shipped with the package, sorted. An imported file hides a curated one
+    of the same name."""
+    return tuple(sorted(set(imported(base)) | set(curation.names())))
+
+
+def is_curated(name: str, base: Path | None = None) -> bool:
+    """True if `name` is served from a curated file: no imported XML of that name exists and a curated one does."""
+    return name not in imported(base) and name in curation.names()
+
+
 @dataclass(frozen=True, slots=True)
 class Loaded:
     file: RegistryFile
@@ -71,6 +82,9 @@ def load(name: str, base: Path | None = None) -> Loaded:
         raise LibError(f"{name!r} is not a registry file name", "e.g. dns-parameters, bgp-parameters")
     root = base or home()
     path = root / f"{name}.xml"
+    if not path.is_file() and name in curation.names():
+        curated, digest = curation.load(name)
+        return Loaded(curated, digest, True)
     if not path.is_file():
         raise LibError(
             f"registry {name!r} is not imported (looked in {root})",

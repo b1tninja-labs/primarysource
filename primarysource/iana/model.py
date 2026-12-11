@@ -25,6 +25,8 @@ _RFC = re.compile(r"(rfc|bcp|std)(\d+)")
 _NUMBER = r"(?:0[xX][0-9A-Fa-f]+|\d+)"
 _RANGE = re.compile(rf"\s*({_NUMBER})(?:\s*-\s*({_NUMBER}))?\s*")
 _SPACE = re.compile(r"\s+")
+_BREAKS = frozenset({"br", "paragraph"})  # line and paragraph breaks inside a column read as a space
+_BYTES = re.compile(r"\s*(?:0[xX][0-9A-Fa-f]{2}\s+)+0[xX][0-9A-Fa-f]{2}\s*")
 
 
 def _local(element: ET.Element) -> str:
@@ -111,6 +113,7 @@ class Range:
     rule: str
     hex: str = ""
     note: str = ""
+    entry_size: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +133,7 @@ class Registry:
     xrefs: tuple[Xref, ...] = ()
     records: tuple[Record, ...] = ()
     footnotes: tuple[tuple[str, str], ...] = ()
+    hidden: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,9 +145,19 @@ class RegistryFile:
     updated: str
     registries: tuple[Registry, ...]
     people: dict[str, str] = field(default_factory=dict)
+    curated: str = ""
+    """For a curated file (`curation.py`), the RFCs it was compiled from, comma separated; empty for IANA's XML."""
 
     def registry(self, registry_id: str) -> Registry | None:
         return next((r for r in self.registries if r.id == registry_id), None)
+
+    def visible_registries(self) -> tuple[Registry, ...]:
+        """The registries a whole-file lookup or search covers: those without a `<hide/>`. A file whose records
+        are all in hidden registries (`media-types`) has nothing else to offer, so there every registry counts."""
+        shown = tuple(r for r in self.registries if not r.hidden)
+        if any(r.records for r in shown):
+            return shown
+        return self.registries
 
     def children(self, registry_id: str) -> tuple[Registry, ...]:
         return tuple(r for r in self.registries if r.parent == registry_id)
@@ -173,6 +187,8 @@ def _inline(element: ET.Element, people: dict[str, str]) -> str:
     for child in element:
         if _local(child) == "xref":
             parts.append(f"[{_xref(child, people).label}]")
+        elif _local(child) in _BREAKS:
+            parts.append(" " + _inline(child, people) + " ")
         else:
             parts.append(_inline(child, people))
         parts.append(child.tail or "")
@@ -191,6 +207,8 @@ def _record(element: ET.Element, ordinal: int, people: dict[str, str]) -> Record
         if name == "xref":
             continue
         text = _inline(child, people)
+        if name == "file" and child.get("type") == "template":
+            name = "template"  # `<path>` under the registry's URL, e.g. media-types/<path>: its own column
         if text:
             columns.append((name, text))
     key = next((text for name, text in columns if name == "value"), columns[0][1] if columns else "")
@@ -210,7 +228,7 @@ def _range(element: ET.Element, people: dict[str, str]) -> Range:
         child = element.find(_NS + name)
         return _inline(child, people) if child is not None else ""
 
-    return Range(column("value"), column("registration_rule"), column("hex"), column("note"))
+    return Range(column("value"), column("registration_rule"), column("hex"), column("note"), column("entry_size"))
 
 
 def _registry(element: ET.Element, parent: str, people: dict[str, str], out: list[Registry]) -> None:
@@ -227,9 +245,12 @@ def _registry(element: ET.Element, parent: str, people: dict[str, str], out: lis
     xrefs: list[Xref] = []
     records: list[Record] = []
     footnotes: list[tuple[str, str]] = []
+    hidden = False
     for child in element:
         name = _local(child)
-        if name == "title":
+        if name == "hide":
+            hidden = True
+        elif name == "title":
             title = _inline(child, people)
         elif name == "created":
             created = _squash(child.text or "")
@@ -264,6 +285,7 @@ def _registry(element: ET.Element, parent: str, people: dict[str, str], out: lis
         tuple(dict.fromkeys(xrefs)),
         tuple(records),
         tuple(footnotes),
+        hidden,
     )
 
 
@@ -298,6 +320,10 @@ def _int(text: str) -> int:
 
 def numeric_range(text: str) -> tuple[int, int] | None:
     """`6-255` -> (6, 255); `0x0010` -> (16, 16); anything else (a name, `*`, `1.2`) -> None."""
+    if _BYTES.fullmatch(text):
+        # `0x00 0x07`: big-endian bytes of one number (DHCPv6 Processor Architecture Types, 2 bytes)
+        number = int("".join(part[2:] for part in text.split()), 16)
+        return (number, number)
     match = _RANGE.fullmatch(text)
     if match is None:
         return None
@@ -323,3 +349,46 @@ def matches(record: Record, query: str) -> bool:
         if span is not None and span[0] <= wanted <= span[1]:
             return True
     return False
+
+
+_HEX_SPAN = re.compile(r"([0-9A-Fa-f]+)(?:\s*-\s*([0-9A-Fa-f]+))?")
+_BYTE_GAP = re.compile(r"\s+0[xX]")
+_PLACEHOLDER = re.compile(r"\s*(unassigned|reserved)\.?\s*", re.IGNORECASE)
+
+
+def _column_span(text: str, hex_digits: bool) -> tuple[int, int] | None:
+    """A column's number or range. Bytes written apart (`0x00 0x07`) join up; in a hex column bare digits (`0800`,
+    `0000-05DC`) are hexadecimal."""
+    text = _BYTE_GAP.sub("", text.strip())
+    found = _HEX_SPAN.fullmatch(text)
+    if hex_digits and found and text[:2].lower() != "0x":
+        text = f"0x{found[1]}" + (f"-0x{found[2]}" if found[2] else "")
+    return numeric_range(text)
+
+
+def matches_in(record: Record, query: str, columns: tuple[str, ...], hex_columns: tuple[str, ...] = ()) -> bool:
+    """Like `matches`, but a number is looked for in the named columns (a range in one counts); any other text
+    is `matches` as before."""
+    wanted = number_of(query)
+    if wanted is None:
+        return matches(record, query)
+    for column in columns:
+        text = record.field(column)
+        span = _column_span(text, column in hex_columns) if text else None
+        if span is not None and span[0] <= wanted <= span[1]:
+            return True
+    return False
+
+
+def is_exact(record: Record, query: str) -> bool:
+    """Is this row's own value `query`, as opposed to a range that merely contains it? Text always is."""
+    wanted = number_of(query)
+    if wanted is None:
+        return True
+    return any(number_of(candidate) == wanted for candidate in (record.key, record.field("hex")) if candidate)
+
+
+def is_placeholder(record: Record) -> bool:
+    """A row that says nothing is assigned: its description (or name) is just `Unassigned` or `Reserved`.
+    A longer one, `Reserved (Private Use)`, says something."""
+    return any(_PLACEHOLDER.fullmatch(record.field(name)) for name in ("description", "name"))

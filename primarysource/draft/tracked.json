@@ -9,6 +9,78 @@
  },
  "drafts": [
   {
+   "name": "draft-ietf-opsawg-pcap",
+   "why": "The PCAP capture file format (libpcap savefile), which pcapkit reads and writes; RFC 1761 covers snoop only.",
+   "consumers": [
+    "pcapkit"
+   ],
+   "rev_read": "09",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-03-24",
+   "checked": "2026-12-05",
+   "pins": {
+    "09": {
+     "txt": "5990e4bb032e396568266dcdc3dc7cb8befc059e49f6d8d5376f28a848a82a4d"
+    }
+   }
+  },
+  {
+   "name": "draft-ietf-opsawg-pcapng",
+   "why": "The pcapng capture file format: blocks, options and the byte-order magic pcapkit needs.",
+   "consumers": [
+    "pcapkit"
+   ],
+   "rev_read": "06",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-03-23",
+   "checked": "2026-12-05",
+   "pins": {
+    "06": {
+     "txt": "0c95e9e7061fdae8a5c95b57e8f299e758de7fffbf0da43015a8cbd678d2539c"
+    }
+   }
+  },
+  {
+   "name": "draft-ietf-opsawg-pcaplinktype",
+   "why": "Link-layer types for the PCAP formats; will replace the tcpdump.org link-type table with an IANA registry.",
+   "consumers": [
+    "pcapkit"
+   ],
+   "rev_read": "18",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2026-10-09",
+   "checked": "2026-12-05",
+   "pins": {
+    "18": {
+     "txt": "3836c1c7b83e8d4a1ca05f8d4743d85a83455d6ed16ec6f247b630d349c327f2"
+    }
+   }
+  },
+  {
+   "name": "draft-ietf-intarea-dhcp-rate-signaling",
+   "why": "DHCP Explicit Rate Signaling: the only active DHCP-option draft found for the boot clients (datatracker, 2026-12-05).",
+   "consumers": [
+    "dhcpkit"
+   ],
+   "rev_read": "00",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-02-28",
+   "checked": "2026-12-05",
+   "pins": {
+    "00": {
+     "txt": "f91c047953cd99d09719498ebf73605c52b050eeb9c8a504d209422b03e035cf"
+    }
+   }
+  },
+  {
    "name": "draft-ietf-sidrops-8210bis",
    "why": "RPKI-to-Router protocol version 2 and the ASPA PDU: the specification rtrkit implements beyond RFC 8210.",
    "consumers": [

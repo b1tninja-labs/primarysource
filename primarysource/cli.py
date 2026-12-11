@@ -11,13 +11,16 @@
     primarysource read <collection> <ref>           run from the command line
     primarysource cite <collection> <ref>
     primarysource mcp --collection rfc [--collection nist ...] [--bare-names]
+                      [--exclude-collection NAME ...] [--only-tools search,read,cite]
                       [--transport http] [--host H] [--port P] [--allowed-host H] [--read-only]
     primarysource rfc <command> ...                 the collection's own commands (sync, index, status, ...)
 
 `mcp` serves every named collection from one process, each with its own database and its tools named
 `<collection>_<tool>` (PLAN.md §5.12). `--bare-names` keeps a collection's own tool names instead; it is how the
 old single-collection commands (`rfclib mcp`) stay compatible, and two collections with the same bare names are
-refused at startup.
+refused at startup. `--collection auto` serves every collection with data; `--exclude-collection NAME`
+(repeatable) takes one out, and `--only-tools search,read,cite` keeps only the tools with those unprefixed names,
+so a client is not flooded. Neither option changes anything when absent.
 
 stdout and stderr are made UTF-8 for every command except `mcp` (refs carry § and ¶, which a Windows code page
 prints as noise); an explicit PYTHONIOENCODING is honoured. See `primarysource/console.py`.
@@ -34,7 +37,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from primarysource import registry, scaffold, serve
+from primarysource import autoserve, registry, scaffold, serve
 from primarysource.console import utf8_console
 from primarysource.envfile import load_env
 from primarysource.errors import LibError
@@ -61,12 +64,31 @@ def _parser() -> argparse.ArgumentParser:
         tool.add_argument(what, nargs="+", help=f"the {what}; several words are joined by spaces")
     mcp = commands.add_parser("mcp", help="run the MCP server for one or more collections")
     mcp.add_argument(
-        "--collection", action="append", required=True, help="a collection to serve, e.g. rfc (repeatable)"
+        "--collection",
+        action="append",
+        required=True,
+        help="a collection to serve, e.g. rfc (repeatable); `auto` adds every collection that has local data",
     )
     mcp.add_argument(
         "--bare-names",
         action="store_true",
         help="keep each collection's own tool names (search, read) instead of <collection>_<tool>",
+    )
+    mcp.add_argument(
+        "--exclude-collection",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="with `--collection auto`: do not serve NAME even if it has data (repeatable); "
+        "`primarysource_collections` lists it as excluded. A collection named with --collection is still served",
+    )
+    mcp.add_argument(
+        "--only-tools",
+        action="append",
+        default=[],
+        metavar="NAMES",
+        help="keep only the tools whose unprefixed name is listed, e.g. search,read,cite,lookup "
+        "(comma separated, repeatable); `primarysource_collections` is always kept",
     )
     mcp.add_argument("--transport", default="stdio", help="stdio (one server per client) or http (one shared server)")
     mcp.add_argument("--host", default="127.0.0.1", help="http: address to bind; there is no authentication")
@@ -101,20 +123,83 @@ async def _await(awaitable: Any) -> Any:
     return await awaitable
 
 
-def build_server(names: Sequence[str], *, bare: bool = False) -> Any:
-    """The one server for `names`, in the order given; a name given twice is served once."""
-    served = []
-    for name in dict.fromkeys(names):
-        collection = registry.load(name)
-        # A sync-only collection (iec) declares no server: it has no MCP tools, so it is not served.
-        if not collection.server:
-            continue
-        served.append(scaffold.Served(collection.name, collection.title, collection_server(collection)))
+def build_server(
+    names: Sequence[str],
+    *,
+    bare: bool = False,
+    exclude: Sequence[str] = (),
+    only_tools: Sequence[str] = (),
+) -> Any:
+    """The one server for `names`, in the order given; a name given twice is served once.
+
+    `auto` among the names adds every registered collection that has local data (`autoserve`); one of those that
+    cannot be built is skipped and reported by the `primarysource_collections` tool, where a named one is an error.
+    `exclude` takes collections out of `auto` (reported as excluded); `only_tools` keeps tools by unprefixed name."""
+    unique = list(dict.fromkeys(names))
+    if exclude and autoserve.AUTO not in unique:
+        raise LibError("--exclude-collection only applies with --collection auto", "name the collections instead")
+    unknown = sorted(set(exclude) - set(registry.available()))
+    if unknown:
+        raise LibError(
+            f"--exclude-collection names no collection called {', '.join(unknown)}",
+            f"the collections are: {', '.join(registry.available())}",
+        )
+    keep = frozenset(t.strip() for item in only_tools for t in item.split(",") if t.strip())
+    if only_tools and not keep:
+        raise LibError("--only-tools names no tool", "give a list such as search,read,cite")
+    detection = autoserve.detect(exclude=exclude) if autoserve.AUTO in unique else None
+    skipped = dict(detection.skipped) if detection else {}
+    wanted = [n for n in unique if n != autoserve.AUTO]
+    wanted += [n for n in (detection.served if detection else ()) if n not in wanted]
+    named = set(unique)
+    served: list[scaffold.Served] = []
+    for name in wanted:
+        try:
+            collection = registry.load(name)
+            # A sync-only collection (iec) declares no server: it has no MCP tools, so it is not served.
+            if not collection.server:
+                continue
+            served.append(scaffold.Served(collection.name, collection.title, collection_server(collection)))
+        except Exception as exc:  # noqa: BLE001 - an auto-detected collection must never stop the others
+            if name in named:
+                raise
+            skipped[name] = f"cannot start: {getattr(exc, 'message', None) or exc}"
     if not served:
         raise LibError(
-            f"none of {', '.join(dict.fromkeys(names))} serves MCP tools", "name a collection that serves tools"
+            f"none of {', '.join(unique)} serves MCP tools",
+            "name a collection that serves tools, or import data for one so that auto finds it",
         )
-    return scaffold.compose(served, bare=bare)
+    while True:
+        try:
+            server = scaffold.compose(served, bare=bare, **({"only_tools": keep} if only_tools else {}))
+            break
+        except scaffold.ToolFilterError:
+            raise
+        except LibError as exc:
+            # a clash (--bare-names) among auto-detected collections: drop the last one that was not named
+            drop = next((s for s in reversed(served) if s.name not in named), None)
+            if drop is None:
+                raise
+            served.remove(drop)
+            skipped[drop.name] = f"cannot be served beside the others: {exc.message}"
+            if not served:
+                raise
+    for item in served:
+        skipped.pop(item.name, None)
+    if detection is not None:
+        final = autoserve.Detection(tuple(s.name for s in served), skipped)
+
+        def primarysource_collections() -> str:
+            """Which collections this server serves, and why each other registered collection is not served."""
+            return autoserve.report(final)
+
+        from mcp.types import ToolAnnotations
+
+        read_only = ToolAnnotations(
+            read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False
+        )
+        scaffold.add_tools(server, (primarysource_collections,), annotations=read_only)
+    return server
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -160,7 +245,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         transport = serve.normalise_transport(args.transport)
         if args.read_only:
             os.environ["PRIMARYSOURCE_READONLY"] = "1"
-        server = build_server(args.collection, bare=args.bare_names)
+        server = build_server(
+            args.collection, bare=args.bare_names, exclude=args.exclude_collection, only_tools=args.only_tools
+        )
         checkout = Path(__file__).resolve().parents[1]
         if "worktrees" in checkout.parts:
             print(

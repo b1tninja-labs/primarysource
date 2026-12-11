@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import functools
 import inspect
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -99,6 +99,10 @@ def add_tools(server: Any, tools: Iterable[Callable[..., Any]], *, prefix: str =
         server.add_tool(guard(fn), name=name, annotations=annotations, structured_output=False)
 
 
+class ToolFilterError(LibError):
+    """`only_tools` names a tool nobody offers; unlike a clash, dropping a collection cannot cure it."""
+
+
 @dataclass(frozen=True, slots=True)
 class Served:
     """One collection to serve: its registry name and title, and the `MCPServer` its own module built."""
@@ -136,7 +140,7 @@ def _instructions(served: Sequence[Served], bare: bool) -> str:
     return "\n\n".join(parts)
 
 
-def compose(served: Sequence[Served], *, bare: bool = False) -> Any:
+def compose(served: Sequence[Served], *, bare: bool = False, only_tools: Collection[str] | None = None) -> Any:
     """One `MCPServer` serving every tool, prompt, resource and HTTP route of `served`, renamed by `public_name`.
 
     Each tool is rebuilt from its function with `structured_output=False` and behind `guard`, so the contract
@@ -144,6 +148,10 @@ def compose(served: Sequence[Served], *, bare: bool = False) -> Any:
     loaded corpus): its functions are reused, not copied. A collection's completion handler is carried over: a
     request for a renamed prompt reaches it under the prompt's own name, and one for a resource template reaches
     the collection that owns the template. A clash raises `LibError` before anything runs.
+
+    `only_tools` keeps only the tools whose unprefixed name (the collection's own, without `<collection>_`) is in
+    it; prompts and resources are not filtered. A name that matches no tool, or a filter that leaves none, is a
+    `LibError` listing the names there are.
     """
     if not served:
         raise LibError("no collection to serve", "primarysource mcp --collection <name>")
@@ -163,9 +171,14 @@ def compose(served: Sequence[Served], *, bare: bool = False) -> Any:
             raise _clash(kind, key, table[key][0], owner, bare)
         table[key] = (owner, value)
 
+    offered: set[str] = set()
     for item in served:
         source = item.server
         for tool in source._tool_manager.list_tools():
+            plain = tool.name.removeprefix(f"{item.name}_")
+            offered.add(plain)
+            if only_tools is not None and plain not in only_tools:
+                continue
             name = public_name(item.name, tool.name, bare=bare)
             rebuilt = Tool.from_function(
                 guard(tool.fn),
@@ -192,6 +205,13 @@ def compose(served: Sequence[Served], *, bare: bool = False) -> Any:
         if entry is not None:
             completers[item.name] = entry.handler
 
+    if only_tools is not None:
+        unknown = sorted(n for n in only_tools if n not in offered)
+        if unknown or not tools:
+            raise ToolFilterError(
+                f"--only-tools names no tool called {', '.join(unknown) or '(none)'}",
+                f"the tools are: {', '.join(sorted(offered))}",
+            )
     name = served[0].server.name if len(served) == 1 else "primarysource"
     server = MCPServer(
         name,

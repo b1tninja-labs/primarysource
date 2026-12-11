@@ -27,7 +27,7 @@ from primarysource.home import atomic_write
 from primarysource.iana import xmlsafe
 from primarysource.iana.catalogue import BASE, ENTRIES, url_for
 from primarysource.iana.model import from_tree
-from primarysource.iana.store import MANIFEST, MAX_BYTES, home, read_manifest
+from primarysource.iana.store import MANIFEST, MAX_BYTES, home, imported, read_manifest
 
 USER_AGENT = "primarysource-iana/0.1 (local registry mirror; at most 1 request per second)"
 MIN_INTERVAL = 1.0
@@ -83,6 +83,12 @@ class Report:
 
 def catalogue_names() -> list[str]:
     return [e.name for e in ENTRIES]
+
+
+def stale_candidates(base: Path | None = None) -> list[str]:
+    """Imported catalogue registries, in catalogue order: the ones `--stale` re-asks the server about."""
+    present = set(imported(base or home()))
+    return [name for name in catalogue_names() if name in present]
 
 
 def import_registries(
