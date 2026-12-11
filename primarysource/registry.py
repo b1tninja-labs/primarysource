@@ -64,6 +64,7 @@ BUILTIN: dict[str, str] = {
     "w3c": "primarysource.w3c:COLLECTION",
     "msdocs": "primarysource.msdocs:COLLECTION",
     "dmtf": "primarysource.dmtf:DMTF [dmtf]",
+    "cimschema": "primarysource.cimschema:COLLECTION",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

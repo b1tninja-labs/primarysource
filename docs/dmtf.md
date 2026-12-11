@@ -50,5 +50,7 @@ specifications this collection imports:
 | `cim-xml/2/` | the DSP8044 XSD for CIM-XML |
 | `wsman/1/`, `wscim/1/`, `messageregistry/1/` | XSD and WSDL files, among them the message registry schema (DSP0228) |
 
-A `cimschema` collection over the per-class XML (refs such as `cimschema:CIM_ComputerSystem#NameFormat`) would give a
-typed client the inherited property types and meanings behind the `Msvm_*` classes. It is not built.
+The per-class XML is the `cimschema` collection (`docs/cimschema.md`), built 2026-12-10.
+
+The owner had `PRIMARYSOURCE_DMTF_ACCEPT_TERMS=1` added to the checkout's `.env` on 2026-12-10, which is their statement
+under `docs/terms-gate.md`.

@@ -61,6 +61,8 @@ anything was fetched. Nothing here is document text.
 the owner's downloaded PDFs behind a terms gate. `docs/dmtf.md` quotes the copyright notice found on a DMTF XSD (reuse
 with conditions), says what is still unread, and lists the machine-readable CIM Schema on `schemas.dmtf.org`.
 
+The CIM Schema class definitions are a second new collection, `cimschema` (`docs/cimschema.md`).
+
 ## 2. What was added
 
 ### 2.1 `msdocs` catalogue: 265 pages in three families (287 entries in all)

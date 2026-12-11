@@ -379,6 +379,7 @@ recorded in `docs/msdocs.md` §2.
 | `msdocs.fetch_family` | docs/msdocs.md §6 | `[ok]` | `fetch --family` takes a whole family and refuses an unknown one: `tests/test_msdocs.py::test_fetch_takes_a_whole_family_and_refuses_an_unknown_one` |
 | `msdocs.sdk_header_import` | docs/cim-sources.md §1.2 | `[no]` | a local-only importer for SDK headers is a design only: the project has no source-code collection to follow |
 | `dmtf.collection` | docs/dmtf.md | `[part]` | `dmtf` imports the owner's own DSP PDFs behind the terms gate, number and version in the id: `tests/test_dmtf.py::test_the_number_and_the_version_come_from_the_file_name`, `tests/test_dmtf.py::test_import_is_refused_without_the_variable`, `tests/test_dmtf.py::test_two_versions_stand_side_by_side_and_read_by_ref`, `tests/test_dmtf.py::test_the_collection_is_registered_and_its_server_has_five_tools`. Gap: no real DMTF PDF imported; the terms were read by the owner only |
+| `cimschema.collection` | docs/cimschema.md | `[ok]` | the DMTF CIM Schema classes fetched from schemas.dmtf.org, pinned by sha256, indexed; members read by ref with the declaring ancestor: `tests/test_cimschema.py::test_a_class_reads_with_its_ancestors_and_own_and_inherited_members`, `tests/test_cimschema.py::test_an_inherited_member_names_the_class_that_declares_it`, `tests/test_cimschema.py::test_search_docs_and_cite`, `tests/test_cimschema.py::test_changed_bytes_are_refused_until_repinned`, `tests/test_cimschema.py::test_the_collection_is_registered_and_serves_five_tools` |
 
 ## 5. Proposed collections, not started
 

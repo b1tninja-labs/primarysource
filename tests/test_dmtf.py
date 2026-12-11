@@ -85,6 +85,8 @@ def test_the_command_refuses_without_the_variable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("PRIMARYSOURCE_DMTF_HOME", str(tmp_path))
+    # the command line loads the owner's .env, which may accept the terms; a variable already set wins over it
+    monkeypatch.setenv(VAR, "0")
     (tmp_path / "DSP0004_9.9.9.pdf").write_bytes(PDF)
     assert cli.main(["dmtf", "import"]) == 1
     assert VAR in capsys.readouterr().err
