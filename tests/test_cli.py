@@ -83,3 +83,51 @@ def test_a_server_target_may_be_a_factory(monkeypatch: pytest.MonkeyPatch) -> No
     assert cli.main(["mcp", "--collection", "rfc"]) == 0
     assert len(built) == 1
     assert seen["server"]._tool_manager.get_tool("rfc_ping").fn.__wrapped__ is ping
+
+
+class _FakeTool:
+    def __init__(self, name: str, fn: Any) -> None:
+        self.name = name
+        self.fn = fn
+
+
+class _FakeServer:
+    """The two methods `run_tool` uses of an MCPServer, with invented tools."""
+
+    def __init__(self) -> None:
+        async def read(ref: str) -> str:
+            return f"read {ref}"
+
+        tools = [_FakeTool("search", lambda query: f"found {query}"), _FakeTool("read", read)]
+        self._tool_manager = self
+        self._tools = tools
+
+    def list_tools(self) -> list[_FakeTool]:
+        return self._tools
+
+    def get_tool(self, name: str) -> _FakeTool | None:
+        return next((tool for tool in self._tools if tool.name == name), None)
+
+
+@pytest.fixture
+def fake_collection(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(registry, "load", lambda name: name)
+    monkeypatch.setattr(cli, "collection_server", lambda collection: _FakeServer())
+
+
+def test_the_core_search_and_read_commands_run_the_collections_own_tools(
+    fake_collection: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["search", "demo", "two", "words"]) == 0
+    assert capsys.readouterr().out.strip() == "found two words"
+    assert cli.main(["read", "demo", "D1§2"]) == 0  # an async tool is awaited
+    assert capsys.readouterr().out.strip() == "read D1§2"
+
+
+def test_a_core_command_for_a_tool_the_collection_lacks_exits_2_naming_its_tools(
+    fake_collection: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["cite", "demo", "D1"]) == 2
+    err = capsys.readouterr().err
+    assert "demo has no cite tool" in err
+    assert "read, search" in err
