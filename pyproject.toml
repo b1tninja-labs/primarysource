@@ -77,6 +77,7 @@ bluetooth = ["pypdf>=5"]
 # Bosch CAN specification and SAE PDFs from the owner's own copies (primarysource/can/, sae/, on primarysource/localpdf/):
 # pypdf reads them at import only, as for iso. No new dependency.
 can = ["pypdf>=5"]
+dmtf = ["pypdf>=5"]
 sae = ["pypdf>=5"]
 # Kiwix libraries (primarysource/zim/, moved in from zimlore). libzim is a compiled extension (libzim + Xapian,
 # GPL-3.0-or-later); the wheel of this package ships only its own code, and the collection imports and lists

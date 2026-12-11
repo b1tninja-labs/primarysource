@@ -378,7 +378,7 @@ recorded in `docs/msdocs.md` §2.
 | `msdocs.catalogue_integrity` | docs/msdocs.md §6 | `[ok]` | addresses are unique and every id is a valid ref document: `tests/test_msdocs.py::test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document` |
 | `msdocs.fetch_family` | docs/msdocs.md §6 | `[ok]` | `fetch --family` takes a whole family and refuses an unknown one: `tests/test_msdocs.py::test_fetch_takes_a_whole_family_and_refuses_an_unknown_one` |
 | `msdocs.sdk_header_import` | docs/cim-sources.md §1.2 | `[no]` | a local-only importer for SDK headers is a design only: the project has no source-code collection to follow |
-| `dmtf.collection` | docs/cim-sources.md §1.3 | `[no]` | DSP0004, DSP0200, DSP0201 and DSP0207: terms unread (dmtf.org refused the fetch), nothing imported |
+| `dmtf.collection` | docs/dmtf.md | `[part]` | `dmtf` imports the owner's own DSP PDFs behind the terms gate, number and version in the id: `tests/test_dmtf.py::test_the_number_and_the_version_come_from_the_file_name`, `tests/test_dmtf.py::test_import_is_refused_without_the_variable`, `tests/test_dmtf.py::test_two_versions_stand_side_by_side_and_read_by_ref`, `tests/test_dmtf.py::test_the_collection_is_registered_and_its_server_has_five_tools`. Gap: no real DMTF PDF imported; the terms were read by the owner only |
 
 ## 5. Proposed collections, not started
 

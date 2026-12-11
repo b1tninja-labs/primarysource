@@ -63,6 +63,7 @@ BUILTIN: dict[str, str] = {
     "fido": "primarysource.fido:COLLECTION",
     "w3c": "primarysource.w3c:COLLECTION",
     "msdocs": "primarysource.msdocs:COLLECTION",
+    "dmtf": "primarysource.dmtf:DMTF [dmtf]",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

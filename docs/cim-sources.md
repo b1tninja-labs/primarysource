@@ -57,6 +57,10 @@ anything was fetched. Nothing here is document text.
   from copies the owner downloaded, or leave it. The import path is the `can`/`ecma` model: a local PDF reader
   (`pdfcorpus`), a catalogue of the four documents, refs by clause, a terms gate. Nothing was written ahead of the answer.
 
+**Update 2026-12-10.** The owner read the terms and reports no use restrictions. The `dmtf` collection now imports
+the owner's downloaded PDFs behind a terms gate. `docs/dmtf.md` quotes the copyright notice found on a DMTF XSD (reuse
+with conditions), says what is still unread, and lists the machine-readable CIM Schema on `schemas.dmtf.org`.
+
 ## 2. What was added
 
 ### 2.1 `msdocs` catalogue: 265 pages in three families (287 entries in all)
@@ -92,7 +96,7 @@ pages use hyphens (`msvm-computersystem`, not `msvm_computersystem`); the Hyper-
 
 ## 3. Not done
 
-- DMTF documents: terms unread (§1.3).
+- DMTF documents: the collection exists (§1.3, update), but no PDF has been imported yet.
 - `mi.h` importer: design only (§1.2).
 - `microsoft/omi` headers as an openly licensed second reference for `mi.h`: not read.
 - The runtime checkout `D:\venvs\primarysource-main` was not touched; the running server sees the new pages only after

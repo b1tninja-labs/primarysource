@@ -123,6 +123,7 @@ INDEXED: dict[str, Probe] = {
     "gm": Probe("primarysource gm index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "bluetooth": Probe("primarysource bluetooth index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "can": Probe("primarysource can index", terms="primarysource.can:TERMS"),
+    "dmtf": Probe("primarysource dmtf index", terms="primarysource.dmtf:TERMS"),
     "sae": Probe("primarysource sae index"),
     "cve": Probe("primarysource cve sync --full", home="primarysource.cve.config:home", legacy="cvelib"),
     "chm": Probe("primarysource chm index"),
