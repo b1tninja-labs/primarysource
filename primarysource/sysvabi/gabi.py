@@ -10,11 +10,7 @@ digest of the selected files, checked before anything is installed.
 
 from __future__ import annotations
 
-import io
 import re
-import tarfile
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from primarysource.errors import LibError
@@ -47,16 +43,7 @@ def fetch_pages(opener: fetch.Opener | None = None, throttle: fetch.Throttle | N
     opener = opener or fetch._default_opener(source)  # noqa: SLF001 - the same redirect-restricted opener the tars use
 
     def get(name: str) -> bytes:
-        wait.wait()
-        request = urllib.request.Request(BASE + name, headers={"User-Agent": fetch._USER_AGENT})  # noqa: S310, SLF001
-        try:
-            with opener(request) as handle:
-                data = handle.read(MAX_PAGE_BYTES + 1)
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise LibError(f"could not read {BASE + name}: {exc}", "check the network, or pass --archive") from exc
-        if len(data) > MAX_PAGE_BYTES:
-            raise LibError(f"{BASE + name} is over {MAX_PAGE_BYTES:,} bytes", "this is not the expected page")
-        return data
+        return fetch.get_file(BASE + name, opener, wait, MAX_PAGE_BYTES)
 
     pages = {"contents.html": get("contents.html")}
     names = page_names(pages["contents.html"])
@@ -69,16 +56,8 @@ def fetch_pages(opener: fetch.Opener | None = None, throttle: fetch.Throttle | N
 
 
 def pack(pages: dict[str, bytes]) -> bytes:
-    """An uncompressed tar of `pages` under one top directory, with nothing in the headers that varies."""
-    out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode="w", format=tarfile.USTAR_FORMAT) as archive:
-        for name in sorted(pages):
-            info = tarfile.TarInfo(f"{TOP}/{name}")
-            info.size = len(pages[name])
-            info.mtime = 0
-            info.mode = 0o644
-            archive.addfile(info, io.BytesIO(pages[name]))
-    return out.getvalue()
+    """The pages as the tar the shared importer reads (`fetch.pack`)."""
+    return fetch.pack(pages, TOP)
 
 
 def write_archive(directory: Path, pages: dict[str, bytes]) -> Path:

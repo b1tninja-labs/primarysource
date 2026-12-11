@@ -26,6 +26,7 @@ INSTRUCTIONS = (
     "its own text and then each subsection. ECMA-335 (the CLI) is numbered by partition: 'ecma:335§II.22.30', "
     "'335§III.3.19', 'VI.B'. Its library classes are in Ecma's XML file, not the PDF: ecma_cli_types('<words>') "
     "finds types and members, ecma_cli_type('System.String', member='Compare') reads one, ecma_cli_xml its XML. "
+    "What .NET adds to or corrects in ECMA-335, and Portable PDB, are the dotnet collection. "
     "If nothing is imported, the error says how."
 )
 

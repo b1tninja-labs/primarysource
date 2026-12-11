@@ -126,8 +126,8 @@ max_tokens)` and `ecma_cli_xml(name, start, max_tokens)`. `ecma_search` searches
 
 With `--file`, nothing is fetched: add `--xml <zip>` for the library description, or the import says it is missing.
 
-Not collected: the .NET runtime's notes on where it extends or departs from ECMA-335, and the Portable PDB format
-(both in `dotnet/runtime`, not Ecma publications).
+The .NET runtime's additions to ECMA-335 and the Portable PDB format are not Ecma publications; they are the
+`dotnet` collection (`docs/dotnet.md`).
 
 ## 8. Open
 
