@@ -49,6 +49,10 @@ rpmdocs = []
 pms = []
 pep = []
 kconfig = []
+sysvabi = []
+plan9 = []
+# The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
+dotnet = []
 # Microsoft Open Specifications (primarysource/openspecs/): the Learn HTML is fetched with the standard library.
 openspecs = []
 

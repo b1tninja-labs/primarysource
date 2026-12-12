@@ -17,6 +17,7 @@ from primarysource.errors import LibError
 
 NUMBER = re.compile(r"[0-9]{1,4}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+COMPANION = re.compile(r"[a-z][a-z0-9-]{0,31}")
 HOSTS = ("ecma-international.org", "www.ecma-international.org")
 
 
@@ -27,6 +28,17 @@ class Terms:
     terms_url: str
     terms_read: str
     summary: str
+
+
+@dataclass(frozen=True, slots=True)
+class Companion:
+    """A machine-readable file Ecma publishes beside a standard, pinned like the PDF. `key` is its short name."""
+
+    key: str
+    title: str
+    source_url: str
+    size: int
+    sha256: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +54,9 @@ class Edition:
     source_url: str
     size: int
     sha256: str
+    layout: str = ""
+    """How the PDF is cut: "" for its bookmarks (else numbered headings), "partitions" for ECMA-335."""
+    companions: tuple[Companion, ...] = ()
 
     @property
     def key(self) -> str:
@@ -83,7 +98,16 @@ def parse_catalogue(raw: dict[str, Any]) -> Catalogue:
             entry["source_url"],
             int(entry["size"]),
             entry["sha256"],
+            entry.get("layout", ""),
+            tuple(
+                Companion(c["key"], c["title"], c["source_url"], int(c["size"]), c["sha256"])
+                for c in entry.get("companions", ())
+            ),
         )
+        if found.layout not in ("", "partitions") or any(
+            not COMPANION.fullmatch(c.key) or not SHA256.fullmatch(c.sha256) for c in found.companions
+        ):
+            raise ValueError(f"catalogue entry {found.designation!r} is malformed")
         if not NUMBER.fullmatch(found.number) or not SHA256.fullmatch(found.sha256) or found.edition < 1:
             raise ValueError(f"catalogue entry {found.designation!r} is malformed")
         editions.append(found)

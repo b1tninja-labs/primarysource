@@ -354,3 +354,31 @@ def read_local(
         raise LibError(
             f"no file at {path}", "download the archive first, or omit --archive to fetch the pinned one"
         ) from exc
+
+
+def get_file(url: str, opener: Opener, throttle: Throttle, max_bytes: int) -> bytes:
+    """One file over HTTPS, for a source that is a handful of files and not an archive (see `pack`)."""
+    throttle.wait()
+    request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})  # noqa: S310 - https, listed hosts
+    try:
+        with opener(request) as handle:
+            data = handle.read(max_bytes + 1)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise LibError(f"could not read {url}: {exc}", "check the network, or pass --archive") from exc
+    if len(data) > max_bytes:
+        raise LibError(f"{url} is over {max_bytes:,} bytes", "this is not the expected file")
+    return data
+
+
+def pack(files: Mapping[str, bytes], top: str) -> bytes:
+    """An uncompressed tar of `files` under one top directory, with nothing in the headers that varies, so files
+    fetched one by one go through the same import path, and the same pin, as a downloaded archive."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        for name in sorted(files):
+            info = tarfile.TarInfo(f"{top}/{name}")
+            info.size = len(files[name])
+            info.mtime = 0
+            info.mode = 0o644
+            archive.addfile(info, io.BytesIO(files[name]))
+    return out.getvalue()
