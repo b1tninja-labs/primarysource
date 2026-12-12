@@ -252,6 +252,9 @@ def test_the_server_exposes_prefixed_tools(registered: Path) -> None:
         "ecma_outline",
         "ecma_cite",
         "ecma_docs",
+        "ecma_cli_types",
+        "ecma_cli_type",
+        "ecma_cli_xml",
     ]
     assert "A gasket MUST be round." in str(asyncio.run(server.call_tool("ecma_read", {"ref": "999§2.1¶1"})))
     with pytest.raises(ToolError, match="hint: did you mean"):

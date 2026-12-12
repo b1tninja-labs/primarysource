@@ -1,0 +1,70 @@
+"""`primarysource sysvabi import|status|docs|outline|read|search|cite`.
+
+The generic ABI is a set of HTML pages, not a git tree, so `import` fetches and packs them first and hands the
+tar to the shared importer; every other tree, and every other command, is the shared one.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+from collections.abc import Sequence
+from pathlib import Path
+
+from primarysource.errors import LibError
+from primarysource.pkgdocs.runtime import Library, Report
+from primarysource.pkgdocs.serving import run
+from primarysource.sysvabi import gabi
+from primarysource.sysvabi.catalogue import GABI_TREE, SPEC
+
+
+def _option(argv: Sequence[str], flag: str) -> str | None:
+    for i, arg in enumerate(argv):
+        if arg == flag and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith(flag + "="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+def import_gabi(
+    library: Library | None = None, *, allow_unpinned: bool = False, pages: dict[str, bytes] | None = None
+) -> list[Report]:
+    """Fetch the generic ABI's pages (or take `pages`) and install them as the `gabi` tree."""
+    lib = library or Library(SPEC)
+    fetched = pages if pages is not None else gabi.fetch_pages()
+    with tempfile.TemporaryDirectory(prefix="sysvabi-gabi-") as scratch:
+        archive = gabi.write_archive(Path(scratch), fetched)
+        return lib.import_edition(GABI_TREE, archive=str(archive), allow_unpinned=allow_unpinned)
+
+
+def main(argv: Sequence[str]) -> int:
+    args = list(argv)
+    if not args or args[0] != "import" or _option(args, "--archive") is not None:
+        return run(SPEC, args)
+    tree = _option(args, "--tree")
+    allow = "--allow-unpinned" in args
+    status = 0
+    if tree in (None, GABI_TREE):
+        try:
+            for report in import_gabi(allow_unpinned=allow):
+                print(
+                    f"{report.tree} {report.label} {report.commit[:12]}: {report.docs} documents, {report.sections} "
+                    f"sections, {report.units} blocks, {report.warnings} reader warnings\n"
+                    f"  files sha256 {report.files_sha256} ({'matches the pin' if report.pinned else 'NOT pinned'})\n"
+                    f"  installed at {report.path}"
+                )
+        except LibError as exc:
+            print(exc.as_text(), file=sys.stderr)
+            status = 1
+    if tree == GABI_TREE:
+        return status
+    rest = [a for a in args[1:] if a != "--allow-unpinned"]
+    if tree is not None:
+        return status or run(SPEC, args)
+    for other in SPEC.trees:
+        if other.name != GABI_TREE:
+            status = (
+                run(SPEC, ["import", "--tree", other.name, *rest, *(["--allow-unpinned"] if allow else [])]) or status
+            )
+    return status

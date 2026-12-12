@@ -65,6 +65,9 @@ BUILTIN: dict[str, str] = {
     "msdocs": "primarysource.msdocs:COLLECTION",
     "dmtf": "primarysource.dmtf:DMTF [dmtf]",
     "cimschema": "primarysource.cimschema:COLLECTION",
+    "sysvabi": "primarysource.sysvabi:COLLECTION",
+    "plan9": "primarysource.plan9:COLLECTION",
+    "dotnet": "primarysource.dotnet:COLLECTION",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

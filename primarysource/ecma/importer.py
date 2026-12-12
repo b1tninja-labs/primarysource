@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from primarysource.c2sp._fetch import Fetcher, Transport, verify
-from primarysource.ecma import _pdf
+from primarysource.ecma import _pdf, clilib, partitions
 from primarysource.ecma.catalogue import HOSTS, Catalogue, Edition
 from primarysource.ecma.catalogue import catalogue as packaged_catalogue
 from primarysource.errors import LibError
@@ -38,6 +38,9 @@ class ImportResult:
     extraction: Path
     sections: int
     requests: int
+    companions: tuple[str, ...] = ()
+    missing: tuple[str, ...] = ()
+    """Companion files the edition has that were not imported (a `--file` import without them)."""
 
 
 def read_record(home: Path) -> dict[str, Any]:
@@ -58,24 +61,36 @@ def import_edition(
     cat: Catalogue | None = None,
     transport: Transport | None = None,
     fetcher: Fetcher | None = None,
+    companion_files: dict[str, Path] | None = None,
 ) -> ImportResult:
-    """Fetch (or read `file`), verify, store and extract one edition. Nothing is written unless the sha256
-    matches the pin and the PDF reads."""
+    """Fetch (or read `file`), verify, store and extract one edition, with its companion files. Nothing is written
+    unless every sha256 matches its pin and the PDF reads. With `file` nothing is fetched: companions come from
+    `companion_files` (by key), and one not given is reported in `missing`."""
     cat = cat or packaged_catalogue()
     found: Edition = cat.edition(number, edition)
-    requests = 0
-    if file is not None:
-        try:
-            data = file.read_bytes()
-        except OSError as exc:
-            raise LibError(f"cannot read {file}: {exc}", "pass the PDF you downloaded from the publisher") from exc
-        if len(data) > MAX_PDF:
-            raise LibError(f"{file} is larger than {MAX_PDF} bytes", "")
-    else:
+    supplied = companion_files or {}
+    unknown = sorted(set(supplied) - {c.key for c in found.companions})
+    if unknown:
+        raise LibError(f"{found.designation} has no companion {', '.join(unknown)}", "see ecma docs")
+    if file is None:
         fetcher = fetcher or Fetcher(HOSTS, transport)
-        data = fetcher.get(found.source_url, MAX_PDF)
-        requests = fetcher.requests
+    data = _read(file) if file is not None else fetcher.get(found.source_url, MAX_PDF)  # type: ignore[union-attr]
     verify(data, found.sha256, found.designation)
+    extras: dict[str, bytes] = {}
+    missing: list[str] = []
+    for companion in found.companions:
+        if companion.key in supplied:
+            blob = _read(supplied[companion.key])
+        elif file is None and fetcher is not None:
+            blob = fetcher.get(companion.source_url, MAX_PDF)
+        else:
+            missing.append(companion.key)
+            continue
+        verify(blob, companion.sha256, f"{found.designation} {companion.key}")
+        if companion.key == "cli-xml":
+            clilib.parse(clilib.read_member(blob))
+        extras[companion.key] = blob
+    requests = fetcher.requests if fetcher is not None else 0
     if not data.startswith(b"%PDF-"):
         raise LibError(f"{found.designation}: not a PDF", "the pinned file is a PDF; nothing was written")
     pdf_path = home / f"{found.key}.pdf"
@@ -83,7 +98,10 @@ def import_edition(
     part = home / f"{found.key}.pdf.part"
     part.write_bytes(data)
     try:
-        extraction = _pdf.extract(data, part, numbered=True)
+        if found.layout == "partitions":
+            extraction = partitions.extract_partitions(data, part)
+        else:
+            extraction = _pdf.extract(data, part, numbered=True)
     except BaseException:
         part.unlink(missing_ok=True)
         raise
@@ -99,12 +117,37 @@ def import_edition(
     )
     json_path = home / f"{found.key}.json"
     atomic_write(json_path, (json.dumps(extraction, ensure_ascii=False) + "\n").encode("utf-8"))
+    for key, blob in extras.items():
+        atomic_write(home / f"{found.key}.{key}.zip", blob)
     record = read_record(home)
     record["collection"] = "ecma"
+    kept = record["editions"].get(found.key, {}).get("companions", {})
+    pins = {c.key: c.sha256 for c in found.companions}
     record["editions"][found.key] = {
         "sha256": found.sha256,
         "extractor": extraction["extractor"],
         "imported": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    companions = {k: v for k, v in kept.items() if pins.get(k) == v} | {k: pins[k] for k in extras}
+    if companions:
+        record["editions"][found.key]["companions"] = companions
     atomic_write(home / INSTALL_RECORD, (json.dumps(record, indent=2) + "\n").encode("utf-8"))
-    return ImportResult(found.key, pdf_path, json_path, len(extraction["sections"]), requests)
+    return ImportResult(
+        found.key,
+        pdf_path,
+        json_path,
+        len(extraction["sections"]),
+        requests,
+        tuple(sorted(companions)),
+        tuple(k for k in missing if k not in companions),
+    )
+
+
+def _read(path: Path) -> bytes:
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise LibError(f"cannot read {path}: {exc}", "pass the file you downloaded from the publisher") from exc
+    if len(data) > MAX_PDF:
+        raise LibError(f"{path} is larger than {MAX_PDF} bytes", "")
+    return data

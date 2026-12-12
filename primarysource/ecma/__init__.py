@@ -37,7 +37,7 @@ class _Refs:
 
 ECMA = Collection(
     name="ecma",
-    title="Ecma International standards (ECMA-427, Package-URL)",
+    title="Ecma International standards (ECMA-427 Package-URL, ECMA-335 CLI)",
     prefix="ecma_",
     unit=Unit.SENTENCE,
     grammar=_Refs(),
