@@ -54,6 +54,8 @@ _BIBLIO_ENTRY = re.compile(
     re.S | re.I,
 )
 _TR = re.compile(r"^https://www\.w3\.org/TR/(?P<short>[A-Za-z][A-Za-z0-9.-]*)/?$")
+# A TR address without a level serves the newest one, but w3c refs name a level. Listed as the corpus needs them.
+_LATEST_LEVEL = {"png": "png-3"}
 _IMAGE = re.compile(r"^\[image: (?P<alt>[^\]\n]+)\]$")
 _SLUG = re.compile(r"[^0-9A-Za-z._-]+")
 
@@ -101,7 +103,8 @@ def _w3c_targets(page: str) -> dict[str, str]:
     for entry in _BIBLIO_ENTRY.finditer(page):
         tr = _TR.match(unescape(entry["url"]))
         if tr:
-            found[entry["key"].casefold()] = f"w3c:{tr['short'].casefold()}"
+            short = tr["short"].casefold()
+            found[entry["key"].casefold()] = f"w3c:{_LATEST_LEVEL.get(short, short)}"
     return found
 
 
