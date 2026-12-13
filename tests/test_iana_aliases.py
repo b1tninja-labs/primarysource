@@ -263,3 +263,59 @@ def test_the_fixture_whole_file_lookup_is_unchanged_for_a_value_with_one_record(
     assert "name: ALL" in reader.lookup(NAME, "65535")
     out = reader.lookup(NAME, "150")  # only the Unassigned range holds it: shown, with the note
     assert "name: Unassigned" in out and "no assigned record has value 150" in out
+
+
+def test_an_alias_value_ref_finds_a_row_by_name_as_lookup_does(home: Path) -> None:
+    _put(home, "dns-parameters", "dns-parameters-4", [{"type": "ZZ", "value": "28"}])
+    _put(home, "protocol-numbers", "protocol-numbers-1", [{"value": "6", "name": "INV"}])
+    assert "type: ZZ" in reader.read("dns-rr-type#zz")
+    assert "name: INV" in reader.read("protocol-number#inv")
+    assert "type: ZZ" in reader.read("dns-parameters§dns-parameters-4#ZZ")
+    assert "value 28" in reader.cite("dns-rr-type#zz")
+
+
+def test_citing_a_value_no_record_has_is_an_error(home: Path) -> None:
+    _put(home, "protocol-numbers", "protocol-numbers-1", [{"value": "6", "name": "INV"}])
+    with pytest.raises(LibError, match="nothing to cite") as caught:
+        reader.cite("protocol-number#77")
+    assert "protocol-numbers§protocol-numbers-1" in caught.value.hint
+    assert reader.read("protocol-number#77").startswith("no record")  # a read still says so in its result
+
+
+def test_an_alias_number_is_not_found_in_a_column_the_alias_does_not_name(home: Path) -> None:
+    _put(
+        home,
+        "ieee-802-numbers",
+        "ieee-802-numbers-1",
+        [{"type_decimal": "1536", "type_hex": "0600", "exp_octal": "3000", "description": "invented"}],
+    )
+    assert reader.lookup("ethertype", "3000").startswith("no record has value '3000'")
+    assert reader.read("ethertype#3000").startswith("no record")
+    assert "invented" in reader.lookup("ieee-802-numbers§ieee-802-numbers-1", "3000")  # no alias: any column
+
+
+def test_bare_hex_that_also_reads_as_decimal_finds_the_hex_row(home: Path) -> None:
+    _put(
+        home,
+        "ieee-802-numbers",
+        "ieee-802-numbers-1",
+        [
+            {"type_decimal": "0000-1500", "type_hex": "0000-05DC", "description": "invented length"},
+            {"type_decimal": "2054", "type_hex": "0806", "description": "invented resolver"},
+        ],
+    )
+    out = reader.lookup("ethertype", "0806")  # decimal 806 is in the range; 0806 is also how the type is written
+    assert "invented resolver" in out and "invented length" in out
+    assert "invented resolver" in reader.read("ethertype#0806")
+
+
+def test_search_file_refuses_an_alias_or_unknown_name_without_suggesting_its_import(home: Path) -> None:
+    with pytest.raises(LibError, match="is an alias") as aliased:
+        reader.search("x", file="pxe-arch")
+    assert "dhcpv6-parameters" in aliased.value.hint and not aliased.value.action
+    with pytest.raises(LibError, match="neither an imported registry file nor a known alias") as unknown:
+        reader.search("x", file="nosuch")
+    assert not unknown.value.action
+    with pytest.raises(LibError, match="is not imported") as missing:
+        reader.search("x", file="dns-parameters")
+    assert missing.value.action == "primarysource iana import dns-parameters"
