@@ -5,6 +5,10 @@ Two collections for the binary-format readers (ELF, DWARF): the System V gABI an
 the same shape as `bluetooth`: `search` -> `read` -> `cite`, plus `outline` and `info`, served as `elf_*` and
 `dwarf_*` after the MCP server restarts.
 
+`sysvabi` (`docs/sysvabi.md`) also serves the gABI, the x86-64, i386 and RISC-V psABIs and the Arm ELF and DWARF
+documents, built from their sources where a repository holds them. `elf` and `dwarf` read the published PDFs and
+pages, and add the DWARF standards, the Itanium C++ ABI and the GNU debug-information notes.
+
 **No document text is in this repository or an image.** `primarysource elf fetch` and `primarysource dwarf fetch`
 bring the documents to the user's own volume (`$PRIMARYSOURCE_HOME/elf`, `.../dwarf`). `primarysource <name> list`
 prints every document with its status, address and licence.
