@@ -1,0 +1,164 @@
+# ELF and the processor ABIs: documents the `elf` collection fetches, from their publishers only.
+# `hosts` are the extra hosts a redirect may reach (the hosts of every url are allowed already).
+# status: final = a numbered, released edition; draft = a rolling or release-candidate text; superseded = replaced.
+# A sha256 is recorded for a document whose bytes are fixed (a dated or released file); `fetch` refuses any other bytes.
+# No document text is kept in this repository: `primarysource elf fetch` brings each one to the user's own volume.
+hosts = ["release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[source]]
+doc_id = "gabi"
+number = "System V gABI (14th draft)"
+title = "System V Application Binary Interface - DRAFT: Object Files, Program Loading and Dynamic Linking"
+version = "Fourteenth draft, 10 June 2013 (the latest the page publishes)"
+date = "2013-06"
+status = "draft"
+format = "html"
+cite_url = "https://www.sco.com/developers/gabi/latest/contents.html"
+publisher = "SCO / Xinous (gABI maintainers), www.sco.com/developers/gabi/latest/"
+licence = "(c) 1997-2001 Santa Cruz Operation, 2002 Caldera, 2003-2010 SCO Group, 2011-2015 Xinous, all rights reserved; no redistribution terms are published, so the text is fetched for local reading only"
+urls = [
+  "https://www.sco.com/developers/gabi/latest/ch4.intro.html",
+  "https://www.sco.com/developers/gabi/latest/ch4.eheader.html",
+  "https://www.sco.com/developers/gabi/latest/ch4.sheader.html",
+  "https://www.sco.com/developers/gabi/latest/ch4.strtab.html",
+  "https://www.sco.com/developers/gabi/latest/ch4.symtab.html",
+  "https://www.sco.com/developers/gabi/latest/ch4.reloc.html",
+  "https://www.sco.com/developers/gabi/latest/ch5.intro.html",
+  "https://www.sco.com/developers/gabi/latest/ch5.pheader.html",
+  "https://www.sco.com/developers/gabi/latest/ch5.prog_loading.html",
+  "https://www.sco.com/developers/gabi/latest/ch5.dynamic.html",
+  "https://www.sco.com/developers/gabi/latest/revision.html",
+]
+note = "Chapters 4 (object files) and 5 (program loading, dynamic linking) are the whole published text. The Linux Foundation refspecs copy (refspecs.linuxfoundation.org/elf/gabi4+/) is the 11th draft of 24 April 2001 and is older: it lacks SHT_SYMTAB_SHNDX in its current form and the 2013 revisions, so it is not fetched."
+
+[[source]]
+doc_id = "elf-tis-1-2"
+number = "TIS ELF 1.2"
+title = "Tool Interface Standard (TIS) Executable and Linking Format (ELF) Specification, Version 1.2"
+version = "1.2 (May 1995)"
+date = "1995-05"
+status = "superseded"
+format = "pdf"
+publisher = "TIS Committee, hosted by the Linux Foundation at refspecs.linuxfoundation.org"
+licence = "no licence stated in the document or on the host; fetched for local reading only"
+urls = ["https://refspecs.linuxfoundation.org/elf/elf.pdf"]
+manual = true
+note = "refspecs.linuxfoundation.org answers automated clients with a bot check, so this one is not fetched by `fetch`: save the PDF from a browser as elf-tis-1-2.pdf into the collection's drop/ folder (`$PRIMARYSOURCE_HOME/elf/drop`); the next `fetch` imports it, or run `primarysource elf fetch elf-tis-1-2 --file elf-tis-1-2=<path>`. The original ELF specification; the gABI above supersedes its generic parts. Kept because most references to 'the ELF spec' name it."
+
+[[source]]
+doc_id = "x86-64-psabi"
+number = "System V psABI AMD64 (x86-64)"
+title = "System V Application Binary Interface, AMD64 Architecture Processor Supplement (With LP64 and ILP32 Programming Models)"
+version = "Version 1.0, built from master (rolling)"
+date = "2025-03"
+status = "draft"
+format = "pdf"
+publisher = "x86-64 psABI maintainers, gitlab.com/x86-psABIs/x86-64-ABI"
+licence = "CC BY 4.0 for the changes by Intel Corporation, as the document's own revision note states; the rest has no separate licence stated"
+urls = ["https://gitlab.com/x86-psABIs/x86-64-ABI/-/jobs/artifacts/master/raw/x86-64-ABI/abi.pdf?job=build"]
+note = "The URL is the build of the current master: its bytes change with every accepted change. The first fetch pins them; a later difference needs --repin."
+
+[[source]]
+doc_id = "i386-psabi"
+number = "System V psABI i386 and IAMCU"
+title = "System V Application Binary Interface, Intel386 Architecture Processor Supplement (and IAMCU)"
+version = "Version 1.2, file docs/i386-psABI-2025-08-24.pdf (2025-08-24)"
+date = "2025-08"
+status = "final"
+format = "pdf"
+publisher = "i386 psABI maintainers, gitlab.com/x86-psABIs/i386-ABI"
+licence = "no licence file in the repository or the document; fetched for local reading only"
+urls = ["https://gitlab.com/x86-psABIs/i386-ABI/-/raw/master/docs/i386-psABI-2025-08-24.pdf"]
+sha256 = "6bda5b620ffcb05a2939916a79aa82d497414bcd013dddaedf5354c58dcc6c03"
+note = "The dated file is a published snapshot, so its bytes do not move. The 1997 'Intel386 supplement, 4th edition' at refspecs.linuxfoundation.org/elf/abi386-4.pdf is the older one and is not fetched."
+
+[[source]]
+doc_id = "riscv-psabi"
+number = "RISC-V ELF psABI 1.0"
+title = "RISC-V ELF psABI Specification"
+version = "Version 1.0: Ratified (release v1.0 of 2022-11-08)"
+date = "2022-11"
+status = "final"
+format = "pdf"
+publisher = "RISC-V International, github.com/riscv-non-isa/riscv-elf-psabi-doc"
+licence = "CC BY 4.0 (LICENSE of the repository)"
+urls = ["https://github.com/riscv-non-isa/riscv-elf-psabi-doc/releases/download/v1.0/riscv-abi.pdf"]
+sha256 = "a8d06bdcaa82a6a4567a1904dc27ef1ca1043ebaa1f523558c927a9d72bc23d9"
+
+[[source]]
+doc_id = "riscv-psabi-2-0-rc1"
+number = "RISC-V ELF psABI 2.0-rc1"
+title = "RISC-V ELF psABI Specification"
+version = "Version 2.0-rc1, December 03, 2026: Pre-release"
+date = "2026-12"
+status = "draft"
+format = "pdf"
+publisher = "RISC-V International, github.com/riscv-non-isa/riscv-elf-psabi-doc"
+licence = "CC BY 4.0 (LICENSE of the repository)"
+urls = ["https://github.com/riscv-non-isa/riscv-elf-psabi-doc/releases/download/v2.0-rc1/riscv-abi.pdf"]
+note = "A release candidate: check the 1.0 document for what is ratified."
+
+[[source]]
+doc_id = "aaelf64"
+number = "Arm AAELF64 (2026Q3)"
+title = "ELF for the Arm 64-bit Architecture (AArch64)"
+version = "Arm ABI release 2026Q3, date of issue 3rd November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
+licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aaelf64.pdf"]
+sha256 = "4c6a4a477b484ba346c03f5770dadfaa2d21875e761ac71ba0ed86225e781488"
+
+[[source]]
+doc_id = "aaelf32"
+number = "Arm AAELF32 (2026Q3)"
+title = "ELF for the Arm Architecture"
+version = "Arm ABI release 2026Q3, date of issue 3rd November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
+licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aaelf32.pdf"]
+sha256 = "271017ce3590acea1a4226c6f16bbcb3461188295f1097def37b6ddc75a61742"
+
+[[source]]
+doc_id = "aapcs64"
+number = "Arm AAPCS64 (2026Q3)"
+title = "Procedure Call Standard for the Arm 64-bit Architecture (AArch64)"
+version = "Arm ABI release 2026Q3, date of issue 3rd November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
+licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aapcs64.pdf"]
+sha256 = "b284bd0295a8741ae0dbc54d69712af45008de42bcf8bd84882652637e464004"
+
+[[source]]
+doc_id = "aapcs32"
+number = "Arm AAPCS32 (2026Q3)"
+title = "Procedure Call Standard for the Arm Architecture"
+version = "Arm ABI release 2026Q3, date of issue 3rd November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
+licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aapcs32.pdf"]
+sha256 = "27f2d36b76dd04772adacddcf434759315a2c9b38fb22eb55123d46366e542ff"
+
+[[source]]
+doc_id = "itanium-cxx-abi"
+number = "Itanium C++ ABI"
+title = "Itanium C++ ABI (data layout, code emission, exception handling, linkage, name mangling)"
+version = "Revised March 14, 2017 (the site's revision date), page last modified 2026-01-20"
+date = "2017-03"
+status = "final"
+format = "html"
+publisher = "Itanium C++ ABI maintainers, itanium-cxx-abi.github.io/cxx-abi/"
+licence = "no licence file in the repository or on the page; fetched for local reading only"
+urls = ["https://itanium-cxx-abi.github.io/cxx-abi/abi.html"]
+note = "abi.html is the whole document; abi-eh.html and abi-layout.html in the same directory are its sources."

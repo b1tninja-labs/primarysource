@@ -1,0 +1,121 @@
+# DWARF and the GNU debug-information notes: documents the `dwarf` collection fetches, from their publishers only.
+# A sha256 is recorded for a document whose bytes are fixed (a dated or released file); `fetch` refuses any other bytes.
+# See primarysource/elf/data/sources.toml for the field meanings. No document text is kept in this repository.
+hosts = ["release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[source]]
+doc_id = "dwarf5"
+number = "DWARF Version 5"
+title = "DWARF Debugging Information Format, Version 5"
+version = "Version 5 (published 2017-02-13)"
+date = "2017-02"
+status = "final"
+format = "pdf"
+margin_numbers = true
+publisher = "DWARF Debugging Information Format Committee, dwarfstd.org"
+licence = "GNU Free Documentation License 1.3, no Invariant Sections (the document's own copyright page); dwarfstd.org states CC BY 4.0 for its site"
+urls = ["https://dwarfstd.org/doc/DWARF5.pdf"]
+sha256 = "cc9a9b49163aa7c65923b45ade0df6f5dff5ee50ecf8e5938c03ffbfa06a25e4"
+
+[[source]]
+doc_id = "dwarf4"
+number = "DWARF Version 4"
+title = "DWARF Debugging Information Format, Version 4"
+version = "Version 4 (published 2010-06-10)"
+date = "2010-06"
+status = "superseded"
+format = "pdf"
+publisher = "DWARF Debugging Information Format Committee, dwarfstd.org"
+licence = "GNU Free Documentation License 1.3, no Invariant Sections (the document's own copyright page); dwarfstd.org states CC BY 4.0 for its site"
+urls = ["https://dwarfstd.org/doc/DWARF4.pdf"]
+sha256 = "b0b88aab5cd07e3d9d45cc6780b74c0bac418c7d0b295e85f8a56b436b61c506"
+
+[[source]]
+doc_id = "dwarf3"
+number = "DWARF Version 3"
+title = "DWARF Debugging Information Format, Version 3"
+version = "Version 3 (published 2005-12-20)"
+date = "2005-12"
+status = "superseded"
+format = "pdf"
+publisher = "DWARF Debugging Information Format Committee, dwarfstd.org"
+licence = "GNU Free Documentation License 1.2, no Invariant Sections (the document's own copyright page); dwarfstd.org states CC BY 4.0 for its site"
+urls = ["https://dwarfstd.org/doc/Dwarf3.pdf"]
+sha256 = "680c879a07126c89449c7665b94e4bce31190b87f1061ff7739f7030cc0587a8"
+
+[[source]]
+doc_id = "dwarf2"
+number = "DWARF Version 2"
+title = "DWARF Debugging Information Format, Version 2.0.0"
+version = "Revision 2.0.0 (July 27, 1993), Industry Review Draft"
+date = "1993-07"
+status = "superseded"
+format = "pdf"
+publisher = "UNIX International Programming Languages SIG, hosted by dwarfstd.org"
+licence = "UNIX International notice: copying permitted if the copyright notice appears in all copies (the document's own notice)"
+urls = ["https://dwarfstd.org/doc/dwarf-2.0.0.pdf"]
+sha256 = "9928ed24a4c8317e8488fa80e18a06793156ac209d8642058b153406bed1e570"
+
+[[source]]
+doc_id = "dwarf1"
+number = "DWARF Version 1.1"
+title = "DWARF Debugging Information Format, Version 1.1.0"
+version = "Revision 1.1.0 (October 6, 1992)"
+date = "1992-10"
+status = "superseded"
+format = "pdf"
+publisher = "UNIX International Programming Languages SIG, hosted by dwarfstd.org"
+licence = "UNIX International notice: copying permitted if the copyright notice appears in all copies (the document's own notice)"
+urls = ["https://dwarfstd.org/doc/dwarf_1_1_0.pdf"]
+sha256 = "a0193a3b3803d54a012c7c4334abbe4c3546433aa45821c65df602136a864906"
+
+[[source]]
+doc_id = "aadwarf64"
+number = "Arm AADWARF64 (2026Q3)"
+title = "DWARF for the Arm 64-bit Architecture (AArch64)"
+version = "Arm ABI release 2026Q3, date of issue 3rd November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
+licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aadwarf64.pdf"]
+sha256 = "54e45cc9f0f8a05035925850f89bafc204f09157e6bbe6131878123331effb2d"
+
+[[source]]
+doc_id = "aadwarf32"
+number = "Arm AADWARF32 (2026Q3)"
+title = "DWARF for the Arm Architecture"
+version = "Arm ABI release 2026Q3, date of issue 3rd November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
+licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aadwarf32.pdf"]
+sha256 = "8639c6f76be44266bbdd9403d4546572269655699d5a09c21539553fca5fa7ff"
+
+[[source]]
+doc_id = "gdb-separate-debug-files"
+number = "GDB manual: Separate Debug Files"
+title = "Debugging Information in Separate Files (.gnu_debuglink, build-id, debuginfod)"
+version = "GDB manual, current online edition (page last modified 2026-12-05)"
+date = "2026-12"
+status = "draft"
+format = "html"
+publisher = "GNU Project / Free Software Foundation, sourceware.org/gdb"
+licence = "GNU Free Documentation License 1.3 or later, with Invariant Sections (the page's own notice)"
+urls = ["https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html"]
+note = "The only official text for the .gnu_debuglink section and the CRC it carries. 'Current' is a moving edition, hence draft."
+
+[[source]]
+doc_id = "gdb-index-section"
+number = "GDB manual: Index Section Format"
+title = "GDB Index Section Format (.gdb_index, .debug_names notes)"
+version = "GDB manual, current online edition"
+date = "2026-12"
+status = "draft"
+format = "html"
+publisher = "GNU Project / Free Software Foundation, sourceware.org/gdb"
+licence = "GNU Free Documentation License 1.3 or later, with Invariant Sections (the page's own notice)"
+urls = ["https://sourceware.org/gdb/current/onlinedocs/gdb.html/Index-Section-Format.html"]

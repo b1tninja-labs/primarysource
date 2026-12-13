@@ -70,6 +70,8 @@ BUILTIN: dict[str, str] = {
     "sysvabi": "primarysource.sysvabi:COLLECTION",
     "plan9": "primarysource.plan9:COLLECTION",
     "dotnet": "primarysource.dotnet:COLLECTION",
+    "elf": "primarysource.elf:COLLECTION [elf]",
+    "dwarf": "primarysource.dwarf:COLLECTION [dwarf]",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

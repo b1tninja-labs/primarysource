@@ -140,6 +140,8 @@ INDEXED: dict[str, Probe] = {
         note="a fixed catalogue fetched by id or `--family` (pe, arm, mi-api, mi-guide, hyperv-wmi, ...): "
         "`primarysource msdocs info` says which documents are stored",
     ),
+    "elf": Probe("primarysource elf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "dwarf": Probe("primarysource dwarf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }
 
 NO_INDEX: dict[str, str] = {

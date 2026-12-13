@@ -108,6 +108,11 @@ w3c = []
 # read with the core readers. Standard library only, so the extra names the collection.
 msdocs = []
 
+# ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
+# at import; the HTML ones are read with the standard library.
+elf = ["pypdf>=5"]
+dwarf = ["pypdf>=5"]
+
 [project.scripts]
 primarysource = "primarysource.cli:main"
 
