@@ -7,6 +7,8 @@ each as a `§<number> <title>` line followed by its blocks; `¶n` is the nth blo
 
 from __future__ import annotations
 
+import difflib
+import re
 from datetime import date as _date
 from pathlib import Path
 from typing import Any
@@ -23,8 +25,22 @@ from primarysource.w3c.refs import GRAMMAR, encode, split_doc
 
 RANKING = index.Ranking(doc_title=1.0, title=4.0, body=1.0)
 SEARCH_WINDOW = 500
+WEIGHTS = {"draft": 0.8, "retired": 0.5}
+"""Rank factors by `catalogue.kind`: a Recommendation or Note is what to cite, a draft may change, and a retired or
+superseded document is no longer recommended. Equal text in two documents lists the more authoritative first."""
+KNOWN_STATUSES = frozenset(cat.STATUS_SLUGS.values()) | cat.RETIRED | {cat.LIVING_STATUS}
+"""The status slugs a `status` filter may name; anything else is refused with this list."""
+BIBLIOGRAPHY_FACTOR = 0.4
+BIBLIOGRAPHY_IDS = ("biblio-", "bib-")
+"""A bibliography entry (Bikeshed `biblio-`, ReSpec `bib-`) names a document in a few words, so it would otherwise
+outrank the document it merely cites."""
+SUPERSEDED_LEVEL = 0.9
+"""Factor for a document whose series has a higher level that is also a Recommendation or Note and is imported: of two
+equal texts, the newer level is listed first. A draft level does not count, so `webauthn-3` is not demoted by
+`webauthn-4`."""
 UNIT = "block"
 LICENCE = "https://www.w3.org/copyright/document-license/"
+LIVING_LICENCE = "https://creativecommons.org/licenses/by/4.0/"
 
 
 def default_home() -> Path:
@@ -46,10 +62,42 @@ def _catalogue(home: Path) -> dict[str, cat.Entry]:
         return {}
 
 
+def _level(text: str) -> tuple[int, ...]:
+    digits = text.split(".")
+    return tuple(int(d) for d in digits) if all(d.isdigit() for d in digits) else ()
+
+
+def _older_levels(entries: dict[str, cat.Entry], record: dict[str, Any]) -> set[str]:
+    """The imported documents that have a higher stable level, in the same series, also imported."""
+    newest: dict[str, tuple[int, ...]] = {}
+    for name, entry in entries.items():
+        level = _level(entry.series_version)
+        if name in record and level and cat.kind(entry.status) == "stable" and level > newest.get(entry.series, ()):
+            newest[entry.series] = level
+    return {
+        name
+        for name, entry in entries.items()
+        if name in record
+        and _level(entry.series_version)
+        and _level(entry.series_version) < newest.get(entry.series, ())
+    }
+
+
+def _check_status(status: str | None) -> None:
+    if status and status not in KNOWN_STATUSES:
+        raise LibError(f"{status!r} is not a status W3C uses", f"one of: {', '.join(sorted(KNOWN_STATUSES))}")
+
+
 def _not_imported(name: str, home: Path, documents: dict[str, Any]) -> LibError:
     known = _catalogue(home)
-    have = ", ".join(sorted(documents))
+    have = f"{len(documents)} documents are imported; w3c_docs lists them"
     levels = sorted(e.shortname for e in known.values() if e.series == name)
+    if name in cat.NOT_FETCHED:
+        return LibError(f"w3c:{name} is not fetched: {cat.NOT_FETCHED[name]}", "w3c_docs lists what is imported")
+    if re.fullmatch(r"[0-9A-Z][0-9.]*", name) and name not in known:
+        return LibError(
+            f"{name!r} is a section number, not a document", "a ref names the document first: w3c:webauthn-3§7.1"
+        )
     if name not in known and levels:
         listed = ", ".join(levels)
         example = ([n for n in levels if n in documents] or levels)[-1]
@@ -59,13 +107,15 @@ def _not_imported(name: str, home: Path, documents: dict[str, Any]) -> LibError:
         )
     if name in known:
         return LibError(
-            f"w3c:{name} is in the catalogue but not imported (imported: {have})",
+            f"w3c:{name} is in the catalogue but not imported ({have})",
             "w3c_docs lists what is imported",
             f"run: {store.SYNC} --only {name}",
         )
-    near = sorted(n for n in set(documents) | set(known) if name.lower() in n.lower())[:8]
-    hint = f"did you mean: {', '.join(near)}" if near else "w3c_docs lists what is imported"
-    return LibError(f"w3c:{name} is not a W3C shortname I know (imported: {have})", hint)
+    names = sorted(set(documents) | set(known))
+    near = [n for n in names if name.lower() in n.lower()][:5]
+    near += [n for n in difflib.get_close_matches(name, names, n=5, cutoff=0.7) if n not in near]
+    hint = f"did you mean: {', '.join(near[:6])}" if near else "w3c_docs lists what is imported"
+    return LibError(f"w3c:{name} is not a W3C shortname I know ({have})", hint)
 
 
 def _resolve(token: str, home: Path) -> tuple[store.Version, bool]:
@@ -81,6 +131,13 @@ def _resolve(token: str, home: Path) -> tuple[store.Version, bool]:
         name = folded[0]
     versions = documents[name]["versions"]
     date = pinned or store.newest(documents[name])
+    held = versions[store.newest(documents[name])]
+    if date not in versions and held.get("living"):
+        fetched = str(held.get("fetched", ""))[:10]
+        raise LibError(
+            f"w3c:{name} is a WHATWG Living Standard: only the copy fetched {fetched} exists",
+            f"read it without a date: w3c:{name}; run `{store.SYNC} --only {name} --force` for a fresh copy",
+        )
     if date not in versions:
         raise LibError(
             f"w3c:{name}@{date} is not imported (imported: {', '.join(sorted(versions))})",
@@ -149,10 +206,23 @@ def _warning(version: store.Version, is_newest: bool, home: Path) -> str:
     notes: list[str] = []
     status = str(version.meta.get("status", ""))
     kind = cat.kind(status)
+    if version.meta.get("living"):
+        w3c = str(version.meta.get("w3c_status", ""))
+        note = (
+            f"{_status_text(version.meta)} as fetched {_fetched(version)}: it changes without a new version, so "
+            "the text may differ from what it says now"
+        )
+        if w3c:
+            note += f"; W3C's {w3c} of {version.meta.get('date') or version.date} is a different text"
+        notes.append(note)
     if kind == "draft":
         notes.append(f"{_status_text(version.meta)}: still being edited, it may change or be dropped")
     elif kind == "retired":
-        notes.append(f"{_status_text(version.meta)}: W3C no longer recommends it")
+        note = f"{_status_text(version.meta)}: W3C no longer recommends it"
+        living = f"whatwg-{version.shortname}"
+        if living in store.read_record(home)["documents"]:
+            note += f"; the WHATWG Living Standard is w3c:{living}"
+        notes.append(note)
     if not is_newest:
         notes.append("an older dated version; the newest imported is not this one")
     entry = _catalogue(home).get(version.shortname)
@@ -163,8 +233,17 @@ def _warning(version: store.Version, is_newest: bool, home: Path) -> str:
     return "; ".join(notes)
 
 
+def _fetched(version: store.Version) -> str:
+    return str(version.meta.get("fetched", ""))[:10] or "an unknown date"
+
+
 def _where(version: store.Version, part: Part | None, para: int | str | None) -> str:
-    out = f"{version.title}, W3C {_status_text(version.meta)}, {version.meta.get('date') or version.date}"
+    living = bool(version.meta.get("living"))
+    out = (
+        f"{version.title}, {_status_text(version.meta)} fetched {_fetched(version)}"
+        if living
+        else f"{version.title}, W3C {_status_text(version.meta)}, {version.meta.get('date') or version.date}"
+    )
     if part is not None:
         out += f", §{part.id} {part.title}" if part.id != part.anchor else f", {part.title}"
     if para:
@@ -172,7 +251,8 @@ def _where(version: store.Version, part: Part | None, para: int | str | None) ->
     link = str(version.meta.get("uri", "")) + (part.page if part is not None else "")
     if part is not None and part.anchor:
         link += f"#{part.anchor}"
-    return f"{out}. {link} (W3C document license: {LICENCE})"
+    licence = f"license: CC BY 4.0, {LIVING_LICENCE}" if living else f"W3C document license: {LICENCE}"
+    return f"{out}. {link} ({licence})"
 
 
 def _scope(version: store.Version, part: Part | None) -> str:
@@ -207,7 +287,8 @@ def outline(token: str, start: int = 0, limit: int = 300, home: Path | None = No
         name = f"{part.id} {part.title}" if part.id != part.anchor else part.title
         rows.append(f"{'  ' * min(max(part.depth - 1, 0), 8)}{name}  w3c:{version.shortname}§{encode(part.id)}")
     shown, nxt = cursor.window(rows, start, limit)
-    named = f"w3c:{version.shortname}@{version.date}, {_status_text(version.meta)}, {len(rows)} sections"
+    fetched = f" fetched {_fetched(version)}" if version.meta.get("living") else ""
+    named = f"w3c:{version.shortname}@{version.date}, {_status_text(version.meta)}{fetched}, {len(rows)} sections"
     head = f"{version.title}  [{named}]"
     return render("\n".join([head, *shown]), {"next": nxt, "warning": _warning(version, is_newest, home)})
 
@@ -223,22 +304,35 @@ def search(
     """Sections containing every query word (else any, flagged `relaxed`), best first by BM25. Only the newest
     imported version of each document is searched. `status` keeps one status (`recommendation`, `working-draft`)."""
     home = home or default_home()
+    _check_status(status)
     record = store.read_record(home)["documents"]
     if not record:
         raise _nothing(home)
     wanted = _resolve(doc, home)[0].shortname if doc else None
+
+    def state(shortname: str) -> str:
+        entry = record.get(shortname)
+        return str(entry["versions"][store.newest(entry)].get("status", "")) if entry else ""
+
+    older = _older_levels(_catalogue(home), record)
+    ranking = index.Ranking(
+        doc_title=RANKING.doc_title,
+        title=RANKING.title,
+        body=RANKING.body,
+        adjust=lambda hit, _query: (
+            WEIGHTS.get(cat.kind(state(hit.doc_id)), 1.0)
+            * (SUPERSEDED_LEVEL if hit.doc_id in older else 1.0)
+            * (BIBLIOGRAPHY_FACTOR if hit.section_id.lower().startswith(BIBLIOGRAPHY_IDS) else 1.0)
+        ),
+    )
     try:
         conn = index.open_read(home / store.INDEX_FILE, rebuild_command=store.REBUILD)
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     try:
-        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
+        found = index.search(conn, query, ranking=ranking, limit=SEARCH_WINDOW)
     finally:
         conn.close()
-
-    def state(shortname: str) -> str:
-        entry = record.get(shortname)
-        return str(entry["versions"][store.newest(entry)].get("status", "")) if entry else ""
 
     hits = [
         h for h in found.hits if (wanted is None or h.doc_id == wanted) and (not status or state(h.doc_id) == status)
@@ -247,7 +341,9 @@ def search(
         return render("no matches", {})
     shown, nxt = cursor.window(hits, start, limit)
     lines = [
-        f"w3c:{h.doc_id}§{encode(h.section_id)}  {h.title} [{state(h.doc_id)}]: {' '.join(h.snippet.split())}"
+        f"w3c:{h.doc_id}§{encode(h.section_id)}  {h.title}"
+        f"{f' #{h.anchor}' if h.anchor and h.anchor != h.section_id else ''} [{state(h.doc_id)}]: "
+        f"{' '.join(h.snippet.split())}"
         for h in shown
     ]
     return render(
@@ -288,6 +384,7 @@ def docs(
     """What is imported, one line per document with its status and dated versions. With `catalogue`, every
     specification W3C lists instead, marking the imported ones. `status` keeps one status slug."""
     home = home or default_home()
+    _check_status(status)
     record = store.read_record(home)["documents"]
     known = _catalogue(home)
     rows: list[str] = []
@@ -310,8 +407,9 @@ def docs(
             dates = ", ".join(sorted(entry["versions"]))
             listing = known.get(shortname)
             newer = f"; newer level {listing.newer}" if listing and listing.newer else ""
+            when = f"fetched {str(latest['fetched'])[:10]}" if latest.get("living") else _day(str(latest["date"]))
             rows.append(
-                f"w3c:{shortname}  {latest['title']}  [{latest['status']}] {_day(str(latest['date']))}"
+                f"w3c:{shortname}  {latest['title']}  [{latest['status']}] {when}"
                 f"  ({latest['sections']} sections; versions {dates}{newer})"
             )
     if not rows:

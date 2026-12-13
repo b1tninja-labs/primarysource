@@ -684,3 +684,66 @@ def test_a_collection_may_keep_its_own_tables_in_the_same_file_beside_the_core_s
         assert index.document_ids(reopened) == ["E1"]
     finally:
         reopened.close()
+
+
+# --- cl.section_anchor in the index ---------------------------------------------------------------------------
+
+
+ANCHORED = Document(
+    id="D3",
+    title="Anchored Document",
+    unit=Unit.PARAGRAPH,
+    sections=(
+        Section(id="1.1", title="Zebra crossing", units=("A zebra crosses the lane.",), anchor="zebra-crossing"),
+        Section(id="1.2", title="Zebra herds", units=("A zebra herd grazes.",)),
+    ),
+)
+
+
+def _drop_anchor(path: Path) -> None:
+    """Make `path` what primarysource wrote before the `anchor` column: the same version, without the column."""
+    raw = sqlite3.connect(path)
+    raw.execute("ALTER TABLE sections DROP COLUMN anchor")
+    raw.close()
+
+
+def test_a_sections_anchor_is_stored_and_comes_back_on_its_hit(tmp_path: Path) -> None:
+    path = tmp_path / "anchored.sqlite3"
+    index.rebuild(path, [ANCHORED], rebuild_command=REBUILD)
+    conn = index.open_read(path, rebuild_command=REBUILD)
+    try:
+        hits = {hit.section_id: hit.anchor for hit in index.search(conn, "zebra").hits}
+        assert hits == {"1.1": "zebra-crossing", "1.2": ""}
+        adjusted = index.search(conn, "zebra", ranking=Ranking(adjust=lambda hit, _q: 2.0 if hit.anchor else 1.0))
+        assert [(h.section_id, h.anchor) for h in adjusted.hits] == [("1.1", "zebra-crossing"), ("1.2", "")]
+    finally:
+        conn.close()
+
+
+def test_an_index_without_the_anchor_column_is_still_read_and_is_not_changed_by_reading(built: Path) -> None:
+    _drop_anchor(built)
+    conn = index.open_read(built, rebuild_command=REBUILD)
+    try:
+        found = index.search(conn, "sprocket")
+        assert found.hits and all(hit.anchor == "" for hit in found.hits)
+    finally:
+        conn.close()
+    check = sqlite3.connect(built)
+    try:
+        assert "anchor" not in [row[1] for row in check.execute("PRAGMA table_info(sections)")]
+    finally:
+        check.close()
+
+
+def test_a_writer_adds_the_anchor_column_in_place_and_keeps_the_rows(built: Path) -> None:
+    _drop_anchor(built)
+    conn = index.open_write(built, rebuild_command=REBUILD)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == index.SCHEMA_VERSION
+        index.index_document(conn, ANCHORED)
+        before = {(h.doc_id, h.section_id): h.anchor for h in index.search(conn, "sprocket").hits}
+        assert before and set(before.values()) == {""}  # the old rows have no anchor until they are indexed again
+        zebra = {h.section_id: h.anchor for h in index.search(conn, "zebra").hits}
+        assert zebra == {"1.1": "zebra-crossing", "1.2": ""}
+    finally:
+        conn.close()

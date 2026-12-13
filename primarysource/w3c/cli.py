@@ -102,6 +102,7 @@ def _list(home: Path, args: argparse.Namespace) -> int:
 def _sync(home: Path, args: argparse.Namespace) -> int:
     entries = catalogue.read(home / store.CATALOGUE_FILE) if (home / store.CATALOGUE_FILE).is_file() else None
     fetcher = importer.new_fetcher()
+    living = importer.new_living_fetcher()
     if entries is None:
         with bulk_lock(home, "import"):
             entries = importer.refresh_catalogue(home, fetcher)
@@ -120,7 +121,9 @@ def _sync(home: Path, args: argparse.Namespace) -> int:
         print(f"{outcome.status:<9} {outcome.shortname}@{outcome.date} {detail}{note}".rstrip(), flush=True)
 
     with bulk_lock(home, "import"):
-        report = importer.sync(home, fetcher, chosen, version=args.version, force=args.force, progress=show)
+        report = importer.sync(
+            home, fetcher, chosen, version=args.version, force=args.force, progress=show, living=living
+        )
     if report.indexed_sections:
         print(f"indexed {report.indexed_sections} sections into {home / store.INDEX_FILE}")
     return 1 if any(o.status == "failed" for o in report.outcomes) else 0

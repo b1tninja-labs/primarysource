@@ -3,7 +3,8 @@
 One database per collection. Its shape:
 
 - `documents`: one row per document (id, title, declared unit, section count).
-- `sections`: one row per section, in reading order, with the section's units joined into a body.
+- `sections`: one row per section, in reading order, with the section's units joined into a body, and its `anchor`
+  (where it lives in the source document, `model.Section.anchor`; empty when a collection has none).
 - `meta`: key/value text a collection records about what the index was built from (a source digest, a build
   record), written by `rebuild` in the same transaction as the documents and read back by `read_meta`.
 - `sections_fts`: an external-content FTS5 table over `sections` (document title, section title, body), kept in
@@ -18,6 +19,9 @@ How it is opened is the point of most of this module:
 - **Both** check `PRAGMA user_version` against `SCHEMA_VERSION` and refuse a mismatch with a `LibError` whose
   `action` is the collection's rebuild command (PLAN.md §5.10: a command a human must run). There are no
   migrations: an index is derived data, rebuilt from the corpus.
+- **`sections.anchor` is optional** and did not move the version: it is one added column that nothing else depends
+  on. A reader of a file without it gets hits with an empty `anchor`; a writer adds the column inside its first
+  `BEGIN IMMEDIATE`, and the old rows keep an empty anchor until their document is indexed again.
 - **An incremental writer** (`transaction`, `index_document`, `remove_document`, `write_meta`) updates the file in
   place: a collection whose index is fed by a delta (cve's CVE List changes) opens `open_write`, groups any number
   of upserts, deletes and meta writes in one `transaction`, and a reader sees all of them or none. A collection
@@ -37,7 +41,7 @@ import sqlite3
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from primarysource.errors import LibError
@@ -53,7 +57,8 @@ _SCHEMA = (
     "doc_id TEXT PRIMARY KEY, title TEXT NOT NULL, unit TEXT NOT NULL, sections INTEGER NOT NULL)",
     "CREATE TABLE sections("
     "id INTEGER PRIMARY KEY, doc_id TEXT NOT NULL, section_id TEXT NOT NULL, ord INTEGER NOT NULL, "
-    "depth INTEGER NOT NULL, doc_title TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL)",
+    "depth INTEGER NOT NULL, doc_title TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, "
+    "anchor TEXT NOT NULL DEFAULT '')",
     "CREATE INDEX sections_doc ON sections(doc_id, ord)",
     "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "CREATE VIRTUAL TABLE sections_fts USING fts5("
@@ -88,6 +93,10 @@ def _check_version(conn: sqlite3.Connection, path: Path, rebuild_command: str) -
             f"the index at {path} has schema version {version}; this primarysource reads version {SCHEMA_VERSION}",
             action=rebuild_command,
         )
+
+
+def _has_anchor(conn: sqlite3.Connection) -> bool:
+    return any(row[1] == "anchor" for row in conn.execute("PRAGMA table_info(sections)"))
 
 
 def open_read(path: Path, *, rebuild_command: str, busy_timeout_ms: int = BUSY_TIMEOUT_MS) -> sqlite3.Connection:
@@ -128,7 +137,8 @@ def _connect_write(path: Path, busy_timeout_ms: int) -> sqlite3.Connection:
 def open_write(path: Path, *, rebuild_command: str, busy_timeout_ms: int = BUSY_TIMEOUT_MS) -> sqlite3.Connection:
     """A writer connection: WAL, a busy timeout, and the schema created if the file is new.
 
-    A file that is neither new nor at `SCHEMA_VERSION` is refused with a hint naming `rebuild_command`.
+    A file that is neither new nor at `SCHEMA_VERSION` is refused with a hint naming `rebuild_command`. A file
+    without the `anchor` column gains it.
     """
     conn = _connect_write(path, busy_timeout_ms)
     try:
@@ -144,6 +154,8 @@ def open_write(path: Path, *, rebuild_command: str, busy_timeout_ms: int = BUSY_
                     conn.execute(statement)
             else:
                 _check_version(conn, path, rebuild_command)
+                if not _has_anchor(conn):
+                    conn.execute("ALTER TABLE sections ADD COLUMN anchor TEXT NOT NULL DEFAULT ''")
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -161,9 +173,19 @@ def _write_document(conn: sqlite3.Connection, document: Document) -> int:
     conn.execute("DELETE FROM sections WHERE doc_id = ?", (document.id,))
     conn.execute("DELETE FROM documents WHERE doc_id = ?", (document.id,))
     conn.executemany(
-        "INSERT INTO sections(doc_id, section_id, ord, depth, doc_title, title, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sections(doc_id, section_id, ord, depth, doc_title, title, body, anchor) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         [
-            (document.id, section.id, ord_, section.depth, document.title, section.title, "\n\n".join(section.units))
+            (
+                document.id,
+                section.id,
+                ord_,
+                section.depth,
+                document.title,
+                section.title,
+                "\n\n".join(section.units),
+                section.anchor,
+            )
             for ord_, section in enumerate(document.sections)
         ],
     )
@@ -400,7 +422,9 @@ def fts_query(raw: str, *, any_term: bool = False) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Hit:
-    """One matching section. `score` is higher-is-better: BM25 negated, times the collection's adjustment."""
+    """One matching section. `score` is higher-is-better: BM25 negated, times the collection's adjustment. `anchor` is
+    where the section lives in its source document; it is empty for a collection that sets none and for a file
+    without the column."""
 
     doc_id: str
     section_id: str
@@ -408,6 +432,7 @@ class Hit:
     title: str
     snippet: str
     score: float
+    anchor: str = ""
 
 
 RankAdjust = Callable[[Hit, str], float]
@@ -471,14 +496,15 @@ def _match(
         where += " AND s.doc_id LIKE ? ESCAPE '!'"
         params.append(_like_prefix(doc_prefix))
     params.append(fetch)
+    anchor = "s.anchor" if _has_anchor(conn) else "''"
     rows = conn.execute(
         "SELECT s.doc_id, s.section_id, s.doc_title, s.title, "  # noqa: S608 - only formatted floats are interpolated
-        f"snippet(sections_fts, 2, ?, ?, ?, 24), {order} "
+        f"snippet(sections_fts, 2, ?, ?, ?, 24), {order}, {anchor} "
         "FROM sections_fts JOIN sections AS s ON s.id = sections_fts.rowid "
         f"WHERE {where} ORDER BY {order}, s.id LIMIT ?",
         params,
     ).fetchall()
-    return [Hit(row[0], row[1], row[2], row[3], row[4] or row[3], -row[5]) for row in rows]
+    return [Hit(row[0], row[1], row[2], row[3], row[4] or row[3], -row[5], row[6]) for row in rows]
 
 
 def search(
@@ -512,10 +538,7 @@ def search(
             relaxed = bool(hits)
     if ranking.adjust is not None:
         adjust = ranking.adjust
-        hits = [
-            Hit(hit.doc_id, hit.section_id, hit.doc_title, hit.title, hit.snippet, hit.score * adjust(hit, query))
-            for hit in hits
-        ]
+        hits = [replace(hit, score=hit.score * adjust(hit, query)) for hit in hits]
         hits.sort(key=lambda hit: -hit.score)  # stable: equal scores keep BM25 order
     page = tuple(hits[start : start + limit])
     more = len(hits) > start + limit

@@ -447,3 +447,17 @@ def test_a_ruler_with_a_two_column_zero_and_a_trailing_empty_cell_is_still_a_rul
     rows = _profiled(html, Profile())
     assert rows[0] == "| Row | Bits | Field |"
     assert rows[-1] == "| 1 | 0-15 | whole |"
+
+
+def test_a_definition_term_inside_a_list_item_is_indented_with_the_item() -> None:
+    """Bikeshed's `dl.switch` sits inside an algorithm step: its terms belong under the step, not at the margin."""
+    html = "<ol><li>Switch on mode:<dl><dt>manual<dd><ol><li>Do it.</li></ol></dl></li></ol>"
+    out = blocks(html)
+    assert any(b.startswith("  **manual**") for b in out), out
+    assert blocks("<dl><dt>manual<dd>Do it.</dl>")[0] == "**manual**"
+
+
+def test_a_code_block_in_a_list_item_stays_under_its_item() -> None:
+    out = blocks("<ol><li>One:<pre>x = 1\ny = 2</pre></li><li>Two.</li></ol>")
+    assert out == ["1. One:", "  ```\n  x = 1\n  y = 2\n  ```", "2. Two."]
+    assert blocks("<pre>x</pre>") == ["```\nx\n```"]

@@ -55,6 +55,39 @@ DRAFT = frozenset(
 RETIRED = frozenset({"retired", "superseded", "obsolete", "rescinded"})
 """Statuses of a document W3C no longer stands behind."""
 
+LIVING_STATUS = "whatwg-living-standard"
+"""The status of a document read from a WHATWG living address, whatever W3C's own record says."""
+WHATWG_ONLY = {
+    "fetch": ("Fetch Standard", "https://fetch.spec.whatwg.org/"),
+    "url": ("URL Standard", "https://url.spec.whatwg.org/"),
+    "infra": ("Infra Standard", "https://infra.spec.whatwg.org/"),
+    "streams": ("Streams Standard", "https://streams.spec.whatwg.org/"),
+    "mimesniff": ("MIME Sniffing Standard", "https://mimesniff.spec.whatwg.org/"),
+    "webidl": ("Web IDL Standard", "https://webidl.spec.whatwg.org/"),
+    "urlpattern": ("URL Pattern Standard", "https://urlpattern.spec.whatwg.org/"),
+    "storage": ("Storage Standard", "https://storage.spec.whatwg.org/"),
+    "xhr": ("XMLHttpRequest Standard", "https://xhr.spec.whatwg.org/"),
+    "console": ("Console Standard", "https://console.spec.whatwg.org/"),
+    "quirks": ("Quirks Mode Standard", "https://quirks.spec.whatwg.org/"),
+    "compat": ("Compatibility Standard", "https://compat.spec.whatwg.org/"),
+    "compression": ("Compression Standard", "https://compression.spec.whatwg.org/"),
+    "cookiestore": ("Cookie Store API Standard", "https://cookiestore.spec.whatwg.org/"),
+    "fs": ("File System Standard", "https://fs.spec.whatwg.org/"),
+    "testutils": ("Test Utils Standard", "https://testutils.spec.whatwg.org/"),
+    "hid": ("WebHID API Standard", "https://hid.spec.whatwg.org/"),
+    "serial": ("Serial API Standard", "https://serial.spec.whatwg.org/"),
+    "whatwg-encoding": ("Encoding Standard", "https://encoding.spec.whatwg.org/"),
+    "whatwg-fullscreen": ("Fullscreen API Standard", "https://fullscreen.spec.whatwg.org/"),
+    "whatwg-notifications": ("Notifications API Standard", "https://notifications.spec.whatwg.org/"),
+    "whatwg-websockets": ("WebSockets Standard", "https://websockets.spec.whatwg.org/"),
+}
+"""WHATWG Living Standards that W3C does not list at all, as shortname -> (title, living address). They join the
+catalogue when it is written, dated by the day they were listed, since a living text has no version of its own.
+W3C does list `encoding`, `fullscreen`, `notifications` and `websockets`, but only as stale drafts (2014 to 2021)
+that keep those shortnames, so the living text of each is `whatwg-<name>`, beside the draft and not over it."""
+NOT_FETCHED = {"html-markup": "its 2013 Note now redirects to the HTML Standard, which is another document"}
+"""Catalogued documents that are refused on purpose, with the reason."""
+
 _SHORTNAME = re.compile(r"[0-9A-Za-z][0-9A-Za-z._+-]*")
 _DATE = re.compile(r"[0-9]{8}")
 
@@ -153,6 +186,17 @@ def parse_series(page: dict[str, Any]) -> dict[str, str]:
 
 def with_current(entries: list[Entry], current: dict[str, str]) -> list[Entry]:
     return [Entry(**{**asdict(e), "current": current.get(e.series, "")}) for e in entries]
+
+
+def whatwg_entries(listed: list[Entry], now: datetime | None = None) -> list[Entry]:
+    """`WHATWG_ONLY` as entries dated today (UTC), leaving out any that W3C's own listing already has."""
+    day = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y%m%d")
+    have = {e.shortname for e in listed}
+    return [
+        Entry(name, title, name, "", day, "WHATWG Living Standard", LIVING_STATUS)
+        for name, (title, _) in WHATWG_ONLY.items()
+        if name not in have
+    ]
 
 
 def write(path: Path, entries: list[Entry], *, now: datetime | None = None) -> None:
