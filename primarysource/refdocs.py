@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher, Transport
 from primarysource.fsutil import atomic_write
@@ -71,6 +72,9 @@ class Source:
     """The PDF prints a line number in the left margin of every line (DWARF 5): it is dropped before splitting."""
     manual: bool = False
     """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch."""
+    restricted: bool = False
+    """The host's `robots.txt` disallows this address to automated clients: it is requested only when the user has
+    set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` variable."""
     cite_url: str = ""
     """The address a citation gives, when it is not the first page (the gABI's contents page)."""
 
@@ -144,6 +148,7 @@ def parse_sources(text: str) -> SourceList:
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 manual=bool(entry.get("manual", False)),
                 cite_url=str(entry.get("cite_url", "")),
+                restricted=bool(entry.get("restricted", False)),
             )
         )
     interval = float(data.get("interval", 1.0))
@@ -268,7 +273,7 @@ def pdf_to_text(path: Path, margin_numbers: bool = False) -> tuple[list[str], li
 
 @dataclass(frozen=True, slots=True)
 class Outcome:
-    """One document's result: `imported`, `unchanged`, `changed` or `failed`."""
+    """One document's result: `imported`, `unchanged`, `changed`, `skipped` or `failed`."""
 
     doc_id: str
     status: str
@@ -408,6 +413,16 @@ def fetch_sources(
             done(Outcome(source.doc_id, "unchanged", len(known.sections)))
             continue
         try:
+            if source.restricted and source.doc_id not in files:
+                gate = terms.Terms(spec.name, source.publisher)
+                if not terms.accepted(gate):
+                    note = (
+                        f"not requested: the host's robots.txt disallows {source.url} to automated clients. Set "
+                        f"{gate.variable}=1 to accept {source.publisher}'s terms and fetch it, or save it from a "
+                        f"browser as {drop_name(source)} in {home / DROP}"
+                    )
+                    done(Outcome(source.doc_id, "skipped", note=note))
+                    continue
             bodies: list[bytes] = []
             if source.doc_id in files:
                 if len(source.urls) != 1:
@@ -521,7 +536,11 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
             return 1 if problems else 0
         if args.command == "list":
             for s in listed.sources:
-                kind = f"{s.status}, {s.format}" + (", manual" if s.manual else "")
+                kind = (
+                    f"{s.status}, {s.format}"
+                    + (", manual" if s.manual else "")
+                    + (", needs ACCEPT_TERMS" if s.restricted else "")
+                )
                 print(f"{s.doc_id:<22} {s.number}  [{kind}]  {s.url}")
                 print(f"{'':<22} licence: {s.licence}")
             return 0
@@ -552,7 +571,11 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
         )
         if report.indexed_sections:
             print(f"indexed {report.indexed_sections} section(s) into {spec.corpus_dir()}")
-        return 1 if any(o.status in ("failed", "changed") for o in report.outcomes) else 0
+        bad = any(
+            o.status in ("failed", "changed") or (o.status == "skipped" and o.doc_id in args.doc_ids)
+            for o in report.outcomes
+        )
+        return 1 if bad else 0
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
         return 2

@@ -11,7 +11,7 @@ from pdffixture import make_pdf, standard
 
 from primarysource.errors import LibError
 from primarysource.msos import importer, library, sync
-from primarysource.msos.catalogue import PROTOCOLS
+from primarysource.msos.catalogue import PROTOCOLS, SpecSet
 
 pytest.importorskip("pypdf")
 
@@ -135,3 +135,32 @@ def test_headings_found_only_near_the_end_give_way_to_one_section_per_page(tmp_p
     assert [(item.doc, item.segmenter, item.sections) for item in done] == [("ms-late", "pages", 7)]
     assert "past the middle" in done[0].note
     assert "msos:ms-late§3" in library.search("sheet 2", home=tmp_path)
+
+
+def test_a_disallowed_fwlink_is_followed_only_after_the_terms_are_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert sync.restricted("https://go.microsoft.com/fwlink/?LinkId=1")
+    assert not sync.restricted("https://go.microsoft.com/fwlink/p/?LinkId=1")
+    assert not sync.restricted("https://download.microsoft.com/a.zip")
+
+
+@pytest.mark.parametrize("value", ["", "1"])
+def test_a_set_with_only_a_disallowed_link_is_skipped_until_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    link = "https://go.microsoft.com/fwlink/?LinkId=1"
+    item = SpecSet("invented", "protocols", "Invented Protocols", "https://learn.microsoft.com/invented")
+    monkeypatch.setattr(sync, "SETS", (item,))
+    monkeypatch.setenv(sync.TERMS.variable, value)
+    calls: list[str] = []
+
+    def transport(url: str, _limit: int) -> bytes:
+        calls.append(url)
+        return f'<a href="{link}">Invented Protocols zip</a>'.encode() if url == item.page else _zip()
+
+    if value:
+        assert [r.set_id for r in sync.sync_sets(tmp_path, ("invented",), transport=transport)] == ["invented"]
+        assert link in calls
+    else:
+        with pytest.raises(LibError, match="did not download invented"):
+            sync.sync_sets(tmp_path, ("invented",), transport=transport)
+        assert calls == [item.page]

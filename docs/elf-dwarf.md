@@ -64,9 +64,12 @@ requests and `robots.txt` (the shared `primarysource.fetch.Fetcher` has neither 
 `interval = 60`, the `Crawl-Delay` of sourceware.org, and the pace is per list, so a full `dwarf fetch` takes about
 nine minutes.
 
-`robots.txt` as read 2026-12-12 disallows some listed addresses, and the fetcher does not check it: github.com has
+`robots.txt` as read 2026-12-12 disallows some listed addresses: github.com has
 `Disallow: /*/*/download/*` (the Arm and RISC-V release files) and gitlab.com has `Disallow: /*/raw` and
-`/*/-/jobs` (the i386 and x86-64 psABI files).
+`/*/-/jobs` (the i386 and x86-64 psABI files). Those sources are marked
+`restricted`: a fetch requests them only when `PRIMARYSOURCE_ELF_ACCEPT_TERMS` (or `PRIMARYSOURCE_DWARF_ACCEPT_TERMS`)
+is `1`, which is your assertion that you accept the publisher's terms. It does not change what `robots.txt` says.
+Without it they are `skipped`, and a file saved into `drop/` is still imported.
 
 ## Which edition is current
 

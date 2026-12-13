@@ -413,3 +413,26 @@ def test_a_busy_host_is_retried_after_each_delay_then_given_up_on(monkeypatch: p
     with pytest.raises(LibError, match="404"):
         refdocs.get_patiently(Gone(), "u", 1, (1.0,))  # type: ignore[arg-type]
     assert slept == []  # a 404 is not retried
+
+
+@pytest.mark.parametrize(("value", "status"), [("", "skipped"), ("1", "imported")])
+def test_a_restricted_source_is_requested_only_after_the_terms_are_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str, status: str
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_ELF_ACCEPT_TERMS", value)
+    listed = refdocs.parse_sources(_block("held", "html", [BASE + "held.html"], extra="restricted = true\n"))
+    transport = _Transport({BASE + "held.html": PAGE_ONE.encode()})
+    fetcher = refdocs.new_fetcher(listed.hosts, "elf", transport, 0)
+    report = refdocs.fetch_sources(ELF, listed.sources, fetcher, home=tmp_path, root=tmp_path / "corpus")
+    assert [o.status for o in report.outcomes] == [status]
+    assert bool(transport.calls) is (status == "imported")
+    if status == "skipped":
+        assert "PRIMARYSOURCE_ELF_ACCEPT_TERMS" in report.outcomes[0].note
+
+
+def test_every_github_and_gitlab_source_in_the_shipped_lists_is_restricted() -> None:
+    for name in ("elf", "dwarf"):
+        path = Path(refdocs.__file__).parent / name / "data" / "sources.toml"
+        for source in refdocs.load_sources(path).sources:
+            host = source.urls[0].split("/")[2]
+            assert source.restricted is (host in ("github.com", "gitlab.com")), source.doc_id

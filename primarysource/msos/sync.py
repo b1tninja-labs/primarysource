@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.fsutil import atomic_write, sha256_file
 from primarysource.msos.catalogue import SETS, SpecSet
@@ -42,7 +43,19 @@ _SPACE = re.compile(r"\s+")
 _EXACT = frozenset({"learn.microsoft.com", "go.microsoft.com", "download.microsoft.com"})
 _SUFFIXES = (".azurefd.net", ".web.core.windows.net")
 
+TERMS = terms.Terms("msos", "Microsoft")
+
 Transport = Callable[[str, int], bytes]
+
+
+class NotAccepted(LibError):
+    """A link was not requested because `TERMS.variable` is unset."""
+
+
+def restricted(url: str) -> bool:
+    """True for a go.microsoft.com link that host's `robots.txt` disallows (it allows only `/fwlink/p/`)."""
+    parts = urlsplit(url)
+    return (parts.hostname or "").lower() == "go.microsoft.com" and not parts.path.lower().startswith("/fwlink/p/")
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,12 +213,15 @@ def sync_sets(
     pages: dict[str, str] = {}
     results: list[ZipResult] = []
     failed: list[str] = []
+    skipped: list[str] = []
     follow = resolve_url or resolve
     for item in SETS:
         if wanted and item.id not in wanted:
             continue
         try:
             _one(item, home, pages, results, transport, follow)
+        except NotAccepted:
+            skipped.append(item.id)
         except LibError as exc:
             failed.append(item.id)
             print(f"error: {item.id}: {exc.message}", file=sys.stderr, flush=True)
@@ -215,6 +231,11 @@ def sync_sets(
         except LibError as exc:
             failed.append(WIM_ID)
             print(f"error: {WIM_ID}: {exc.message}", file=sys.stderr, flush=True)
+    if skipped:
+        note = f"set {TERMS.variable}=1 to accept Microsoft's terms and download them"
+        print(f"skipped {', '.join(skipped)}: robots.txt disallows their links; {note}", file=sys.stderr, flush=True)
+        if wanted & set(skipped):
+            raise LibError(f"did not download {', '.join(sorted(wanted & set(skipped)))}", note)
     if failed:
         raise LibError(
             f"could not download {', '.join(failed)}",
@@ -236,7 +257,16 @@ def _one(
         html = _page(item.page, transport)
         pages[item.page] = html
     linked = zip_link(html, item.label, item.page)
-    if transport is not None:
+    held = restricted(linked) and not terms.accepted(TERMS)
+    if held and not item.direct:
+        raise NotAccepted(
+            f"not requested: go.microsoft.com's robots.txt disallows {linked} to automated clients",
+            f"set {TERMS.variable}=1 to accept Microsoft's terms and follow it",
+        )
+    if held:
+        final = item.direct
+        _allowed(final)
+    elif transport is not None:
         final = linked
     else:
         try:

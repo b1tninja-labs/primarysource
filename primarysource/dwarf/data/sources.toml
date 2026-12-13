@@ -82,6 +82,7 @@ format = "pdf"
 publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
 licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
 urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aadwarf64.pdf"]
+restricted = true
 sha256 = "54e45cc9f0f8a05035925850f89bafc204f09157e6bbe6131878123331effb2d"
 
 [[source]]
@@ -95,6 +96,7 @@ format = "pdf"
 publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
 licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
 urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aadwarf32.pdf"]
+restricted = true
 sha256 = "8639c6f76be44266bbdd9403d4546572269655699d5a09c21539553fca5fa7ff"
 
 [[source]]

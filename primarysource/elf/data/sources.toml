@@ -56,6 +56,7 @@ format = "pdf"
 publisher = "x86-64 psABI maintainers, gitlab.com/x86-psABIs/x86-64-ABI"
 licence = "CC BY 4.0 for the changes by Intel Corporation, as the document's own revision note states; the rest has no separate licence stated"
 urls = ["https://gitlab.com/x86-psABIs/x86-64-ABI/-/jobs/artifacts/master/raw/x86-64-ABI/abi.pdf?job=build"]
+restricted = true
 note = "The URL is the build of the current master: its bytes change with every accepted change. The first fetch pins them; a later difference needs --repin."
 
 [[source]]
@@ -69,6 +70,7 @@ format = "pdf"
 publisher = "i386 psABI maintainers, gitlab.com/x86-psABIs/i386-ABI"
 licence = "no licence file in the repository or the document; fetched for local reading only"
 urls = ["https://gitlab.com/x86-psABIs/i386-ABI/-/raw/master/docs/i386-psABI-2025-08-24.pdf"]
+restricted = true
 sha256 = "6bda5b620ffcb05a2939916a79aa82d497414bcd013dddaedf5354c58dcc6c03"
 note = "The dated file is a published snapshot, so its bytes do not move. The 1997 'Intel386 supplement, 4th edition' at refspecs.linuxfoundation.org/elf/abi386-4.pdf is the older one and is not fetched."
 
@@ -83,6 +85,7 @@ format = "pdf"
 publisher = "RISC-V International, github.com/riscv-non-isa/riscv-elf-psabi-doc"
 licence = "CC BY 4.0 (LICENSE of the repository)"
 urls = ["https://github.com/riscv-non-isa/riscv-elf-psabi-doc/releases/download/v1.0/riscv-abi.pdf"]
+restricted = true
 sha256 = "a8d06bdcaa82a6a4567a1904dc27ef1ca1043ebaa1f523558c927a9d72bc23d9"
 
 [[source]]
@@ -96,6 +99,7 @@ format = "pdf"
 publisher = "RISC-V International, github.com/riscv-non-isa/riscv-elf-psabi-doc"
 licence = "CC BY 4.0 (LICENSE of the repository)"
 urls = ["https://github.com/riscv-non-isa/riscv-elf-psabi-doc/releases/download/v2.0-rc1/riscv-abi.pdf"]
+restricted = true
 note = "A release candidate: check the 1.0 document for what is ratified."
 
 [[source]]
@@ -109,6 +113,7 @@ format = "pdf"
 publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
 licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
 urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aaelf64.pdf"]
+restricted = true
 sha256 = "4c6a4a477b484ba346c03f5770dadfaa2d21875e761ac71ba0ed86225e781488"
 
 [[source]]
@@ -122,6 +127,7 @@ format = "pdf"
 publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
 licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
 urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aaelf32.pdf"]
+restricted = true
 sha256 = "271017ce3590acea1a4226c6f16bbcb3461188295f1097def37b6ddc75a61742"
 
 [[source]]
@@ -135,6 +141,7 @@ format = "pdf"
 publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
 licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
 urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aapcs64.pdf"]
+restricted = true
 sha256 = "b284bd0295a8741ae0dbc54d69712af45008de42bcf8bd84882652637e464004"
 
 [[source]]
@@ -148,6 +155,7 @@ format = "pdf"
 publisher = "Arm Ltd, github.com/ARM-software/abi-aa"
 licence = "CC BY-SA 4.0 with a patent licence grant (README of the repository)"
 urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aapcs32.pdf"]
+restricted = true
 sha256 = "27f2d36b76dd04772adacddcf434759315a2c9b38fb22eb55123d46366e542ff"
 
 [[source]]
