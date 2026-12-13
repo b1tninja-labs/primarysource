@@ -32,7 +32,7 @@ MAX_BYTES = 64 * 1024 * 1024
 MAX_PAGES = 2000
 MAX_OUTLINE = 6000
 INSTALL_ACTION = 'pip install "primarysource[ecma]"'
-INSTALL_HINT = "the [bbf], [iec], [ieee], [itu] and [iso] extras each bring pypdf too"
+INSTALL_HINT = "the [bbf], [iec], [ieee], [itu], [iso] and [msos] extras each bring pypdf too"
 
 _PDFTOTEXT_VERSION = re.compile(rb"pdftotext\s+version\s+(\S+)", re.IGNORECASE)
 

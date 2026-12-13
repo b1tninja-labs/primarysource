@@ -101,6 +101,7 @@ INDEXED: dict[str, Probe] = {
     "posix": Probe("primarysource posix index"),
     "ieee802": Probe("primarysource ieee802 index"),
     "openspecs": Probe("primarysource openspecs index"),
+    "msos": Probe("primarysource msos index"),
     "gitdocs": _pkgdocs("gitdocs"),
     "debpolicy": _pkgdocs("debpolicy"),
     "rpmdocs": _pkgdocs("rpmdocs"),
