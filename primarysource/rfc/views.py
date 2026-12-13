@@ -227,7 +227,12 @@ def _doc_line(conn, ref: Ref, meta: dict) -> str:
         state = ("OBSOLETE, superseded by " + (", ".join(direct) or "?")
                  + (f" (current: {', '.join(now)})"
                     if now and set(now) != set(direct) else ""))
-    via = f" (via {ref.doc})" if ref.doc != ref.served else ""
+    via = ""
+    if ref.doc != ref.served:
+        # A BCP or STD can be several RFCs; one is read, so name the rest or they are missed.
+        others = [d for d in q._relations(conn, ref.doc).get("alias", []) if d.startswith("RFC") and d != ref.served]
+        rest = f"; {ref.doc} also includes {', '.join(map(_cite.label, others))}" if others else ""
+        via = f" (via {ref.doc}{rest})"
     # Document-level. A later RFC may change one section of a profile that
     # stays current; the read of that section has to say so before the quote.
     clause = _cite.relation_clause(meta.get("relations") or {})

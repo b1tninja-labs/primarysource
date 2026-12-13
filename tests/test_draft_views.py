@@ -263,3 +263,10 @@ def test_a_damaged_stored_revision_names_its_remedy(alive: Store) -> None:
     with pytest.raises(LibError, match="damaged") as caught:
         views.read(alive, f"{NAME}-03§1")
     assert "import that revision again" in caught.value.action
+
+
+def test_list_and_info_flag_an_active_catalogue_snapshot_that_is_past_its_expiry(tmp_path: Path) -> None:
+    name = "draft-ietf-opsawg-pcaplinktype"  # catalogued Active, expiry 2026-10-09
+    listed = views.list_tracked(Store(tmp_path))
+    assert any(line.startswith(name) and "EXPIRED 2026-10-09" in line for line in listed.splitlines())
+    assert "EXPIRED: past its expiry date 2026-10-09" in views.info(Store(tmp_path), name)

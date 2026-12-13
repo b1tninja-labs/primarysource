@@ -190,6 +190,8 @@ def test_the_capture_format_drafts_are_tracked_for_pcapkit() -> None:
 
 def test_a_stored_tracked_revision_matches_its_catalogue_pin() -> None:
     """Runs against the reader's own volume; with no draft stored there is nothing to compare and it skips."""
+    from hashlib import sha256
+
     from primarysource.draft.store import Store
 
     store = Store()
@@ -197,7 +199,7 @@ def test_a_stored_tracked_revision_matches_its_catalogue_pin() -> None:
     for name, tracked in catalogue.TRACKED.items():
         for rev, pin in tracked.pins.items():
             if pin.txt is not None and store.has(name, rev):
-                assert store.meta(name, rev).txt_sha256 == pin.txt, f"{name}-{rev}"
+                assert sha256(store.raw_text(name, rev)).hexdigest() == pin.txt, f"{name}-{rev}"
                 compared += 1
     if not compared:
         pytest.skip("no tracked draft is stored on this machine")
