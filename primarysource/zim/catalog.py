@@ -16,28 +16,35 @@ Facts measured against the live service on 2026-11-07 and the reason for each ru
 Every hop of every fetch, redirects included, is checked again: https only (plain http only to a local host),
 never https down to http, never to a loopback, private or link-local address unless the request began at a local
 host. Host names are not resolved, so a public name that points at a private address is not caught here.
+
+The download itself is the core's (`primarysource.fetch.Fetcher.download_resolved`): the `.part`, its lock, the
+resume, the size cap and the digest check. This module supplies the URL rules above, the transports that apply them,
+the pin read from the `.meta4`, and what to refuse before a byte is requested. Downloads therefore honour
+`ZIMLORE_`, `PRIMARYSOURCE_ZIM_` and `PRIMARYSOURCE_` `NETWORK` and `READONLY` (`primarysource.settings`).
 """
 
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import http.client
 import ipaddress
 import os
 import re
 import shutil
 import socket
-import time
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from primarysource.errors import LibError
+from primarysource.fetch import BodyResponse, Fetcher, Pin, Response, StreamTransport
+from primarysource.fsutil import LockHeld, LockStale
 
 from . import __version__, library, manage
 from .errors import ZimloreError
@@ -57,6 +64,7 @@ one `.part`."""
 DOWNLOAD_DEADLINE_SECONDS = 6 * 3600
 """A download that has not finished this long after it started is stopped (the `.part` stays and resumes). The
 socket timeout is per read, so without this a mirror sending one byte a minute would hold the lock for ever."""
+METALINK_LIMIT = 20_000_000
 CHUNK = 1 << 20
 """The read size of a download: also the granularity of the deadline and byte-cap checks."""
 PAGE_SIZE = 100
@@ -312,139 +320,29 @@ def target_name(entry: CatalogEntry) -> str:
     return name
 
 
-def _touch(path: Path) -> None:
-    with contextlib.suppress(OSError):  # a lock that cannot be touched only risks being reported stale
-        os.utime(path)
+def _stream(name: str, opener: Opener | None) -> StreamTransport:
+    """The core's streaming transport with this module's URL rules on every hop (`_open`) and its errors. The
+    `.zim` request is not pinned to the catalogue domain: the bytes may come from any mirror."""
 
-
-def _acquire_lock(lock: Path, stale_after: float) -> None:
-    """Create `lock` exclusively. An existing lock is an error either way: a young one means another download is
-    writing the same `.part`; an old one is reported as probably stale, with the remedy, but never removed here."""
-    try:
-        descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        try:
-            age = time.time() - lock.stat().st_mtime
-        except OSError:
-            age = 0.0
-        if age > stale_after:
-            raise ZimloreError(
-                f"{lock} is {age / 60:.0f} minutes old: a download that died probably left it behind",
-                f"if no zimlore is running, delete {lock} and run the same command again; the .part resumes",
-            ) from None
-        raise ZimloreError(
-            f"another zimlore is downloading to {lock.with_suffix('').name} (lock {lock})",
-            "wait for it to finish; two downloads must not write one .part",
-        ) from None
-    with os.fdopen(descriptor, "w") as handle:
-        handle.write(f"pid {os.getpid()}\n")
-
-
-def _header(response: Any, name: str) -> str | None:
-    headers = getattr(response, "headers", None)
-    return headers.get(name) if headers is not None else None
-
-
-def _range_start(response: Any) -> int | None:
-    match = re.fullmatch(r"bytes (\d+)-\d+/(?:\d+|\*)", _header(response, "Content-Range") or "", re.ASCII)
-    return int(match.group(1)) if match else None
-
-
-def _transfer(
-    entry: CatalogEntry,
-    part: Path,
-    lock: Path,
-    meta: Metalink,
-    opener: Opener | None,
-    progress: Callable[[int, int], None] | None,
-    deadline: float = DOWNLOAD_DEADLINE_SECONDS,
-) -> tuple[int, str]:
-    """Bring `part` to `meta.size` bytes and return (bytes, SHA-256 of the WHOLE file). An existing `.part` is
-    resumed with a Range request after its prefix is re-hashed; a mirror that refuses the range (200 instead of
-    206, a wrong Content-Range, 416) makes the download start over from byte zero, never splice. Never more than
-    `meta.size` bytes reach the disk, and no more than `deadline` seconds are spent."""
-    started = time.monotonic()
-    for _ in range(2):
-        digest = hashlib.sha256()
-        offset = part.stat().st_size if part.exists() else 0
-        if offset > meta.size:  # longer than the file can be: not a prefix of it
-            part.unlink()
-            offset = 0
-        if offset:
-            with part.open("rb") as prefix:
-                while chunk := prefix.read(1 << 20):
-                    digest.update(chunk)
-                    _touch(lock)
-            if progress:
-                progress(offset, meta.size)
-        if offset == meta.size:
-            return offset, digest.hexdigest()  # a complete .part: nothing to fetch, the hash check decides
+    @contextlib.contextmanager
+    def stream(url: str, offset: int) -> Iterator[Response]:
         headers = {"User-Agent": USER_AGENT}
         if offset:
             headers["Range"] = f"bytes={offset}-"
-        request = urllib.request.Request(entry.url, headers=headers)  # noqa: S310
+        request = urllib.request.Request(url, headers=headers)  # noqa: S310
         try:
             reply = (opener or _open)(request)
         except urllib.error.HTTPError as error:
-            if error.code == 416 and offset:  # the mirror's file is shorter than our part
-                part.unlink(missing_ok=True)
-                continue
-            raise ZimloreError(f"download of {entry.name} failed ({error})", RETRY) from error
+            if error.code != 416:
+                raise ZimloreError(f"download of {name} failed ({error})", RETRY) from error
+            yield BodyResponse(416, None, None)  # the mirror's file is shorter than our part
+            return
         except (OSError, http.client.HTTPException, ValueError) as error:
-            raise ZimloreError(f"download of {entry.name} failed ({error})", RETRY) from error
+            raise ZimloreError(f"download of {name} failed ({error})", RETRY) from error
         with reply as response:
-            status = getattr(response, "status", 200)
-            if offset and not (status == 206 and _range_start(response) == offset):
-                part.unlink(missing_ok=True)
-                if status != 200:
-                    continue
-                digest, offset = hashlib.sha256(), 0  # Range refused: this 200 is the whole file, use it from zero
-            announced = _header(response, "Content-Length")
-            promised = int(announced) if announced and announced.isascii() and announced.isdigit() else None
-            if promised is not None and promised > meta.size - offset:
-                part.unlink(missing_ok=True)
-                raise ZimloreError(
-                    f"{entry.name}: the server announces {promised} bytes; the .meta4 allows {meta.size - offset}",
-                    "the mirror is serving a different file; nothing was kept",
-                )
-            done = offset
-            too_much = False
-            try:
-                with part.open("ab" if offset else "wb") as out:
-                    while chunk := response.read(min(CHUNK, meta.size - done + 1)):
-                        if done + len(chunk) > meta.size:
-                            too_much = True
-                            break
-                        out.write(chunk)
-                        digest.update(chunk)
-                        done += len(chunk)
-                        _touch(lock)
-                        if progress:
-                            progress(done, meta.size)
-                        if done < meta.size and time.monotonic() - started >= deadline:
-                            raise ZimloreError(
-                                f"download of {entry.name} passed its {deadline:.0f} s deadline at {done} of "
-                                f"{meta.size} bytes",
-                                f"run the same command again: it resumes from {part}",
-                            )
-            except (OSError, http.client.HTTPException, ValueError) as error:
-                raise ZimloreError(
-                    f"download of {entry.name} was interrupted at {done} of {meta.size} bytes ({error})",
-                    f"run the same command again: it resumes from {part}",
-                ) from error
-            if too_much:
-                part.unlink(missing_ok=True)
-                raise ZimloreError(
-                    f"{entry.name}: the server sent more than the {meta.size} bytes the .meta4 allows; discarded",
-                    "the mirror is serving a different file",
-                )
-            if promised is not None and done - offset < promised:
-                raise ZimloreError(
-                    f"download of {entry.name} was cut off at {done} of {meta.size} bytes",
-                    f"run the same command again: it resumes from {part}",
-                )
-            return done, digest.hexdigest()
-    raise ZimloreError(f"the mirror for {entry.name} kept refusing to serve the file", RETRY)
+            yield BodyResponse(getattr(response, "status", 200), getattr(response, "headers", None), response)
+
+    return stream
 
 
 @dataclass(frozen=True)
@@ -544,18 +442,31 @@ def download_result(
             f"{entry.url} is not on {CATALOGUE_DOMAIN}; its .meta4 would come from the host that serves the file",
             "zimlore downloads only catalogue entries; to install a file from elsewhere use primarysource zim add",
         )
-    directory.mkdir(parents=True, exist_ok=True)
     part = final.with_name(final.name + ".part")
     lock = part.with_name(part.name + ".lock")
-    _acquire_lock(lock, stale_lock_seconds)
-    try:
+    fetcher = Fetcher(
+        (),  # no host list: `check` is the rule, and both transports below apply it to every hop
+        lambda url, limit: _get(url, opener, limit, pinned=True),  # the .meta4, the root of trust
+        stream=_stream(entry.name, opener),
+        check=_check_url,
+        min_interval=0,
+        collection="zim",
+        legacy_app="zimlore",
+    )
+    existing = False
+    meta: Metalink | None = None
+
+    def resolve() -> Pin | None:
+        """The pin from the `.meta4`, or None if the file is already there. Every refusal that must come before
+        the first byte of the `.zim` is here."""
+        nonlocal existing, meta
         existing = os.path.lexists(final)
         if existing and replace:
             _ensure_replaceable(final)
-        meta = parse_metalink(_get(entry.url + ".meta4", opener, pinned=True))
+        meta = parse_metalink(fetcher.get(entry.url + ".meta4", METALINK_LIMIT))
         if existing:
             if _same_file(final, meta):
-                return Downloaded(final, "already-installed")
+                return None
             if not replace:
                 raise ZimloreError(
                     f"{final} already exists and is not the file the catalogue describes; not replacing it",
@@ -563,25 +474,50 @@ def download_result(
                     "otherwise move it aside",
                 )
         _check_space(directory, part, meta, entry.name)
-        done, hexdigest = _transfer(entry, part, lock, meta, opener, progress, deadline_seconds)
-        if done != meta.size or hexdigest != meta.sha256:
-            part.unlink(missing_ok=True)
-            raise ZimloreError(
-                f"{entry.name}: downloaded {done} bytes with sha256 {hexdigest[:12]}…, expected "
-                f"{meta.size} bytes with {meta.sha256[:12]}…; the file was discarded",
-                "retry; if it persists the mirror is serving a different file",
-            )
+        return Pin(meta.size, meta.sha256)
+
+    def install(verified: Path, target: Path) -> None:
         if existing:
-            library.close_path(final)
+            library.close_path(target)
         try:
-            os.replace(part, final)
+            os.replace(verified, target)
         except OSError as error:
             raise ZimloreError(
-                f"the verified download of {entry.name} could not be installed as {final} ({error})",
-                f"it is kept as {part}; free the target and run the same command again (no re-download is needed)",
+                f"the verified download of {entry.name} could not be installed as {target} ({error})",
+                f"it is kept as {verified}; free the target and run the same command again "
+                "(no re-download is needed)",
             ) from error
-    finally:
-        lock.unlink(missing_ok=True)
+
+    try:
+        downloaded = fetcher.download_resolved(
+            entry.url,
+            final,
+            resolve,
+            progress=progress,
+            stale_lock_seconds=stale_lock_seconds,
+            break_stale_lock=False,  # deleting a live lock would let two downloads write one .part
+            deadline_seconds=deadline_seconds,
+            chunk_size=CHUNK,
+            what=entry.name,
+            complete_short_reply_is_final=True,
+            install=install,
+        )
+    except LockStale as error:
+        raise ZimloreError(
+            f"{lock} is {error.age / 60:.0f} minutes old: a download that died probably left it behind",
+            f"if no zimlore is running, delete {lock} and run the same command again; the .part resumes",
+        ) from None
+    except LockHeld:
+        raise ZimloreError(
+            f"another zimlore is downloading to {final.name} (lock {lock})",
+            "wait for it to finish; two downloads must not write one .part",
+        ) from None
+    except ZimloreError:
+        raise
+    except LibError as error:  # the core's refusals: offline or read-only, a wrong size or digest, a cut stream
+        raise ZimloreError(error.message, error.hint) from error
+    if not downloaded or meta is None:
+        return Downloaded(final, "already-installed")
     record = manage.Provenance(entry.url, entry.name, entry.date, meta.sha256, meta.size, manage.now(), added_by)
     try:
         manage.write_sidecar(final, record)
