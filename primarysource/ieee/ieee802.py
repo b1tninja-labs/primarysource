@@ -28,12 +28,13 @@ from primarysource.budget import page as budget_page
 from primarysource.cite import STYLES, Citation, render_citation
 from primarysource.errors import LibError
 from primarysource.ieee import IEEE802
-from primarysource.ieee.catalogue import Edition, edition
-from primarysource.ieee.importer import INSTALL_RECORD, collection_home, normalise_designation
+from primarysource.ieee.catalogue import EDITIONS, IEEE802_GROUPS, IEEE802_LISTING, Edition, edition802
+from primarysource.ieee.importer import INSTALL_RECORD, TERMS, canonical_802, collection_home, installed_802
 from primarysource.model import Section, span_hash
 from primarysource.readers.bookmarks import cut
 from primarysource.refs import Ref
 from primarysource.render import render
+from primarysource.terms import require_served
 
 _CLAUSE = re.compile(r"(?:[0-9]+|[A-Z])(?:\.[0-9A-Za-z]+)*")
 """A clause or annex number: `5`, `5.4`, `A`, `A.1`. Any other id is a slug (`bibliography`, `contents`)."""
@@ -58,7 +59,7 @@ class Standard:
 
 def installed(designation: str, home: Path | None = None) -> Path:
     """The directory of an imported 802 standard, or a LibError that says how to import it."""
-    pinned = edition("ieee802", normalise_designation(designation))
+    pinned = edition802(canonical_802(designation, home))
     root = collection_home("ieee802", home) / pinned.id
     if not (root / INSTALL_RECORD).is_file():
         raise LibError(
@@ -67,15 +68,30 @@ def installed(designation: str, home: Path | None = None) -> Path:
             f"obtain the PDF yourself from {pinned.page_url} (IEEE GET Program terms, see docs/ieee.md), then run "
             f"primarysource ieee802 import <file.pdf> {pinned.id}",
         )
+    try:
+        record = json.loads((root / INSTALL_RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = None
+    if not isinstance(record, dict):
+        raise LibError(
+            f"{root / INSTALL_RECORD} is not a readable install record",
+            "",
+            f"primarysource ieee802 import <file.pdf> {pinned.id}",
+        )
+    require_served(
+        TERMS,
+        record,
+        [pinned.id],
+        root,
+        f"reading {pinned.id}",
+        f"primarysource ieee802 import <file.pdf> {pinned.id}",
+    )
     return root
 
 
 def installed_designations(home: Path | None = None) -> list[str]:
     """The designations that have been imported, sorted."""
-    base = collection_home("ieee802", home)
-    if not base.is_dir():
-        return []
-    return sorted(p.name for p in base.iterdir() if (p / INSTALL_RECORD).is_file())
+    return installed_802(home)
 
 
 def record_digest(root: Path) -> str:
@@ -93,7 +109,7 @@ def ref_text(doc: str, section_id: str, para: int | None = None) -> str:
 @functools.lru_cache(maxsize=4)
 def _cut(root: str, digest: str) -> Standard:
     base = Path(root)
-    pinned = edition("ieee802", base.name)
+    pinned = edition802(base.name)
     entries = json.loads((base / "outline.json").read_text(encoding="utf-8"))
     pages = json.loads((base / "pages.json").read_text(encoding="utf-8"))
     if not pages or not entries:
@@ -127,6 +143,21 @@ def cite_label(pinned: Edition, section: Section | None = None, para: int | str 
         else:
             out += f", {section.title}"
     return out + (f" ¶{para}" if para is not None else "")
+
+
+def docs(*, home: Path | None = None) -> str:
+    """What is imported, what the catalogue knows to fetch, and the 802 families. Any well-formed 802 designation
+    can be imported, in or out of the catalogue; each group is a family, imported edition by edition."""
+    have = installed_designations(home)
+    lines = ["imported:"]
+    lines += [f"  {name}  {edition802(name).title}" for name in have] or ["  (none)"]
+    lines.append("catalogued, not imported (page to fetch it from):")
+    todo = [e for e in EDITIONS.values() if e.collection == "ieee802" and e.id not in have]
+    lines += [f"  {e.id}  {e.page_url}" for e in sorted(todo, key=lambda e: e.id)] or ["  (none)"]
+    lines.append("families (IEEE 802 working groups; import any edition or amendment by designation):")
+    lines += [f"  {g.number}  {g.title or '(title not stated)'}  [{g.status}]" for g in IEEE802_GROUPS]
+    lines.append(f"every free 802 PDF is listed at {IEEE802_LISTING} (not read by this tool)")
+    return render("\n".join(lines), {"unit": IEEE802.unit})
 
 
 def outline(designation: str, *, home: Path | None = None) -> str:

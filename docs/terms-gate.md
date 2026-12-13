@@ -1,6 +1,6 @@
 # The terms-acknowledgement gate
 
-Recorded 2026-11-15. The gate is used by the `gm` and `can` collections and is meant for `autosar` later. The
+Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae` and `ieee802` collections and is meant for `autosar` later. The
 code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the gate tests in `tests/test_gm.py` and
 `tests/test_can.py`.
 
@@ -33,7 +33,7 @@ publisher's files must not cover another's.
 - **Import.** `primarysource <name> import`, `import_file` and `import_folder` refuse without it. The CLI checks
   before the home folder or its lock exists, so a refused command creates nothing.
 - **Every read.** `read`, `outline`, `search`, `cite`, `docs`, the `index` rebuild and the five MCP tools refuse
-  without it.
+  without it. (`ieee802_docs` is the exception: it lists no document text.)
 - **A recorded acknowledgement.** An import with the variable set writes into the collection's `install.json`:
 
   ```json

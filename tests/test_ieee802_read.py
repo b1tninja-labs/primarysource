@@ -29,6 +29,12 @@ def _body(text: str) -> str:
     return text.rstrip("\n").rpartition("\n\n")[0]
 
 
+@pytest.fixture(autouse=True)
+def _terms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's assertion, on invented PDFs only; tests/test_ieee802_terms.py covers the gate itself."""
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+
+
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     pytest.importorskip("pypdf")
@@ -128,7 +134,7 @@ def test_errors_name_the_remedy(home: Path, tmp_path: Path) -> None:
         ieee802.read(DESIGNATION, home=home)
     with pytest.raises(LibError, match="a clause and an anchor"):
         ieee802.read(f"{DESIGNATION}§2#x", home=home)
-    with pytest.raises(LibError, match="not in the ieee802 catalogue"):
+    with pytest.raises(LibError, match="802.99-2030 is not imported"):
         ieee802.read("802.99-2030§1", home=home)
     with pytest.raises(LibError, match="not a ref"):
         ieee802.read("posix-2024§functions/open", home=home)
@@ -275,11 +281,17 @@ def test_the_server_offers_read_outline_search_and_cite(home: Path, monkeypatch:
     ieee802_index.build(home=home)
     server = registry.attribute(IEEE802, IEEE802.server, "server")
     names = [tool.name for tool in asyncio.run(server.list_tools())]
-    assert names == ["ieee802_read", "ieee802_outline", "ieee802_search", "ieee802_cite"]
+    assert names == ["ieee802_read", "ieee802_outline", "ieee802_search", "ieee802_cite", "ieee802_docs"]
     result = asyncio.run(server.call_tool("ieee802_read", {"ref": f"{DESIGNATION}§2.1"}))
     assert "A gasket MUST be round." in str(result)
     found = asyncio.run(server.call_tool("ieee802_search", {"query": "flanges"}))
     assert "802.1Q-2022§A¶1" in str(found)
+    listed = str(asyncio.run(server.call_tool("ieee802_docs", {})))
+    assert (
+        "802.1Q-2022  IEEE" in listed.split("catalogued, not imported")[0]
+        and "802.3  Ethernet Working Group" in listed
+        and "802.16" in listed
+    )
     cited = asyncio.run(server.call_tool("ieee802_cite", {"ref": f"{DESIGNATION}§A", "style": "short"}))
     assert "IEEE Std 802.1Q-2022 §A" in str(cited)
     with pytest.raises(ToolError, match="hint: did you mean"):

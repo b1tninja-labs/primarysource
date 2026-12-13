@@ -35,7 +35,8 @@ IEEE802_INSTRUCTIONS = (
     "their PDF pages) -> ieee802_read('<ref>') -> ieee802_cite('<ref>'). Refs: '802.1Q-2022§5.4' (a clause's own "
     "sentences, subclauses excluded), '802.1Q-2022§5.4¶2' (from its 2nd sentence), '802.1Q-2022§A' (Annex A), "
     "'802.1Q-2022#bibliography' (a bookmark with no number). The cite: footer line is the citation. If the "
-    "standard is not imported, the error says how."
+    "standard is not imported, the error says how. ieee802_docs lists what is imported, what to fetch and the "
+    "802 families; any 802 designation (802.3bz-2016) can be imported."
 )
 
 
@@ -105,6 +106,12 @@ def ieee802_search(query: str, limit: int = 8, start: int = 0, standard: str | N
     return ieee802_index.search(query, limit=limit, start=start, standard=standard)
 
 
+def ieee802_docs() -> str:
+    """List the imported 802 standards, the catalogued ones still to fetch with their pages, and the 802 families
+    (working groups) with their status. Any 802 designation can be imported, e.g. 802.3bz-2016."""
+    return ieee802.docs()
+
+
 def ieee802_cite(ref: str, style: str = "verbose") -> str:
     """A citation for a clause or one sentence of it ('802.1Q-2022§5.4¶2'), with the hash of the exact text.
     style: verbose | short | markdown | comment."""
@@ -125,5 +132,5 @@ posix_server = _server(
 ieee802_server = _server(
     "primarysource-ieee802",
     IEEE802_INSTRUCTIONS,
-    [ieee802_read, ieee802_outline, ieee802_search, ieee802_cite],
+    [ieee802_read, ieee802_outline, ieee802_search, ieee802_cite, ieee802_docs],
 )

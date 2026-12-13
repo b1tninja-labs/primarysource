@@ -8,6 +8,7 @@ core) can lift them when it lands. Until then this module is the only reader of 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from importlib import resources
 from typing import Any
@@ -181,6 +182,62 @@ def family_entry(designation: str) -> FamilyEntry:
             return entry
     known = ", ".join(e.designation for e in POSIX_FAMILY)
     raise LibError(f"{designation!r} is not in the 1003.x family catalogue", f"known designations: {known}")
+
+
+@dataclass(frozen=True, slots=True)
+class Group:
+    """One IEEE 802 working group, as the 802 committee's own pages list it (metadata, never text)."""
+
+    number: str
+    title: str | None
+    status: str
+
+
+def _groups(raw: str) -> tuple[Group, ...]:
+    return tuple(Group(g["number"], g["title"], g["status"]) for g in json.loads(raw)["ieee802_family"]["groups"])
+
+
+_RAW = resources.files("primarysource.ieee").joinpath("catalogue.json").read_text(encoding="utf-8")
+IEEE802_GROUPS = _groups(_RAW)
+IEEE802_LISTING = json.loads(_RAW)["ieee802_family"]["listing_url"]
+_DESIGNATION = re.compile(r"802(?:\.[0-9]+[A-Za-z]*)*-[0-9]{4}")
+
+
+DESIGNATION_LIMIT = 32
+"""Longer than any real designation; past it a name would not fit a file system."""
+
+
+def is_designation802(text: str) -> bool:
+    """True for a well-formed 802 designation: `802.1Q-2022`, `802.15.4-2020`."""
+    return len(text) <= DESIGNATION_LIMIT and _DESIGNATION.fullmatch(text) is not None
+
+
+def edition802(designation: str) -> Edition:
+    """The catalogued 802 edition, or for any other well-formed designation (`802.3bz-2016`, `802.15.4-2020`) an
+    uncatalogued one: the whole 802 family is importable, the catalogue only adds what was read from IEEE's pages.
+    A malformed designation is a LibError."""
+    found = EDITIONS.get(designation)
+    if found is not None and found.collection == "ieee802":
+        return found
+    if not is_designation802(designation):
+        known = ", ".join(sorted(e.id for e in EDITIONS.values() if e.collection == "ieee802"))
+        raise LibError(
+            f"{designation!r} is not an 802 designation",
+            f"write it as 802.<group><letters>-<year>, for example 802.1Qbv-2015 (catalogued: {known})",
+        )
+    return Edition(
+        "ieee802",
+        designation,
+        (f"IEEE Std {designation}",),
+        f"IEEE Std {designation}",
+        "IEEE",
+        designation.rsplit("-", 1)[1],
+        IEEE802_LISTING,
+        None,
+        None,
+        None,
+        None,
+    )
 
 
 def edition(collection: str, edition_id: str) -> Edition:

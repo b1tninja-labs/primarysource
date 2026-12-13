@@ -8,7 +8,7 @@ pip install "primarysource[posix]"             # or "primarysource[ieee]" for po
 primarysource posix import susv5.tgz          # your own download, see section 4 (also builds the search index)
 primarysource posix search "sprocket gasket"   # ranked sections; `primarysource posix index` rebuilds the index
 primarysource mcp --collection posix            # tools posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info
-primarysource mcp --collection ieee802          # tool ieee802_outline
+primarysource mcp --collection ieee802          # tools ieee802_read, ieee802_outline, ieee802_search, ieee802_cite, ieee802_docs
 ```
 
 The repository holds **no IEEE or Open Group text**: only code, the catalogue (designations, titles, URLs, sizes
@@ -46,8 +46,8 @@ The collection holds the HTML edition: four volumes, XBD (`basedefs/`), XSH (`fu
 and XRAT (`xrat/`), plus front matter, index and help pages.
 
 **IEEE 802** standards are free through the IEEE GET Program, which per the research notes opens a standard six
-months after publication (not re-verified here). The catalogue lists two editions, read from their
-standards.ieee.org pages on 2026-11-12: 802.1Q-2022 and 802.3-2022. The GET listing itself
+months after publication (not re-verified here). The catalogue lists eight editions (section 10): 802.1Q-2022 and 802.3-2022 (read 2026-11-12), and 802.2-1998,
+802.1AB-2016, 802.1AB-2026, 802.1X-2020, 802.1AX-2020 and 802.11-2024 (read 2026-12-05). The GET listing itself
 (ieeexplore.ieee.org) answered HTTP 418 to an automated fetch, so more entries need a person to read it.
 
 **Out of reach:** paid standards. IEEE 754, 1588 and 1284 are sold, not in the GET Program as far as the
@@ -129,7 +129,7 @@ primarysource ieee802 import file.pdf 802.1Q-2022
 ```
 
 `IEEE Std 802.1Q-2022` is accepted as the designation too. The import:
-- refuses a designation the catalogue does not list, a file that does not start with `%PDF-`, and an encrypted
+- refuses a malformed designation (any well-formed one is accepted, section 8b), a file that does not start with `%PDF-`, and an encrypted
   PDF. It never decrypts;
 - needs `pypdf`, from the `[ieee]` extra. Without it, the error names `pip install "primarysource[ieee]"`;
 - stores the bookmarks (with clause numbers) and the page text under `$PRIMARYSOURCE_HOME/ieee802/<designation>/`.
@@ -205,7 +205,7 @@ The HTML has real paragraphs, but it also has lists, tables and code, so block i
     stale (refused, `action: primarysource ieee802 index`) after any 802 import.
 
 The same functions run from the command line as `primarysource posix outline|read|search|index|grep|pages` and
-`primarysource ieee802 outline|read|cite|search|index`.
+`primarysource ieee802 outline|read|cite|search|docs|index`.
 
 ## 7. Limits and measurements
 
@@ -275,3 +275,107 @@ outside the standard library to import or read, and `mcp` only to be served. The
 (b7ea38e) landed first, so `pypdf` is not this package's first third-party dependency. It is the first one a
 document reader needs. The owner's self-sufficiency rule (no third-party runtime dependencies) against optional
 extras is still an open question in PLAN.md §7.
+
+## 8b. The whole 802 family, not a list of entries
+
+`ieee802` imports **any well-formed 802 designation**, `802.<group><letters>-<year>`: a base standard
+(`802.1Q-2022`), an amendment (`802.3bz-2016`, `802.1Qbv-2015`), a dotted group (`802.15.4-2020`). Letter case follows
+the catalogue or the first import (`802.1q-2022` is `802.1Q-2022`). A separate corrigendum (`802.3-2022/Cor 1`) has no
+designation here and is not importable. A designation outside the catalogue is imported as an *uncatalogued* edition: title
+`IEEE Std <designation>`, date the year, no pin, no page URL beyond the GET listing. The catalogue
+(`primarysource/ieee/catalogue.json`) only adds what was read from IEEE's pages (section 10); it is no longer a
+gate. A malformed designation is refused and the error lists the catalogued ones.
+
+`ieee802_docs` (and `primarysource ieee802 docs`) lists what is imported, what the catalogue knows to fetch, and
+the working groups of the family as the 802 committee lists them (read 2026-12-06 from
+<https://www.ieee802.org/> and <https://www.ieee802.org/NADots.shtml>):
+
+- active, as listed on the 802 home page: 802.1 Higher Layer LAN Protocols; 802.3 Ethernet; 802.11 Wireless LAN;
+  802.15 Wireless Specialty Network; 802.18 Radio Regulatory TAG; 802.19 Wireless Coexistence; 802.24 Vertical
+  Applications TAG;
+- disbanded: 802.2 Logical Link Control; 802.5 Token Ring; 802.16 Broadband Wireless Access; 802.17 Resilient
+  Packet Ring; 802.20 MBWA; 802.21 Media Independent Handover; 802.22 Wireless Regional Area Networks; 802.23
+  Emergency Services; and 802.4, .6, .7, .8, .9, .10, .12, .14 (titles not stated).
+
+A disbanded group's standard may still be imported if you hold the PDF; whether IEEE offers it free is per
+standard. The page that lists every free 802 PDF is
+<https://ieeexplore.ieee.org/browse/standards/get-program/page/series?id=68>; it answered HTTP 418 to automated
+fetches, so go through it in a browser and save each family's PDFs, then import them by designation. Amendment
+letters follow the group number (`802.1ABcu-2021`, `802.1AXdz-2025`, `802.11be-2024`); that is read from examples,
+not from a stated rule.
+
+## 9. Turning the 802 tools on in an MCP client
+
+The tools exist (`ieee802_read`, `ieee802_outline`, `ieee802_search`, `ieee802_cite`, `ieee802_docs`, in
+`primarysource/ieee/server.py`, pinned by `tests/test_ieee_serving.py`). A running `primarysource` server has none
+of them because **a server serves only the collections named on its command line**: `primarysource mcp
+--collection itu --collection rfc ...` registers the tools of those collections and no others (`cli.build_server`).
+The owner's client configuration (`~/.claude.json`, `mcpServers.primarysource`) lists itu, rfc, nist, usb,
+bluetooth, gm, iso and sae, so `ieee802` is simply absent. Nothing in the repository is wrong, and the change is
+the owner's, in the client configuration, which this repository does not edit:
+
+1. Add `"--collection", "ieee802"` to that server's `args` (or run a separate `primarysource mcp --collection
+   ieee802` entry, as `fido`, `w3c` and `openspecs` do), then restart the client.
+2. Import at least one PDF (sections 4 and 11). With `PRIMARYSOURCE_HOME=D:/reference` (from the `.env`), the text
+   lands in `D:/reference/ieee802/<designation>/`. Until then every tool answers with an error whose `hint:` names the
+   import command, which is the correct empty state.
+3. **The terms gate.** `ieee802` is behind the core's terms-acknowledgement gate (`primarysource/terms.py`,
+   `docs/terms-gate.md`): import, outline, read, cite and search refuse unless `PRIMARYSOURCE_IEEE802_ACCEPT_TERMS` is
+   `1`, `true` or `yes` in the server's environment (the checkout `.env` supplies it). It is your assertion that you
+   accepted IEEE's GET terms; it is not checked against anything. An import with it set records the acknowledgement in
+   the standard's `install.json`, and serving needs both the variable and that record. `posix` is not gated.
+   `ieee802_docs` is not gated either: it lists designations and catalogue metadata, never document text, and is how
+   you learn what to fetch.
+4. Importing needs `pypdf` (`pip install "primarysource[ieee]"` in the venv that runs the CLI). Serving and reading
+   do not.
+
+`primarysource identify <pdf>` says whether a PDF is one the collection recognises, and the exact import command. It reads `IEEE Std 802…-YYYY` on the cover, so it may not recognise 802.2 (published as ISO/IEC 8802-2): import that one by designation, `802.2-1998`. With the terms variable unset, a tool says the standard is "not imported" before it reaches the gate.
+
+## 10. How the IEEE GET Program works (read 2026-12-05)
+
+Sources: <https://standards.ieee.org/products-programs/ieee-get-program/> and the standards.ieee.org product pages
+named in section 11 (HTTP 200, read through a page summariser, so the per-standard free/not-free statements below are
+second-hand and the owner should confirm them on the page). The listing on ieeexplore.ieee.org and the GET terms
+page answered **HTTP 418** to every automated fetch, so what they say is **not verified**.
+
+- The program is sponsored access: IEEE and sponsors make a **selected** standard available as a PDF at no cost.
+  The program page lists the families (it names "GET IEEE 802 Standards"). It says "Only the selected standard will be
+  made available", and that amendments and corrigenda are made available to complete the associated active standard.
+- **There is no age rule** on the program page. A standard is free if sponsored, not because it is old. Free status is
+  per standard: a product page says the PDF is available "at no cost compliments of the IEEE GET program" (seen on
+  802.1Q-2022, 802.1AB-2016 and, for amendments, on the 802.3 and 802.11 pages). Other 802 pages show an
+  "Access via the IEEE Get Program" button without saying so; 8802-1AB-2017 shows no GET button at all.
+- **Terms.** The program's website requires you to accept IEEE's Terms and Conditions of Use before the PDF file is
+  available. The documents are labelled "not in the Public Domain" and IEEE remains the sole copyright holder. Whether
+  an IEEE account or sign-in is also needed, how the PDF is delivered (direct link or through Xplore), whether it is
+  watermarked, and any automation limit are all unread: the terms page is the one that says.
+- **Who does what.** Accepting the terms, signing in and downloading are the owner's acts. This package never
+  fetches, and its import takes the file you saved: `primarysource ieee802 import file.pdf <designation>`
+  (section 4): the designation must be a well-formed 802 one (section 8b), the file must start with `%PDF-`
+  and not be encrypted, and the first import records the sha256 (no digest is pinned). The 802 listing is
+  <https://ieeexplore.ieee.org/browse/standards/get-program/page/series?id=68> (named by the product pages; 802.11
+  amendments are on `?id=93`). The import has never run on a real GET PDF.
+
+## 11. What pxekit and pcapkit need, and where to get it
+
+Each row is a PDF for the owner to fetch, under the terms above, then import with the designation shown. Open the
+product page, use its GET button, accept the terms, save the PDF, then:
+
+```
+primarysource identify <file.pdf>
+primarysource ieee802 import <file.pdf> <designation>
+```
+
+| Need | Designation to import | Product page | Free through GET? |
+|---|---|---|---|
+| Ethernet MAC frame, Length/Type field, minimum and maximum frame, preamble and FCS (cl. 3) | `802.3-2022` | <https://standards.ieee.org/ieee/802.3/10422/> | GET button; base entry did not say "no cost" |
+| VLAN tag (TPID 0x8100, TCI, PCP/DEI/VID), S-tag and C-tag, bridge frame handling | `802.1Q-2022` | <https://standards.ieee.org/ieee/802.1Q/10323/> | yes, "no cost compliments of the IEEE GET program" |
+| LLC (DSAP/SSAP/control) and SNAP (OUI + EtherType, 0xAA 0xAA 0x03) | `802.2-1998` (the ISO/IEC 8802-2 adoption) | <https://standards.ieee.org/ieee/8802-2/2349> (the 1994 page `/2348/` and the 1985 802.2 page `/802.2/10092/` are superseded) | **probably not**: the 1994 and 1985 pages show Purchase and Subscription only, no GET button |
+| LLDP frames seen in captures (maybe) | `802.1AB-2016` (or its successor `802.1AB-2026`, page not read) | <https://standards.ieee.org/ieee/802.1AB/6047/> | yes, "no cost compliments of the IEEE GET program" on its page; it is superseded by 802.1AB-2026 (<https://standards.ieee.org/ieee/802.1AB/11787>, catalogued, its page not read); the 8802-1AB-2017 page has no GET button |
+| 802.1X / EAPOL (EtherType 0x888E) (maybe) | `802.1X-2020` | <https://standards.ieee.org/ieee/802.1X/7345> | GET button |
+| LACP / marker frames (maybe) | `802.1AX-2020` | <https://standards.ieee.org/ieee/802.1AX/6768> | GET button |
+| Wireless frames in captures (only if pcapkit decodes 802.11) | `802.11-2024` | <https://standards.ieee.org/ieee/802.11/10548/> | GET button |
+
+Order of use: 802.3 and 802.1Q first (Ethernet II framing and VLAN tags, which cover almost everything pxekit puts on
+the wire), then 802.2 for LLC/SNAP. EtherType and OUI *values* are in the IANA registry, not in these PDFs: use
+`iana` (`ieee-802-numbers`) for them. If the 802.2 PDF is not free, it is a purchase decision for the owner; the `rfc` tools (search "SNAP", "IEEE 802 networks") are the free place to look for the IP-over-802 encapsulation meanwhile.

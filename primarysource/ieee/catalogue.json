@@ -71,6 +71,98 @@
           "sha256": null,
           "size": null,
           "get_program": "the standard's page links the GET program; whether this edition is free there was not stated (read 2026-11-12)"
+        },
+        {
+          "id": "802.2-1998",
+          "designations": [
+            "ISO/IEC 8802-2:1998",
+            "IEEE 8802-2-1998",
+            "IEEE Std 802.2"
+          ],
+          "title": "Information technology--Telecommunications and information exchange between systems--Local and metropolitan area networks--Specific requirements--Part 2: Logical link control",
+          "publisher": "IEEE",
+          "edition_date": "1998-05-07",
+          "page_url": "https://standards.ieee.org/ieee/8802-2/2349",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "LLC (802.2) is published by IEEE as the ISO/IEC adoption 8802-2. The 1994 page (https://standards.ieee.org/ieee/8802-2/2348/, superseded by this 1998 edition) and the 1985 802.2 page show Purchase and Subscription buttons only, no GET button; this 1998 page itself was not read (2026-12-05). Probably not free through the GET Program."
+        },
+        {
+          "id": "802.1AB-2026",
+          "designations": [
+            "IEEE Std 802.1AB-2026"
+          ],
+          "title": "IEEE Standard for Local and Metropolitan Area Networks--Station and Media Access Control Connectivity Discovery (LLDP)",
+          "publisher": "IEEE",
+          "edition_date": "2026",
+          "page_url": "https://standards.ieee.org/ieee/802.1AB/11787",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the successor of 802.1AB-2016, named by that page's 'Superseded by' link (read 2026-12-05); this page itself was not read, so its title, exact date and GET status are unverified (title copied from 802.1AB-2016, date is the year in the designation)."
+        },
+        {
+          "id": "802.1AB-2016",
+          "designations": [
+            "IEEE Std 802.1AB-2016"
+          ],
+          "title": "IEEE Standard for Local and Metropolitan Area Networks--Station and Media Access Control Connectivity Discovery (LLDP)",
+          "publisher": "IEEE",
+          "edition_date": "2016-03-11",
+          "page_url": "https://standards.ieee.org/ieee/802.1AB/6047/",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the 802.1AB-2016 page says its PDF is available at no cost compliments of the IEEE GET program (read verbatim 2026-12-05); the page is superseded by 802.1AB-2026 (https://standards.ieee.org/ieee/802.1AB/11787, not catalogued); the current ISO/IEC/IEEE 8802-1AB product page (https://standards.ieee.org/ieee/8802-1AB/11355) shows only Purchase and Subscription. Publication date of 802.1AB-2016 not read from the page."
+        },
+        {
+          "id": "802.1X-2020",
+          "designations": [
+            "IEEE Std 802.1X-2020"
+          ],
+          "title": "IEEE Standard for Local and Metropolitan Area Networks--Port-Based Network Access Control",
+          "publisher": "IEEE",
+          "edition_date": "2020-02-28",
+          "page_url": "https://standards.ieee.org/ieee/802.1X/7345",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the page shows a GET button; its own text does not say the PDF is free (read 2026-12-05 from the standards.ieee.org product page)."
+        },
+        {
+          "id": "802.1AX-2020",
+          "designations": [
+            "IEEE Std 802.1AX-2020"
+          ],
+          "title": "IEEE Standard for Local and Metropolitan Area Networks--Link Aggregation",
+          "publisher": "IEEE",
+          "edition_date": "2020-05-29",
+          "page_url": "https://standards.ieee.org/ieee/802.1AX/6768",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the page shows a GET button; whether the PDF is free was not stated (read 2026-12-05 from the standards.ieee.org product page)."
+        },
+        {
+          "id": "802.11-2024",
+          "designations": [
+            "IEEE Std 802.11-2024"
+          ],
+          "title": "IEEE Standard for Information Technology--Telecommunications and Information Exchange between Systems--Local and Metropolitan Area Networks--Specific Requirements--Part 11: Wireless LAN Medium Access Control (MAC) and Physical Layer (PHY) Specifications",
+          "publisher": "IEEE",
+          "edition_date": "2025-04-28",
+          "page_url": "https://standards.ieee.org/ieee/802.11/10548/",
+          "source_url": null,
+          "archive": null,
+          "sha256": null,
+          "size": null,
+          "get_program": "the page shows a GET button; whether the PDF is free was not stated (read 2026-12-05 from the standards.ieee.org product page)."
         }
       ]
     }
@@ -328,6 +420,129 @@
         "notes": "Page states no supersedes but lists 1003.1-2017 under replaced. Cor 1 in development.",
         "url": "https://standards.ieee.org/ieee/9945/12489",
         "read": "2026-11-13"
+      }
+    ]
+  },
+  "ieee802_family": {
+    "note": "The IEEE 802 working groups, read 2026-12-06 from https://www.ieee802.org/ and https://www.ieee802.org/NADots.shtml. Metadata only. A standard of any of them is imported by its designation (802.<group><letters>-<year>), whether or not it is an edition in this catalogue. Disbanded groups' standards may still be imported if you hold the PDF; GET availability is per standard.",
+    "listing_url": "https://ieeexplore.ieee.org/browse/standards/get-program/page/series?id=68",
+    "listing_note": "The 'Get 802 Standards' page named by ieee802.org; ieeexplore.ieee.org answered HTTP 418 to automated fetches, so its contents are unverified.",
+    "amendments": "Amendments take letters after the group number and a year (802.1ABcu-2021, 802.1AXdz-2025, 802.11be-2024, 802.3 drafts P802.3dj); corrigenda read '/Cor N-YEAR'. Seen as examples on the pages, not as a stated rule.",
+    "groups": [
+      {
+        "number": "802.1",
+        "title": "Higher Layer LAN Protocols Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.3",
+        "title": "Ethernet Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.11",
+        "title": "Wireless LAN Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.15",
+        "title": "Wireless Specialty Network (WSN) Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.18",
+        "title": "Radio Regulatory TAG",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.19",
+        "title": "Wireless Coexistence Working Group",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.24",
+        "title": "Vertical Applications TAG",
+        "status": "active (listed on the 802 home page; no page says the word)"
+      },
+      {
+        "number": "802.2",
+        "title": "Logical Link Control Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.5",
+        "title": "Token Ring Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.16",
+        "title": "Broadband Wireless Access Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.17",
+        "title": "Resilient Packet Ring Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.20",
+        "title": "Mobile Broadband Wireless Access (MBWA) Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.21",
+        "title": "Media Independent Handover Services Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.22",
+        "title": "Wireless Regional Area Networks",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.23",
+        "title": "Emergency Services Working Group",
+        "status": "disbanded (NADots page)"
+      },
+      {
+        "number": "802.4",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.6",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.7",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.8",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.9",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.10",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.12",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
+      },
+      {
+        "number": "802.14",
+        "title": null,
+        "status": "disbanded (NADots page); title not stated"
       }
     ]
   }
