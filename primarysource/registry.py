@@ -57,6 +57,10 @@ BUILTIN: dict[str, str] = {
     "bluetooth": "primarysource.bluetooth:COLLECTION [bluetooth]",
     "can": "primarysource.can:CAN [can]",
     "sae": "primarysource.sae:SAE [sae]",
+    "uefi": "primarysource.uefi:UEFI",
+    "tianocore": "primarysource.tianocore:COLLECTION",
+    "msos": "primarysource.msos:MSOS [msos]",
+    "oid": "primarysource.oid:OID",
     "zim": "primarysource.zim.collection:COLLECTION [zim]",
     "cve": "primarysource.cve.collection:COLLECTION",
     "chm": "primarysource.chm:COLLECTION",
@@ -68,6 +72,8 @@ BUILTIN: dict[str, str] = {
     "sysvabi": "primarysource.sysvabi:COLLECTION",
     "plan9": "primarysource.plan9:COLLECTION",
     "dotnet": "primarysource.dotnet:COLLECTION",
+    "elf": "primarysource.elf:COLLECTION [elf]",
+    "dwarf": "primarysource.dwarf:COLLECTION [dwarf]",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

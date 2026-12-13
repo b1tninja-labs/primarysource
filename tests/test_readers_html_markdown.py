@@ -319,3 +319,10 @@ def test_every_fixture_page_converts_without_losing_a_heading() -> None:
         doc = convert(html, "x")
         anchors = [h.anchor for h in doc.headings if h.anchor]
         assert len(set(anchors)) == len(anchors), "anchors are unique within a document"
+
+
+def test_an_example_url_that_is_not_a_valid_url_is_not_a_link() -> None:
+    # tftp://[addr];mode=octet appears in a specification's prose; urlsplit refuses it with ValueError
+    assert resolve_href("a/b", "tftp://[FEDC:BA98::3210];mode=octet") == (None, "")
+    document = convert('<main><h1>T</h1><p><a href="tftp://[FEDC::1];mode=octet">example</a></p></main>')
+    assert "example" in document.markdown

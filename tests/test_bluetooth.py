@@ -13,7 +13,7 @@ import pytest
 from pdffixture import make_pdf
 
 from primarysource import cli, registry
-from primarysource.bluetooth import COLLECTION, catalogue, importer
+from primarysource.bluetooth import COLLECTION, book, catalogue, importer
 from primarysource.bluetooth.spec import SPEC
 from primarysource.errors import LibError
 from primarysource.fetch import check_url
@@ -369,3 +369,77 @@ def test_a_heading_the_splitter_misses_is_found_by_its_exact_line_and_a_contents
     assert "Declaration text." in lines and "Descriptor text." in lines and "Intro text." not in lines
     with pytest.raises(LibError, match="is not in the PDF"):
         importer._cut(pages, ("3.8",), (("3.8", "Characteristics"),))
+
+
+# ---- HTML books and later versions -----------------------------------------------------------------------------
+
+BOOK = "https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/GASKET/out/en/"
+BOOK_PAGE = (
+    '<a href="https://www.bluetooth.com/specifications/specs/html/?src=GASKET/out/en/index-en.html">Gasket (HTML)</a>'
+)
+BOOK_INDEX = """
+<html><body>
+<div id="toc-wrapper"><a href="../secret.html" data-topic-level="1">Secret</a>
+<a href="part-a.html" data-topic-level="1">Part A. Gaskets</a></div>
+<div id="content-wrapper"><h1>Gasket Service</h1></div>
+</body></html>
+"""
+BOOK_PART = """
+<html><body><div id="content-wrapper">
+<h2>1. Introduction</h2>
+<p>A gasket holds the quokka sprocket.</p>
+</div></body></html>
+"""
+
+
+def _book_served() -> dict[str, bytes]:
+    return {
+        f"{BASE}html-only-spec/": BOOK_PAGE.encode(),
+        BOOK + "index-en.html": BOOK_INDEX.encode(),
+        BOOK + "part-a.html": BOOK_PART.encode(),
+    }
+
+
+def test_a_specification_with_no_pdf_is_read_from_its_html_book(tmp_path: Path) -> None:
+    report = _run(tmp_path, _book_served(), ["html-only-spec"])
+    assert [(o.status, o.pages, o.note) for o in report.outcomes] == [("imported", 2, "html headings")]
+    assert report.requests == 3
+    loaded = pdfcorpus_corpus.load_corpus(SPEC, tmp_path / "corpus")
+    read = tools.read(loaded, "bluetooth:html-only-spec§A.1")
+    assert "quokka sprocket" in read
+    assert "html-only-spec" in tools.search(loaded, "quokka")
+    assert not (tmp_path / "books" / "secret.html").exists()
+
+
+def test_a_book_that_changed_is_refused_until_repinned_and_a_foreign_link_is_no_book(tmp_path: Path) -> None:
+    _run(tmp_path, _book_served(), ["html-only-spec"])
+    changed = _book_served()
+    changed[BOOK + "part-a.html"] = BOOK_PART.replace("sprocket", "washer").encode()
+    (tmp_path / "corpus" / "text" / "html-only-spec.txt").unlink()
+    (tmp_path / "books" / "html-only-spec" / "part-a.html").unlink()
+    assert [o.status for o in _run(tmp_path, changed, ["html-only-spec"]).outcomes] == ["changed"]
+    assert [o.status for o in _run(tmp_path, changed, ["html-only-spec"], repin=True).outcomes] == ["imported"]
+    assert book.book_url('<a href="https://evil.example/index-en.html">HTML</a>', BASE) is None
+
+
+def test_a_later_adopted_version_is_named_and_a_draft_is_not(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_BLUETOOTH_HOME", str(tmp_path))
+    listing = (
+        "<table>"
+        + _row("widget-service", "Widget Service", "1.9")
+        + _row("widget-service-1-10", "Widget Service", "1.10")
+        + _row("widget-service-2-0", "Widget Service", "2.0", "Draft")
+        + "</table>"
+    )
+    catalogue.write(tmp_path / "catalogue.json", catalogue.parse_listing(listing))
+    served = {f"{BASE}widget-service/": _spec_page(WIDGET_PDF).encode(), WIDGET_PDF: _pdf("widget")}
+    entries = importer.select(catalogue.parse_listing(listing), ["widget-service"], "any")
+    importer.fetch_specs(SPEC, entries, importer.new_fetcher(_transport(served), 0), home=tmp_path)
+    loaded = pdfcorpus_corpus.load_corpus(SPEC, tmp_path / "corpus")
+    for shown in (
+        tools.read(loaded, "widget-service§1.1"),
+        tools.info(loaded, "widget-service"),
+        tools.search(loaded, "quokka"),
+    ):
+        assert "a later edition is recorded: bluetooth:widget-service-1-10 (not imported)" in shown
+        assert "widget-service-2-0" not in shown

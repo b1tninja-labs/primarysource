@@ -228,9 +228,13 @@ def _doc_line(conn, ref: Ref, meta: dict) -> str:
                  + (f" (current: {', '.join(now)})"
                     if now and set(now) != set(direct) else ""))
     via = f" (via {ref.doc})" if ref.doc != ref.served else ""
+    # Document-level. A later RFC may change one section of a profile that
+    # stays current; the read of that section has to say so before the quote.
+    clause = _cite.relation_clause(meta.get("relations") or {})
+    extra = f" | {clause}" if clause else ""
     return (f"{_cite.label(ref.served)}{via} — {meta.get('title') or ''} | "
             f"{meta.get('current_status') or meta.get('status') or ''} | "
-            f"{(meta.get('pub_date') or '')[:7]} | {state}")
+            f"{(meta.get('pub_date') or '')[:7]} | {state}{extra}")
 
 
 def _clean_lines(lines: list[str], a: int, b: int) -> list[tuple[int, str]]:
@@ -600,6 +604,8 @@ def cite(conn: sqlite3.Connection, raw: str, *, mirror_root: Path,
     successor = ", ".join(meta["relations"].get("obsoleted_by", []))
     state = "current" if meta["is_current"] else \
         f"OBSOLETE by {successor or 'unknown'}"
+    clause = _cite.relation_clause(meta["relations"])
+    state = f"{state} | {clause}" if clause else state
     sec_t = f' "{blk["sec_title"]}"' if blk["sec_title"] else ""
     tail = (f"{short}{sec_t} lines {blk['start_line']}-{blk['end_line']} — "
             f"{meta.get('title') or ''} ({(meta.get('pub_date') or '')[:7]}, "

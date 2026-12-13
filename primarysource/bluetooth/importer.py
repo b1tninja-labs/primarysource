@@ -3,7 +3,9 @@
 `refresh_catalogue` reads the SIG's listing (one request). `fetch_specs` takes entries from the catalogue and, for
 each one not already imported: reads its page (one request) for the PDF address, downloads the PDF (one request),
 checks it is a PDF, compares its sha256 with the pin if there is one, stores it as `pdf/<doc_id>.pdf`, extracts and
-cuts it at its numbered headings, and records the pin. Requests are paced at the SIG's own `Crawl-delay: 10`
+cuts it at its numbered headings, and records the pin. A document whose page offers no PDF but links an HTML
+book is read from the book instead (`book.py`), one request per file, and cut at the book's headings.
+Requests are paced at the SIG's own `Crawl-delay: 10`
 (robots.txt, read 2026-11-15) and go only to bluetooth.com, bluetooth.org and files.bluetooth.com.
 
 **Pins.** `pins.json` records each PDF's sha256 as first fetched. A later fetch of the same document whose bytes
@@ -24,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from primarysource.bluetooth import catalogue
+from primarysource.bluetooth import book, catalogue
 from primarysource.bluetooth.catalogue import Entry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
@@ -41,6 +43,9 @@ CRAWL_DELAY = 10.0
 MAX_PAGE = 8 * 1024 * 1024
 MAX_PDF = 128 * 1024 * 1024
 PINS = "pins.json"
+BOOKS = "books"
+MAX_BOOK_FILE = 16 * 1024 * 1024
+MAX_BOOK_FILES = 500
 INSTALL_RECORD = "install.json"
 
 
@@ -170,6 +175,36 @@ def _json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
     return loaded if isinstance(loaded, dict) else default
 
 
+def _book(fetcher: Fetcher, index_url: str, folder: Path, *, reuse: bool) -> tuple[list[tuple[book.Part, str]], str]:
+    """Every file of an HTML book, and the sha256 over their paths and bytes.
+
+    Each file is stored under `folder` as it arrives, so a run that stops partway resumes without asking for it again;
+    with `reuse` false (`--force`, `--repin`) the files are fetched afresh.
+    """
+
+    def get(relative: str, url: str) -> bytes:
+        stored = folder.joinpath(*relative.split("/"))
+        if not stored.resolve().is_relative_to(folder.resolve()):
+            raise LibError(f"{relative} escapes the book's directory", "nothing was written for it")
+        if reuse and stored.is_file() and stored.stat().st_size:
+            return stored.read_bytes()
+        data = fetcher.get(url, MAX_BOOK_FILE)
+        atomic_write(stored, data)
+        return data
+
+    index_bytes = get(index_url.rsplit("/", 1)[1], index_url)
+    plan = book.parts(index_bytes.decode("utf-8", errors="replace"), index_url)
+    if len(plan) > MAX_BOOK_FILES:
+        raise LibError(f"the book has {len(plan)} files, over the {MAX_BOOK_FILES} bound", "nothing was imported")
+    files: list[tuple[book.Part, str]] = []
+    whole = bytearray()
+    for part in plan:
+        data = index_bytes if part.url == index_url else get(part.path, part.url)
+        whole += part.path.encode("utf-8") + b"\0" + data
+        files.append((part, data.decode("utf-8", errors="replace")))
+    return files, sha256_bytes(bytes(whole))
+
+
 def fetch_specs(
     spec: CorpusSpec,
     entries: Sequence[Entry],
@@ -207,40 +242,57 @@ def fetch_specs(
             done(Outcome(entry.slug, "unchanged", sections=len(known.sections)))
             continue
         try:
+            page = ""
             if entry.pdf:
                 pdf_url: str | None = entry.pdf
             else:
-                pdf_url = catalogue.parse_spec_page(
-                    fetcher.get(entry.page, MAX_PAGE).decode("utf-8", errors="replace")
-                )
-            if pdf_url is None:
-                done(Outcome(entry.slug, "no-pdf", note="its page offers no PDF (HTML only)"))
+                page = fetcher.get(entry.page, MAX_PAGE).decode("utf-8", errors="replace")
+                pdf_url = catalogue.parse_spec_page(page)
+            book_index = book.book_url(page, entry.page) if pdf_url is None else None
+            if pdf_url is None and book_index is None:
+                done(Outcome(entry.slug, "no-pdf", note="its page offers no PDF and no HTML book"))
                 continue
-            data = fetcher.get(pdf_url, MAX_PDF)
-            if not data.startswith(b"%PDF-"):
+            files: list[tuple[book.Part, str]] = []
+            data = b""
+            if book_index is not None:
+                pdf_url = book_index
+                files, digest = _book(fetcher, book_index, home / BOOKS / entry.slug, reuse=not (force or repin))
+            else:
+                data = fetcher.get(str(pdf_url), MAX_PDF)
+            if book_index is None and not data.startswith(b"%PDF-"):
                 # files.bluetooth.com puts a "your download starts automatically" page in front of the file.
                 link = catalogue.parse_download_page(data[:MAX_PAGE].decode("utf-8", errors="replace"))
                 if link is not None:
                     data = fetcher.get(link, MAX_PDF)
-            if not data.startswith(b"%PDF-"):
-                raise LibError(
-                    f"{pdf_url} is not a PDF", "the SIG may have changed its download; nothing was written"
-                )
-            digest = sha256_bytes(data)
+            if book_index is None:
+                if not data.startswith(b"%PDF-"):
+                    raise LibError(
+                        f"{pdf_url} is not a PDF", "the SIG may have changed its download; nothing was written"
+                    )
+                digest = sha256_bytes(data)
             pinned = pins.get(entry.slug, {}).get("sha256")
             if pinned and pinned != digest and not repin:
                 done(
                     Outcome(
                         entry.slug,
                         "changed",
-                        note=f"the PDF changed since it was pinned ({pinned[:12]} -> {digest[:12]}); use --repin",
+                        note=f"changed since it was pinned ({pinned[:12]} -> {digest[:12]}); use --repin",
                     )
                 )
                 continue
-            pdf_path = home / "pdf" / f"{entry.slug}.pdf"
-            atomic_write(pdf_path, data)
-            pages, extractor, created = read_pages(pdf_path)
-            lines, sections, left_out = _cut(pages, entry.clauses, entry.located)
+            if book_index is not None:
+                lines, sections = book.cut(files)
+                if not sections:
+                    raise LibError(f"{book_index} has no headings to cut at", "nothing was imported")
+                size = sum(len(text.encode("utf-8")) for _part, text in files)
+                page_count, extractor, created, left_out, segmenter = len(files), "html", "", 0, "html headings"
+            else:
+                pdf_path = home / "pdf" / f"{entry.slug}.pdf"
+                atomic_write(pdf_path, data)
+                pages, extractor, created = read_pages(pdf_path)
+                lines, sections, left_out = _cut(pages, entry.clauses, entry.located)
+                size, page_count = len(data), len(pages)
+                segmenter = "numbered headings" if sections and not sections[0].id.startswith("p") else "pages"
             text_file = f"text/{entry.slug}.txt"
             atomic_write(root / text_file, ("\n".join(lines) + "\n").encode("utf-8"))
             documents[entry.slug] = Document(
@@ -255,14 +307,14 @@ def fetch_specs(
                 sections=tuple(sections),
             )
             now = datetime.now(UTC).isoformat(timespec="seconds")
-            pins[entry.slug] = {"sha256": digest, "bytes": len(data), "source": pdf_url, "pinned": now}
+            pins[entry.slug] = {"sha256": digest, "bytes": size, "source": pdf_url, "pinned": now}
             record["documents"][entry.slug] = {
                 "version": entry.revision,
                 "source": pdf_url,
-                "pages": len(pages),
+                "pages": page_count,
                 "extractor": extractor,
                 "sections": len(sections),
-                "segmenter": "numbered headings" if sections and not sections[0].id.startswith("p") else "pages",
+                "segmenter": segmenter,
                 "clauses": list(entry.clauses),
                 "sections_left_out": left_out,
                 "imported": now,
@@ -272,11 +324,7 @@ def fetch_specs(
             atomic_write(home / PINS, (json.dumps(pins, indent=1) + "\n").encode("utf-8"))
             write_index(root / "index.json", sorted(documents.values(), key=lambda d: d.doc_id))
             atomic_write(root / INSTALL_RECORD, (json.dumps(record, indent=1) + "\n").encode("utf-8"))
-            done(
-                Outcome(
-                    entry.slug, "imported", len(pages), len(sections), record["documents"][entry.slug]["segmenter"]
-                )
-            )
+            done(Outcome(entry.slug, "imported", page_count, len(sections), segmenter))
         except LibError as exc:
             done(Outcome(entry.slug, "failed", note=f"{exc.message} ({exc.hint})" if exc.hint else exc.message))
     report.requests = fetcher.requests

@@ -28,6 +28,8 @@ class Citation:
     status: str = ""
     current: bool = True
     successor: str = ""
+    relations: str = ""
+    """Later documents that change part of a current one (`updated by RFC9598`), printed after the state."""
     url: str = ""
     note: str = ""
     span: str = ""
@@ -52,7 +54,8 @@ def locator(cite: Citation) -> str:
 
 
 def state(cite: Citation) -> str:
-    return "current" if cite.current else f"OBSOLETE by {cite.successor or 'unknown'}"
+    said = "current" if cite.current else f"OBSOLETE by {cite.successor or 'unknown'}"
+    return f"{said} | {cite.relations}" if cite.relations else said
 
 
 def short(cite: Citation) -> str:

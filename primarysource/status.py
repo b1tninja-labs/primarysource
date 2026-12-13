@@ -90,12 +90,6 @@ _PDFCORPUS_ORPHAN = (
 )
 
 
-_IEC_ORPHAN = (
-    "unused: iec is sync-only and has no reader, so nothing opens this file; it is safe to delete, "
-    "and status does not delete it"
-)
-
-
 def _pkgdocs(name: str) -> Probe:
     return Probe(f"primarysource {name} import")
 
@@ -107,6 +101,7 @@ INDEXED: dict[str, Probe] = {
     "posix": Probe("primarysource posix index"),
     "ieee802": Probe("primarysource ieee802 index"),
     "openspecs": Probe("primarysource openspecs index"),
+    "msos": Probe("primarysource msos index"),
     "gitdocs": _pkgdocs("gitdocs"),
     "debpolicy": _pkgdocs("debpolicy"),
     "rpmdocs": _pkgdocs("rpmdocs"),
@@ -116,12 +111,12 @@ INDEXED: dict[str, Probe] = {
     "sysvabi": _pkgdocs("sysvabi"),
     "plan9": _pkgdocs("plan9"),
     "dotnet": _pkgdocs("dotnet"),
+    "tianocore": _pkgdocs("tianocore"),
+    "uefi": Probe("primarysource uefi index"),
     "iso": Probe("primarysource iso index"),
     "iec": Probe(
-        "",
+        "primarysource iec index",
         per_file={"webstore/catalog.sqlite": "python -m primarysource.iso.webstore --root {parent} index"},
-        orphans={"index.sqlite": _IEC_ORPHAN},
-        note="iec has no index command of its own: only the webstore catalogue is rebuilt from its stubs",
     ),
     "gm": Probe("primarysource gm index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "bluetooth": Probe("primarysource bluetooth index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
@@ -138,11 +133,14 @@ INDEXED: dict[str, Probe] = {
         note="a fixed catalogue fetched by id or `--family` (pe, arm, mi-api, mi-guide, hyperv-wmi, ...): "
         "`primarysource msdocs info` says which documents are stored",
     ),
+    "elf": Probe("primarysource elf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "dwarf": Probe("primarysource dwarf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }
 
 NO_INDEX: dict[str, str] = {
     "rfc": "keeps its own database (rfclib.db, its own schema); `primarysource rfc index status` reports it",
     "iana": "reads the imported registries directly; no search index",
+    "oid": "reads the imported itu, iso and iec documents directly; no index of its own",
     "cavp": "a JSON catalogue (index.json) with its own schema number, not the core index",
     "usbids": "reads the imported usb.ids file directly; no search index",
     "draft": "reads its own stored drafts and tracked list; no core index",

@@ -56,7 +56,7 @@ own membership.
   (`core-specification-6-3`, `battery-service`, `hands-free-profile-1-10`), so two revisions of one specification are
   two documents. The citation name is `Bluetooth <title> <revision>`. The specification's PDF is the first row of the
   page's table that is not a test suite, ICS, IXIT, test case list, list of changes or erratum. A document with no
-  such row (HTML only) is reported `no-pdf`.
+  such row is read from its HTML book (§6); with neither it is reported `no-pdf`.
 - **Status** comes from the listing: `final` for adopted, `draft`, and `deprecated` or `withdrawn` when the listing
   gives such a date, so the tools warn when you read one that is not in force. The listing does not say whether a
   withdrawal date has passed.
@@ -66,7 +66,9 @@ own membership.
 - **Sections** are the PDF's numbered headings (`primarysource/pdfcorpus/split.py`, the splitter nist and usb use),
   so refs are `bluetooth:battery-service§3.2.1.4`. A PDF with no usable headings falls back to a section per page,
   `p1`, `p2`. Measured on Battery Service 1.1: 30 pages, 91 sections.
-- **Not covered:** the HTML editions, the test documents (TS, ICS, IXIT, TCRL), errata and the lists of changes.
+- **A later adopted version** of the same title in the cached catalogue is named in the `warning:` line of
+  `read`, `search` and `info`, whether or not it was fetched. A draft of a later version is not named.
+- **Not covered:** the HTML editions of documents that have a PDF, the test documents (TS, ICS, IXIT, TCRL), errata and the lists of changes.
   Assigned numbers and the GATT supplement are not listing rows; they are added by hand in the catalogue and fetched
   by name (§5). Tables are `pdftotext -layout` columns, so a wrapped cell is interleaved (see `docs/gm.md` §4).
 - **A download page in front of the file.** `files.bluetooth.com` answers a download address with a page saying the
@@ -141,3 +143,13 @@ body-sensor clauses are not listed, and `install.json` records how many sections
   `0x0020` to `0x003E`; the fixed LE channels (ATT, LE signalling) are not in this clause. The clause's own reference
   points to Core Specification Vol 3 Part A §2.1. Neither supplement names a serial or UART GATT service: the
   bridge's UART service is vendor-defined and is not covered here.
+
+## 6. HTML books
+
+A specification page that offers no PDF may link an HTML book (`index-en.html` under the SIG's
+`wp-content/uploads/Files/Specification/HTML/`). `fetch` then reads the index and each file it links inside the
+book's own directory, one paced request each, stores them under `books/<doc_id>/`, pins the sha256 over all of
+them, and cuts the text at the book's headings (`primarysource/bluetooth/book.py`). A section of the Core
+Specification is `volume.part.number`; a profile or service section is the number printed in the book. A link that
+leaves the directory is not fetched, and a book of more than 500 files is refused. Tested over invented pages; not
+run against the SIG's site.

@@ -55,7 +55,7 @@ crafted or merely enormous page cannot grow the process without bound."""
 # whole site menu in a <div role="navigation"> and the Previous/Next buttons in <div role="navigation"> inside a
 # <footer>; it has no <main> element to select the content with.
 SKIP_ROLES = frozenset({"navigation", "search", "contentinfo"})
-CHROME_CLASS_TAGS = frozenset({"div", "span", "ul", "ol", "section", "aside", "header", "footer", "table"})
+CHROME_CLASS_TAGS = frozenset({"div", "span", "ul", "ol", "section", "aside", "header", "footer", "table", "details"})
 """Elements whose class names are read as page chrome. Not `body`, `html`, `a`, headings or `p`: a `<body
 class="has-toolbar">` must not empty the page and a `<p class="sidebar-title">` is the sidebar directive's content."""
 CHROME_CLASSES = frozenset(
@@ -120,6 +120,8 @@ class Profile:
     - `cell_breaks`: a `<br>`, a paragraph or a list item inside a table cell is kept as `<br>` between the parts
       (a list item also gets `- `) instead of a space, so a multi-paragraph cell does not read as one run-on
       sentence.
+    - `max_chars`: the ceiling on the converted text, `MAX_OUTPUT_CHARS` when 0; a collection raises it for a page it
+      knows to be larger and has bounded the fetch itself (the HTML Standard is 16 MB in one page).
     """
 
     chrome_classes: frozenset[str] = frozenset()
@@ -130,6 +132,7 @@ class Profile:
     headerless_tables: bool = False
     scripts: bool = False
     cell_breaks: bool = False
+    max_chars: int = 0
 
 
 GENERIC = Profile()
@@ -234,7 +237,10 @@ def resolve_href(base: str, href: str) -> tuple[str | None, str]:
     """Resolve a link found in the article at `base` to (ZIM path, anchor). A scheme or `//host` target is
     external and has no path. ZIM paths have no leading slash and `..` is resolved against the article's own
     directory, which is how the scrapers write relative links."""
-    parts = urlsplit(href.strip())
+    try:
+        parts = urlsplit(href.strip())
+    except ValueError:  # an example URL such as tftp://[fe80::1];mode=octet is not a link to anything
+        return None, ""
     anchor = unquote(parts.fragment)
     if parts.scheme or parts.netloc:
         return None, anchor
@@ -448,7 +454,7 @@ class _Builder(HTMLParser):
             self._emit_lead()  # the next block is not a paragraph (a fence, a table, a definition)
         if self._quote:
             block = "\n".join(("> " + line).rstrip() for line in block.split("\n"))
-        if self._chars + len(block) > MAX_OUTPUT_CHARS:
+        if self._chars + len(block) > (self.profile.max_chars or MAX_OUTPUT_CHARS):
             self.truncated = True
             return
         self._chars += len(block) + 2
@@ -585,7 +591,8 @@ class _Builder(HTMLParser):
                 return  # rustdoc's toggle label, not a term
             if anchor:
                 self.headings.append(Heading(7, text, self._unique(anchor), len(self.blocks), kind))
-            self._emit("**" + _escape_asterisks(text) + "**")
+            # a term inside a list item (an algorithm's `dl.switch`) sits at its items' depth, not at the margin
+            self._emit("  " * min(len(self._lists), MAX_INDENT) + "**" + _escape_asterisks(text) + "**")
 
     # --- parser callbacks -------------------------------------------------------------------------------
     def handle_starttag(self, tag: str, attrs_list: list[tuple[str, str | None]]) -> None:
@@ -1127,7 +1134,11 @@ class _Builder(HTMLParser):
             self._pre = None
             self._pre_lang = ""
             if body.strip():
-                self._emit(_fenced(body, lang))
+                fence = _fenced(body, lang)
+                if self._lists:  # a block in a list item stays under its item, as a continuation of it
+                    pad = "  " * min(len(self._lists), MAX_INDENT)
+                    fence = "\n".join(pad + line if line else line for line in fence.split("\n"))
+                self._emit(fence)
         elif tag in {"ul", "ol"}:
             self._flush()
             if self._lists:

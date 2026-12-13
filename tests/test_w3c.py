@@ -4,6 +4,7 @@ here needs a corpus or the network."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -195,7 +196,7 @@ def test_the_catalogue_is_fetched_in_pages_and_cached(tmp_path: Path, web: fx.Fa
         fx.spec_page([("gadgets", "Gadget Registry", "gadgets", "20250303", "Working Draft")], page=2, pages=2),
     )
     entries = importer.refresh_catalogue(tmp_path, _fetcher(web))
-    assert [e.shortname for e in entries] == ["widgets-1", "gadgets"]
+    assert [e.shortname for e in entries[:2]] == ["widgets-1", "gadgets"]
     assert catalogue.read(tmp_path / store.CATALOGUE_FILE) == entries
     assert all(url.startswith("https://api.w3.org/") for url in web.requests)
 
@@ -205,7 +206,7 @@ def test_an_empty_listing_does_not_replace_a_good_catalogue(tmp_path: Path, web:
     web.put_json(fx.LISTING, fx.spec_page([]))
     with pytest.raises(LibError, match="empty"):
         importer.refresh_catalogue(tmp_path, _fetcher(web))
-    assert len(catalogue.read(tmp_path / store.CATALOGUE_FILE)) == 4
+    assert len(catalogue.read(tmp_path / store.CATALOGUE_FILE)) == 4 + len(catalogue.WHATWG_ONLY)
 
 
 def test_a_missing_catalogue_is_an_error_naming_the_command(tmp_path: Path) -> None:
@@ -499,7 +500,7 @@ def test_the_command_line_fetches_syncs_indexes_and_reads(
     monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
     monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
     assert main(["fetch"]) == 0
-    assert "4 specifications" in capsys.readouterr().out
+    assert f"{4 + len(catalogue.WHATWG_ONLY)} specifications" in capsys.readouterr().out
     assert main(["list", "--status", "working-draft"]) == 0
     assert capsys.readouterr().out.strip() == "gadgets  Gadget Registry  [working-draft] 20250303"
     assert main(["sync", "--dry-run"]) == 0
@@ -687,3 +688,357 @@ def test_an_anchor_after_the_number_inside_an_old_heading_is_found() -> None:
     )
     found = extract.extract(page)
     assert [(p.id, p.anchor) for p in found.parts] == [("1.1", "scope"), ("1.2", "scope"), ("1.3", "")]
+
+
+def test_an_old_version_whose_address_is_outside_tr_is_fetched(tmp_path: Path, web: fx.FakeW3C) -> None:
+    old = "https://www.w3.org/1998/10/WD-old-19981008"
+    web.put_json(fx.version_url("old", "19981008"), fx.api_version("old", "19981008", "Working Draft", old, "Old"))
+    web.put(old, fx.RESPEC)
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "old", "19981008")
+    assert outcome.status == "imported"
+
+
+def test_an_article_or_role_main_around_a_fragment_does_not_hide_the_rest_of_the_page() -> None:
+    page = (
+        "<html><head><title>T</title><body><div role=main><article><h2 id=a>1. Early</h2><p>One.</p></article></div>"
+        '<h2 id=b>2. Late</h2><p>Two.</p><div id="main-content"><h2 id=c>3. Later</h2></div>'
+    )
+    assert [p.id for p in extract.extract(page).parts] == ["1", "2", "3"]
+
+
+def test_a_page_with_no_headings_is_one_section_of_its_text() -> None:
+    found = extract.extract("<html><head><title>Plain Draft</title><body><p>Some text.</p><p>More text.</p>")
+    assert [(p.id, p.title, len(p.blocks)) for p in found.parts] == [("text", "Plain Draft", 2)]
+    assert extract.extract("<html><body></body>").parts == ()
+
+
+def test_equal_text_lists_a_recommendation_before_a_draft_before_a_retired_document(
+    home: Path, web: fx.FakeW3C
+) -> None:
+    uri = "https://www.w3.org/TR/2026/REC-gadgets-2-20260101/"
+    web.put_json(
+        fx.version_url("gadgets-2", "20260101"), fx.api_version("gadgets-2", "20260101", "Recommendation", uri, "G2")
+    )
+    web.put(uri, fx.RESPEC)
+    importer.fetch_version(home, _fetcher(web), "gadgets-2", "20260101")
+    store.rebuild_index(home)
+    lines = [ln for ln in library.search("humming gadgets").splitlines() if ln.startswith("w3c:")]
+    order = [ln.split("  ")[0].split("§")[0] for ln in lines]
+    assert order.index("w3c:gadgets-2") < order.index("w3c:gadgets") < order.index("w3c:oldtalk")
+
+
+def test_an_anchor_just_before_a_heading_and_an_icon_inside_it_are_handled() -> None:
+    page = (
+        '<html><head><title>T</title><body><a id="one" name="one"></a>\n<h1> <span>1  Overview </span></h1><p>A.</p>'
+        '<h3><a href="#top"><img src="up.gif" alt="Go to the contents"/></a><a name="two" id="two"></a>1.1 Next</h3>'
+        '<p>B.</p><a name="skip"></a><h2 id="own">2. Own id</h2><p>C.</p>'
+    )
+    found = extract.extract(page)
+    assert [(p.id, p.anchor, p.title) for p in found.parts] == [
+        ("1", "one", "Overview"),
+        ("1.1", "two", "Next"),
+        ("2", "own", "Own id"),
+    ]
+
+
+def test_only_a_level_below_an_imported_stable_level_is_ranked_down() -> None:
+    def entry(name: str, level: str, status: str) -> catalogue.Entry:
+        return catalogue.Entry(name, name, "gizmo", level, "20260101", status, status)
+
+    entries = {
+        e.shortname: e
+        for e in (
+            entry("gizmo-1", "1", "recommendation"),
+            entry("gizmo-2", "2", "recommendation"),
+            entry("gizmo-3", "3", "working-draft"),
+            entry("gizmo-4", "4", "recommendation"),
+        )
+    }
+    record: dict[str, Any] = {"gizmo-1": {}, "gizmo-2": {}, "gizmo-3": {}}
+    assert library._older_levels(entries, record) == {"gizmo-1"}
+    assert library._older_levels(entries, {"gizmo-1": {}, "gizmo-4": {}}) == {"gizmo-1"}
+    assert library._older_levels(entries, {"gizmo-3": {}}) == set()
+
+
+def test_an_anchor_inside_a_heading_with_inline_code_is_still_found() -> None:
+    page = (
+        '<html><head><title>T</title><body><h3>2.1 <a id="sec-simple" name="sec-simple">Simple Example</a> '
+        "(<code>Signature</code>, <code>SignedInfo</code>)</h3><p>A.</p>"
+    )
+    found = extract.extract(page)
+    assert [(p.id, p.anchor) for p in found.parts] == [("2.1", "sec-simple")]
+
+
+# --- WHATWG living standards ----------------------------------------------------------------------------------
+
+
+def _living(web: fx.FakeW3C) -> Fetcher:
+    return importer.new_living_fetcher(web.transport, interval=0)
+
+
+def _living_world(web: fx.FakeW3C) -> None:
+    web.put_json(
+        fx.version_url("dom", "20210928"),
+        fx.api_version("dom", "20210928", "Recommendation", "https://www.w3.org/TR/2021/REC-DOM-20210928/", "DOM"),
+    )
+    web.put(importer.LIVING["dom"], fx.RESPEC)
+
+
+def test_a_living_standard_is_read_from_its_living_address_and_cited_with_its_fetch_date(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_W3C_HOME", str(tmp_path))
+    _living_world(web)
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "dom", "20210928", living=_living(web))
+    assert outcome.status == "imported"
+    assert importer.LIVING["dom"] in web.requests
+    assert (
+        "https://www.w3.org/TR/2021/REC-DOM-20210928/" not in web.requests
+    )  # the dated address redirects to a snapshot
+    store.rebuild_index(tmp_path)
+    text = library.read("w3c:dom§1.1")
+    assert "Only humming gadgets." in text
+    assert "WHATWG Living Standard fetched 20" in text and "CC BY 4.0" in text
+    assert "it changes without a new version" in text and "Recommendation of 2021-09-28 is a different text" in text
+    assert "W3C document license" not in text
+    assert f"{importer.LIVING['dom']}#scope" in library.cite("w3c:dom§1.1")
+
+
+def test_a_living_standard_is_refused_without_the_living_fetcher_and_never_through_the_w3c_one(
+    tmp_path: Path, web: fx.FakeW3C
+) -> None:
+    _living_world(web)
+    with pytest.raises(LibError, match="WHATWG Living Standard"):
+        importer.fetch_version(tmp_path, _fetcher(web), "dom", "20210928")
+    with pytest.raises(LibError, match="refusing to fetch"):
+        _fetcher(web).get(importer.LIVING["dom"], 1000)
+    assert set(importer.LIVING_HOSTS) == {
+        url.split("/")[2] for url in ("https://dom.spec.whatwg.org/", *(u for _, u in catalogue.WHATWG_ONLY.values()))
+    } | {"html.spec.whatwg.org"}
+    assert all(h.endswith(".spec.whatwg.org") for h in importer.LIVING_HOSTS)
+
+
+def test_a_w3c_address_that_redirects_to_a_whatwg_page_is_reported_not_stored(
+    tmp_path: Path, web: fx.FakeW3C
+) -> None:
+    uri = "https://www.w3.org/TR/2013/NOTE-markup-20130528/"
+    web.put_json(fx.version_url("markup", "20130528"), fx.api_version("markup", "20130528", "Note", uri, "Markup"))
+
+    def refusing(url: str, max_bytes: int) -> bytes:
+        if url == uri:
+            raise LibError("refusing to fetch 'https://html.spec.whatwg.org/multipage/'", "only https from w3.org")
+        return web(url, max_bytes)
+
+    with pytest.raises(LibError, match="redirects to a WHATWG page"):
+        importer.fetch_version(tmp_path, importer.new_fetcher(refusing, interval=0), "markup", "20130528")
+    assert not (tmp_path / "versions").exists()
+
+
+def test_the_html_reader_ceiling_can_be_raised_for_one_profile() -> None:
+    from primarysource.readers import html
+
+    page = "<html><body><h1>T</h1>" + "".join(f"<p>{'x' * 100} {n}</p>" for n in range(50)) + "</body></html>"
+    assert html.convert(page, profile=html.Profile(max_chars=1000)).truncated
+    assert not html.convert(page, profile=html.Profile(max_chars=100_000)).truncated
+    assert not html.convert(page).truncated
+
+
+def test_an_mdn_support_box_is_page_furniture_not_section_text() -> None:
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Thing</h2>"
+        '<div class="mdn-anno wrapped"><b>Support in all current engines.</b></div>'
+        '<details class="mdn-anno unpositioned"><summary>MDN</summary>Firefox63+Safari10+</details>'
+        "<p>The text.</p>"
+    )
+    assert [b for p in extract.extract(page).parts for b in p.blocks] == ["The text."]
+
+
+def test_a_search_hit_names_the_sections_anchor_when_it_differs_from_its_id(home: Path) -> None:
+    lines = [line for line in library.search("sprocket").splitlines() if line.startswith("w3c:")]
+    numbered = next(line for line in lines if line.startswith("w3c:widgets-2§1.1"))
+    assert " #terms [recommendation]: " in numbered
+
+
+def test_a_syntax_box_written_with_line_breaks_inside_code_keeps_its_lines_and_indentation() -> None:
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Syntax</h2>"
+        "<p><code>&lt;xsl:element<br>&nbsp;&nbsp;<b>name</b> = { qname }<br>&nbsp;&nbsp;use = string&gt;</code></p>"
+        "<p>Plain <code>inline</code> code stays inline.</p>"
+    )
+    blocks = [b for p in extract.extract(page).parts for b in p.blocks]
+    assert blocks[0] == "```\n<xsl:element\n  name = { qname }\n  use = string>\n```"
+    assert blocks[1] == "Plain `inline` code stays inline."
+
+
+def test_a_pre_with_a_line_break_after_the_tag_and_before_the_end_has_no_blank_first_or_last_line() -> None:
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Contents</h2>"
+        "<pre>\r\nEMPTY\r\n</pre><pre>  two\r\n  lines\r\n</pre>"
+    )
+    blocks = [b for p in extract.extract(page).parts for b in p.blocks]
+    assert blocks == ["```\nEMPTY\n```", "```\n  two\n  lines\n```"]
+
+
+def test_a_table_of_previous_next_and_top_links_is_dropped_but_a_data_table_is_kept() -> None:
+    nav = (
+        '<table><tr><td><a href="s1.html">Previous</a></td><td><a href="#Top">Top</a></td>'
+        '<td><a href="s3.html">Next</a></td></tr></table>'
+    )
+    data = '<table><tr><th>Name</th><th>Next</th></tr><tr><td><a href="x.html">Alpha</a></td><td>2</td></tr></table>'
+    page = f"<html><head><title>T</title><body><h2 id=a>1. Intro</h2><p>Text.</p>{nav}{data}"
+    blocks = [b for p in extract.extract(page).parts for b in p.blocks]
+    assert blocks == ["Text.", "| Name | Next |\n| --- | --- |\n| [Alpha](x.html) | 2 |"]
+    assert extract.is_navigation("| [Next](a.html) | [Top](#t) |\n| --- | --- |")
+    assert not extract.is_navigation("| [Next steps](a.html) |\n| --- |")
+
+
+# --- findings of the audits ------------------------------------------------------------------------------------
+
+
+def test_respec_idl_label_and_issue_backlinks_are_page_furniture() -> None:
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Types</h2>"
+        '<pre class="idl"><span class="idlHeader">WebIDL</span>interface Thing {};</pre>'
+        '<p>Open question <a href="#issue-1">↵</a> and <a href="#issue-2">&crarr;</a> here.</p>'
+    )
+    blocks = [b for p in extract.extract(page).parts for b in p.blocks]
+    assert blocks[0] == "```\ninterface Thing {};\n```"
+    assert "↵" not in blocks[1] and "↵" not in blocks[1] and blocks[1].startswith("Open question")
+
+
+def test_a_term_whose_id_is_a_whole_sentence_gets_a_short_title_and_keeps_the_sentence() -> None:
+    sentence = (
+        "If `options.mediation` is `conditional` and the user interacts with an `input` or `textarea` form control "
+        'with an `autocomplete` attribute whose non-autofill credential type is `"webauthn"`,'
+    )
+    page = (
+        "<html><head><title>T</title><body><h2 id=a>1. Steps</h2><dl>"
+        f'<dt id="step-conditional">{sentence}</dt><dd>Then do the thing.</dd></dl>'
+    )
+    found = extract.extract(page)
+    step = next(p for p in found.parts if p.anchor == "step-conditional")
+    assert len(step.title) <= extract.MAX_TERM_TITLE and step.title.endswith("…") and not step.title.endswith(",…")
+    assert step.blocks[0] == sentence and "Then do the thing." in step.blocks
+
+
+def test_a_bibliography_entry_ranks_below_the_section_it_only_cites(tmp_path: Path, web: fx.FakeW3C) -> None:
+    uri = "https://www.w3.org/TR/2026/NOTE-regtest-20260101/"
+    page = (
+        "<html><head><title>Reg</title><body>"
+        '<h2 id="biblio-gadget-registry">[GADGET-REGISTRY] Gadget Registry</h2><p>Gadget registry.</p>'
+        '<h2 id="real">1. Gadget registry</h2><p>The gadget registry is a list.</p>'
+    )
+    web.put_json(fx.version_url("regtest", "20260101"), fx.api_version("regtest", "20260101", "Note", uri, "Reg"))
+    web.put(uri, page)
+    importer.fetch_version(tmp_path, _fetcher(web), "regtest", "20260101")
+    store.rebuild_index(tmp_path)
+    lines = [ln for ln in library.search("gadget registry", home=tmp_path).splitlines() if ln.startswith("w3c:")]
+    assert lines[0].startswith("w3c:regtest§1") and lines[1].startswith("w3c:regtest§biblio-gadget-registry")
+
+
+def test_errors_list_valid_statuses_and_do_not_print_every_imported_name(home: Path) -> None:
+    with pytest.raises(LibError, match="not a status W3C uses") as bad:
+        library.search("sprocket", status="banana", home=home)
+    assert "recommendation" in bad.value.hint and "whatwg-living-standard" in bad.value.hint
+    with pytest.raises(LibError, match="not a status W3C uses"):
+        library.docs(status="banana", home=home)
+    with pytest.raises(LibError, match="w3c:widgets-22 is not a W3C shortname I know") as unknown:
+        library.read("w3c:widgets-22", home=home)
+    assert "did you mean: widgets-2" in unknown.value.hint and "gadgets" not in unknown.value.message
+    with pytest.raises(LibError, match="is a section number, not a document") as number:
+        library.read("7.1", home=home)
+    assert "w3c:webauthn-3§7.1" in number.value.hint
+
+
+def test_a_refused_document_names_its_reason_and_a_living_standard_has_no_dated_versions(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_W3C_HOME", str(tmp_path))
+    _living_world(web)
+    importer.fetch_version(tmp_path, _fetcher(web), "dom", "20210928", living=_living(web))
+    store.rebuild_index(tmp_path)
+    with pytest.raises(LibError, match="WHATWG Living Standard: only the copy fetched") as dated:
+        library.read("w3c:dom@20230101§1.1", home=tmp_path)
+    assert dated.value.action == "" and "--force" in dated.value.hint
+    listing = library.docs(home=tmp_path)
+    assert "[whatwg-living-standard] fetched 20" in listing and "2021-09-28" not in listing
+    assert "WHATWG Living Standard fetched 20" in library.outline("dom", home=tmp_path)
+    assert "html-markup" in catalogue.NOT_FETCHED
+
+
+def test_whatwg_only_standards_join_the_catalogue_dated_today_unless_w3c_lists_them() -> None:
+    now = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
+    listed = [catalogue.Entry("url", "URL", "url", "", "20200101", "Recommendation", "recommendation")]
+    added = {e.shortname: e for e in catalogue.whatwg_entries(listed, now=now)}
+    assert set(added) == set(catalogue.WHATWG_ONLY) - {"url"}
+    assert added["fetch"].latest == "20261203" and added["fetch"].status == catalogue.LIVING_STATUS
+    assert catalogue.kind(added["fetch"].status) == "stable"
+
+
+def test_a_retired_draft_points_at_the_whatwg_text_kept_beside_it(tmp_path: Path, web: fx.FakeW3C) -> None:
+    web.put(importer.LIVING["whatwg-encoding"], fx.RESPEC)
+    importer.fetch_version(tmp_path, _fetcher(web), "whatwg-encoding", "20261203", living=_living(web))
+    version = store.Version(
+        "encoding", "20200602", "Encoding", {"status": "retired", "label": "Retired", "date": "20200602"}, (), {}
+    )
+    assert "w3c:whatwg-encoding" in library._warning(version, True, tmp_path)
+    other = store.Version("gizmo", "20200602", "Gizmo", {"status": "retired", "label": "Retired"}, (), {})
+    assert "whatwg" not in library._warning(other, True, tmp_path)
+
+
+def test_a_whatwg_only_standard_is_read_without_a_w3c_version_record(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_W3C_HOME", str(tmp_path))
+    web.put(importer.LIVING["fetch"], fx.RESPEC)
+    outcome = importer.fetch_version(tmp_path, _fetcher(web), "fetch", "20261203", living=_living(web))
+    assert outcome.status == "imported"
+    assert not any("api.w3.org" in r for r in web.requests)
+    store.rebuild_index(tmp_path)
+    text = library.read("w3c:fetch§1.1")
+    assert "Only humming gadgets." in text and "CC BY 4.0" in text and "W3C's" not in text
+
+
+def test_a_stylesheet_label_and_an_exponent_are_written_into_the_text() -> None:
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><p>0 to 2<sup>128</sup> &minus; 1, 4<sup>th</sup>.</p>'
+        '<div class="note"><p>Hidden label.</p></div><p class="note">Plain.</p>'
+        '<p class="note"><span class="marker">Note:</span> Has one.</p>'
+        '<div class="example"><p>Shown.</p></div><p class="warning">Careful.</p></body>'
+    )
+    blocks = extract.extract(page).parts[0].blocks
+    assert blocks[0] == "0 to 2¹²⁸ − 1, 4th."
+    assert blocks[1:] == (
+        "**Note:** Hidden label.",
+        "**Note:** Plain.",
+        "Note: Has one.",
+        "**Example:** Shown.",
+        "**Warning:** Careful.",
+    )
+
+
+def test_an_exponent_never_reaches_across_headings_to_a_later_closing_tag() -> None:
+    """A `<sup>` with no `</sup>` once swallowed the HTML Standard from there on: 226 sections of 1,497."""
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><p>x<sup>note</p><h2 id="b">2 B</h2><p>y.</p>'
+        '<h2 id="c">3 C</h2><p>z<sup>2</sup></p></body>'
+    )
+    assert [p.id for p in extract.extract(page).parts] == ["1", "2", "3"]
+
+
+def test_a_for_web_developers_box_is_labelled_as_that_and_not_as_a_note() -> None:
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><div class="domintro note"><dl><dt>x<dd>Y.</dl></div>'
+        '<dl class="domintro"><dt>z<dd>W.</dl><dl><dt>p<dd>Q.</dl></body>'
+    )
+    blocks = extract.extract(page).parts[0].blocks
+    assert blocks.count("**For web developers (non-normative):**") == 2
+    assert not any("Note" in b for b in blocks)
+
+
+def test_a_subscript_and_an_exponent_holding_a_variable_are_not_run_into_the_text() -> None:
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><p>m<sub>I</sub> and S<var><sub>j</sub></var>: '
+        "-2<sup><var>bitLength</var> &minus; 1</sup>, 4<sup>th</sup>.</p></body>"
+    )
+    assert extract.extract(page).parts[0].blocks == ("m_I and S_j: -2^(bitLength − 1), 4th.",)
