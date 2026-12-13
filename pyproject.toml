@@ -72,8 +72,8 @@ iso = ["pypdf>=5"]
 # OCR of scanned PDFs (primarysource/readers/ocr.py): pytesseract (Apache-2.0) drives the Tesseract program
 # (Apache-2.0, Leptonica BSD-style), which is installed separately; pillow (MIT-CMU) decodes the page images.
 ocr = ["pypdf>=5", "pytesseract>=0.3.10", "pillow>=10"]
-# IEC Webstore free sync (primarysource/iec/): standard library only; PDFs land on the owner's volume.
-iec = []
+# IEC publications (primarysource/iec/): pypdf reads them at import only. Sync itself needs no extra.
+iec = ["pypdf>=5"]
 # GM's own published OBD PDFs from the owner's local copies (primarysource/gm/): pypdf reads them at import only.
 gm = ["pypdf>=5"]
 # Bluetooth SIG specifications fetched from bluetooth.com (primarysource/bluetooth/): pypdf reads the PDFs at import.

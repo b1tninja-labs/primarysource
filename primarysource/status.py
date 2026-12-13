@@ -90,12 +90,6 @@ _PDFCORPUS_ORPHAN = (
 )
 
 
-_IEC_ORPHAN = (
-    "unused: iec is sync-only and has no reader, so nothing opens this file; it is safe to delete, "
-    "and status does not delete it"
-)
-
-
 def _pkgdocs(name: str) -> Probe:
     return Probe(f"primarysource {name} import")
 
@@ -120,10 +114,8 @@ INDEXED: dict[str, Probe] = {
     "uefi": Probe("primarysource uefi index"),
     "iso": Probe("primarysource iso index"),
     "iec": Probe(
-        "",
+        "primarysource iec index",
         per_file={"webstore/catalog.sqlite": "python -m primarysource.iso.webstore --root {parent} index"},
-        orphans={"index.sqlite": _IEC_ORPHAN},
-        note="iec has no index command of its own: only the webstore catalogue is rebuilt from its stubs",
     ),
     "gm": Probe("primarysource gm index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "bluetooth": Probe("primarysource bluetooth index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),

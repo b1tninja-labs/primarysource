@@ -156,7 +156,7 @@ def build_server(
     for name in wanted:
         try:
             collection = registry.load(name)
-            # A sync-only collection (iec) declares no server: it has no MCP tools, so it is not served.
+            # A sync-only collection declares no server: it has no MCP tools, so it is not served.
             if not collection.server:
                 continue
             served.append(scaffold.Served(collection.name, collection.title, collection_server(collection)))

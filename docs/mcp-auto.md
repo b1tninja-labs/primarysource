@@ -39,7 +39,7 @@ path in `command`. Startup takes 9 to 16 seconds (see below); if the client's co
 | stderr | one line, the worktree warning, and only when started from a worktree; nothing from the main checkout |
 | `tools/list` | 108 tools for 18 served collections, plus `primarysource_collections` |
 | Served | bluetooth, c2sp, can, chm, draft, ecma, fido, gm, iana, iso, itu, nist, openspecs, posix, rfc, sae, usb, w3c |
-| Not served (no data under `D:/reference`) | bbf, cavp, cve, debpolicy, gitdocs, ieee802, kconfig, pep, pms, rpmdocs, usbids, zim; `iec` is sync-only and has no MCP tools |
+| Not served (no data under `D:/reference`) | bbf, cavp, cve, debpolicy, gitdocs, ieee802, kconfig, pep, pms, rpmdocs, usbids, zim |
 | iana tools | `iana_cite`, `iana_list`, `iana_lookup(registry, value)`, `iana_read(ref, max_tokens)`, `iana_search(text, file, limit, start)` |
 | `iana_lookup('dhcp-option', '93')` | `bootp-dhcp-parameters§options¶94`, Client System Architecture, RFC4578 |
 | `iana_lookup('pxe-arch', '7')` | `dhcpv6-parameters§processor-architecture¶8`, value `0x00 0x07`, x64 UEFI |
