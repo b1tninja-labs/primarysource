@@ -6,8 +6,9 @@ Lifted from rfclib's `fsutil.py` (`atomic_write_bytes`, `bulk_lock`) and zimlore
   and a crash leaves no torn one. On Windows `os.replace` fails while another process holds the target open
   (antivirus, search indexers, a concurrent reader), so it retries briefly.
 - `write_lock`: an `O_EXCL` lock file, which works on every OS and on network filesystems. A lock whose last touch
-  is older than `stale_after` belonged to a process that died, and is taken over. A long holder calls
-  `Lock.touch()` as it works so it is never mistaken for a dead one.
+  is older than `stale_after` belonged to a process that died, and is taken over (or, with `break_stale=False`,
+  reported as `LockStale` and left for a person to delete). A long holder calls `Lock.touch()` as it works so it
+  is never mistaken for a dead one.
 - `bulk_lock`: one long-running writer per library (`<home>/.write.lock`); short writes rely on SQLite's locking.
 """
 
@@ -80,6 +81,15 @@ class LockHeld(LibError):
     """Another live process holds the lock."""
 
 
+class LockStale(LockHeld):
+    """The lock is older than `stale_after` and the caller asked for it not to be taken over."""
+
+    def __init__(self, message: str, hint: str, age: float) -> None:
+        super().__init__(message, hint)
+        self.age = age
+        """Seconds since the holder last touched the lock."""
+
+
 @dataclass(frozen=True)
 class Lock:
     """A held lock. `touch()` marks the holder alive; a failed touch only risks the lock being called stale."""
@@ -105,12 +115,15 @@ def write_lock(
     stale_after: float = STALE_LOCK_SECONDS,
     what: str = "this library",
     clock: Callable[[], float] = time.time,
+    break_stale: bool = True,
 ) -> Iterator[Lock]:
     """Hold the lock file `lock` (created with `O_EXCL`) for the body, and remove it after.
 
     A lock untouched for more than `stale_after` seconds is taken over. A younger one raises `LockHeld`, naming
     the holder the lock file records. Two processes that find the same stale lock at the same instant can both
     take it over; after `stale_after` seconds of silence that window is accepted, as rfclib accepted it.
+
+    With `break_stale=False` an old lock is never removed: it raises `LockStale`, naming the file to delete.
     """
     lock.parent.mkdir(parents=True, exist_ok=True)
     descriptor: int | None = None
@@ -129,6 +142,12 @@ def write_lock(
             raise LockHeld(
                 f"another process is writing {what} ({holder or 'holder unknown'}; lock {lock})",
                 f"wait for it to finish; if none is running, delete {lock}",
+            )
+        if not break_stale:
+            raise LockStale(
+                f"{lock} is {age / 60:.0f} minutes old: a process that died probably left it behind",
+                f"if no other process is running, delete {lock}",
+                age,
             )
         with contextlib.suppress(OSError):
             lock.unlink()  # stale: its holder died

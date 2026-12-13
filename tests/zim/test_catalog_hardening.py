@@ -368,3 +368,20 @@ def test_the_meta4_is_fetched_with_the_catalogue_pin(tmp_path: Path, monkeypatch
     with _serve(served) as base:
         catalog.download(_at(entry, base), tmp_path / "zim")
     assert pins == [(NAME + ".meta4", True)]
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [("ZIMLORE_NETWORK", "offline"), ("PRIMARYSOURCE_ZIM_READONLY", "1"), ("PRIMARYSOURCE_NETWORK", "offline")],
+)
+def test_offline_or_read_only_refuses_a_download_before_anything_is_written_or_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    def never(_request: object) -> object:
+        raise AssertionError("no request may be made")
+
+    with pytest.raises(ZimloreError, match=variable):
+        catalog.download(_entry_at("acme.zim"), tmp_path / "zim", opener=never)
+    assert list(tmp_path.iterdir()) == []
