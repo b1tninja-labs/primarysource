@@ -171,6 +171,24 @@
      "txt": "ebcd0450f37481dfb2817482af1bc09532fdf7691016542498b6e4a64bbb7636"
     }
    }
+  },
+  {
+   "name": "draft-becker-cnsa2-tls-profile",
+   "why": "The CNSA 2.0 profile of TLS 1.3 and DTLS 1.3 (would obsolete RFC 9151): the algorithm requirements tlskit's platform backends must be able to meet.",
+   "consumers": [
+    "tlskit"
+   ],
+   "rev_read": "07",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-06-09",
+   "checked": "2026-12-12",
+   "pins": {
+    "07": {
+     "txt": "7c4b6de477894bf1d3a985b5d138fcebcf5ab22575dda831d27f532b1ba787f1"
+    }
+   }
   }
  ]
 }

@@ -1,0 +1,221 @@
+"""The `truststore` readers, fetch, builds and registry entry, and the `msdocs` platform pages. Invented text only."""
+
+from __future__ import annotations
+
+import io
+import lzma
+import tarfile
+import urllib.request
+from dataclasses import replace
+from pathlib import Path
+from typing import IO
+
+import pytest
+
+from primarysource import registry
+from primarysource.errors import LibError
+from primarysource.msdocs import catalogue as msdocs
+from primarysource.pkgdocs import fetch
+from primarysource.pkgdocs.readers.cheader import read_cheader
+from primarysource.pkgdocs.readers.mdoc import read_mdoc
+from primarysource.pkgdocs.runtime import Library
+from primarysource.truststore import catalogue, sources
+from primarysource.truststore.cli import import_tree
+
+HEADER = b"""/*
+ * Copyright (c) 2000 Nobody. Public Source License.
+ */
+
+/*!
+    @header Widget
+    Widgets and their trust.
+*/
+
+#ifndef _WIDGET_H_
+#define _WIDGET_H_
+#include <widget/base.h>
+
+/*
+ * A widget is trusted or denied.
+ *
+ * A second paragraph.
+ */
+
+/*
+ * The keys.
+ */
+#define kWidgetPolicy CFSTR("policy")
+
+/*!
+    @enum WidgetResult
+    @abstract Outcome.
+*/
+typedef CF_ENUM(uint32_t, WidgetResult) {
+     /* inner comment stays with the code */
+     kWidgetResultDeny = 3,
+};
+
+/*
+ * Lists widgets.
+ */
+OSStatus WidgetCopyCertificates(
+     int domain);
+
+#endif
+"""
+
+MDOC = b""".\\" comment
+.Dd January 1, 2026
+.Dt GIZMOCTL 8
+.Os
+.Sh NAME
+.Nm gizmoctl
+.Nd "manage gizmos"
+.Sh SYNOPSIS
+.Nm
+.Op Fl lv
+.Ic list
+.Sh DESCRIPTION
+The
+.Nm
+utility; see
+.Xr openssl 1 .
+.Bl -tag -width x
+.It Ic untrust Ar file
+Excludes
+.Pa /etc/gizmo .
+.El
+.Bd -literal
+line one
+.Ed
+.Dl example
+.Zz odd words
+"""
+
+CHAPTER = b"""<?xml version="1.0"?>
+<!DOCTYPE chapter [ <!ENTITY sysdir SYSTEM "sysdir.xml"> ]>
+<chapter xml:id="m"><title>Gizmo Module</title>
+<para>Intro under &sysdir; here.</para>
+<section id="paths"><title>Paths</title><para>A blocklist directory.</para>
+<section id="more"><title>More</title><para>Deeper.</para></section></section>
+</chapter>
+"""
+
+
+def test_a_header_reads_as_one_section_per_commented_declaration() -> None:
+    doc = read_cheader(HEADER, "Widget")
+    assert [s.title for s in doc.sections] == ["Overview", "kWidgetPolicy", "WidgetResult", "WidgetCopyCertificates"]
+    overview, keys, result, listing = doc.sections
+    assert "A widget is trusted or denied." in overview.units and "A second paragraph." in overview.units
+    assert not any("Public Source License" in u for s in doc.sections for u in s.units)
+    assert keys.units[0] == "The keys."
+    assert "inner comment stays with the code" in result.units[-1]
+    assert listing.units[-1].startswith("```\nOSStatus WidgetCopyCertificates(") and "#endif" not in listing.units[-1]
+    with pytest.raises(LibError, match="no comment"):
+        read_cheader(b"int x;\n", "x")
+
+
+def test_an_mdoc_page_renders_inline_macros_lists_and_displays() -> None:
+    doc = read_mdoc(MDOC, "freebsd-gizmoctl")
+    assert doc.title == "gizmoctl(8) - manage gizmos"
+    by_title = {s.title: s.units for s in doc.sections}
+    assert by_title["SYNOPSIS"] == ("gizmoctl [-lv] list",)
+    units = by_title["DESCRIPTION"]
+    assert units[0] == "The gizmoctl utility; see openssl(1)."
+    assert units[1] == "untrust file: Excludes /etc/gizmo."
+    assert units[2:4] == ("```\nline one\n```", "```\nexample\n```")
+    assert doc.warnings == ("unknown macro .Zz",)
+    with pytest.raises(LibError, match=r"no \.Sh"):
+        read_mdoc(b"plain words\n", "x")
+
+
+def test_a_docbook_chapter_becomes_sections_and_keeps_an_undefined_entity_by_name() -> None:
+    doc = catalogue._document("p11-kit", "doc/manual/p11-kit-trust.xml", CHAPTER)
+    assert (doc.id, doc.title) == ("trust-module", "Gizmo Module")
+    assert [(s.title, s.anchor) for s in doc.sections] == [
+        ("Overview", "overview"),
+        ("Paths", "paths"),
+        ("More", "more"),
+    ]
+    assert doc.sections[0].units == ("Intro under [sysdir] here.",)
+
+
+def _opener(served: dict[str, bytes], seen: list[str]) -> fetch.Opener:
+    def open_url(request: urllib.request.Request) -> IO[bytes]:
+        seen.append(request.full_url)
+        return io.BytesIO(served[request.full_url])
+
+    return open_url
+
+
+def _no_wait() -> fetch.Throttle:
+    return fetch.Throttle(interval=0, sleep=lambda _: None)
+
+
+def test_a_tree_is_fetched_file_by_file_at_its_commit_and_packed() -> None:
+    seen: list[str] = []
+    served = {url: b"data" for url in sources.urls("freebsd")}
+    tar = sources.fetch_tar("freebsd", _opener(served, seen), _no_wait())
+    assert seen == sources.urls("freebsd") and all(sources.FREEBSD_COMMIT in url for url in seen)
+    with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+        assert sorted(archive.getnames()) == sorted(f"files/{p}" for p in sources.FILES["freebsd"][2])
+
+
+def test_the_debian_tarball_is_unpacked_in_memory_and_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    packed = lzma.compress(fetch.pack({"debian/README.Debian": b"words"}, "ca-certificates"))
+    served = {sources.DEBIAN_URL: packed}
+    tar = sources.fetch_tar("debian", _opener(served, []), _no_wait())
+    with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+        assert archive.getnames() == ["ca-certificates/debian/README.Debian"]
+    with pytest.raises(LibError, match="truncated"):
+        sources.unpack_debian(packed[:-20])
+    with pytest.raises(LibError, match="does not decompress"):
+        sources.unpack_debian(b"not xz at all")
+    monkeypatch.setattr(sources, "MAX_UNPACKED", 100)
+    with pytest.raises(LibError, match="larger"):
+        sources.unpack_debian(packed)
+
+
+def test_a_tree_imports_and_reads_by_ref_and_a_wrong_pin_installs_nothing(tmp_path: Path) -> None:
+    files = {path: HEADER for path in sources.FILES["apple"][2]}
+    tar = fetch.pack(files, "files")
+    with pytest.raises(LibError, match="manifest sha256"):
+        import_tree("apple", Library(catalogue.SPEC, home=tmp_path), tar=tar)
+    tree = catalogue.SPEC.trees[0]
+    pin = replace(tree.pins[0], files_sha256=fetch.manifest_digest(files))
+    spec = replace(catalogue.SPEC, trees=(replace(tree, pins=(pin,)),))
+    library = Library(spec, home=tmp_path)
+    (report,) = import_tree("apple", library, tar=tar)
+    assert report.pinned and report.docs == len(files)
+    text = library.read("truststore:SecTrustSettings§WidgetCopyCertificates")
+    assert "Lists widgets." in text and "cite:" in text
+
+
+def test_every_tree_is_pinned_and_licensed() -> None:
+    assert tuple(t.name for t in catalogue.SPEC.trees) == sources.TREES
+    for tree in catalogue.SPEC.trees:
+        pin = tree.pins[0]
+        assert len(pin.commit) == 40 and pin.files_sha256 and len(pin.files_sha256) == 64, tree.name
+        assert catalogue._LICENCES[tree.name]
+    assert registry.load("truststore").prefix == "truststore_"
+
+
+def test_the_platform_tls_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in msdocs.ENTRIES if e.family in ("certstore", "cng", "schannel", "trust")}
+    for doc in (
+        "nf-wincrypt-certopensystemstorew",
+        "nf-wincrypt-certopenstore",
+        "nf-wincrypt-certenumcertificatesinstore",
+        "nf-wincrypt-certfreecertificatecontext",
+        "nf-ncrypt-ncryptsignhash",
+        "ns-schannel-sch_credentials",
+        "acquirecredentialshandle--schannel",
+        "initializesecuritycontext--schannel",
+        "acceptsecuritycontext--schannel",
+        "encryptmessage--schannel",
+        "decryptmessage--schannel",
+        "manually-validating-schannel-credentials",
+        "certificate-trust",
+    ):
+        assert found[doc].url.startswith(msdocs.LEARN_BASE), doc
+    assert len({e.id for e in msdocs.ENTRIES}) == len(msdocs.ENTRIES)

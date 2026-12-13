@@ -50,6 +50,7 @@ pms = []
 pep = []
 kconfig = []
 sysvabi = []
+truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
 dotnet = []
