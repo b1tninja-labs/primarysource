@@ -103,6 +103,14 @@ class ToolFilterError(LibError):
     """`only_tools` names a tool nobody offers; unlike a clash, dropping a collection cannot cure it."""
 
 
+class ClashError(LibError):
+    """Two collections (`owners`, in serving order) want the same name."""
+
+    def __init__(self, message: str, hint: str, owners: tuple[str, str]) -> None:
+        super().__init__(message, hint)
+        self.owners = owners
+
+
 @dataclass(frozen=True, slots=True)
 class Served:
     """One collection to serve: its registry name and title, and the `MCPServer` its own module built."""
@@ -126,7 +134,7 @@ def _clash(kind: str, key: str, first: str, second: str, bare: bool) -> LibError
         hint = "drop --bare-names, which suits one collection only, or serve them from separate processes"
     else:
         hint = "serve them from separate processes, or rename one of them in its collection"
-    return LibError(f"the {kind} {key!r} is wanted by both {first!r} and {second!r}", hint)
+    return ClashError(f"the {kind} {key!r} is wanted by both {first!r} and {second!r}", hint, (first, second))
 
 
 def _instructions(served: Sequence[Served], bare: bool) -> str:

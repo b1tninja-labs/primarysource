@@ -466,3 +466,14 @@ def test_a_terms_gated_rebuild_names_the_variable_as_a_decision_until_it_is_set(
 
     monkeypatch.setenv("PRIMARYSOURCE_CAN_ACCEPT_TERMS", "1")
     assert status.check(["can"])[0].files[0].action == "primarysource can index"
+
+
+@pytest.mark.parametrize("name", ["iana", "c2sp"])
+def test_the_iana_and_c2sp_indexes_are_probed(home: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    (home / name).mkdir()
+    index.rebuild(home / name / "index.sqlite", [], rebuild_command=f"primarysource {name} index")
+    assert status.check([name])[0].state == "ok"
+    monkeypatch.setattr(index, "SCHEMA_VERSION", index.SCHEMA_VERSION + 1)
+    stale = status.check([name])[0]
+    assert stale.state == "stale"
+    assert stale.files[0].action == f"primarysource {name} index"

@@ -176,8 +176,11 @@ def build_server(
         except scaffold.ToolFilterError:
             raise
         except LibError as exc:
-            # a clash (--bare-names) among auto-detected collections: drop the last one that was not named
-            drop = next((s for s in reversed(served) if s.name not in named), None)
+            # a clash (--bare-names): drop the later claimant that was not named; other failures, the last one
+            owners = getattr(exc, "owners", None)
+            drop = next(
+                (s for s in reversed(served) if s.name not in named and (owners is None or s.name in owners)), None
+            )
             if drop is None:
                 raise
             served.remove(drop)
