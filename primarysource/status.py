@@ -140,6 +140,7 @@ INDEXED: dict[str, Probe] = {
 NO_INDEX: dict[str, str] = {
     "rfc": "keeps its own database (rfclib.db, its own schema); `primarysource rfc index status` reports it",
     "iana": "reads the imported registries directly; no search index",
+    "oid": "reads the imported itu, iso and iec documents directly; no index of its own",
     "cavp": "a JSON catalogue (index.json) with its own schema number, not the core index",
     "usbids": "reads the imported usb.ids file directly; no search index",
     "draft": "reads its own stored drafts and tracked list; no core index",

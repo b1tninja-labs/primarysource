@@ -60,6 +60,7 @@ BUILTIN: dict[str, str] = {
     "uefi": "primarysource.uefi:UEFI",
     "tianocore": "primarysource.tianocore:COLLECTION",
     "msos": "primarysource.msos:MSOS [msos]",
+    "oid": "primarysource.oid:OID",
     "zim": "primarysource.zim.collection:COLLECTION [zim]",
     "cve": "primarysource.cve.collection:COLLECTION",
     "chm": "primarysource.chm:COLLECTION",

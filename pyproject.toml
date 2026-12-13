@@ -90,6 +90,8 @@ uefi = []
 tianocore = []
 # Microsoft Open Specifications (primarysource/msos/): pypdf reads the published PDFs at import only.
 msos = ["pypdf>=5"]
+# Root arcs 0, 1 and 2 (primarysource/oid/): read from the imported X.660 index. Standard library only.
+oid = []
 # Kiwix libraries (primarysource/zim/, moved in from zimlore). libzim is a compiled extension (libzim + Xapian,
 # GPL-3.0-or-later); the wheel of this package ships only its own code, and the collection imports and lists
 # without it. PyPI carries libzim wheels for Windows x64, macOS and Linux; Windows on ARM has neither wheel nor a
