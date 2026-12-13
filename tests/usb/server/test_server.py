@@ -4,12 +4,14 @@ tested once, in tests/test_pdfcorpus.py."""
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import shutil
 from pathlib import Path
 
 import pytest
 
 from primarysource.usb.server import mcp as server_mcp
+from primarysource.usb.server import tools
 from primarysource.usb.collection import main
 from primarysource.usb.server.corpus import Corpus, CorpusError, load_corpus
 from primarysource.usb.spec import SPEC
@@ -60,3 +62,35 @@ def test_the_collection_cli_builds_the_search_index(
     assert main(["index"]) == 0
     assert "synth-a§2.1" in server_mcp.SERVER.search("quokka")
     server_mcp.SERVER.reset()
+
+
+def test_a_usb_citation_names_the_slug_date_and_digest_and_its_ref_still_resolves() -> None:
+    server_mcp.SERVER.reset()
+    corpus = load_corpus(FIXTURES)
+    document = corpus.documents[0]
+    named = f"({document.doc_id}, dated {document.date}, sha256 {document.sha256})"
+    section = document.sections[2]
+    ref = f"{document.doc_id}§{section.id}"
+
+    cited = tools.cite(corpus, ref)
+    assert cited.splitlines()[0] == f"{document.number} §{section.id} {named}"
+    assert f"cite: {document.number} §{section.id} {named}" in tools.read(corpus, ref).splitlines()
+    ranged = tools.read(corpus, f"{document.doc_id}:1-2").splitlines()
+    assert f"cite: {document.number}, lines 1-2 {named}" in ranged
+    assert tools.cite(corpus, f"{document.doc_id}:1-2").startswith(f"{document.number}, lines 1-2 {named}\n")
+    assert tools.cite(corpus, document.number).startswith(f"{document.number} {named}\n")
+
+
+@pytest.mark.parametrize(
+    ("date", "digest", "named"),
+    [
+        ("unknown", "ab" * 32, "(synth-a, sha256 " + "ab" * 32 + ")"),
+        ("2024-13", "not recorded", "(synth-a)"),
+        ("2024-01", "ABC", "(synth-a, dated 2024-01)"),
+    ],
+)
+def test_a_usb_citation_leaves_out_what_the_index_does_not_know(date: str, digest: str, named: str) -> None:
+    corpus = load_corpus(FIXTURES)
+    document = dataclasses.replace(corpus.documents[0], date=date, sha256=digest)
+    changed = dataclasses.replace(corpus, documents=(document,))
+    assert tools.cite(changed, "synth-a").splitlines()[0] == f"{document.number} {named}"

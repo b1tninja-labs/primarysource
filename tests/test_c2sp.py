@@ -336,3 +336,48 @@ def test_a_heading_match_outranks_a_body_match_and_the_block_shown_is_the_best_o
     assert hits[0].startswith("invented-note@0123456§Format¶1")
     best = library.search("origin line", home=home)
     assert best.startswith("invented-log@0123456§log-entries¶2: Second entry paragraph")
+
+
+def test_a_sections_anchor_is_githubs_fragment_for_its_heading(home: Path) -> None:
+    from primarysource import index as core_index
+    from primarysource.c2sp import index as c2sp_index
+
+    conn = core_index.open_read(c2sp_index.path(home), rebuild_command="x")
+    try:
+        rows = conn.execute("SELECT anchor FROM sections WHERE doc_id = ? ORDER BY ord", ("0123456/invented-log",))
+        found = [r[0] for r in rows]
+    finally:
+        conn.close()
+    assert found[:3] == ["the-invented-log", "log-entries", "entry-format-details"]
+    assert "log-entries-1" in found and "setext-heading" in found
+
+
+def test_an_anchor_that_is_not_certain_is_left_empty() -> None:
+    from primarysource.c2sp import index as c2sp_index
+    from primarysource.c2sp import markdown
+
+    text = "".join(
+        f"## {title}\n\ntext\n\n"
+        for title in (
+            "The `tree_hash` of a gizmo?",
+            "Widgets",
+            "Widgets-1",
+            "Widgets",
+            "An _emphasised_ word",
+            "A <b>tag</b>",
+            "Caf\u00e9",
+            "[Linked](https://example.invalid/x) part",
+            "Ends with ?",
+        )
+    )
+    assert c2sp_index.anchors(markdown.parse(text).headings) == [
+        "the-tree_hash-of-a-gizmo",
+        "widgets",
+        "widgets-1",
+        "widgets-2",
+        "",
+        "",
+        "",
+        "linked-part",
+        "ends-with-",
+    ]

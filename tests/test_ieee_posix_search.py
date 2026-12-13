@@ -11,7 +11,7 @@ import pytest
 from cursor_check import follow_list, split
 from ieee_posixfixture import archive
 
-from primarysource import cli
+from primarysource import cli, index
 from primarysource.errors import LibError
 from primarysource.ieee import posix, posix_index
 from primarysource.ieee.catalogue import Edition
@@ -172,3 +172,24 @@ def test_an_unknown_volume_names_the_volumes(indexed: tuple[Path, Edition]) -> N
     with pytest.raises(LibError, match="no volume 'nope'") as caught:
         posix_index.search("twiddle", volume="nope", edition=pinned, home=home)
     assert "functions" in caught.value.hint
+
+
+def test_a_section_carries_only_an_anchor_its_page_writes(installed: tuple[Path, Edition]) -> None:
+    home, pinned = installed
+    page = (
+        "<html><head><title>gizmo</title></head><body>"
+        '<h2><a name="tag_1" id="tag_1"></a>FIRST</h2><p>Invented sprocket.</p>'
+        '<h2><a name="tag_1" id="tag_1"></a>SECOND</h2><p>Invented gasket.</p>'
+        "<h2>THIRD</h2><p>Invented flange.</p></body></html>"
+    )
+    sections = posix.parse_page(page.encode(), "functions/gizmo", pinned).document.sections
+    # the repeat is addressed as tag_1-2 and the bare heading has no anchor: neither is written on the page
+    assert [(s.id, s.anchor) for s in sections if s.id][:2] == [("tag_1", "tag_1"), ("tag_1-2", "")]
+    assert [s.anchor for s in sections if s.title == "THIRD"] == [""]
+    posix_index.build(edition=pinned, home=home)
+    conn = index.open_read(posix_index.index_path(pinned, home), rebuild_command="x")
+    try:
+        (hit,) = index.search(conn, "flanges", doc_id="functions/frob").hits
+    finally:
+        conn.close()
+    assert hit.anchor == hit.section_id == "tag_99_01_02_01"

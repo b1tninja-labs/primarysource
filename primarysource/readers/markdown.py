@@ -44,6 +44,8 @@ class Heading:
     slug: str
     level: int
     units: tuple[str, ...]
+    raw: str = ""
+    """The heading's text as the source writes it, Markdown marks included."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +125,7 @@ def parse(data: bytes | str) -> MarkdownDocument:
 
     # pass 1: split into (kind, level, text) items: headings and blocks, fences kept whole
     items: list[tuple[str, int, str]] = []
+    written: dict[int, str] = {}  # index in `items` of a heading -> its source text
     paragraph: list[str] = []
     fence: tuple[str, int] | None = None
     fenced: list[str] = []
@@ -151,10 +154,12 @@ def parse(data: bytes | str) -> MarkdownDocument:
         atx = _ATX.match(line)
         if atx:
             flush()
+            written[len(items)] = (atx.group(2) or "").strip()
             items.append(("heading", len(atx.group(1)), plain(atx.group(2) or "")))
             continue
         setext = _SETEXT.match(line)
         if setext and len(paragraph) == 1 and not paragraph[0].lstrip().startswith(("-", "*", ">", "|")):
+            written[len(items)] = paragraph[0].strip()
             items.append(("heading", 1 if setext.group(1)[0] == "=" else 2, plain(paragraph[0])))
             paragraph.clear()
             continue
@@ -184,6 +189,6 @@ def parse(data: bytes | str) -> MarkdownDocument:
         slug = slugify(title)
         count = seen.get(slug, 0)
         seen[slug] = count + 1
-        headings.append(Heading(title, slug if count == 0 else f"{slug}-{count}", level, units))
+        headings.append(Heading(title, slug if count == 0 else f"{slug}-{count}", level, units, written[start]))
     top = next((h.title for h in headings if h.level == 1), "")
     return MarkdownDocument(front, top or front.get("title", ""), preamble, tuple(headings))

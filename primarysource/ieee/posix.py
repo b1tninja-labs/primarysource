@@ -33,6 +33,7 @@ MAX_NEEDLE = 200
 MAX_HITS = 200
 _PAGE = re.compile(POSIX_PAGE)
 _TAGS = re.compile(r"<[^>]*>")
+_SOURCE_ID = re.compile(r"""(?<![\w-])(?:id|name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))""", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +56,10 @@ class Page:
 def parse_page(data: bytes, page: str, edition: Edition = POSIX_2024) -> Page:
     """Convert one page's bytes. All 1,616 pages of the 2024 archive are UTF-8 (measured); a stray byte is
     replaced rather than refused, so one bad character cannot hide a page."""
-    converted = _html.convert(data.decode("utf-8", errors="replace"), page, _html.POSIX)
+    text = data.decode("utf-8", errors="replace")
+    converted = _html.convert(text, page, _html.POSIX)
+    # The converter renames a repeated anchor (`x-2`): only an id the page itself writes is a section's `anchor`.
+    written = {html.unescape(m[1] or m[2] or m[3] or "") for m in _SOURCE_ID.finditer(text)}
     sections: list[Section] = []
     first = converted.headings[0].block if converted.headings else len(converted.blocks)
     if first:
@@ -63,7 +67,8 @@ def parse_page(data: bytes, page: str, edition: Edition = POSIX_2024) -> Page:
     for position, head in enumerate(converted.headings):
         start, end = converted.span(position)
         anchor = head.anchor or f"_{position + 1}"
-        sections.append(Section(anchor, head.text, tuple(converted.blocks[start + 1 : end]), head.level))
+        source = head.anchor if head.anchor in written else ""
+        sections.append(Section(anchor, head.text, tuple(converted.blocks[start + 1 : end]), head.level, source))
     title = converted.title or page
     document = Document(f"{edition.id}§{page}", title, POSIX.unit, tuple(sections))
     return Page(page, document, converted)

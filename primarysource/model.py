@@ -27,7 +27,8 @@ class Section:
 
     `anchor` is the section's address inside the source document when that differs from `id`: the HTML `id` of a
     heading whose `id` here is its number (`7.1` against `sctn-registering-a-new-credential`). It is empty for a
-    corpus whose sections have no anchor of their own, and for one whose `id` already is the anchor.
+    corpus whose sections have no anchor of their own. One whose `id` already is the anchor may leave it empty or
+    repeat it; posix repeats it, which tells an anchor the page writes from an id made up from a position.
     """
 
     id: str

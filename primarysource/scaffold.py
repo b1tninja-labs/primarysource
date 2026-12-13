@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from primarysource.errors import LibError
+from primarysource.refs import case_variants, loose_spelling
 
 
 def tool_error(exc: LibError) -> Exception:
@@ -33,6 +34,7 @@ def tool_error(exc: LibError) -> Exception:
     from mcp.server.mcpserver.exceptions import ToolError
 
     error: Exception = ToolError("\n" + exc.as_text())
+    error.lib_error = exc  # type: ignore[attr-defined]  # for a caller outside MCP, such as `cli.run_tool`
     return error
 
 
@@ -57,9 +59,68 @@ def _unexpected_tool_error(exc: Exception) -> Exception:
     return exc if isinstance(exc, ToolError) else tool_error(unexpected(exc))
 
 
+def _ref_parameter(fn: Callable[..., Any]) -> str:
+    """The name of `fn`'s ref argument if it is a read or cite tool (`read`, `c2sp_cite`), else ""."""
+    name = getattr(fn, "__name__", "")
+    if name.rsplit("_", 1)[-1] not in ("read", "cite"):
+        return ""
+    first = next(iter(inspect.signature(fn).parameters), "")
+    return first if first in ("ref", "doc") else ""
+
+
+def accept_loose[F: Callable[..., Any]](fn: F) -> F:
+    """Let a read or cite tool take the spellings a person types (`refs.loose_spelling`, a document id in the wrong
+    case). The collection's own parser and lookup decide: `fn` gets the text as written first, and only when it
+    refuses that with a `LibError` is it asked again with a rewritten one. So a string that already means something
+    keeps that meaning, and the result, with its refs, is the collection's own. A string no rewrite makes
+    acceptable raises the first refusal, hint included; one that two case variants answer differently is refused
+    as ambiguous. Other tools, and async ones, are returned as they are."""
+    parameter = _ref_parameter(fn)
+    if not parameter or inspect.iscoroutinefunction(fn):
+        return fn
+
+    @functools.wraps(fn)
+    def loose_call(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return fn(*args, **kwargs)
+        except LibError as exc:
+            refused = exc
+        text = args[0] if args else kwargs.get(parameter)
+        if not isinstance(text, str):
+            raise refused
+
+        def attempt(candidate: str) -> Any:
+            if args:
+                return fn(candidate, *args[1:], **kwargs)
+            return fn(**{**kwargs, parameter: candidate})
+
+        loose = loose_spelling(text)
+        if loose != text:
+            try:
+                return attempt(loose)
+            except LibError:
+                pass
+        answers: list[Any] = []
+        for candidate in dict.fromkeys(case_variants(loose)):
+            if candidate in (text, loose):
+                continue
+            try:
+                answers.append(attempt(candidate))
+            except LibError:
+                continue
+        if not answers:
+            raise refused
+        if any(answer != answers[0] for answer in answers[1:]):
+            raise LibError(f"{text!r} is ambiguous", "write the document id in its exact case")
+        return answers[0]
+
+    return cast(F, loose_call)
+
+
 def guard[F: Callable[..., Any]](fn: F) -> F:
     """Wrap a tool so a `LibError` becomes `tool_error(exc)`. Sync and async tools both keep their signature,
-    which the SDK reads to build the input schema."""
+    which the SDK reads to build the input schema.
+    A read or cite tool also takes loose ref spellings (`accept_loose`)."""
     if getattr(fn, "__primarysource_guarded__", False):
         return fn
     if inspect.iscoroutinefunction(fn):
@@ -76,6 +137,7 @@ def guard[F: Callable[..., Any]](fn: F) -> F:
 
         wrapped: Any = guarded_async
     else:
+        fn = accept_loose(fn)
 
         @functools.wraps(fn)
         def guarded(*args: Any, **kwargs: Any) -> Any:
