@@ -548,7 +548,8 @@ def test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_fam
     assert any(line.startswith("fido:ctap-2.2§2.2#unfrobnicateWidget  unfrobnicateWidget (0x02): ") for line in hits)
     only = library.search("quokka", doc="ctap-2.1", home=home).splitlines()
     assert only and all(line.startswith("fido:ctap-2.1§") for line in only if line.startswith("fido:"))
-    assert library.search("quokka", doc="fido:ctap", home=home).count("fido:ctap-") == 3
+    family = library.search("quokka", doc="fido:ctap", home=home)
+    assert family.count("fido:ctap-") == 1 and "(also in ctap-2.3.1, ctap-2.1)" in family  # one passage, one line
     first = library.search("frobnicateWidget", doc="ctap-2.2", home=home).splitlines()[0]
     assert first.startswith("fido:ctap-2.2§2.1#frobnicateWidget  ")  # the section the query names comes first
     assert library.search("nonexistentword", home=home).strip() == "no matches"
@@ -556,12 +557,10 @@ def test_search_finds_sections_with_refs_and_can_be_limited_to_a_document_or_fam
 
 
 def test_a_superseded_version_ranks_after_the_current_one_for_the_same_text(home: Path) -> None:
-    docs = [
-        line.split("§")[0].removeprefix("fido:")
-        for line in library.search("frobnicateWidget", home=home).splitlines()
-        if line.startswith("fido:")
-    ]
-    assert docs.index("ctap-2.2") < docs.index("ctap-2.1")  # 2.1 is superseded by 2.2, the same text
+    lines = library.search("frobnicateWidget", home=home).splitlines()
+    shared = next(line for line in lines if line.startswith("fido:") and "ctap-2.1" in line)
+    assert shared.startswith("fido:ctap-2.2§")  # 2.1 is superseded by 2.2, the same text: 2.2 carries the line
+    assert "ctap-2.1" in shared.split("(also in ")[1]
 
 
 def test_an_index_section_never_outranks_the_section_that_defines_the_term(home: Path) -> None:
@@ -580,21 +579,14 @@ def _named_factor(title: str, query: str) -> float:
 
 def test_search_can_leave_out_superseded_documents_and_names_a_status_that_is_not_current(home: Path) -> None:
     everything = library.search("quokka", home=home)
-    assert everything.count("fido:ctap-") == 3
-    assert "fido:ctap-2.1§2.2#unfrobnicateWidget" in everything
-    assert any(
-        line.startswith("fido:ctap-2.1§2.2#") and line.endswith("  [proposed-standard, superseded by ctap-2.2]")
-        for line in everything.splitlines()
-    )
-    assert any(
-        line.startswith("fido:ctap-2.3.1§2.2#") and line.endswith("  [working-draft, ahead of ctap-2.2]")
-        for line in everything.splitlines()
-    )
-    assert not any(
-        line.startswith("fido:ctap-2.2§") and line.endswith("]") for line in everything.splitlines()
-    )  # the current Proposed Standard carries no label
+    assert everything.startswith("fido:ctap-2.2§2.2#")  # the current Proposed Standard carries the line, unlabelled
+    assert everything.splitlines()[0].endswith("  (also in ctap-2.3.1, ctap-2.1)")
+    older = library.search("quokka", doc="ctap-2.1", home=home).splitlines()[0]
+    assert older.endswith("  [proposed-standard, superseded by ctap-2.2]")
+    draft = library.search("quokka", doc="ctap-2.3.1", home=home).splitlines()[0]
+    assert draft.endswith("  [working-draft, ahead of ctap-2.2]")
     current = library.search("quokka", current=True, home=home)
-    assert "fido:ctap-2.1" not in current and "fido:ctap-2.2§2.2" in current and "fido:ctap-2.3.1§2.2" in current
+    assert "ctap-2.1" not in current and "fido:ctap-2.2§2.2" in current and "(also in ctap-2.3.1)" in current
     assert library.search("quokka", doc="ctap-2.1", current=True, home=home).strip() == "no matches"
 
 
@@ -866,7 +858,7 @@ def test_check_reports_without_downloading_or_overwriting_and_update_writes_only
 
 def test_a_search_line_does_not_open_with_the_sections_own_heading(home: Path) -> None:
     line = next(x for x in library.search("quokka", home=home).splitlines() if x.startswith("fido:ctap-2.2§2.2"))
-    assert line.endswith(": This command undoes the quokka operation.") and "###" not in line
+    assert ": This command undoes the quokka operation." in line and "###" not in line
     # a snippet that is only the heading is left whole rather than emptied
     topic = store.Topic("9", "Name", 1, "", ("# 9 Name", "text"))
     assert library._snippet("# 9 Name", topic) == "# 9 Name"
@@ -970,6 +962,8 @@ W3C_BIBLIO_PAGE = (
 def test_a_reference_to_a_w3c_report_names_the_w3c_ref_and_others_stay_plain() -> None:
     blocks = [b for t in store.convert(W3C_BIBLIO_PAGE).topics for b in t.blocks]
     assert any(b.startswith("See [Widget] (w3c:widget-2), [Draft] and [Other].") for b in blocks)
+    png = W3C_BIBLIO_PAGE.replace("/TR/Widget-2/", "/TR/PNG/")
+    assert store._w3c_targets(png)["widget"] == "w3c:png-3"  # a TR address with no level names the newest one
 
 
 def test_an_entry_without_a_url_does_not_borrow_the_next_entrys() -> None:
@@ -1016,3 +1010,16 @@ def test_a_short_pdfs_reference_entry_is_one_block_not_one_per_author_initial(tm
         "[FROB] F. Roe. Another Title. May 2001.",
     )
     assert topics["1"].blocks[1:] == ("See [QUUX] for the details.", "Names are code.")  # prose is still sentences
+
+
+def test_a_search_line_shows_a_links_text_and_not_its_address() -> None:
+    cut = "see [Widget ID](https://example.test/a_(b)#id), [local](#anchor) and [cut](https://example.test/lo …"
+    assert library._snippet(cut, None) == "see Widget ID, local and cut …"
+
+
+def test_compare_pairs_tables_by_header_when_the_block_counts_differ() -> None:
+    old = "| Key | Meaning |\n| --- | --- |\n| 1 | quokka |\n| 2 | zebra |"
+    new = "| Key | Meaning |\n| --- | --- |\n| 1 | quokka |\n| 2 | okapi |"
+    lines = library._unified(("# T", "intro", old), ("# T", "new intro", new, "one more"), "a", "b")
+    assert "  table rows: 0 added, 0 removed, 1 changed" in lines and "- | 1 | quokka |" not in lines
+    assert "- intro" in lines and "+ new intro" in lines and "+ one more" in lines
