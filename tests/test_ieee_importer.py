@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from ieee_posixfixture import FROB, archive
 
+from primarysource import cli
 from primarysource.errors import LibError
 from primarysource.ieee import ieee802, importer
 from primarysource.ieee.catalogue import EDITIONS, POSIX_2024, edition802
@@ -195,3 +196,32 @@ def test_the_command_line_reports_a_refusal(tmp_path: Path, capsys: pytest.Captu
     assert importer.main(["posix", str(tmp_path / "missing.tgz")]) == 1
     assert "no file at" in capsys.readouterr().err
     assert importer.main([]) == 2
+
+
+def test_letter_case_does_not_make_a_second_edition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+    assert import_pdf(_pdf(tmp_path), "802.1q-2022", home=tmp_path).edition == "802.1Q-2022"
+    assert import_pdf(_pdf(tmp_path), "802.3BZ-2016", home=tmp_path).edition == "802.3BZ-2016"
+    assert import_pdf(_pdf(tmp_path), "802.3bz-2016", home=tmp_path).edition == "802.3BZ-2016"
+    assert ieee802.installed_designations(tmp_path) == ["802.1Q-2022", "802.3BZ-2016"]
+    assert "802.1Q-2022§5" in ieee802.outline("802.1q-2022", home=tmp_path)
+
+
+def test_a_stray_directory_is_ignored_and_an_overlong_designation_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+    stray = tmp_path / "ieee802" / "802.1Q-2022 - Copy"
+    stray.mkdir(parents=True)
+    (stray / "install.json").write_text("{}", encoding="utf-8")
+    assert "(none)" in ieee802.docs(home=tmp_path).split("catalogued, not imported")[0]
+    with pytest.raises(LibError, match="not an 802 designation"):
+        import_pdf(_pdf(tmp_path), "802.3" + "a" * 300 + "-2022", home=tmp_path)
+
+
+def test_the_docs_command_and_the_successor_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
+    assert cli.main(["ieee802", "docs"]) == 0
+    assert "802.1AB-2026  https://standards.ieee.org/ieee/802.1AB/11787" in capsys.readouterr().out

@@ -181,6 +181,15 @@ IEEE802_LISTING = json.loads(_RAW)["ieee802_family"]["listing_url"]
 _DESIGNATION = re.compile(r"802(?:\.[0-9]+[A-Za-z]*)*-[0-9]{4}")
 
 
+DESIGNATION_LIMIT = 32
+"""Longer than any real designation; past it a name would not fit a file system."""
+
+
+def is_designation802(text: str) -> bool:
+    """True for a well-formed 802 designation: `802.1Q-2022`, `802.15.4-2020`."""
+    return len(text) <= DESIGNATION_LIMIT and _DESIGNATION.fullmatch(text) is not None
+
+
 def edition802(designation: str) -> Edition:
     """The catalogued 802 edition, or for any other well-formed designation (`802.3bz-2016`, `802.15.4-2020`) an
     uncatalogued one: the whole 802 family is importable, the catalogue only adds what was read from IEEE's pages.
@@ -188,7 +197,7 @@ def edition802(designation: str) -> Edition:
     found = EDITIONS.get(designation)
     if found is not None and found.collection == "ieee802":
         return found
-    if not _DESIGNATION.fullmatch(designation):
+    if not is_designation802(designation):
         known = ", ".join(sorted(e.id for e in EDITIONS.values() if e.collection == "ieee802"))
         raise LibError(
             f"{designation!r} is not an 802 designation",

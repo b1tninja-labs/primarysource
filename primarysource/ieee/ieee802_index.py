@@ -22,7 +22,7 @@ from primarysource import index
 from primarysource.errors import LibError
 from primarysource.ieee import IEEE802
 from primarysource.ieee.ieee802 import installed, installed_designations, load, record_digest, ref_text
-from primarysource.ieee.importer import collection_home
+from primarysource.ieee.importer import canonical_802, collection_home
 from primarysource.model import Document, Section
 from primarysource.render import next_start, render
 
@@ -134,6 +134,7 @@ def search(
         raise LibError("limit must be at least 1", "")
     if start < 0:
         raise LibError(f"start is a 0-based offset, not {start}", "pass the start= value of the last next: line")
+    standard = canonical_802(standard, home) if standard is not None else None
     if standard is not None and standard not in installed_designations(home):
         raise LibError(
             f"{standard!r} is not an imported 802 standard",

@@ -29,7 +29,7 @@ from primarysource.cite import STYLES, Citation, render_citation
 from primarysource.errors import LibError
 from primarysource.ieee import IEEE802
 from primarysource.ieee.catalogue import EDITIONS, IEEE802_GROUPS, IEEE802_LISTING, Edition, edition802
-from primarysource.ieee.importer import INSTALL_RECORD, TERMS, collection_home, normalise_designation
+from primarysource.ieee.importer import INSTALL_RECORD, TERMS, canonical_802, collection_home, installed_802
 from primarysource.model import Section, span_hash
 from primarysource.readers.bookmarks import cut
 from primarysource.refs import Ref
@@ -59,7 +59,7 @@ class Standard:
 
 def installed(designation: str, home: Path | None = None) -> Path:
     """The directory of an imported 802 standard, or a LibError that says how to import it."""
-    pinned = edition802(normalise_designation(designation))
+    pinned = edition802(canonical_802(designation, home))
     root = collection_home("ieee802", home) / pinned.id
     if not (root / INSTALL_RECORD).is_file():
         raise LibError(
@@ -91,10 +91,7 @@ def installed(designation: str, home: Path | None = None) -> Path:
 
 def installed_designations(home: Path | None = None) -> list[str]:
     """The designations that have been imported, sorted."""
-    base = collection_home("ieee802", home)
-    if not base.is_dir():
-        return []
-    return sorted(p.name for p in base.iterdir() if (p / INSTALL_RECORD).is_file())
+    return installed_802(home)
 
 
 def record_digest(root: Path) -> str:

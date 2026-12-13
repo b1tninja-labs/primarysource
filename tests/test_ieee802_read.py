@@ -287,7 +287,11 @@ def test_the_server_offers_read_outline_search_and_cite(home: Path, monkeypatch:
     found = asyncio.run(server.call_tool("ieee802_search", {"query": "flanges"}))
     assert "802.1Q-2022§A¶1" in str(found)
     listed = str(asyncio.run(server.call_tool("ieee802_docs", {})))
-    assert "802.1Q-2022" in listed and "802.3  Ethernet Working Group" in listed and "802.16" in listed
+    assert (
+        "802.1Q-2022  IEEE" in listed.split("catalogued, not imported")[0]
+        and "802.3  Ethernet Working Group" in listed
+        and "802.16" in listed
+    )
     cited = asyncio.run(server.call_tool("ieee802_cite", {"ref": f"{DESIGNATION}§A", "style": "short"}))
     assert "IEEE Std 802.1Q-2022 §A" in str(cited)
     with pytest.raises(ToolError, match="hint: did you mean"):

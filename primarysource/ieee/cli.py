@@ -12,6 +12,7 @@ primarysource ieee802 import <file.pdf> <designation>
 primarysource ieee802 outline <designation>
 primarysource ieee802 read <ref> [--max-tokens N]
 primarysource ieee802 cite <ref> [--style S]
+primarysource ieee802 docs
 primarysource ieee802 index
 primarysource ieee802 search <query> [--standard D] [--limit N] [--start N]
 """
