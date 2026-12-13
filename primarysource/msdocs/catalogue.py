@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from primarysource.msdocs import wmi_pages
+from primarysource.msdocs import platform_pages, wmi_pages
 
 LEARN = "learn"
 DOCX = "docx"
@@ -201,6 +201,44 @@ def _mi_api() -> tuple[Entry, ...]:
     )
 
 
+_KINDS = {"nf": "function", "ns": "structure"}
+
+
+def _platform() -> tuple[Entry, ...]:
+    """The certificate store, CNG, Schannel and trust pages of `platform_pages`. A reference page's id is its
+    Learn address tail without the repeated header: `nf-ncrypt-ncryptsignhash`."""
+    api = [
+        _learn(
+            f"{kind}-{header}-{name.lower()}",
+            f"{name} {_KINDS[kind]} ({header}.h)",
+            f"windows/win32/api/{header}/{kind}-{header}-{name.lower()}",
+            family,
+        )
+        for family, header, kind, names in platform_pages.API
+        for name in names
+    ]
+    pages = [
+        _learn(doc, title, path, family)
+        for family, rows in (
+            ("schannel", platform_pages.SCHANNEL_PAGES),
+            ("cng", platform_pages.CNG_PAGES),
+            ("trust", platform_pages.TRUST_PAGES),
+        )
+        for doc, title, path in rows
+    ]
+    on_demand = Entry(
+        "automatic-root-certificates-update",
+        "Automatic Root Certificates Update Configuration",
+        LEARN_BASE + "previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc733922(v=ws.10)",
+        LEARN,
+        "trust",
+        "historical",
+        "Windows Server 2008 R2: the page that says a root missing from the local list is looked for on Windows "
+        "Update when a certificate that needs it is presented. No current page found says it in those terms.",
+    )
+    return (*api, *pages, on_demand)
+
+
 _MI_GUIDE = "previous-versions/windows/desktop/wmi_v2/"
 _MI_GUIDE_PAGES = (
     ("mi-guide", "Windows Management Infrastructure (MI)", "windows-management-infrastructure"),
@@ -301,6 +339,7 @@ _HYPERV_V2_PAGES = (
 ENTRIES = (
     *ENTRIES,
     *_mi_api(),
+    *_platform(),
     *(_learn(doc, title, _MI_GUIDE + tail, "mi-guide") for doc, title, tail in _MI_GUIDE_PAGES),
     *(_learn(doc, title, _HYPERV_V2 + tail, "hyperv-wmi") for doc, title, tail in _HYPERV_V2_PAGES),
 )

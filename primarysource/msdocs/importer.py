@@ -140,6 +140,7 @@ def reparse(home: Path) -> list[Outcome]:
             continue
         store.write_topics(home, doc, found.topics)
         have["sections"] = len(found.topics)
+        have["title"], have["status"], have["note"] = entry.title, entry.status, entry.note
         out.append(Outcome(doc, "imported", len(found.topics)))
     store.write_record(home, record)
     store.rebuild_index(home)

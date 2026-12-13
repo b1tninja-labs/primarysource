@@ -110,3 +110,35 @@ on top of the PE and Arm documents: `mi-api` (the `mi.h` reference, 231 pages), 
 and Hyper-V lists in `catalogue.py`; `tests/test_msdocs.py` pins the core pages, the exact Hyper-V list and counts
 that may only grow.
 
+
+## 7. Certificate stores, CNG, Schannel and trust pages (added 2026-12-12)
+
+Asked for by tlskit's platform backends. Four families: `certstore` (the `wincrypt.h` store and chain functions and
+structures), `cng` (the `bcrypt.h` and `ncrypt.h` functions and the key storage and identifier pages), `schannel`
+(the SSPI functions, the Schannel structures and how-to pages) and `trust` (the AD CS certificate trust pages, the
+system store locations, the Trusted Root Program requirements and release notes). The reference pages' ids are the
+address tails (`msdocs:nf-ncrypt-ncryptsignhash`, `msdocs:ns-schannel-sch_credentials`,
+`msdocs:initializesecuritycontext--schannel`). The lists are `primarysource/msdocs/platform_pages.py`.
+
+```
+primarysource msdocs fetch --family certstore --family cng --family schannel --family trust
+```
+
+What they say about the Windows ROOT store (quote the ref, not this summary):
+
+- **Not every trusted root need be in it.** `automatic-root-certificates-update` (historical, Windows Server 2008 R2)
+  says that when a certificate's issuer is not in the local list, Windows looks on Windows Update and adds the root if
+  Microsoft lists it. `certificate-trust` (current) describes the trusted and untrusted CTLs and their daily update,
+  and `nf-wincrypt-certgetcertificatechain` has a flag, `CERT_CHAIN_DISABLE_AUTH_ROOT_AUTO_UPDATE`, that turns the
+  automatic root update off for one chain. So enumerating the store is a snapshot, which is an inference from these pages; none
+  says so in those words.
+- **Untrusted certificates are kept apart.** The disallowed list is its own CTL (`certificate-trust`,
+  `configure-trusted-roots-disallowed-certificates`), and chain building reports
+  `CERT_TRUST_IS_EXPLICIT_DISTRUST` (`ns-wincrypt-cert_trust_status`). `nf-wincrypt-certenumcertificatesinstore` says
+  nothing about excluding them: a caller that takes anchors out of the store must do it, or ask Windows to verify the
+  chain (`CertGetCertificateChain`, `CertVerifyCertificateChainPolicy`).
+- `nf-wincrypt-certopensystemstorew` says the function reaches current user certificates only, and
+  `local-machine-and-current-user-certificate-stores` says current user stores, except Personal, inherit the local
+  machine's. Read both before choosing `CertOpenSystemStoreW` or `CertOpenStore` with a system store location.
+- OpenSSL's `truststore:OSSL_STORE-winstore` (its provider for the ROOT store) says certificates cannot all be
+  enumerated through it (only searched by name) and that the store's added constraining properties are not honoured.
