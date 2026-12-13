@@ -13,6 +13,7 @@ from primarysource import index as core_index
 from primarysource.errors import LibError
 from primarysource.iana import index as iana_index
 from primarysource.iana import reader
+from primarysource.iana.model import Registry, RegistryFile
 
 
 @pytest.fixture(autouse=True)
@@ -102,3 +103,25 @@ def test_the_index_command_builds_and_an_empty_home_names_the_import_command(
     install(tmp_path)
     assert cli.main(["iana", "index"]) == 0
     assert "7 records indexed" in capsys.readouterr().out
+
+
+def test_a_records_anchor_is_its_registrys_fragment_on_ianas_page(tmp_path: Path) -> None:
+    install(tmp_path)
+    iana_index.build()
+    conn = core_index.open_read(iana_index.path(), rebuild_command="x")
+    try:
+        rows = conn.execute("SELECT section_id, anchor FROM sections WHERE doc_id = ? ORDER BY ord", (NAME,))
+        found = dict(rows.fetchall())
+    finally:
+        conn.close()
+    assert found[f"{NAME}-1¶1"] == found[f"{NAME}-1¶2"] == f"{NAME}-1"
+    assert found[f"{NAME}-sub¶1"] == f"{NAME}-sub"
+    assert all(anchor == section.partition("¶")[0] for section, anchor in found.items())
+
+
+def test_the_top_registry_a_hidden_one_and_a_curated_file_have_no_anchor() -> None:
+    top, shown, hidden = Registry("widgets", "Top"), Registry("widgets-1", "One"), Registry("w-2", "Two", hidden=True)
+    theirs = RegistryFile("widgets", "Invented", "", (top, shown, hidden))
+    ours = RegistryFile("widgets", "Invented", "", (top, shown), curated="rfc9901")
+    assert [iana_index._anchor(theirs, r) for r in theirs.registries] == ["", "widgets-1", ""]
+    assert [iana_index._anchor(ours, r) for r in ours.registries] == ["", ""]

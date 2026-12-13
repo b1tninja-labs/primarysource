@@ -60,10 +60,13 @@ def _documents(edition: Edition, home: Path | None) -> Iterator[Document]:
         first = heads[0].block if heads else len(converted.blocks)
         if first:
             sections.append(Section("", title, ("\n\n".join(_plain(b) for b in converted.blocks[:first]),), 0))
+        # `parse_page` built one section per heading, after the preamble, and knows which anchors the page writes.
+        anchors = [s.anchor for s in loaded.document.sections[1 if first else 0 :]]
         for position, head in enumerate(heads):
             end = heads[position + 1].block if position + 1 < len(heads) else len(converted.blocks)
             owned = "\n\n".join(_plain(b) for b in converted.blocks[head.block + 1 : end])
-            sections.append(Section(head.anchor or f"_{position + 1}", head.text, (owned,), head.level))
+            ident = head.anchor or f"_{position + 1}"
+            sections.append(Section(ident, head.text, (owned,), head.level, anchors[position]))
         yield Document(page, f"{volume} {title}".strip(), Unit.BLOCK, tuple(sections))
 
 
