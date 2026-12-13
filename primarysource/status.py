@@ -116,6 +116,8 @@ INDEXED: dict[str, Probe] = {
     "sysvabi": _pkgdocs("sysvabi"),
     "plan9": _pkgdocs("plan9"),
     "dotnet": _pkgdocs("dotnet"),
+    "tianocore": _pkgdocs("tianocore"),
+    "uefi": Probe("primarysource uefi index"),
     "iso": Probe("primarysource iso index"),
     "iec": Probe(
         "",
