@@ -318,3 +318,12 @@ def test_the_fixture_text_survives_a_round_trip_through_the_store(tmp_path: Path
         "copyright-notice",
     ]
     assert json.loads((tmp_path / NAME / "03" / "sections.json").read_text(encoding="utf-8"))["parser"]  # rebuilt
+
+
+def test_a_stored_revision_is_still_held_to_an_asked_for_digest(tmp_path: Path) -> None:
+    store = Store(tmp_path)
+    importer.import_draft(NAME, "03", fetcher=make(DraftSpec())[1], store=store, now=NOW)
+    with pytest.raises(LibError):
+        importer.import_draft(
+            NAME, "03", fetcher=make(DraftSpec())[1], store=store, expected_sha256="0" * 64, now=NOW
+        )

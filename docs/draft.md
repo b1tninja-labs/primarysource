@@ -13,7 +13,7 @@ library and the `rfc` collection's text segmenter, which ships in the same packa
     primarysource draft import <name>[-rev] ... | --tracked   fetch drafts (one request a second)
     primarysource draft refresh [<name> ... | --tracked]       fetch only the datatracker's current status
     primarysource draft list | info <name> | outline <name>[-rev]
-    primarysource draft read <ref> [--start N] [--max-tokens N]
+    primarysource draft read <ref> [--max-tokens N]
     primarysource draft search <words> [--name N] [--limit N]
     primarysource draft cite <ref>
 
@@ -31,8 +31,9 @@ else; draft is not implied by rfc. Add `--collection draft` to that entry, or gi
     primarysource mcp --collection draft          (env: PRIMARYSOURCE_HOME=<the volume that holds draft/>)
 
 or, where `--collection auto` exists (`primarysource/autoserve.py`), use `--collection auto`: it serves every
-collection whose home folder holds data, so `draft` is served once `$PRIMARYSOURCE_HOME/draft/` has a draft, and the
-`primarysource_collections` tool says why any other is not. Either way, restart the client (stdio servers are started once per session). With several collections in one process
+collection whose home folder holds any data, so `draft` is served once `$PRIMARYSOURCE_HOME/draft/` is not empty (a
+status from `draft refresh` counts), and the `primarysource_collections` tool says why any other is not. Either way,
+restart the client (stdio servers are started once per session). With several collections in one process
 the tools are named `draft_read`, `draft_search`, `draft_outline`, `draft_info`, `draft_cite`, `draft_list`.
 Drafts are imported by a person (`primarysource draft import --tracked`); the server never fetches.
 

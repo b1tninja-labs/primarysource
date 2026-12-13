@@ -126,7 +126,8 @@ def test_txt_only_document_is_segmented_from_its_toc(library):
 def test_series_alias_reads_its_rfc(library):
     conn, paths = library
     out = views.read(conn, "BCP14", mirror_root=paths.mirror)
-    assert out.startswith("RFC 2119 (via BCP14)")
+    # BCP 14 is two RFCs: the one not read is named.
+    assert out.startswith("RFC 2119 (via BCP14; BCP14 also includes RFC 8174)")
 
 
 def test_offline_fetch_is_refused_with_a_reason(library):

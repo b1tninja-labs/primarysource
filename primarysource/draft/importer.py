@@ -111,9 +111,14 @@ def import_draft(
         raise LibError(f"{name} has no revision {rev} (the datatracker lists: {', '.join(known)})", "")
     if store.has(name, rev):
         meta = store.meta(name, rev)
+        pin = catalogue.pin_for(name, rev)
+        # "already stored" must not pass for "matches": hold what is on disk to the same digests as a download.
+        _check(meta.txt_sha256, pin.txt if pin else None, expected_sha256, f"stored {name}-{rev}.txt")
+        if meta.xml_sha256:
+            _check(meta.xml_sha256, pin.xml if pin else None, None, f"stored {name}-{rev}.xml")
         return Report(
             name, rev, store.path(name, rev), False, meta.txt_bytes, meta.txt_sha256, meta.xml_state, meta.xml_sha256,
-            catalogue.pin_for(name, rev) is not None, status, fetcher.requests - started,
+            pin is not None, status, fetcher.requests - started,
         )  # fmt: skip
     pin = catalogue.pin_for(name, rev)
     txt_url = datatracker.archive_url(name, rev, "txt")
