@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 from html import unescape as html_unescape
+from urllib.parse import urljoin, urlsplit
 
 from primarysource.readers import html
 
@@ -29,12 +30,30 @@ MAX_BLOCK_CHARS = 16_000
 """A block is the paging unit and is never cut by the pager, so a 110,000 character schema or a 70,000 character table
 would come back whole whatever `max_tokens` said. A fenced block or a table longer than this is cut at line
 boundaries into consecutive blocks, each a fence of its own or a table with the header repeated."""
-PROFILE = html.Profile(inner_anchor=True, chrome_classes=frozenset({"mdn-anno"}))
+PROFILE = html.Profile(inner_anchor=True, chrome_classes=frozenset({"mdn-anno"}), cell_breaks=True)
 """W3C's older pages write `<h2><a name="intro" id="intro"/>1 Introduction</h2>`: the anchor is the first thing in the
 heading and not an attribute of it. The WHATWG standards carry MDN's browser-support boxes (`mdn-anno`) in every
-section, which are page furniture."""
+section, which are page furniture. A table cell of several paragraphs or lines keeps them apart with `<br>`."""
+_PAGE_LINK = re.compile(r"""(<a\b[^>]*?\shref\s*=\s*(["']))(?!\#)(.*?)(\2)""", re.IGNORECASE | re.DOTALL)
+_CODE_SPAN = re.compile(r"`([^`]+)`")
 _REGION_TAG = re.compile(r"<(/?)(?:main|article)\b", re.IGNORECASE)
 _REGION_ATTR = re.compile(r"""\b(role\s*=\s*["']?)main\b|\b(id\s*=\s*["']?)main-content\b""", re.IGNORECASE)
+
+
+def absolute_links(page: str, base: str) -> str:
+    """`page` with each relative link resolved against `base`, the address it was read from, so that a link in the
+    text leads somewhere outside the live site. A link within the page (`#id`) stays as written."""
+
+    def resolve(match: re.Match[str]) -> str:
+        href = match[3].strip()
+        try:
+            if not href or urlsplit(href).scheme:
+                return str(match[0])
+            return f"{match[1]}{urljoin(base, href)}{match[4]}"
+        except ValueError:  # an example URL such as `tftp://[fe80::1]` is not a link to anything
+            return str(match[0])
+
+    return _PAGE_LINK.sub(resolve, page)
 
 
 def whole_page(page: str) -> str:
@@ -301,10 +320,11 @@ def _fallback(title: str, ordinal: int) -> str:
     return slug or f"s{ordinal}"
 
 
-def extract(page: str, max_chars: int | None = None) -> Extraction:
+def extract(page: str, max_chars: int | None = None, base: str = "") -> Extraction:
     """Read a TR page's HTML text into numbered, anchored sections. Raises nothing for odd markup; a page with no
-    heading at all gives no parts, which the importer refuses. `max_chars` raises the converter's text ceiling."""
-    page = whole_page(page)
+    heading at all gives no parts, which the importer refuses. `max_chars` raises the converter's text ceiling;
+    `base`, the address the page was read from, makes its relative links absolute."""
+    page = whole_page(absolute_links(page, base) if base else page)
     profile = PROFILE if max_chars is None else replace(PROFILE, max_chars=max_chars)
     document = html.convert(page, profile=profile)
     warnings: list[str] = []
@@ -327,6 +347,7 @@ def extract(page: str, max_chars: int | None = None) -> Extraction:
             for c in split_block(b)
         )
         number, title = split_number(head.text) if head.kind == "heading" else ("", head.text)
+        title = _CODE_SPAN.sub(lambda m: f"`{m[1].strip()}`", title)  # `<code> <a>x</a></code>` in a heading
         anchor = head.anchor
         if not anchor and head.kind == "heading":
             spare = inner.get(_squash(head.text))

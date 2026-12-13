@@ -252,6 +252,19 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
 - Not verified: the wording of documents beyond WebAuthn, CSS2 and the 60 that the audits above sampled (structure was
   sampled for all, text only for those); pages that hit the converter's 4,000,000 character ceiling (none was reported, which is not proof).
 
+**End-to-end test, 2026-12-13.** A separate reviewer used the command line and the MCP tools on the whole corpus. Fixed:
+`search --doc` and `--status` filtered the best 500 hits of the whole corpus, so a word a document holds hundreds of times
+could give "no matches" (the documents are now chosen before ranking, `index.search(doc_ids=)`); "newer level" named a
+lower one (`core-aam-1.2` pointed at `core-aam-1.1`; the series' current specification counts only when its level is
+higher); `docs --catalogue` showed W3C's coarse status and "imported" for a date not held; `--max-tokens 0` raised a
+traceback; a `--start` past the last hit printed an empty line; `list --status` took any word. The same round turned on the
+reader's `cell_breaks`, resolved relative links against the address read, trimmed code spans in heading titles, and gave
+a section more weight when its document and heading titles hold the query's words.
+Search is still the weak part. Of twelve developer questions, 7 had the expected section in the top five (5 before the
+title weighting): "color contrast minimum ratio" and "cache API match request" find nothing useful because every word
+must be in one section and the right one says it differently, and "Web IDL dictionary default value" moved from 7th to
+19th behind dictionaries of that name.
+
 ## 5. Not covered
 
 - **Terms and definitions** are not sections of their own. A `#id` that is not a heading but that something in the

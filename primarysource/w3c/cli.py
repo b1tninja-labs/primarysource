@@ -90,6 +90,7 @@ def _fetch(home: Path) -> int:
 
 def _list(home: Path, args: argparse.Namespace) -> int:
     rows = []
+    library._check_status(args.status)
     for entry in catalogue.read(home / store.CATALOGUE_FILE):
         line = f"{entry.shortname}  {entry.title}  [{entry.status}] {entry.latest}"
         if args.status and entry.status != args.status:

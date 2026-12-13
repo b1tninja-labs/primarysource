@@ -37,11 +37,12 @@ all does it ask for any term, and says so with `relaxed`.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
 import tempfile
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -503,6 +504,7 @@ def _match(
     fetch: int,
     doc_id: str | None = None,
     doc_prefix: str | None = None,
+    doc_ids: Collection[str] | None = None,
 ) -> list[Hit]:
     order = ranking.bm25()
     where = "sections_fts MATCH ?"
@@ -513,6 +515,9 @@ def _match(
     if doc_prefix is not None:
         where += " AND s.doc_id LIKE ? ESCAPE '!'"
         params.append(_like_prefix(doc_prefix))
+    if doc_ids is not None:
+        where += " AND s.doc_id IN (SELECT value FROM json_each(?))"
+        params.append(json.dumps(sorted(doc_ids)))
     params.append(fetch)
     anchor = "s.anchor" if _has_anchor(conn) else "''"
     rows = conn.execute(
@@ -534,11 +539,13 @@ def search(
     start: int = 0,
     doc_id: str | None = None,
     doc_prefix: str | None = None,
+    doc_ids: Collection[str] | None = None,
 ) -> SearchResult:
     """The best sections for `query`, best first, `limit` from `start`.
 
     `doc_id` restricts the search to one document and `doc_prefix` to documents whose id starts with it (both
-    together must hold). The strict-then-relaxed decision is taken within the restriction, not across the index.
+    together must hold), and `doc_ids` to the documents it names. The strict-then-relaxed decision is taken within the
+    restriction, not across the index.
 
     Every term is required first. If no section holds them all and there is more than one term, any term will do
     and the result says `relaxed`. `ranking.adjust`, when given, rescales each candidate and the candidates are
@@ -547,12 +554,12 @@ def search(
     ranking = ranking or Ranking()
     fetch = start + limit + ranking.candidates
     strict = fts_query(query)
-    hits = _match(conn, strict, ranking, fetch, doc_id, doc_prefix)
+    hits = _match(conn, strict, ranking, fetch, doc_id, doc_prefix, doc_ids)
     relaxed = False
     if not hits:
         loose = fts_query(query, any_term=True)
         if loose != strict:
-            hits = _match(conn, loose, ranking, fetch, doc_id, doc_prefix)
+            hits = _match(conn, loose, ranking, fetch, doc_id, doc_prefix, doc_ids)
             relaxed = bool(hits)
     if ranking.adjust is not None:
         adjust = ranking.adjust

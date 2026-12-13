@@ -34,6 +34,10 @@ BIBLIOGRAPHY_FACTOR = 0.4
 BIBLIOGRAPHY_IDS = ("biblio-", "bib-")
 """A bibliography entry (Bikeshed `biblio-`, ReSpec `bib-`) names a document in a few words, so it would otherwise
 outrank the document it merely cites."""
+TITLE_WORDS = 0.5
+"""Up to this much more for a section whose document and heading titles hold the query's words: BM25 over every body
+listed an XPath use-case note first for "container queries", with the specification of that name 180th."""
+_WORDS = re.compile(r"[a-z0-9]+")
 SUPERSEDED_LEVEL = 0.9
 """Factor for a document whose series has a higher level that is also a Recommendation or Note and is imported: of two
 equal texts, the newer level is listed first. A draft level does not count, so `webauthn-3` is not demoted by
@@ -62,25 +66,26 @@ def _catalogue(home: Path) -> dict[str, cat.Entry]:
         return {}
 
 
-def _level(text: str) -> tuple[int, ...]:
-    digits = text.split(".")
-    return tuple(int(d) for d in digits) if all(d.isdigit() for d in digits) else ()
-
-
 def _older_levels(entries: dict[str, cat.Entry], record: dict[str, Any]) -> set[str]:
     """The imported documents that have a higher stable level, in the same series, also imported."""
     newest: dict[str, tuple[int, ...]] = {}
     for name, entry in entries.items():
-        level = _level(entry.series_version)
+        level = cat.level(entry.series_version)
         if name in record and level and cat.kind(entry.status) == "stable" and level > newest.get(entry.series, ()):
             newest[entry.series] = level
     return {
         name
         for name, entry in entries.items()
         if name in record
-        and _level(entry.series_version)
-        and _level(entry.series_version) < newest.get(entry.series, ())
+        and cat.level(entry.series_version)
+        and cat.level(entry.series_version) < newest.get(entry.series, ())
     }
+
+
+def _title_share(hit: index.Hit, query: str) -> float:
+    """The share of the query's words that the hit's document title or heading holds."""
+    asked = set(_WORDS.findall(query.lower()))
+    return len(asked & set(_WORDS.findall(f"{hit.doc_title} {hit.title}".lower()))) / len(asked) if asked else 0.0
 
 
 def _check_status(status: str | None) -> None:
@@ -266,6 +271,8 @@ def read(ref_text: str, max_tokens: int = 2000, home: Path | None = None) -> str
     if not units:
         raise LibError(f"{ref_text}: that section has no text of its own", "read its subsections, see w3c_outline")
     first = cursor.first_unit(para, len(units), f"{UNIT}s", ref_text)
+    if max_tokens < 1:
+        raise LibError(f"max_tokens must be 1 or more, not {max_tokens}", "leave it out for 2000")
     chosen = budget.page(units, start=first, max_tokens=max_tokens)
     body = "\n\n".join(chosen.units)
     footer = {
@@ -319,27 +326,34 @@ def search(
         doc_title=RANKING.doc_title,
         title=RANKING.title,
         body=RANKING.body,
-        adjust=lambda hit, _query: (
+        adjust=lambda hit, asked: (
             WEIGHTS.get(cat.kind(state(hit.doc_id)), 1.0)
+            * (1.0 + TITLE_WORDS * _title_share(hit, asked))
             * (SUPERSEDED_LEVEL if hit.doc_id in older else 1.0)
             * (BIBLIOGRAPHY_FACTOR if hit.section_id.lower().startswith(BIBLIOGRAPHY_IDS) else 1.0)
         ),
     )
+    # The documents asked for are chosen before ranking: filtering the best hits of the whole corpus afterwards
+    # answered "no matches" for a word one document holds hundreds of times.
+    only = None
+    if wanted is not None or status:
+        names = record if wanted is None else (wanted,)
+        only = [name for name in names if not status or state(name) == status]
     try:
         conn = index.open_read(home / store.INDEX_FILE, rebuild_command=store.REBUILD)
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     try:
-        found = index.search(conn, query, ranking=ranking, limit=SEARCH_WINDOW)
+        found = index.search(conn, query, ranking=ranking, limit=SEARCH_WINDOW, doc_ids=only)
     finally:
         conn.close()
 
-    hits = [
-        h for h in found.hits if (wanted is None or h.doc_id == wanted) and (not status or state(h.doc_id) == status)
-    ]
+    hits = list(found.hits)
     if not hits:
         return render("no matches", {})
     shown, nxt = cursor.window(hits, start, limit)
+    if not shown:
+        return render(f"no more matches: {len(hits)} in all", {})
     lines = [
         f"w3c:{h.doc_id}§{encode(h.section_id)}  {h.title}"
         f"{f' #{h.anchor}' if h.anchor and h.anchor != h.section_id else ''} [{state(h.doc_id)}]: "
@@ -392,11 +406,18 @@ def docs(
         if not known:
             raise LibError("no catalogue is fetched", "", f"run: {cat.FETCH_COMMAND}")
         for shortname, entry in sorted(known.items()):
-            if status and entry.status != status:
+            # An imported document has the status read at import, which is finer than W3C's listing (`superseded`
+            # and `obsolete` are both `Retired` there; `dom` is read as a living standard).
+            imported = record.get(shortname)
+            held, shown_status = "not imported", entry.status
+            if imported:
+                date = store.newest(imported)
+                shown_status = str(imported["versions"][date].get("status", "")) or entry.status
+                held = "imported" if entry.latest in imported["versions"] else f"imported {_day(date)}"
+            if status and shown_status != status:
                 continue
-            held = "imported" if shortname in record else "not imported"
             newer = f"; newer level {entry.newer}" if entry.newer else ""
-            rows.append(f"w3c:{shortname}  {entry.title}  [{entry.status}] {_day(entry.latest)}  ({held}{newer})")
+            rows.append(f"w3c:{shortname}  {entry.title}  [{shown_status}] {_day(entry.latest)}  ({held}{newer})")
     else:
         if not record:
             return render(f"nothing imported; run: {store.SYNC} --only <shortname>", {})

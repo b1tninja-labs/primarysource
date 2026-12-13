@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -184,8 +184,24 @@ def parse_series(page: dict[str, Any]) -> dict[str, str]:
     return current
 
 
+def level(text: str) -> tuple[int, ...]:
+    """A series version (`1.2`) as numbers to compare, or () when there is none."""
+    digits = text.split(".")
+    return tuple(int(d) for d in digits) if all(d.isdigit() for d in digits) else ()
+
+
+def only_newer(entries: list[Entry]) -> list[Entry]:
+    """`current` cleared where it is not a higher level: a series' current specification is often an older one
+    (`core-aam-1.1` while `core-aam-1.2` is a draft), and calling that newer sends a reader backwards."""
+    levels = {e.shortname: level(e.series_version) for e in entries}
+    return [
+        replace(e, current="") if e.newer and e.current in levels and levels[e.current] <= levels[e.shortname] else e
+        for e in entries
+    ]
+
+
 def with_current(entries: list[Entry], current: dict[str, str]) -> list[Entry]:
-    return [Entry(**{**asdict(e), "current": current.get(e.series, "")}) for e in entries]
+    return only_newer([replace(e, current=current.get(e.series, "")) for e in entries])
 
 
 def whatwg_entries(listed: list[Entry], now: datetime | None = None) -> list[Entry]:
@@ -213,7 +229,7 @@ def read(path: Path) -> list[Entry]:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if raw["schema"] != SCHEMA:
             raise ValueError("schema")
-        return [Entry(**e) for e in raw["entries"]]
+        return only_newer([Entry(**e) for e in raw["entries"]])
     except (OSError, ValueError, KeyError, TypeError):
         raise LibError(f"no catalogue at {path}", "the catalogue is one fetch away", FETCH_COMMAND) from None
 
