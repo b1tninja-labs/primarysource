@@ -46,10 +46,62 @@ def label(doc_id: str) -> str:
     return f"{m.group(1)} {int(m.group(2))}" if m else doc_id
 
 
+_ERRATA_ORDER = ("Verified", "Reported", "Held for Document Update", "Rejected")
+_ERRATA_EFFECT = {
+    "Verified": "read them before implementing",
+    "Reported": "not decided",
+    "Held for Document Update": "not applied",
+    "Rejected": "not applied",
+}
+
+
+def _on_section(rows: list[sqlite3.Row], sec: str) -> tuple[str, list[sqlite3.Row]]:
+    want = _s.norm_sec(sec)
+    # A whole section number. "1" is not an erratum on "6.1.5".
+    token = re.compile(rf"(?<![\w.]){re.escape(want)}(?![\w.])") if want else None
+    return want, [r for r in rows if token and token.search((r["section"] or "").replace("\n", " "))]
+
+
+def _section_errata(doc_id: str, want: str, rows: list[sqlite3.Row]) -> str:
+    """What an agent must do with the errata on the section it is reading.
+
+    A verified erratum changes the text. A held or rejected one is a record
+    and is not applied. A reported one has not been decided."""
+    counts: dict[str, int] = {}
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+    parts: list[str] = []
+    seen = set(_ERRATA_ORDER)
+    for status in (*_ERRATA_ORDER, *(sorted(set(counts) - seen))):
+        n = counts.get(status)
+        if not n:
+            continue
+        effect = _ERRATA_EFFECT.get(status, "see the record")
+        label = status if status != "Held for Document Update" else "held"
+        parts.append(f"{n} {label.lower()} on this section, {effect}")
+    call = ""
+    if counts.get("Verified"):
+        # the exact call, so an agent that has not loaded the errata
+        # tool's schema copies the right argument name
+        call = f": errata(ref='{doc_id}§{want}', status='all')"
+    return "errata: " + "; ".join(parts) + call
+
+
+def relation_clause(relations: dict) -> str:
+    """Document-level updates, the same clause a section read prints. Empty when there are none."""
+    parts: list[str] = []
+    if relations.get("updates"):
+        parts.append("updates " + ", ".join(relations["updates"]))
+    if relations.get("updated_by"):
+        parts.append("updated by " + ", ".join(relations["updated_by"]))
+    return " | ".join(parts)
+
+
 def errata_note(conn: sqlite3.Connection, doc_id: str, sec: str = "") -> str:
     """Errata status for a doc or one section. Distinguishes 'none' from
     'nobody looked' — asserting zero verified errata when the service was
-    never queried would be a false assurance."""
+    never queried would be a false assurance. On a section, held and rejected
+    errata are named too: they are on file and they are not applied."""
     rows = conn.execute(
         "SELECT status, section FROM errata WHERE doc_id=?",
         (doc_id,)).fetchall()
@@ -59,19 +111,16 @@ def errata_note(conn: sqlite3.Connection, doc_id: str, sec: str = "") -> str:
         return (f"errata: none (as of {at[:10]})" if at
                 else f"errata: not cached (errata(ref='{doc_id}'))")
     verified = [r for r in rows if r["status"] == "Verified"]
+    if sec:
+        want, here = _on_section(rows, sec)
+        if here:
+            return _section_errata(doc_id, want, here)
+        if verified:
+            return (f"errata: {len(verified)} verified elsewhere, "
+                    f"none on this section")
+        return f"errata: 0 verified ({len(rows)} on file), none on this section"
     if not verified:
         return f"errata: 0 verified ({len(rows)} on file)"
-    if sec:
-        want = _s.norm_sec(sec)
-        hit = [r for r in verified
-               if want and want in (r["section"] or "").replace("\n", " ")]
-        if hit:
-            # the exact call, so an agent that has not loaded the errata
-            # tool's schema copies the right argument name
-            return (f"errata: {len(hit)} VERIFIED on this section — read "
-                    f"them before implementing: errata(ref='{doc_id}§{want}')")
-        return (f"errata: {len(verified)} verified elsewhere, "
-                f"none on this section")
     return f"errata: {len(verified)} verified"
 
 
@@ -166,6 +215,7 @@ def cite(conn: sqlite3.Connection, doc_id: str, section: str | None = None,
         status=status,
         current=bool(meta["is_current"]),
         successor=successor,
+        relations=relation_clause(meta["relations"]),
         url=url,
     )
 

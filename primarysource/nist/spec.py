@@ -7,7 +7,9 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from primarysource.nist.paths import corpus_dir
+from primarysource.pdfcorpus.models import Document
 from primarysource.pdfcorpus.spec import CorpusSpec
+from primarysource.standing import Edition, warning
 
 
 _REVISION = re.compile(r"^(\d+-\d+[a-z]?)\s*(?:r|rev\.?|revision)\s*(\d+)$")
@@ -36,6 +38,41 @@ def _read_defaults(root: Path) -> Mapping[str, str]:
     return read_defaults(root)
 
 
+_REVISION_TOKEN = re.compile(r"r\d+")
+
+
+def _revision_stem(doc_id: str) -> str:
+    """The publication id with its revision token removed: ``sp800-53r4`` and ``sp800-53r5-oscal`` are one stem."""
+    return _REVISION_TOKEN.sub("", doc_id).removesuffix("-oscal")
+
+
+def _revision(doc_id: str) -> str:
+    match = _REVISION_TOKEN.search(doc_id)
+    return match.group(0) if match else ""
+
+
+def publication_standing(document: Document, defaults: Mapping[str, str]) -> str:
+    """The current doc_id, when this document is another revision of that same publication.
+
+    An addendum or a part that merely shares a parsed number (``sp800-38a-add`` beside ``sp800-38a``) is a
+    different document. The same revision in another form (the OSCAL of ``r5``) is not an older text.
+    """
+    from primarysource.nist.ingest.status import csrc_number_for, publication_key
+
+    number = csrc_number_for(document.doc_id)
+    if number is None:
+        return ""
+    current = defaults.get(publication_key(number))
+    if not current or current == document.doc_id:
+        return ""
+    if _revision_stem(document.doc_id) != _revision_stem(current):
+        return ""
+    if _revision(document.doc_id) == _revision(current):
+        return ""
+    reading = Edition(document.doc_id, 0, current=False)
+    return warning(reading, (reading, Edition(current, 1)))
+
+
 SPEC = CorpusSpec(
     name="nist",
     server_name="nistlib",
@@ -49,4 +86,5 @@ SPEC = CorpusSpec(
     cite_example='NIST SP 800-73pt2-5 §3.2.4',
     read_defaults=_read_defaults,
     alias=publication_name,
+    standing=publication_standing,
 )
