@@ -181,3 +181,4 @@ def test_the_tftp_aliases_resolve_to_the_curated_registries(monkeypatch: pytest.
     assert "name: OACK" in reader.read("tftp-opcode#6")
     assert "curated: true" in reader.read("tftp-error#8")
     assert "blksize" in reader.read("tftp-option#BLKSIZE")
+    assert "value: octet" in reader.read("tftp-mode#OCTET")

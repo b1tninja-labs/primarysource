@@ -368,12 +368,15 @@ def _column_span(text: str, hex_digits: bool) -> tuple[int, int] | None:
 
 def matches_in(record: Record, query: str, columns: tuple[str, ...], hex_columns: tuple[str, ...] = ()) -> bool:
     """Like `matches`, but a number is looked for in the named columns (a range in one counts); any other text
-    is `matches` as before."""
+    is `matches` as before. A query spelled exactly like a hex column's cell counts too: `0806` is both the
+    decimal number 806 and the Ethertype written `0806`, so both rows answer."""
     wanted = number_of(query)
     if wanted is None:
         return matches(record, query)
     for column in columns:
         text = record.field(column)
+        if column in hex_columns and text.casefold() == query.strip().casefold():
+            return True
         span = _column_span(text, column in hex_columns) if text else None
         if span is not None and span[0] <= wanted <= span[1]:
             return True

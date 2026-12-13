@@ -19,6 +19,16 @@
       ]
     },
     {
+      "id": "tftp-modes",
+      "title": "TFTP Transfer Modes",
+      "notes": ["The mode field of an RRQ or WRQ names one of these, in any mix of upper and lower case (RFC 1350)."],
+      "records": [
+        {"fields": {"value": "netascii", "description": "Text, translated to the receiver's own format"}, "refs": ["RFC1350§5"]},
+        {"fields": {"value": "octet", "description": "8-bit bytes, transferred unchanged"}, "refs": ["RFC1350§5"]},
+        {"fields": {"value": "mail", "description": "To a mail recipient named in place of the file; WRQ only", "status": "obsolete: not to be implemented or used"}, "refs": ["RFC1350§5", "RFC1350§1"]}
+      ]
+    },
+    {
       "id": "tftp-error-codes",
       "title": "TFTP Error Codes",
       "notes": ["Codes 0 to 7 are from RFC 1350; code 8 was added by the option extension (RFC 2347)."],
