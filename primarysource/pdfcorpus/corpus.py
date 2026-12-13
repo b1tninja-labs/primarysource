@@ -44,6 +44,7 @@ class Corpus:
     digest: str = ""
     ref_prefix: str = ""
     standing: Callable[[Document, Mapping[str, str]], str] | None = None
+    provenance: Callable[[Document], str] | None = None
 
     def unprefixed(self, text: str) -> str:
         """`text` without the collection's ref prefix (`gm:`), if it has one."""
@@ -166,4 +167,5 @@ def load_corpus(spec: CorpusSpec, root: Path | None = None) -> Corpus:
         digest=hashlib.sha256(raw).hexdigest(),
         ref_prefix=spec.ref_prefix,
         standing=spec.standing,
+        provenance=spec.provenance,
     )
