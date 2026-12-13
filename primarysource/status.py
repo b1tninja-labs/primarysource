@@ -82,6 +82,8 @@ class Probe:
     """Home-relative `/` paths of index files the collection's code never opens, each with why."""
     terms: str = ""
     """`module:NAME` of the collection's `terms.Terms` when its rebuild is behind the terms gate."""
+    serves_without_index: bool = False
+    """Only search needs the index, so `mcp --collection auto` serves the collection without one."""
 
 
 _PDFCORPUS_ORPHAN = (
@@ -95,6 +97,8 @@ def _pkgdocs(name: str) -> Probe:
 
 
 INDEXED: dict[str, Probe] = {
+    "iana": Probe("primarysource iana index", serves_without_index=True),
+    "c2sp": Probe("primarysource c2sp index", serves_without_index=True),
     "nist": Probe("primarysource nist index", home="primarysource.nist.paths:data_dir", legacy="nistlib"),
     "usb": Probe("primarysource usb index", home="primarysource.usb.paths:data_dir", legacy="usblib"),
     "itu": Probe("primarysource itu index <edition>", home="primarysource.itu.corpus:home"),
@@ -140,12 +144,10 @@ INDEXED: dict[str, Probe] = {
 
 NO_INDEX: dict[str, str] = {
     "rfc": "keeps its own database (rfclib.db, its own schema); `primarysource rfc index status` reports it",
-    "iana": "reads the imported registries directly; no search index",
     "oid": "reads the imported itu, iso and iec documents directly; no index of its own",
     "cavp": "a JSON catalogue (index.json) with its own schema number, not the core index",
     "usbids": "reads the imported usb.ids file directly; no search index",
     "draft": "reads its own stored drafts and tracked list; no core index",
-    "c2sp": "reads its imported markdown directly; no search index",
     "bbf": "reads its imported data-model files directly; no search index",
     "ecma": "reads its extracted PDFs directly; no search index",
     "zim": "reads ZIM archives directly; no core index",

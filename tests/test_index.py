@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from collections.abc import Iterator
@@ -416,6 +417,24 @@ def test_rebuild_refuses_while_a_reader_pins_the_old_write_ahead_log(built: Path
     finally:
         reader.close()
         writer.close()
+    assert _leftovers(built.parent, built.name) == []
+
+
+def test_rebuild_waits_out_a_reader_that_briefly_holds_the_old_file(
+    built: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows refuses `os.replace` while any process has the old index open, even for one short query."""
+    real = os.replace
+    refusals = [PermissionError(13, "in use"), PermissionError(13, "in use")]
+
+    def replace(source: Path, target: Path) -> None:
+        if refusals:
+            raise refusals.pop()
+        real(source, target)
+
+    monkeypatch.setattr(os, "replace", replace)
+    index.rebuild(built, [_doc("N1", ("1", "Teapot", "A teapot."))], rebuild_command=REBUILD)
+    assert not refusals
     assert _leftovers(built.parent, built.name) == []
 
 

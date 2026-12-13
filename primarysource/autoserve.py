@@ -8,7 +8,9 @@ collections beside `auto` are always served, and failing to serve one of them is
 
 "Holds something" means data: a collection with an index probe (`status.INDEXED`) needs an index file the way
 `status` finds it; any other needs one regular, non-hidden, non-empty file that is not scratch (a log, a temp or
-partial download, a backup, a manifest). `.gitkeep`, empty subfolders and logs alone are no data.
+partial download, a backup, a manifest). `.gitkeep`, empty subfolders and logs alone are no data. An index that
+only search needs (`Probe.serves_without_index`) is not required. `oid` has no data of its own and is served when
+the itu library has X.660; `zim` also counts the archives on its search path.
 `--exclude-collection NAME` removes a collection from `auto`, and the report says `excluded`.
 """
 
@@ -68,11 +70,33 @@ def _has_data(home: Path, name: str | None = None) -> bool:
     try:
         if not home.is_dir():
             return False
-        if name is not None and name in status.INDEXED:
+        probe = status.INDEXED.get(name) if name is not None else None
+        if probe is not None and not probe.serves_without_index:
             return any(path.stat().st_size > 0 for path in status._walk(home))
         return _has_file(home)
     except OSError:
         return False
+
+
+def _why_not(name: str) -> str | None:
+    """Why collection `name` has nothing to serve, or None when it has."""
+    if name == "oid":
+        from primarysource.oid import library as oid
+
+        try:
+            oid.x660_index()
+        except LibError as exc:
+            return f"no data: {exc.message} in the itu library ({exc.action})"
+        return None
+    if name == "zim":
+        from primarysource.zim import library as zim
+
+        home = zim.home()
+        if any(path.is_file() for folder in zim.zim_dirs() for path in folder.glob("*.zim")):
+            return None
+    else:
+        home = status._resolve_home(name, status.INDEXED.get(name))
+    return None if _has_data(home, name) else f"no data in {home}"
 
 
 def detect(names: tuple[str, ...] | None = None, exclude: Iterable[str] = ()) -> Detection:
@@ -94,9 +118,9 @@ def detect(names: tuple[str, ...] | None = None, exclude: Iterable[str] = ()) ->
         if not collection.server:
             skipped[name] = "has no MCP tools"
             continue
-        home = status._resolve_home(name, status.INDEXED.get(name))
-        if not _has_data(home, name):
-            skipped[name] = f"no data in {home}"
+        why = _why_not(name)
+        if why is not None:
+            skipped[name] = why
             continue
         served.append(name)
     return Detection(tuple(served), skipped)
