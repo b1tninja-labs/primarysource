@@ -377,6 +377,13 @@ def test_the_interval_is_read_from_the_list_and_has_a_floor() -> None:
         refdocs.parse_sources("interval = 0.1\n" + _block("a", "pdf", [BASE + "a.pdf"]))
 
 
+@pytest.mark.parametrize("sources_path", [elf_paths.sources_file(), dwarf_paths.sources_file()])
+def test_a_shipped_list_keeps_the_crawl_delay_of_a_slow_host(sources_path: Path) -> None:
+    listed = refdocs.load_sources(sources_path)
+    if any(url.startswith("https://sourceware.org/") for s in listed.sources for url in s.urls):
+        assert listed.interval >= 60
+
+
 def test_a_busy_host_is_retried_after_each_delay_then_given_up_on(monkeypatch: pytest.MonkeyPatch) -> None:
     slept: list[float] = []
     monkeypatch.setattr(refdocs, "sleeper", slept.append)

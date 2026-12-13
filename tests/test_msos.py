@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from pdffixture import standard
+from pdffixture import make_pdf, standard
 
 from primarysource.errors import LibError
 from primarysource.msos import importer, library, sync
@@ -121,3 +121,17 @@ def test_a_zip_member_is_indexed_and_a_path_that_escapes_is_skipped(tmp_path: Pa
     assert cited.startswith("msos:ms-test§2.1")
     assert "[MS-TEST]" in cited
     assert not (tmp_path / "[MS-EVIL].pdf").exists()
+
+
+def test_headings_found_only_near_the_end_give_way_to_one_section_per_page(tmp_path: Path) -> None:
+    body = [["Section 1. Overview", f"Invented prose about the gasket, sheet {n}."] for n in range(6)]
+    stray = ["1 One gadget", "Words.", "2 Two gadgets", "Words.", "3 Three gadgets", "Words."]
+    archive = tmp_path / "zips" / "exchange.zip"
+    archive.parent.mkdir(parents=True)
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("[MS-LATE].pdf", make_pdf([*body, stray], []))
+    done, skipped = importer.import_zips(tmp_path)
+    assert skipped == []
+    assert [(item.doc, item.segmenter, item.sections) for item in done] == [("ms-late", "pages", 7)]
+    assert "past the middle" in done[0].note
+    assert "msos:ms-late§3" in library.search("sheet 2", home=tmp_path)

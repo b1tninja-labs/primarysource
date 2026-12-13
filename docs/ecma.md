@@ -109,7 +109,7 @@ default text puts a page's headings at the end; `pdftotext` and the `layout` fal
 ## 5. What the importer distrusts
 
 Only `https://ecma-international.org` and `www.ecma-international.org`, no credentials or ports, redirects only to
-the same list, at most one request per second, a body over 64 MiB refused. The sha256 is checked before the PDF is
+the same list, one request every 10 s (the host's `Crawl-delay`), a body over 64 MiB refused. The sha256 is checked before the PDF is
 parsed; the file must start `%PDF-`; the PDF is extracted from a `.part` file and moved into place only if
 extraction succeeds. A stored PDF or extraction that no longer matches (hash, JSON shape) is refused when read.
 

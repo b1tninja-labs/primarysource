@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from primarysource.ecma.catalogue import HOSTS, Catalogue
+from primarysource.ecma.catalogue import Catalogue
 from primarysource.ecma.catalogue import catalogue as packaged_catalogue
-from primarysource.ecma.importer import import_edition, read_record
+from primarysource.ecma.importer import import_edition, new_fetcher, read_record
 from primarysource.ecma.site import INDEX_URL, Listing, PageEdition, parse_index, parse_standard
 from primarysource.errors import LibError
-from primarysource.fetch import Fetcher, Transport
+from primarysource.fetch import Transport
 from primarysource.home import atomic_write
 
 REMOTE = "remote.json"
@@ -41,12 +41,6 @@ class SyncResult:
     skipped: bool
     pdf: Path
     requests: int
-
-
-def _fetcher(transport: Transport | None) -> Fetcher:
-    if transport is None:
-        return Fetcher(HOSTS)
-    return Fetcher(HOSTS, transport, min_interval=0)
 
 
 def _decode(data: bytes, url: str) -> str:
@@ -91,7 +85,7 @@ def _write_remote(home: Path, listings: Sequence[Listing]) -> FetchResult:
 
 def fetch_index(home: Path, *, transport: Transport | None = None) -> FetchResult:
     """Download the index and the withdrawn list it links to. PDFs are not fetched."""
-    fetcher = _fetcher(transport)
+    fetcher = new_fetcher(transport)
     raw = fetcher.get(INDEX_URL, MAX_HTML)
     current, withdrawn_url = parse_index(_decode(raw, INDEX_URL), "standards")
     rows: list[Listing] = list(current)
@@ -143,7 +137,7 @@ def sync_pinned(
     numbers = list(only) if only else sorted({row.number for row in cat.editions}, key=int)
     if not numbers:
         raise LibError("the Ecma catalogue has no editions", "")
-    fetcher = _fetcher(transport)
+    fetcher = new_fetcher(transport)
     results: list[SyncResult] = []
     for number in numbers:
         pinned = [row for row in cat.editions if row.number == number]

@@ -2,6 +2,8 @@
 # A sha256 is recorded for a document whose bytes are fixed (a dated or released file); `fetch` refuses any other bytes.
 # See primarysource/elf/data/sources.toml for the field meanings. No document text is kept in this repository.
 hosts = ["release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+# sourceware.org's robots.txt asks `Crawl-Delay: 60` (read 2026-12-12). The pace is per list, so every request here keeps it.
+interval = 60
 
 [[source]]
 doc_id = "dwarf5"

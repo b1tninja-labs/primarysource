@@ -25,6 +25,8 @@ NUMBER = re.compile(r"[0-9]{1,4}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 COMPANION = re.compile(r"[a-z][a-z0-9-]{0,31}")
 HOSTS = ("ecma-international.org", "www.ecma-international.org")
+CRAWL_DELAY = 10.0
+"""Seconds between requests: `Crawl-delay: 10` in the host's robots.txt, read 2026-12-12."""
 
 
 @dataclass(frozen=True, slots=True)

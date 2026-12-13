@@ -79,6 +79,16 @@ def _unchanged(entry: dict[str, Any] | None, archive: Path, info: zipfile.ZipInf
     return entry.get("crc") == info.CRC and entry.get("zip_size") == stat.st_size
 
 
+def _headings_miss_the_body(extraction: dict[str, Any]) -> bool:
+    """True when the first numbered heading found is past the middle of the document. Some unbookmarked
+    specifications print headings the splitter does not read, and it then cuts at stray numbered lines near the end,
+    leaving most of the document in one front-matter section."""
+    if extraction["segmenter"] != "numbered headings":
+        return False
+    first = next((s["page"] for s in extraction["sections"] if s["id"] != "front-matter"), 1)
+    return bool(first - 1 > extraction["pages"] / 2)
+
+
 def _extract(data: bytes) -> tuple[dict[str, Any], str]:
     from primarysource.readers import pdf
 
@@ -96,6 +106,10 @@ def _extract(data: bytes) -> tuple[dict[str, Any], str]:
                 raise
             extraction = pdf.extract_pages(data, temporary)
             note = "indexed by page"
+        else:
+            if _headings_miss_the_body(extraction):
+                extraction = pdf.extract_pages(data, temporary)
+                note = "indexed by page: the numbered headings found start past the middle of the document"
     finally:
         temporary.unlink(missing_ok=True)
     return extraction, note

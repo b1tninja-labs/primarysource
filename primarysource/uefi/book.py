@@ -15,7 +15,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from primarysource.readers.html import Profile, convert
 
-_PROFILE = Profile(chrome_classes=frozenset({"headerlink", "wy-nav-side", "rst-versions"}))
+_PROFILE = Profile(chrome_classes=frozenset({"headerlink", "wy-nav-side", "rst-versions", "toctree-wrapper"}))
 _NUMBERED = re.compile(r"^((?:\d+|[A-Z])(?:\.\d+)*)\.\s+(\S.*)$")
 _HEADING = re.compile(r"^#{1,6}\s")
 _CAPTION = re.compile(

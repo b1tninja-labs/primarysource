@@ -225,6 +225,21 @@ def test_search_finds_a_section_and_an_unknown_section_names_the_known_ones(tmp_
         library.read("uefi-1.0§1", home=tmp_path)
 
 
+def test_the_contents_tree_in_a_page_body_is_not_the_text_of_a_section(tmp_path: Path) -> None:
+    tree = (
+        '<div class="toctree-wrapper compound"><ul>'
+        '<li class="toctree-l1"><a class="reference internal" href="01_Gaskets.html">1. Gaskets</a>'
+        '<ul><li class="toctree-l2"><a href="01_Gaskets.html#gasket-header">1.1. Flange list entry</a></li></ul></li>'
+        '<li class="toctree-l1"><a class="reference internal" href="Apx_A_Tables.html">A. Tables</a></li>'
+        "</ul></div>"
+    )
+    index = _shell(f'<section id="uefi-spec"><h1>Invented UEFI 9.9</h1><p>A front page.</p>{tree}</section>')
+    _sync(tmp_path, Site({UEFI: index.encode()}))
+    library.build_index(tmp_path)
+    assert library.search("flange", home=tmp_path).startswith("no matches")
+    assert "Appendix text." in library.read("uefi-9.9§A", home=tmp_path)  # the tree still names the pages
+
+
 def test_a_heading_with_no_text_names_its_subsections(tmp_path: Path) -> None:
     _sync(tmp_path, Site())
     folder = tmp_path / "extracted"

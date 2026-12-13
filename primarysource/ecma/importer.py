@@ -22,7 +22,7 @@ from typing import Any
 
 from primarysource.c2sp._fetch import Fetcher, Transport, verify
 from primarysource.ecma import _pdf, clilib, partitions
-from primarysource.ecma.catalogue import HOSTS, Catalogue, Edition
+from primarysource.ecma.catalogue import CRAWL_DELAY, HOSTS, Catalogue, Edition
 from primarysource.ecma.catalogue import catalogue as packaged_catalogue
 from primarysource.errors import LibError
 from primarysource.home import atomic_write
@@ -41,6 +41,11 @@ class ImportResult:
     companions: tuple[str, ...] = ()
     missing: tuple[str, ...] = ()
     """Companion files the edition has that were not imported (a `--file` import without them)."""
+
+
+def new_fetcher(transport: Transport | None = None) -> Fetcher:
+    """A fetcher paced at the host's crawl delay. An injected transport is not the host, so it is not paced."""
+    return Fetcher(HOSTS, transport, min_interval=CRAWL_DELAY if transport is None else 0)
 
 
 def read_record(home: Path) -> dict[str, Any]:
@@ -73,7 +78,7 @@ def import_edition(
     if unknown:
         raise LibError(f"{found.designation} has no companion {', '.join(unknown)}", "see ecma docs")
     if file is None:
-        fetcher = fetcher or Fetcher(HOSTS, transport)
+        fetcher = fetcher or new_fetcher(transport)
     data = _read(file) if file is not None else fetcher.get(found.source_url, MAX_PDF)  # type: ignore[union-attr]
     verify(data, found.sha256, found.designation)
     extras: dict[str, bytes] = {}

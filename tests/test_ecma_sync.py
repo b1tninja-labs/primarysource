@@ -10,6 +10,7 @@ from pdffixture import standard
 from primarysource.c2sp._fetch import sha256
 from primarysource.ecma import cli, sync
 from primarysource.ecma.catalogue import Catalogue, Edition, Terms
+from primarysource.ecma.importer import new_fetcher
 from primarysource.ecma.site import INDEX_URL, parse_standard
 from primarysource.ecma.sync import FetchResult, fetch_index, sync_pinned
 from primarysource.errors import LibError
@@ -171,3 +172,7 @@ def test_the_fetch_command_prints_the_counts(
     monkeypatch.setattr(sync, "fetch_index", fake)
     assert cli.main(["fetch"]) == 0
     assert capsys.readouterr().out.startswith("295 standards, 139 withdrawn,")
+
+
+def test_the_real_fetcher_waits_the_hosts_crawl_delay_between_requests() -> None:
+    assert new_fetcher()._interval == 10.0
