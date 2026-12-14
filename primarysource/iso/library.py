@@ -33,6 +33,7 @@ from primarysource.iso.importer import (
     REBUILD_COMMAND,
     read_record,
 )
+from primarysource.iso.stamp import unstamp, unstamp_extraction
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
 from primarysource.render import render
@@ -247,7 +248,7 @@ def load(token: str, home: Path | None = None) -> Loaded:
         raise LibError(
             f"cannot read the import of {entry.get('designation', doc)}: {exc}", "", f"re-import it: {IMPORT_COMMAND}"
         ) from exc
-    document = PdfDocument.from_json(raw)
+    document = PdfDocument.from_json(unstamp_extraction(raw))
     return Loaded(
         doc,
         str(entry["designation"]),
@@ -409,7 +410,8 @@ def docs(home: Path | None = None) -> str:
             state = "source file missing"
         if _is_free(str(doc), str(source), known):
             state += ", free joint publication"
-        lines.append(f"iso:{doc}  {entry['designation']}  {entry.get('title', '')}  ({state})")
+        title = unstamp(str(entry.get("title", "")))
+        lines.append(f"iso:{doc}  {entry['designation']}  {title}  ({state})")
     if twins:
         lines.append(twins)
     return render("\n".join(lines), {})
