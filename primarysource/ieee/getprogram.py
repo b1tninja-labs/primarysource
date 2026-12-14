@@ -68,6 +68,10 @@ def _body(entry: Any) -> Any:
         return None
 
 
+def _list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
 def _item(document: Any, status: str) -> Item | None:
     if not isinstance(document, dict):
         return None
@@ -94,9 +98,10 @@ def read_har(path: Path) -> list[Item]:
         raise LibError(f"{path.name} is not a HAR file ({type(error).__name__})", "") from None
     found: dict[str, Item] = {}
     for body in bodies:
-        for family in body.get("versions") or []:
-            for status, documents in (family.get("standardGroups") or {}).items():
-                for document in documents:
+        for family in _list(body.get("versions")):
+            groups = family.get("standardGroups") if isinstance(family, dict) else None
+            for status, documents in (groups if isinstance(groups, dict) else {}).items():
+                for document in _list(documents):
                     item = _item(document, str(status))
                     if item is not None:
                         found[item.number] = item
@@ -128,8 +133,13 @@ def load(home: Path | None = None) -> list[Item]:
 def import_har(path: Path, home: Path | None = None) -> str:
     """Merge a capture's listing into the stored catalogue (a later capture wins for a document) and say what is
     there now."""
-    merged = {item.number: item for item in load(home)}
     fresh = read_har(path)
+    try:
+        earlier = load(home)
+    except LibError:  # damaged: keep it aside and start again from this capture
+        catalog_path(home).replace(catalog_path(home).with_suffix(".damaged"))
+        earlier = []
+    merged = {item.number: item for item in earlier}
     merged.update({item.number: item for item in fresh})
     items = sorted(merged.values(), key=lambda item: (item.designation, item.number))
     atomic_write(catalog_path(home), (json.dumps([asdict(i) for i in items], indent=1) + "\n").encode("utf-8"))

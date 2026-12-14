@@ -217,7 +217,8 @@ def clause_of(title: str) -> str | None:
 
 def normalise_designation(text: str) -> str:
     """`IEEE Std 802.1Q-2022` and `IEEE 802.1Q-2022` -> `802.1Q-2022`."""
-    return re.sub(r"^\s*IEEE\s+(?:Std\.?\s+)?", "", text).strip()
+    name = re.sub(r"^\s*IEEE\s+(?:Std\.?\s+)?", "", text).strip()
+    return re.sub(r"^802e(?=[-.])", "802E", name)
 
 
 def installed_802(home: Path | None = None) -> list[str]:

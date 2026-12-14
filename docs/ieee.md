@@ -337,7 +337,8 @@ the owner's, in the client configuration, which this repository does not edit:
 primarysource ieee802 fetch 802.3-2022
 ```
 
-It opens the standard's page in your browser and waits (10 minutes, `--timeout`) for `8023-2022.pdf` in
+It opens the document's PDF page (from the catalogue of section 9c; without one, the standard's page or the general
+802 listing) in your browser and waits (10 minutes, `--timeout`) for `8023-2022.pdf` in
 `~/Downloads` (`--downloads`), then imports and indexes it. A file already there is imported at once. You sign in and
 click the download yourself. The command sends nothing to IEEE and needs no password: a browser capture of
 2026-12-13 shows Xplore behind F5 bot defense and reCAPTCHA, which a program must not get round, so there is no
@@ -345,6 +346,15 @@ scripted login and no `IEEE_*` credential is read. The file name rule was seen o
 `802E-2020.pdf`); if IEEE names one differently, use `ieee802 import`.
 
 A HAR capture of a sign-in holds your password and session cookies in clear text: delete it when you are done.
+
+To import what you have already saved, in any order and without opening anything:
+
+```
+primarysource ieee802 sweep
+```
+
+It imports every file in `~/Downloads` (`--downloads`) whose name starts with `802` and matches a designation in the
+catalogue, skips what is already imported, and names each file it could not take.
 
 ## 9c. The catalogue, from your own browser capture
 

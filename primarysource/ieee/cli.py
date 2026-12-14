@@ -9,6 +9,7 @@ primarysource posix index
 primarysource posix search <query> [--volume V] [--limit N] [--start N]
 primarysource posix grep <text> [--volume V] [--limit N] [--start N]
 primarysource ieee802 import <file.pdf> <designation>
+primarysource ieee802 sweep [--downloads DIR]
 primarysource ieee802 catalog [<file.har>] [--family F] [--superseded]
 primarysource ieee802 fetch <designation> | --family F [--superseded] [--downloads DIR] [--timeout S] [--no-open]
 primarysource ieee802 outline <designation>
@@ -67,6 +68,8 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     fetch_.add_argument("--downloads", type=Path, help="where your browser saves files (default: ~/Downloads)")
     fetch_.add_argument("--timeout", type=float, default=600.0, help="seconds to wait for the file")
     fetch_.add_argument("--no-open", action="store_true", help="do not open a browser")
+    sweep = commands.add_parser("sweep", help="import every 802 PDF you have saved; opens no browser")
+    sweep.add_argument("--downloads", type=Path, help="where your browser saves files (default: ~/Downloads)")
     catalog = commands.add_parser("catalog", help="the GET Program listing, read from your browser capture")
     catalog.add_argument("har", nargs="?", type=Path, help="a HAR file to read the listing from")
     catalog.add_argument("--family", help="list one family, such as 802.3")
@@ -126,9 +129,11 @@ def _fetch(args: argparse.Namespace) -> int:
         rows = getprogram.listing(args.family, superseded=args.superseded)
         for row in rows:
             if not row.importable:
-                print(f"skipped {row.designation}: a corrigendum has no designation to import under; {row.url}")
-        have = set(ieee802.installed_designations())
-        wanted = list(dict.fromkeys(r.designation for r in rows if r.importable and r.designation not in have))
+                print(f"skipped {row.designation}: not an importable designation (a corrigendum, say); {row.url}")
+        have = {name.casefold() for name in ieee802.installed_designations()}
+        wanted = list(
+            dict.fromkeys(r.designation for r in rows if r.importable and r.designation.casefold() not in have)
+        )
         print(f"{len(wanted)} document(s) of {args.family} to fetch")
     for designation in wanted:
         name, path = fetch.wait_for_download(
@@ -145,6 +150,12 @@ def ieee802_main(argv: Sequence[str]) -> int:
     try:
         if args.command == "import":
             return importer.main(["ieee802", args.pdf, args.designation])
+        if args.command == "sweep":
+            before = ieee802.installed_designations()
+            failed = fetch.sweep(args.downloads)
+            if ieee802.installed_designations() != before:
+                _run(f"indexed {ieee802_index.build()} clause(s) into {ieee802_index.index_path()}")
+            return 1 if failed else 0
         if args.command == "catalog":
             if args.har is not None:
                 return _run(getprogram.import_har(args.har))
