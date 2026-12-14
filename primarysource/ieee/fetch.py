@@ -6,15 +6,25 @@ standard's page in the default browser, waits for the PDF to appear in the downl
 
 The GET Program names a download after the designation without its dots (`802.1X-2020` is `8021X-2020.pdf`), seen
 on two downloads in a browser capture of 2026-12-13. A browser's ` (1)` suffix for a repeat download is allowed.
+
+`sweep_har` takes the same route one step further into the capture itself: a HAR of the GET Program made by the
+owner's own browser holds the listing responses (the catalogue) and any PDF the browser actually downloaded, bodies
+and all. `sweep_har` extracts those whole PDF bodies to the downloads folder and imports them. It reads the capture
+only and sends nothing: no request is replayed, and nothing is downloaded that the browser did not already fetch.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
 import re
 import time
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from primarysource.errors import LibError
 from primarysource.ieee import getprogram
@@ -117,6 +127,100 @@ def wait_for_download(
                     f'new file {path.name}; if that is {pinned.id}: primarysource ieee802 import "{path}" {pinned.id}'
                 )
         waited += POLL_SECONDS
+
+
+PDF_LIMIT = 300_000_000  # the importer's own ceiling; a captured body over it is skipped, not written
+
+
+def har_pdfs(path: Path) -> dict[str, bytes]:
+    """The complete PDFs the browser captured whole, by download file name. A HAR records each response once; the
+    newest copy of a repeated name wins. Entries whose body the capture left out, or that are not a whole PDF, are
+    skipped: only what the browser itself fetched is here, so nothing is replayed or requested."""
+    if not path.is_file():
+        raise LibError(f"no file at {path}", "save the browser's network log as a HAR file with content")
+    if path.stat().st_size > getprogram.HAR_LIMIT:
+        raise LibError(f"{path.name} is over {getprogram.HAR_LIMIT} bytes", "capture only the GET Program pages")
+    try:
+        entries = json.loads(path.read_bytes())["log"]["entries"]
+    except (KeyError, TypeError, ValueError) as error:
+        raise LibError(f"{path.name} is not a HAR file ({type(error).__name__})", "") from None
+    found: dict[str, bytes] = {}
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            url = str(entry["request"]["url"])
+            if urlsplit(url).hostname != "ieeexplore.ieee.org":
+                continue
+            content: Any = entry["response"]["content"]
+            data = content["text"]
+            if content.get("encoding") == "base64":
+                data = base64.b64decode(data)
+            elif isinstance(data, str):
+                data = data.encode("utf-8", errors="replace")
+        except (KeyError, TypeError, ValueError, binascii.Error):
+            continue
+        if not isinstance(data, bytes) or not data.startswith(b"%PDF-") or b"%%EOF" not in data[-65536:]:
+            continue
+        name = _har_file_name(url, entry)
+        if name and len(data) <= PDF_LIMIT:
+            found[name] = data
+    return found
+
+
+def _har_file_name(url: str, entry: Any) -> str | None:
+    """The file name the browser would have given the response: its content-disposition, else the URL's own
+    `filename=` query parameter (both seen on GET Program downloads)."""
+    try:
+        for header in entry["response"]["headers"]:
+            if str(header.get("name", "")).casefold() == "content-disposition":
+                match = re.search(r'filename\*?="?([^";]+)"?', str(header.get("value", "")), re.IGNORECASE)
+                if match:
+                    name = match.group(1).strip()
+                    return name if Path(name).suffix.casefold() == ".pdf" else None
+    except (KeyError, TypeError):
+        pass
+    query = parse_qs(urlsplit(url).query)
+    for key, values in query.items():
+        if key.casefold() == "filename" and values:
+            name = values[0].strip()
+            return name if Path(name).suffix.casefold() == ".pdf" else None
+    return None
+
+
+def sweep_har(
+    path: Path,
+    *,
+    folder: Path | None = None,
+    home: Path | None = None,
+    say: Callable[[str], None] = _say,
+) -> int:
+    """Import the PDFs the browser already captured in `path`, writing the complete ones into `folder` first, and
+    return how many failed. The capture is read, never sent: no request is replayed and nothing is downloaded that
+    the browser did not already fetch. A HAR of a sign-in holds secrets: delete it when done."""
+    require_accepted(TERMS, collection_home("ieee802", home), "importing captured 802 PDFs")
+    folder = folder or Path.home() / "Downloads"
+    if not folder.is_dir():
+        raise LibError(f"no downloads folder at {folder}", "name it with --downloads")
+    captured = har_pdfs(path)
+    try:  # the capture's GET listing, so a PDF named after a designation this tool has not seen before is known
+        summary = getprogram.import_har(path, home)
+        say(summary)
+    except LibError:  # no listing in the capture: the PDFs still import by the bundled catalogue or a stored one
+        pass
+    if not captured:
+        say(f"{path.name} holds no whole 802 PDF the browser captured")
+        return 0
+    for name, data in sorted(captured.items()):
+        target = folder / name
+        if target.exists() and _complete(target):
+            say(f"{name} is already in {folder}; using the copy on disk")
+            continue
+        target.write_bytes(data)  # a captured body is whole by construction, so it replaces a half-saved file
+        say(f"saved {name} from the capture into {folder}")
+    failed = sweep(folder, home=home, say=say)
+    say("delete the HAR: a capture of a sign-in holds your password and session cookies in clear text")
+    return failed
 
 
 def _known(home: Path | None) -> dict[str, str]:

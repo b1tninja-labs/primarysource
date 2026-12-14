@@ -49,6 +49,11 @@ class Item:
         return f"https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber={self.number}"
 
     @property
+    def pdf_name(self) -> str:
+        """The file name the GET Program gives its download, as seen on the browser captures of 2026-12-13."""
+        return f"{self.designation.replace('.', '')}.pdf"
+
+    @property
     def importable(self) -> bool:
         return is_designation802(self.designation)
 
@@ -163,6 +168,16 @@ def find(designation: str, home: Path | None = None) -> Item | None:
     """The stored document with this designation (any letter case), an Active one first."""
     matches = [item for item in load(home) if item.designation.casefold() == designation.casefold()]
     return min(matches, key=lambda item: item.status != "Active") if matches else None
+
+
+def find_by_pdf_name(name: str, home: Path | None = None) -> Item | None:
+    """The stored document whose GET Program download file is `name` (a ` (1)` repeat suffix allowed)."""
+    stem = re.sub(r" ?\([0-9]+\)$", "", Path(name).stem)
+    wanted = re.sub(r"[^a-z0-9]", "", stem.casefold())
+    for item in load(home):
+        if re.sub(r"[^a-z0-9]", "", item.pdf_name.casefold()) == wanted:
+            return item
+    return None
 
 
 def render_listing(family: str | None = None, *, superseded: bool = False, home: Path | None = None) -> str:

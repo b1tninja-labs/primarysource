@@ -1,7 +1,9 @@
-"""`ieee802 sweep` and the download waiting, over invented PDFs in a temporary folder. Nothing is opened or sent."""
+"""`ieee802 sweep`, `sweep-har` and the download waiting, over invented PDFs in a temporary folder. Nothing is
+opened, sent or replayed."""
 
 from __future__ import annotations
 
+import base64
 import json
 from dataclasses import asdict
 from pathlib import Path
@@ -72,6 +74,123 @@ def test_a_family_goes_on_past_a_bad_file_and_a_firefox_repeat_name(
     assert cli.main(argv) == 1
     assert "1 of 2 not imported: 802.3-2022" in capsys.readouterr().out
     assert ieee802.installed_designations() == ["802.3zz-2022"]
+
+
+def _capture(tmp_path: Path, pdfs: dict[str, bytes]) -> Path:
+    """An invented HAR of the GET Program: a listing response and PDF bodies the browser captured, one named by a
+    content-disposition header and the other by a `filename=` query parameter."""
+    url = "https://ieeexplore.ieee.org/rest/standard/packages/68/get-std-versions"
+    listing = {
+        "versions": [
+            {
+                "standardGroups": {
+                    "Active": [
+                        {
+                            "standardNumber": designation,
+                            "title": designation,
+                            "publicationLink": f"/document/{index + 1000}",
+                        }
+                        for index, designation in enumerate(["802.3-2022", "802.3db-2022", "802.3zz-2024"])
+                    ]
+                }
+            }
+        ]
+    }
+    entries = [
+        {
+            "request": {"url": url},
+            "response": {
+                "content": {"text": base64.b64encode(json.dumps(listing).encode()).decode(), "encoding": "base64"}
+            },
+        }
+    ]
+    for index, (name, data) in enumerate(pdfs.items(), start=10):
+        if index == 10:  # the first is named by a content-disposition header
+            entries.append(
+                {
+                    "request": {"url": f"https://ieeexplore.ieee.org/stampPDF/getPDF.jsp?tp=&arnumber={index}"},
+                    "response": {
+                        "status": 200,
+                        "headers": [
+                            {"name": "content-type", "value": "application/pdf"},
+                            {"name": "content-disposition", "value": f'inline; filename="{name}";'},
+                        ],
+                        "content": {
+                            "size": len(data),
+                            "mimeType": "application/pdf",
+                            "text": base64.b64encode(data).decode(),
+                            "encoding": "base64",
+                        },
+                    },
+                }
+            )
+        else:  # the rest are named by a filename= query parameter
+            entries.append(
+                {
+                    "request": {
+                        "url": f"https://ieeexplore.ieee.org/stampPDF/getPDF.jsp?tp=&arnumber={index}&filename={name}"
+                    },
+                    "response": {
+                        "status": 200,
+                        "headers": [{"name": "content-type", "value": "application/pdf"}],
+                        "content": {
+                            "size": len(data),
+                            "mimeType": "application/pdf",
+                            "text": base64.b64encode(data).decode(),
+                            "encoding": "base64",
+                        },
+                    },
+                }
+            )
+    path = tmp_path / "get.har"
+    path.write_text(json.dumps({"log": {"entries": entries}}), encoding="utf-8")
+    return path
+
+
+def test_sweep_har_writes_the_captured_pdfs_and_imports_there_from(
+    downloads: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    har = _capture(tmp_path, {"8023-2022.pdf": standard()[0], "8023db-2022.pdf": standard()[0]})
+    assert cli.main(["ieee802", "sweep-har", str(har), "--downloads", str(downloads)]) == 0
+    assert (downloads / "8023-2022.pdf").read_bytes() == standard()[0]
+    assert (downloads / "8023db-2022.pdf").read_bytes() == standard()[0]
+    assert ieee802.installed_designations() == ["802.3-2022", "802.3db-2022"]
+    out = capsys.readouterr().out
+    assert "3 document(s) read" in out  # the capture's GET listing went into the catalogue too
+    assert "saved 8023-2022.pdf from the capture" in out
+    assert "delete the HAR" in out
+    capsys.readouterr()
+    assert cli.main(["ieee802", "sweep-har", str(har), "--downloads", str(downloads)]) == 0
+    second = capsys.readouterr().out
+    assert "already in" in second and "2 already there" in second
+
+
+def test_sweep_har_skips_a_partial_body_and_another_host(downloads: Path, tmp_path: Path) -> None:
+    har = _capture(tmp_path, {"8023-2022.pdf": standard()[0]})
+    entries = json.loads(har.read_text(encoding="utf-8"))["log"]["entries"]
+    entries.append(
+        {
+            "request": {"url": "https://evil.test/stampPDF/getPDF.jsp?filename=8023db-2022.pdf"},
+            "response": {
+                "headers": [{"name": "content-disposition", "value": 'attachment; filename="8023db-2022.pdf"'}],
+                "content": {"text": base64.b64encode(standard()[0]).decode(), "encoding": "base64"},
+            },
+        }
+    )
+    entries.append(
+        {
+            "request": {"url": "https://ieeexplore.ieee.org/stampPDF/getPDF.jsp?tp=&arnumber=3"},
+            "response": {
+                "headers": [{"name": "content-disposition", "value": 'inline; filename="8023zz-2024.pdf";'}],
+                "content": {"text": base64.b64encode(b"%PDF-1.7 cut short").decode(), "encoding": "base64"},
+            },
+        }
+    )
+    har.write_text(json.dumps({"log": {"entries": entries}}), encoding="utf-8")
+    assert cli.main(["ieee802", "sweep-har", str(har), "--downloads", str(downloads)]) == 0
+    assert ieee802.installed_designations() == ["802.3-2022"]
+    assert not (downloads / "8023db-2022.pdf").exists()
+    assert not (downloads / "8023zz-2024.pdf").exists()
 
 
 def test_a_damaged_catalogue_is_set_aside_by_the_next_capture(downloads: Path, tmp_path: Path) -> None:
