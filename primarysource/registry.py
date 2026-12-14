@@ -77,6 +77,7 @@ BUILTIN: dict[str, str] = {
     "dwarf": "primarysource.dwarf:COLLECTION [dwarf]",
     "man": "primarysource.man:COLLECTION",
     "info": "primarysource.info:COLLECTION",
+    "virtio": "primarysource.virtio:COLLECTION",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")
