@@ -415,7 +415,8 @@ delete it when you are done, as with `catalog`.
 
 The two documents the 2026-12-13 capture held (`8021X-2020.pdf`, `802E-2020.pdf`) came back byte-identical to the
 files the browser had saved earlier: the capture route reproduces the download, for the documents that were
-downloaded during the capture.
+downloaded during the capture. A capture that holds a 95 MB PDF body (section 9e's `802.3-2022`) is large but
+within `sweep-har`'s 1 GB reading limit; the account route is the lighter one for big documents.
 
 ### 9e. The account route: `ieee802 download`
 
@@ -426,7 +427,9 @@ primarysource ieee802 download --family 802.3 [--superseded] [--limit N]
 
 The browser is still where a person signs in and is challenged. What is automated here is the step around those
 gates: the owner's account signs in once and fetches the GET PDF itself. `IEEE_EMAIL` and `IEEE_PASSWORD` in
-`.env` (the same convention as `ISO_EMAIL`/`IEC_EMAIL`); without them the error names the variables. The login
+`.env` (the same convention as `ISO_EMAIL`/`IEC_EMAIL`); without them the error names the variables. A
+designation outside your GET catalogue is refused, because its Xplore number is unknown; capture the listing
+first (section 9c) or use `fetch` for that one document. The login
 is the POST the browser's sign-in modal makes (`/servlet/LoginModalController`), and the download is the URL
 the stamp page links to (`/stampPDF/getPDF.jsp?arnumber=…`). The terms gate applies: the run is refused before
 any request unless `PRIMARYSOURCE_IEEE802_ACCEPT_TERMS` is set.
@@ -434,7 +437,11 @@ any request unless `PRIMARYSOURCE_IEEE802_ACCEPT_TERMS` is set.
 Measured live on 2026-12-14 (the probes are in `scripts/`):
 
 - the PDF endpoint answered the whole document to a script — 2,596,944 bytes of `8021X-2020.pdf`, the same as
-  the browser's copy (sizes matched exactly);
+  the browser's copy (sizes matched exactly). A second live probe on 2026-12-14 logged in and fetched
+  `802.3-2022`: 95,692,738 bytes through `stampPDF/getPDF.jsp?tp=&arnumber=9844436`. The response then named
+  the file by its document number (`9844436.pdf`), not by the designation as the browser's download did, so a
+  fetch through the account saves under the number when Xplore sends no `filename`; the import reads the
+  designation from the catalogue, so the name on disk does not matter;
 - a login was once refused with errorCode -211, "institution or membership concurrency limit has been reached",
   and later succeeded: the limit is real and transient. The code therefore never retries a stated refusal in a
   loop — one login, reported with its remedy ("close another session"), because a retry can cost the person a
