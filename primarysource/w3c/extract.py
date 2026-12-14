@@ -77,11 +77,13 @@ def prepare_furniture(page: str) -> str:
     return prepare_marks(_BACKLINK.sub("", _IDL_HEADER.sub("", _DFN_PANEL.sub("", page))))
 
 
-# Bikeshed's "Referenced in:" popups, hidden on the site until a term is clicked. Older output writes them all at the
-# end of each page, so they were the body of its last section: 3.8 million characters on every page of HTML 5.2. The
-# match never crosses a heading or another `<aside>`, so one that is not closed takes nothing with it.
+# Bikeshed (`<aside>`) and ReSpec (`<div>`) "Referenced in:" popups, hidden on the site until a term is clicked.
+# Written together at the end of a page, they were its last section's body: 3.8 million characters on each page of
+# HTML 5.2. The match takes one level of nested `<div>` (ReSpec's permalink) and never crosses a heading, so a panel
+# that is not closed takes nothing with it.
 _DFN_PANEL = re.compile(
-    r"""<aside\b[^>]*\bclass\s*=\s*["'][^"']*\bdfn-panel\b[^"']*["'][^>]*>(?:(?!<aside\b|<h[1-6]\b).)*?</aside>""",
+    r"""<(aside|div)\b[^>]*\bclass\s*=\s*["'][^"']*\bdfn-panel\b[^"']*["'][^>]*>"""
+    r"""(?:<div\b[^>]*>(?:(?!<div\b|</div>|<h[1-6]\b).)*+</div>|(?!<aside\b|<div\b|</\1>|<h[1-6]\b).)*+</\1>""",
     re.IGNORECASE | re.DOTALL,
 )
 

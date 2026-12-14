@@ -1140,6 +1140,8 @@ def test_a_referenced_in_popup_is_page_furniture_and_never_takes_a_heading_with_
     panel = '<aside class="dfn-panel"><b><a href="#x">#x</a></b><b>Referenced in:</b><ul><li>y</li></ul></aside>'
     page = f'<html><head><title>T</title><body><h2 id="a">1 A</h2><p>Kept.</p>{panel}{panel}</body>'
     assert extract.extract(page).parts[0].blocks == ("Kept.",)
+    respec = '<div class="dfn-panel" hidden=""><div><a href="#x">Permalink</a></div><p>Referenced in:</p></div>'
+    assert extract.extract(page.replace(panel, respec)).parts[0].blocks == ("Kept.",)
     open_ended = (
         '<html><head><title>T</title><body><h2 id="a">1 A</h2><aside class="dfn-panel"><p>lost tag</p>'
         '<h2 id="b">2 B</h2><p>b.</p><aside>side</aside></body>'
