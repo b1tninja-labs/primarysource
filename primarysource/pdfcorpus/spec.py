@@ -50,6 +50,8 @@ class CorpusSpec:
     network: bool = False
     """A fetch honours the network settings (`PRIMARYSOURCE_<NAME>_NETWORK`, `..._READONLY`): offline or read-only
     never downloads, whatever the command line says. Off for the collections that predate the setting."""
+    pinned_refs: bool = False
+    """Whether a ref may pin the PDF, `<doc_id>@<sha256 prefix>§<section>`, and `cite` gives such a ref."""
 
     def corpus_dir(self) -> Path:
         env = os.environ.get(self.env_var)

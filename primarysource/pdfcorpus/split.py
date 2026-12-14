@@ -17,8 +17,9 @@ from primarysource.pdfcorpus.models import Section
 
 # "Appendix A. Title" -> id "A";  "A.4.1. Title" -> id "A.4.1";  "3.2.4. Title" or "3.2.4 Title" -> id "3.2.4".
 # The title may follow the id without a space ("A.5.1.1.1GENERAL ...") when pdftotext loses the gap.
-# Also the colon and dash forms NIST uses ("Appendix A: Title", sp800-38c line 580).
-_APPENDIX = re.compile(r"^\f?\s*(?:Appendix|APPENDIX)\s+(?P<id>[A-Z])\s*[.:—–-]\s*(?P<heading>\S.*)$")
+# Also the colon and dash forms NIST uses ("Appendix A: Title", sp800-38c line 580). A digit straight after the dot
+# ("Appendix A.11, ...") is a wrapped reference to a subsection, not the heading of appendix A.
+_APPENDIX = re.compile(r"^\f?\s*(?:Appendix|APPENDIX)\s+(?P<id>[A-Z])\s*(?:\.(?!\d)|[:—–-])\s*(?P<heading>\S.*)$")
 # A running page header glued in front of a heading by pdftotext -layout (NIST's DOI line or an underscore
 # rule, sp800-218 line 295). Stripped before matching; the line keeps its number.
 _RUNNING_HEADER = re.compile(
@@ -40,6 +41,9 @@ _LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
 # A contents row without a dot leader: "1 Introduction        15", a page number after a run of spaces.
 _CONTENTS_ROW = re.compile(r"^\f?\s*(?P<id>\d+)\s+(?P<heading>[A-Z].*?[A-Za-z)])\s{3,}\d+\s*$")
 _MAX_HEADING = 120
+# Three or more spaces inside a heading line are a column gap in `pdftotext -layout` output: what follows belongs
+# to the next column (a table cell, a page number, a running header), not to the title.
+_COLUMN_GAP = re.compile(r"\s{3,}")
 _MIN_RUNNING_REPEATS = 3
 # The foreign headings `_retract_foreign_tail` may drop at once (USB's case was 3: chapters 3, 4 and 4.1).
 _MAX_FOREIGN_TAIL = 3
@@ -419,7 +423,8 @@ def split_sections(
     sections: list[Section] = []
     for index, (sec_id, heading, start) in enumerate(found):
         end = found[index + 1][2] - 1 if index + 1 < len(found) else len(lines)
-        sections.append(Section(id=sec_id, heading=heading, start_line=start, end_line=end))
+        # Cut here, after every rule that reads the whole line has seen it, so no heading is gained or lost.
+        sections.append(Section(id=sec_id, heading=_COLUMN_GAP.split(heading)[0], start_line=start, end_line=end))
     return tuple(sections)
 
 

@@ -608,3 +608,39 @@ def test_a_bare_chapter_number_with_a_lowercase_title_stays_a_step() -> None:
 def test_a_decimal_run_together_or_a_title_without_letters_is_not_split_into_id_and_title() -> None:
     text = "\n".join(["1. Overview", "1.1 Purpose", "1.25", "1.2 5 V", "1.2 (3)"])
     assert _ids(text) == ["1", "1.1", "1.2"]
+
+
+def test_a_column_gap_ends_a_heading_without_changing_which_lines_are_headings() -> None:
+    text = "\n".join(
+        [
+            "1. Widgets      Revision 9.9",
+            "body",
+            "1.1 Flange sizes          Value     Meaning",
+            "body",
+            "1.2 Two  spaces stay",
+            "body",
+        ]
+    )
+    sections = split_sections(text)
+    assert [(s.id, s.heading, s.start_line) for s in sections] == [
+        ("1", "Widgets", 1),
+        ("1.1", "Flange sizes", 3),
+        ("1.2", "Two  spaces stay", 5),
+    ]
+
+
+def test_a_wrapped_reference_to_an_appendix_subsection_is_not_the_appendix() -> None:
+    text = "\n".join(
+        [
+            "1. Widgets",
+            "See the values listed in",
+            "Appendix A.11, \"Invented Codes\" for allowed",
+            "values.",
+            "2. Gadgets",
+            "body",
+            "Appendix A. Invented Codes",
+            "body",
+        ]
+    )
+    sections = split_sections(text)
+    assert [(s.id, s.heading) for s in sections] == [("1", "Widgets"), ("2", "Gadgets"), ("A", "Invented Codes")]

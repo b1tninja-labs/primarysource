@@ -47,6 +47,7 @@ class Corpus:
     standing: Callable[[Document, Mapping[str, str]], str] | None = None
     provenance: Callable[[Document], str] | None = None
     flags: Callable[[Document, Sequence[str], int], str] | None = None
+    pinned_refs: bool = False
 
     def unprefixed(self, text: str) -> str:
         """`text` without the collection's ref prefix (`gm:`), if it has one."""
@@ -193,4 +194,5 @@ def load_corpus(spec: CorpusSpec, root: Path | None = None) -> Corpus:
         standing=spec.standing,
         provenance=spec.provenance,
         flags=spec.flags,
+        pinned_refs=spec.pinned_refs,
     )
