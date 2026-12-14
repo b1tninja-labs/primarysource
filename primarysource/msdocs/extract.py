@@ -10,6 +10,7 @@ one block. Pictures and the table of contents are dropped. Nothing here fetches 
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass, field
 from xml.etree.ElementTree import Element
@@ -21,7 +22,6 @@ W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 MAX_DOCX_XML = 16 * 1024 * 1024
 MAX_DOCX = 32 * 1024 * 1024
 _HEADING_BLOCK = re.compile(r"^#{1,6} ")
-_UNDERSCORE = re.compile(r"\\_")
 _SUFFIX = re.compile(r"\s*\|\s*Microsoft Learn\s*$")
 _MONTHS = {
     m: i + 1
@@ -70,6 +70,77 @@ def _slug(title: str, used: dict[str, int]) -> str:
     return base if count == 0 else f"{base}-{count}"
 
 
+_CODE_SPAN = re.compile(r"(`+)(.+?)\1")
+_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+_HTML_TAG = re.compile(r"</?[A-Za-z][^>\n]*>|<!--.*?-->")
+_MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_EMPHASIS = re.compile(r"(?<!\w)(_{1,2})(?=\S)(.+?)(?<=\S)\1(?!\w)")
+
+
+_ENTITY = r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});"
+_PROSE = re.compile(
+    rf"(?P<code>(?<![\\`])(`+)(?:(?!\2).)+?\2)|(?P<esc>{_ESCAPE.pattern})|(?P<ent>{_ENTITY})", re.DOTALL
+)
+# Microsoft's source escapes some constant names twice (`NAME\\\_PART`), which would show a backslash.
+_TWICE = re.compile(r"(?<=[A-Z0-9])\\\\(?=_[A-Z0-9])")
+_LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
+
+
+def _character(entity: str) -> str:
+    return html.unescape(entity).replace("\u00a0", " ")
+
+
+def decode_block(block: str, in_list: bool = False) -> str:
+    """A prose or table block as Markdown renders its text: backslash escapes and HTML entities decoded. A fenced or
+    indented code block and a code span are left as written, and a pipe stays escaped, so a table keeps its cells.
+    `in_list` says a list item is open, where an indented paragraph continues the item and code is indented
+    further."""
+    if block.lstrip().startswith(("```", "~~~")):
+        return block
+    margin = " " * (8 if in_list else 4)
+    if all(line.startswith((margin, "\t")) for line in block.split("\n")) and not _LIST_ITEM.match(block):
+        return block
+
+    def one(found: re.Match[str]) -> str:
+        if found["code"]:
+            return found["code"]
+        if found["esc"]:
+            return found["esc"] if found["esc"] == "\\|" else found["esc"][1]
+        char = _character(found["ent"])
+        return "\\|" if char == "|" and block.lstrip().startswith("|") else char
+
+    return _PROSE.sub(one, _TWICE.sub("", block))
+
+
+def decode_blocks(blocks: tuple[str, ...] | list[str]) -> list[str]:
+    """`decode_block` over a section's blocks in order, knowing when a list is open."""
+    out: list[str] = []
+    in_list = False
+    for block in blocks:
+        out.append(decode_block(block, in_list))
+        in_list = bool(_LIST_ITEM.match(block)) or (in_list and block.startswith((" ", "\t")))
+    return out
+
+
+def heading_title(raw: str) -> str:
+    """A Learn heading's text without Markdown. Unlike `readers.markdown.plain` it keeps what is part of a name:
+    underscores (`IMAGE\\_X`, `__vectorcall`) and whatever a code span holds (`` `<<` ``)."""
+    kept: list[str] = []
+
+    def keep(text: str) -> str:
+        kept.append(text)
+        return f"\x00{len(kept) - 1}\x00"
+
+    text = _CODE_SPAN.sub(lambda m: keep(m[2].strip()), _TWICE.sub("", raw.replace("\x00", "")))
+    text = _ESCAPE.sub(lambda m: keep(m[1]), text)
+    text = _HTML_TAG.sub("", _MD_LINK.sub(r"\1", text))
+    text = _EMPHASIS.sub(r"\2", text).replace("*", "").replace("~~", "")
+    text = re.sub(_ENTITY, lambda m: _character(m[0]), text)
+    while "\x00" in text:
+        text = re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m[1])], text)
+    return " ".join(text.split())
+
+
 def front_matter(text: str) -> dict[str, str]:
     """The `key: value` lines of a leading `---` block, dotted keys (`ms.date`) included."""
     lines = text.replace("\r\n", "\n").split("\n")
@@ -89,24 +160,31 @@ def convert_learn(data: bytes) -> Extraction:
     """A Learn page served as `text/markdown`."""
     text = markdown.decode(data)
     meta = front_matter(text)
-    parsed = markdown.parse(text)
+    if not meta.get("title"):
+        raise LibError(
+            "the answer is not a Learn page in markdown (no front matter title)",
+            "an error or sign-in page may have been served; nothing was written",
+        )
+    parsed = markdown.parse(text, indented_fences=True)
     topics: list[Topic] = []
     used: dict[str, int] = {}
     if parsed.preamble:
-        topics.append(Topic("preamble", "Preamble", 1, tuple(parsed.preamble)))
+        topics.append(Topic("preamble", "Preamble", 1, tuple(decode_blocks(parsed.preamble))))
     for heading in parsed.headings:
         own: list[str] = []
         for unit in heading.units:
             if _HEADING_BLOCK.match(unit):
                 break
-            own.append(_UNDERSCORE.sub("_", unit) if not unit.startswith("```") else unit)
-        title = _SUFFIX.sub("", heading.title)
-        topics.append(Topic(_slug(title, used), title, heading.level, (f"{'#' * heading.level} {title}", *own)))
+            own.append(unit)
+        title = _SUFFIX.sub("", heading_title(heading.raw or heading.title))
+        topics.append(
+            Topic(_slug(title, used), title, heading.level, (f"{'#' * heading.level} {title}", *decode_blocks(own)))
+        )
     if not topics:
         raise LibError(
             "the page holds no headings or text", "Microsoft may have changed the page; nothing was written"
         )
-    title = _SUFFIX.sub("", meta.get("title", "")) or parsed.title
+    title = _SUFFIX.sub("", html.unescape(meta["title"])) or parsed.title
     out = {k: meta[k] for k in ("title", "ms.date", "updated_at", "canonicalUrl") if k in meta}
     return Extraction(title, tuple(topics), out)
 
@@ -121,6 +199,19 @@ def _text(node: Element) -> str:
         elif item.tag == W + "br":
             parts.append("\n")
     return "".join(parts).replace("\u00a0", " ").strip()
+
+
+def _code_line(para: Element) -> str:
+    """A `PlainText` paragraph as it is written: tabs and line breaks kept, leading spaces untouched."""
+    parts: list[str] = []
+    for item in para.iter():
+        if item.tag == W + "t":
+            parts.append(item.text or "")
+        elif item.tag == W + "tab" and "tabs" not in item.attrib and W + "val" not in item.attrib:
+            parts.append("    ")
+        elif item.tag == W + "br":
+            parts.append("\n")
+    return "\n".join(line.rstrip() for line in "".join(parts).replace("\u00a0", " ").split("\n"))
 
 
 def _style(para: Element) -> tuple[str, bool]:
@@ -181,12 +272,21 @@ def convert_docx(data: bytes) -> Extraction:
         assert isinstance(out, list)  # noqa: S101
         return out
 
+    def flush_term() -> None:
+        nonlocal term
+        if term:
+            blocks().append(term)
+            term = ""
+
     def flush_code() -> None:
+        while code and not code[-1]:
+            code.pop()
         if code:
             blocks().append("```\n" + "\n".join(code) + "\n```")
             code.clear()
 
     def close() -> None:
+        flush_term()
         flush_code()
         if blocks():
             topics.append(Topic(str(cur["id"]), str(cur["title"]), int(str(cur["depth"])), tuple(blocks())))
@@ -198,6 +298,7 @@ def convert_docx(data: bytes) -> Extraction:
 
     for node in body:
         if node.tag == W + "tbl":
+            flush_term()
             flush_code()
             rendered = _table(node)
             if rendered:
@@ -208,8 +309,14 @@ def convert_docx(data: bytes) -> Extraction:
             continue
         style, numbered = _style(node)
         text = _text(node)
-        if not text or _SKIP.match(style):
+        if _SKIP.match(style):
             continue
+        if not text:
+            if style == "PlainText" and code:
+                code.append("")  # a blank line between two definitions
+            continue
+        if style != "DL":
+            flush_term()
         if style != "PlainText":
             flush_code()
         if style == "Title":
@@ -225,7 +332,7 @@ def convert_docx(data: bytes) -> Extraction:
         elif style == "eula" and text == "LICENSE AGREEMENT":
             open_heading("License Agreement", 1)
         elif style == "PlainText":
-            code.append("".join(t.text or "" for t in node.iter(W + "t")).rstrip())
+            code.append(_code_line(node))
         elif style == "DT":
             term = text
         elif style == "DL":

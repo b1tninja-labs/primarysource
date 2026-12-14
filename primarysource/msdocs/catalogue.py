@@ -355,22 +355,23 @@ class Missing:
 
 NOT_FOUND: tuple[Missing, ...] = (
     Missing(
-        "CHPE / x86-on-Arm hybrid binary layout (CHPE metadata, code ranges, redirection metadata)",
-        "not found: no Microsoft page documents it. 'How emulation works on Arm' (arm-x86-emulation) does not name "
-        "CHPE. The structure appears only in third-party headers (LLVM, LIEF) and in winnt.h, which is part of the "
-        "Windows SDK, not a document.",
+        "CHPE / x86-on-Arm hybrid binary layout",
+        "not found as a document: no Microsoft page describes it. Microsoft's copy of the WDK header ntimage.h "
+        "(https://github.com/microsoft/wdkmetadata, generation/WDK/IdlHeaders/km/ntimage.h; copyright Microsoft, all "
+        "rights reserved) declares IMAGE_CHPE_METADATA_X86 and IMAGE_CHPE_RANGE_ENTRY. Not fetched.",
     ),
     Missing(
-        "IMAGE_ARM64EC_METADATA / CHPE metadata pointed to by the load configuration",
-        "not found: load-config-64 lists the field CHPEMetadataPointer (and DynamicValueRelocTable, "
-        "EnclaveConfigurationPointer, VolatileMetadataPointer) in the structure, with no definition of what they "
-        "point to; load-config-32 and the PE format page's load configuration section do not name them.",
+        "IMAGE_ARM64EC_METADATA, pointed to by the load configuration",
+        "not found as a document: load-config-64 names the pointer field CHPEMetadataPointer only. The same "
+        "ntimage.h declares IMAGE_ARM64EC_METADATA, IMAGE_ARM64EC_REDIRECTION_ENTRY and "
+        "IMAGE_ARM64EC_CODE_RANGE_ENTRY_POINT "
+        "(field names, no description). Not fetched; winnt.h of SDK 10.0.26100.0 does not declare them.",
     ),
     Missing(
-        "Dynamic value relocation table (DVRT) record layouts, including the Arm64X relocation records",
-        "not found: load-config-64 names DynamicValueRelocTable, DynamicValueRelocTableOffset and "
-        "DynamicValueRelocTableSection as fields; no Microsoft page defines the records. arm64x-pe describes an "
-        "Arm64X file as two sets of code and entry points in one file, not how the second view is applied.",
+        "Dynamic value relocation table (DVRT) records, including the Arm64X relocations",
+        "not found as a document: load-config-64 names the DynamicValueRelocTable fields only. The declarations are "
+        "in the SDK's winnt.h (table and entry structures) and in ntimage.h (IMAGE_DYNAMIC_RELOCATION_ARM64X and the "
+        "Arm64X fixup records); no Microsoft text found says how the loader applies them. Not fetched.",
     ),
     Missing(
         "Common Arm64EC porting issues (a page of that name)",
@@ -384,15 +385,15 @@ NOT_FOUND: tuple[Missing, ...] = (
     ),
     Missing(
         "PDB / MSF file format",
-        "not found as a document. The official material is the microsoft-pdb repository on GitHub "
-        "(https://github.com/microsoft/microsoft-pdb): source code, archived, MIT licence (its LICENSE file), "
-        "whose README says the format 'has not been officially documented'. "
-        "Not fetched: it is C++ source, not a document.",
+        "found, not fetched: https://github.com/microsoft/pdb-rs, docs/ (docs/pdb/msf.md and others; MIT licence), "
+        "which calls itself non-authoritative. The older https://github.com/microsoft/microsoft-pdb is archived "
+        "source code (MIT).",
     ),
     Missing(
         "CodeView debug information (symbol and type records)",
-        "partly: the PE format page covers the debug directory and debug types (.debug section). The record formats "
-        "are in microsoft-pdb's cvinfo.h (source, MIT), not fetched. No Learn page describes them.",
+        "found, not fetched: https://github.com/microsoft/pdb-rs, docs/codeview/ (MIT, non-authoritative, not every "
+        "symbol kind). The PE format page covers the debug directory and debug types; no Learn page found describes "
+        "the records.",
     ),
 )
 

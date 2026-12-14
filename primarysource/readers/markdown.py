@@ -28,6 +28,7 @@ MAX_SECTIONS = 20_000
 
 _ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_INDENTED_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 _SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
 _LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _REFLINK = re.compile(r"\[([^\]]+)\]\[[^\]]*\]")
@@ -115,8 +116,12 @@ def decode(data: bytes) -> str:
     return text
 
 
-def parse(data: bytes | str) -> MarkdownDocument:
-    """Parse one document. Raises `LibError` for a document that is not UTF-8 text or exceeds a bound."""
+def parse(data: bytes | str, *, indented_fences: bool = False) -> MarkdownDocument:
+    """Parse one document. Raises `LibError` for a document that is not UTF-8 text or exceeds a bound.
+
+    `indented_fences` also reads a fence indented four or more spaces as a fence, for sources that nest code
+    in lists; without it such a line is ordinary text, as in CommonMark outside a list."""
+    fence_line = _INDENTED_FENCE if indented_fences else _FENCE
     text = decode(data) if isinstance(data, bytes) else data
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if any(len(line) > MAX_LINE for line in lines):
@@ -138,12 +143,12 @@ def parse(data: bytes | str) -> MarkdownDocument:
     for line in lines[first:]:
         if fence is not None:
             fenced.append(line)
-            close = _FENCE.match(line)
+            close = fence_line.match(line)
             if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= fence[1] and not line.strip(" `~"):
                 items.append(("block", 0, "\n".join(fenced)))
                 fence, fenced = None, []
             continue
-        opening = _FENCE.match(line)
+        opening = fence_line.match(line)
         if opening:
             flush()
             fence, fenced = (opening.group(1)[0], len(opening.group(1))), [line]

@@ -216,6 +216,6 @@ def info(doc: str | None = None, home: Path | None = None) -> str:
         got = have.get(e.id)
         state = f"{_dated(got)}; retrieved {got['retrieved']}; {got['sections']} sections" if got else "not imported"
         rows.append(f"msdocs:{e.id}  {e.title}  [{(got or {'status': e.status})['status']}; {state}]")
-    rows += ["", "searched for and not found as a Microsoft document:"]
+    rows += ["", "searched for and not held here:"]
     rows += [f"- {m.topic}: {m.finding}" for m in catalogue.NOT_FOUND]
     return render("\n".join(rows), {})

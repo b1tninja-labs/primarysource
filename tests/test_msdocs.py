@@ -441,3 +441,92 @@ def test_fetch_takes_a_whole_family_and_refuses_an_unknown_one(
     assert "would fetch 20 documents" in out and "msvm-securityservice-setkeyprotector" in out
     assert main(["fetch", "--family", "nonesuch", "--dry-run"]) == 1
     assert "not a catalogued family" in capsys.readouterr().err
+
+
+def test_headings_keep_underscores_and_what_code_spans_hold() -> None:
+    page = PAGE + "\n## `__zebra`\n\n## OKAPI\\_BLOCK\\_SIZE (x.h) - *Win32* apps\n\n## Shift (`<<``>>`) rules\n"
+    found = extract.convert_learn(page.encode())
+    assert [t.title for t in found.topics[-3:]] == [
+        "__zebra",
+        "OKAPI_BLOCK_SIZE (x.h) - Win32 apps",
+        "Shift (<<>>) rules",
+    ]
+    assert [t.id for t in found.topics[-3:-1]] == ["__zebra", "okapi_block_size-xh---win32-apps"]
+
+
+def test_a_fence_nested_in_a_list_is_one_block() -> None:
+    page = PAGE + "\n## Nested\n\n1. Step:\n\n    ```\n    one\\_a\n\n    two\n    ```\n\nAfter.\n"
+    blocks = extract.convert_learn(page.encode()).topics[-1].blocks
+    assert blocks[2] == "    ```\n    one\\_a\n\n    two\n    ```"
+
+
+def test_word_code_keeps_breaks_tabs_and_blank_lines_and_a_lone_term_is_kept() -> None:
+    code = (
+        '<w:p><w:pPr><w:pStyle w:val="PlainText"/></w:pPr>'
+        "<w:r><w:t>A {</w:t><w:br/><w:tab/><w:t>b }</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:pStyle w:val="PlainText"/></w:pPr></w:p>' + _p("C ::= D", "PlainText")
+    )
+    extra = code + _p("Lone term", "DT") + _p("its address", "List") + _p("Last term", "DT")
+    blocks = extract.convert_docx(_docx(extra)).topics[-1].blocks
+    assert "```\nA {\n    b }\n\nC ::= D\n```" in blocks
+    assert blocks[-3:] == ("Lone term", "its address", "Last term")
+
+
+def test_an_answer_that_is_not_a_learn_page_is_not_pinned(home: Path) -> None:
+    html = b"<!DOCTYPE html><html><body><h1>Sign in</h1></body></html>"
+    outcome = _fetch(home, [_entry()], Site({_entry().url: html}))[0]
+    assert outcome.status == "failed" and "not a Learn page" in outcome.note
+    assert not (home / "raw" / "invented.md").exists() and not store.read_record(home)["documents"]
+
+
+def test_repin_alone_fetches_again(home: Path) -> None:
+    site = _loaded(home)
+    site.pages[_entry().url] = PAGE.replace("zebra", "okapi").encode()
+    assert _fetch(home, [_entry()], site, repin=True)[0].status == "imported"
+
+
+def test_a_disk_error_fails_that_document_and_keeps_the_others(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second = _entry("first"), _entry("second")
+    real = store.write_topics
+
+    def write(where: Path, doc: str, topics: tuple[extract.Topic, ...]) -> None:
+        if doc == "second":
+            raise PermissionError("locked")
+        real(where, doc, topics)
+
+    monkeypatch.setattr(store, "write_topics", write)
+    outcomes = _fetch(home, [first, second], Site({first.url: PAGE.encode()}))
+    assert [o.status for o in outcomes] == ["imported", "failed"]
+    assert list(store.read_record(home)["documents"]) == ["first"]
+
+
+def test_reparse_refuses_a_stored_file_that_no_longer_matches_its_pin(home: Path) -> None:
+    learn = catalogue.find("arm64ec")
+    assert learn is not None
+    _fetch(home, [learn], Site({learn.url: PAGE.encode()}))
+    (home / "raw" / "arm64ec.md").write_bytes(PAGE.replace("zebra", "other").encode())
+    done = importer.reparse(home)
+    assert [o.status for o in done] == ["failed"] and "differs from the pin" in done[0].note
+    assert "zebra" in library.read("msdocs:arm64ec")
+
+
+def test_prose_and_headings_are_decoded_and_code_is_left_as_written() -> None:
+    page = PAGE + (
+        "\n## OKAPI ((1 &lt;&lt; 5))\n\nWhen a &gt;= b &amp; c, see \\*this\\* and `x &lt; y`.\n\n"
+        "- NAME\\\\_PART\n\n| a &#124; b | c\\|d |\n\n```\nif (a &amp;&amp; b\\_c)\n```\n\n    q &lt; \\\\r\n"
+    )
+    topic = extract.convert_learn(page.encode()).topics[-1]
+    assert topic.title == "OKAPI ((1 << 5))"
+    assert topic.blocks[1:] == (
+        "When a >= b & c, see *this* and `x &lt; y`.",
+        "- NAME_PART",
+        "| a \\| b | c\\|d |",
+        "```\nif (a &amp;&amp; b\\_c)\n```",
+        "    q &lt; \\\\r",
+    )
+
+
+def test_an_indented_paragraph_of_a_list_item_is_prose_and_code_under_it_is_not() -> None:
+    page = PAGE + "\n## Steps\n\n1. Open it.\n\n    Pick A &gt; B.\n\n        x &gt; y\n\nDone.\n"
+    blocks = extract.convert_learn(page.encode()).topics[-1].blocks
+    assert blocks[2:4] == ("    Pick A > B.", "        x &gt; y")

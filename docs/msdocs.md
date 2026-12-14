@@ -37,6 +37,9 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
   `--repin`, because Learn pages are edited in place. Learn publishes no status: a live page is `current` as of its
   retrieval date, and the 2008 document is `historical`. The date of a page is its `ms.date`, else `updated_at`
   (`date_source` says which); the retrieval date is UTC.
+- A heading keeps what is part of a name (underscores, code spans), so `§__vectorcall` resolves; a fence nested in a
+  list stays one block; an answer without Learn's front matter is refused and not pinned; `reparse` refuses a stored
+  file that no longer matches its pin.
 - Refs and results follow the other collections (`¶n` counts blocks; `cite:`, `span:`, `next:` footer lines).
 
 ## 2. Documents (retrieved 2026-12-05 UTC; sha256 is of the bytes fetched)
@@ -75,19 +78,23 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
   signatures and in EFI firmware to verify the signatures, each exclusively in Portable Executable and Common Object
   File Format images". It is indexed locally only. The copyright is 2008 Microsoft Corporation.
 - **microsoft-pdb** (GitHub): MIT licence (its `LICENSE`), archived (last push 2023-04-27). See §4.
+- **The Learn pages' sources** on GitHub carry their own licence: `MicrosoftDocs/windows-dev-docs` (the Arm pages) has a
+  CC BY 4.0 `LICENSE` (read 2026-12-13). The collection fetches from the website, so the Terms of Use above are what it
+  follows; the GitHub text was not compared with the live pages.
 
-## 4. Searched for and not found
+## 4. Searched for and not held here
 
-`msdocs info` prints this list. In short:
+`msdocs info` prints this list. Rechecked 2026-12-13 (the first version called the PDB and CodeView documents and the
+`ntimage.h` declarations missing):
 
 | Topic | Result |
 |---|---|
-| CHPE / x86-on-Arm hybrid binary layout | **not found**: no Microsoft page; `arm-x86-emulation` does not name CHPE |
-| CHPE / Arm64EC metadata structure (`IMAGE_ARM64EC_METADATA`) | **not found**: `load-config-64` names the field `CHPEMetadataPointer` and nothing defines what it points to |
-| Dynamic value relocation table records (and the Arm64X relocations) | **not found**: only the field names `DynamicValueRelocTable*` in `load-config-64` |
+| CHPE / x86-on-Arm hybrid binary layout | **no document**; `IMAGE_CHPE_METADATA_X86` is declared in `ntimage.h` (`microsoft/wdkmetadata`) |
+| `IMAGE_ARM64EC_METADATA` | **no document**; declared in the same `ntimage.h`, field names only; not in `winnt.h` of SDK 10.0.26100.0 |
+| Dynamic value relocation table records (and Arm64X) | **no document**; declarations in the SDK's `winnt.h` and in `ntimage.h` |
 | A page called "Common Arm64EC porting issues" | **not found** under that name; closest `arm64ec-abi`, `arm64ec-abi-conventions`, `arm-migration-issues` |
-| PDB / MSF file format | **not found as a document**: only the archived `microsoft-pdb` source repository (MIT), not fetched |
-| CodeView symbol and type records | **partly**: the PE page's debug directory and debug types; records are in `microsoft-pdb`'s `cvinfo.h` (source), not fetched |
+| PDB / MSF file format | **found, not fetched**: `microsoft/pdb-rs` `docs/` (MIT, calls itself non-authoritative) |
+| CodeView symbol and type records | **found, not fetched**: `microsoft/pdb-rs` `docs/codeview/`; not every symbol kind |
 
 What Microsoft documents for Windows on Arm: the Arm64EC concept, interoperability and how to identify Arm64EC binaries
 (`arm64ec`), the register mapping and thunk and helper conventions (`arm64ec-abi`, `arm64ec-abi-conventions`), Arm64X as a
@@ -96,8 +103,11 @@ values `0xA641` and `0xA64E` (`pe-format`, Machine Types), the load-configuratio
 
 ## 5. Not done
 
-- No real Arm64EC, Arm64X or CHPE binary was available (this machine is x64): nothing here has been checked against one.
-- `microsoft-pdb` and the Windows SDK's `winnt.h` are not fetched (source and a licensed SDK, not documents).
+- Nothing here has been checked against a binary. This machine does hold some (scan of 2026-12-13 over `C:\Windows`
+  and both Program Files): 52 ARM64X-type and 6 Arm64EC images with a non-zero CHPE metadata pointer, for example
+  `Windows Kits\10\Redist\D3D\arm64\d3dcompiler_47.dll` (ARM64X), and ARM64EC members in the SDK's `arm64` import
+  libraries. No x86 CHPE image was found.
+- `ntimage.h`, `winnt.h`, `pdb-rs` and `microsoft-pdb` are not fetched.
 - Figure 1 of the Authenticode document is a picture and is not kept.
 
 ## 6. Management Infrastructure and Hyper-V WMI pages (added 2026-12-06)

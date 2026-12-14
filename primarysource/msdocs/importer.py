@@ -90,10 +90,13 @@ def fetch(
             outcome = _one(home, entry, fetcher, docs, force, repin, now().date().isoformat())
         except LibError as exc:
             outcome = Outcome(entry.id, "failed", note=exc.message)
+        except OSError as exc:
+            outcome = Outcome(entry.id, "failed", note=f"could not be stored: {exc}")
+        if outcome.status == "imported":
+            store.write_record(home, record)  # at once, so a run that dies keeps what it finished
         outcomes.append(outcome)
         if progress:
             progress(outcome)
-    store.write_record(home, record)
     if any(o.status == "imported" for o in outcomes):
         store.rebuild_index(home)
     return outcomes
@@ -109,7 +112,7 @@ def _one(
     today: str,
 ) -> Outcome:
     have = docs.get(entry.id)
-    if have is not None and not force:
+    if have is not None and not (force or repin):
         return Outcome(entry.id, "unchanged", int(str(have["sections"])), "already imported; --force fetches again")
     limit = MAX_DOCX if entry.kind == catalogue.DOCX else MAX_PAGE
     data = fetcher.get(entry.url, limit)
@@ -134,7 +137,12 @@ def reparse(home: Path) -> list[Outcome]:
             out.append(Outcome(doc, "failed", note="not in the catalogue or its stored file is missing"))
             continue
         try:
-            found = convert(entry, path.read_bytes())
+            data = path.read_bytes()
+            if sha256(data) != str(have["sha256"]):
+                note = "its stored file differs from the pin; fetch it again with --repin"
+                out.append(Outcome(doc, "failed", note=note))
+                continue
+            found = convert(entry, data)
         except LibError as exc:
             out.append(Outcome(doc, "failed", note=exc.message))
             continue
