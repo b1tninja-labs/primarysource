@@ -5,6 +5,9 @@ server that every client reaches by URL (MCP streamable HTTP at `/mcp`), statele
 restart loses no session. There is no authentication: the default bind is loopback, where the SDK checks the
 Host header itself. A non-loopback bind gets the same check only when allowed hosts are named; without them it
 warns, because anyone who can reach the port can use the server.
+
+The composed server also answers `GET /healthz` over http (`health_route`): liveness and nothing else, behind the
+same Host and Origin check as `/mcp`.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from typing import Any
 from primarysource.errors import LibError
 
 MCP_HTTP_PORT = 8765
+HEALTH_PATH = "/healthz"
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 TRANSPORTS = {"stdio": "stdio", "http": "http", "streamable-http": "http", "streamable_http": "http"}
 
@@ -48,6 +52,25 @@ def transport_security(host: str, allowed_hosts: Sequence[str]) -> Any:
         allowed_hosts=list(allowed_hosts),
         allowed_origins=[f"{scheme}://{h}" for h in allowed_hosts for scheme in ("http", "https")],
     )
+
+
+def health_route(server: Any) -> Any:
+    """`GET /healthz` for `server`'s HTTP transport: `{"status": "ok"}`, which says the process answers and
+    nothing about what it holds. A request is refused as `/mcp` would refuse it (421 for a foreign Host, 403 for
+    a foreign Origin): the settings are read from the running transport, so the two cannot differ. The SDK checks
+    neither on a custom route. stdio has no HTTP server, so the route is never served there."""
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse, Response
+    from starlette.routing import Route
+
+    async def healthz(request: Request) -> Response:
+        from mcp.server.transport_security import TransportSecurityMiddleware
+
+        security = TransportSecurityMiddleware(server.session_manager.security_settings)
+        refused = await security.validate_request(request)
+        return refused if refused is not None else JSONResponse({"status": "ok"})
+
+    return Route(HEALTH_PATH, healthz, methods=["GET"])
 
 
 def run(

@@ -25,6 +25,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
+from primarysource import serve
 from primarysource.errors import LibError
 from primarysource.refs import case_variants, loose_spelling
 
@@ -213,6 +214,9 @@ def _instructions(served: Sequence[Served], bare: bool) -> str:
 def compose(served: Sequence[Served], *, bare: bool = False, only_tools: Collection[str] | None = None) -> Any:
     """One `MCPServer` serving every tool, prompt, resource and HTTP route of `served`, renamed by `public_name`.
 
+    `/healthz` is the exception: a collection's own is not carried, because it may report on that collection's data,
+    and the composed server answers with `serve.health_route`, which reports liveness only.
+
     Each tool is rebuilt from its function with `structured_output=False` and behind `guard`, so the contract
     holds whatever the collection registered. Each collection keeps its own state (database, home directory,
     loaded corpus): its functions are reused, not copied. A collection's completion handler is carried over: a
@@ -270,6 +274,8 @@ def compose(served: Sequence[Served], *, bare: bool = False, only_tools: Collect
         for template in source._resource_manager.list_templates():
             claim(templates, "resource template", template.uri_template, item.name, template)
         for route in source._custom_starlette_routes:
+            if route.path == serve.HEALTH_PATH:
+                continue
             claim(routes, "HTTP route", f"{route.path} {sorted(route.methods or ())}", item.name, route)
         entry = source._lowlevel_server.get_request_handler("completion/complete")
         if entry is not None:
@@ -296,6 +302,7 @@ def compose(served: Sequence[Served], *, bare: bool = False, only_tools: Collect
     for _, template in templates.values():
         server._resource_manager._templates[template.uri_template] = template
     server._custom_starlette_routes.extend(route for _, route in routes.values())
+    server._custom_starlette_routes.append(serve.health_route(server))
     if completers:
         _carry_completions(server, completers, prompts, prompt_names, templates)
     return server
