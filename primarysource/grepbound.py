@@ -4,10 +4,14 @@
 and a thread cannot be killed. The scan therefore runs in a child process that streams each match back; when the
 time is up the parent terminates the child and reports what had arrived, marked partial. A tool that greps with a
 caller's pattern cannot hang on it.
+
+Starting that child costs a new interpreter, which takes seconds on a loaded machine. The time budget is for the
+search, so its clock starts when the child says it is ready; the start has a limit of its own.
 """
 
 from __future__ import annotations
 
+import contextlib
 import multiprocessing
 import re
 import time
@@ -18,6 +22,8 @@ from multiprocessing.connection import Connection
 from .errors import LibError
 
 DEFAULT_SECONDS = 5.0
+STARTUP_SECONDS = 60.0
+_READY = "ready"
 
 
 @dataclass(frozen=True)
@@ -34,6 +40,8 @@ class GrepResult:
     matches: tuple[Match, ...]
     complete: bool
     reason: str = ""
+    searched_seconds: float = 0.0
+    """Time from the search process being ready to the scan ending; its startup is not in it."""
 
     @property
     def partial(self) -> str:
@@ -50,6 +58,7 @@ def compile_pattern(pattern: str, flags: int = re.IGNORECASE) -> re.Pattern[str]
 
 def _scan(texts: Sequence[str], pattern: str, flags: int, send: Connection) -> None:
     compiled = re.compile(pattern, flags)
+    send.send(_READY)
     for index, text in enumerate(texts):
         found = compiled.search(text)
         if found:
@@ -68,8 +77,10 @@ def grep_bounded(
 ) -> GrepResult:
     """The first match in each text, in input order, until the texts end, `max_matches` are found or `seconds` pass.
 
-    An invalid pattern raises LibError before anything starts. When a budget stops the scan the result is not
-    complete and `reason` says which one.
+    `seconds` is counted from when the search process is ready, so the whole call takes at most that plus
+    STARTUP_SECONDS. An invalid pattern raises LibError before anything starts, and a search process that is not
+    ready within STARTUP_SECONDS raises it too. When a budget stops the scan the result is not complete and
+    `reason` says which one.
     """
     compile_pattern(pattern, flags)
     if seconds <= 0:
@@ -80,12 +91,20 @@ def grep_bounded(
     context = multiprocessing.get_context("spawn")
     receive, send = context.Pipe(duplex=False)
     child = context.Process(target=_scan, args=(items, pattern, flags, send), daemon=True)
-    deadline = time.monotonic() + seconds
     found: list[Match] = []
     complete, reason = False, ""
     child.start()
     send.close()
     try:
+        if not receive.poll(STARTUP_SECONDS):
+            raise LibError(
+                f"the search process did not start within {STARTUP_SECONDS:g}s; nothing was searched",
+                "the machine is very busy; try again",
+            )
+        started = time.monotonic()
+        deadline = started + seconds
+        with contextlib.suppress(EOFError):
+            receive.recv()  # _READY; a child that died instead leaves EOF, which the loop reports
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not receive.poll(remaining):
@@ -105,9 +124,10 @@ def grep_bounded(
             if max_matches is not None and len(found) >= max_matches:
                 reason = f"grep stopped at {max_matches} matches; the rest was not searched"
                 break
+        searched = time.monotonic() - started
     finally:
         receive.close()
         if child.is_alive():
             child.terminate()
         child.join(5)
-    return GrepResult(tuple(found), complete, reason)
+    return GrepResult(tuple(found), complete, reason, searched)
