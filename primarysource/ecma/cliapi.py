@@ -65,7 +65,11 @@ def show(
     wanted = LANGUAGES.get(language.casefold())
     if wanted is None:
         raise LibError(f"no signatures in {language!r}", "language is C# or ILAsm")
-    found = clilib.load(home).type(name)
+    lib = clilib.load(home)
+    if member:
+        found = lib.type(name)
+    else:
+        found, member = lib.resolve(name)
     if member:
         overloads = [m for m in found.members if m.name.casefold() == member.casefold()]
         if not overloads:

@@ -26,6 +26,7 @@ _RULE = re.compile(r" {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$
 _SETEXT = re.compile(r" {0,3}(=+|-+)[ \t]*$")
 _TABLE_SEP = re.compile(r"[ \t|:-]+$")
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_ANCHOR = re.compile(r"<a\s[^<>]*>\s*</a>")
 
 
 def _atx(line: str) -> tuple[int, str] | None:
@@ -78,6 +79,7 @@ def read_markdown(data: bytes, doc_id: str, title: str | None = None) -> Doc:
     def heading(level: int, name: str) -> None:
         nonlocal first_h1
         name = _LINK.sub(chr(92) + "1", name)
+        name = _ANCHOR.sub("", name).strip() or name
         first_h1 = first_h1 or (name if level == 1 else "")
         builder.heading(level, name)
 
