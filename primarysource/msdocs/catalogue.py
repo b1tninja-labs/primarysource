@@ -411,5 +411,18 @@ NOT_FOUND: tuple[Missing, ...] = (
 )
 
 
+DISAGREES: dict[str, str] = {
+    # document: what it says that files on disk do not bear out (checked 2026-12-14, docs/msdocs.md §9)
+    "pe-format": "the load configuration table calls offset 0 Characteristics; it holds Size",
+    "codeview-symbols": "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D",
+    "codeview-s_end": "scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END",
+    "codeview-s_local": "flags is declared uint32_t; in files it is 16 bits and the name follows at once",
+    "codeview-types": "the summary lists LF_ARRAY as 0x1502; it is 0x1503, as the LF_ARRAY page says",
+    "codeview-lf_udt_src_line": "in compiler PDBs file_name is an IPI LF_STRING_ID index, not a /names offset",
+    "codeview-lf_buildinfo": "a 16-bit count comes before the item ids; the declared structure leaves it out",
+    "pdb-msf": "the worked example puts big_stream_pages_map at 0x3C; it is at 0x34, as the structure says",
+}
+
+
 def find(doc: str) -> Entry | None:
     return next((e for e in ENTRIES if e.id == doc), None)

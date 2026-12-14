@@ -101,12 +101,12 @@ def fetch(
     for entry in entries:
         try:
             outcome = _one(home, entry, fetcher, docs, force, repin, now().date().isoformat())
+            if outcome.status == "imported":
+                store.write_record(home, record)  # at once, so a run that dies keeps what it finished
         except LibError as exc:
             outcome = Outcome(entry.id, "failed", note=exc.message)
         except OSError as exc:
             outcome = Outcome(entry.id, "failed", note=f"could not be stored: {exc}")
-        if outcome.status == "imported":
-            store.write_record(home, record)  # at once, so a run that dies keeps what it finished
         outcomes.append(outcome)
         if progress:
             progress(outcome)
@@ -133,8 +133,8 @@ def _one(
     if have and pinned != sha256(data) and not repin:
         return Outcome(entry.id, "changed", note=f"the bytes differ from the pin {pinned[:16]}; --repin accepts them")
     found = convert(entry, data)
+    store.write_topics(home, entry.id, found.topics)  # first: if it fails, the pinned bytes are still there
     atomic_write(store.raw_path(home, entry.id, entry.kind), data)
-    store.write_topics(home, entry.id, found.topics)
     docs[entry.id] = _record(entry, data, found, today, pinned if have and not repin else sha256(data))
     return Outcome(entry.id, "imported", len(found.topics), "; ".join(found.warnings))
 

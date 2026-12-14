@@ -168,3 +168,23 @@ Ids come from the path: `docs/pdb/msf.md` is `msdocs:pdb-msf`, `docs/codeview/ty
 `msdocs:codeview-lf_pointer`, and a page at the top of `docs/` is `msdocs:pdbrs-<name>`. A citation gives the commit and
 the page's address at that commit. The pages are in `primarysource/msdocs/pdbrs_pages.py`; to move to a newer commit,
 change it there and fetch with `--repin`.
+
+
+## 9. Where the documents disagree with files (checked 2026-12-14)
+
+Read against images, PDBs from Visual Studio 18 (MSVC 14.50.35717) and `winnt.h` of SDK 10.0.26100.0. Each of these
+documents carries the line as a `warning:` on `read`, `outline`, `cite` and `info` (`catalogue.DISAGREES`).
+
+| Document | What the files show |
+|---|---|
+| `pe-format` | the load configuration table calls offset 0 Characteristics; it holds Size |
+| `codeview-symbols` | S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D |
+| `codeview-s_end` | scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END |
+| `codeview-s_local` | flags is declared uint32_t; in files it is 16 bits and the name follows at once |
+| `codeview-types` | the summary lists LF_ARRAY as 0x1502; it is 0x1503, as the LF_ARRAY page says |
+| `codeview-lf_udt_src_line` | in compiler PDBs file_name is an IPI LF_STRING_ID index, not a /names offset |
+| `codeview-lf_buildinfo` | a 16-bit count comes before the item ids; the declared structure leaves it out |
+| `pdb-msf` | the worked example puts big_stream_pages_map at 0x3C; it is at 0x34, as the structure says |
+
+The table is not a full audit. A scan of the same day reported more differences in the CodeView, PDB and PE pages that
+were not checked a second time and are not listed, so a layout from these pages wants checking against a real file.
