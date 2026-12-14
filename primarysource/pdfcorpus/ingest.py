@@ -1,5 +1,6 @@
-"""What the nist and usb fetches do with a document after splitting it: the outline cross-check and the table
-sidecars. One copy, so the two collections cannot drift (`val.ingest_crosscheck`, `val.tables_layout_garbled`)."""
+"""What the nist and usb fetches do around the split: the outline's titles for it, then the outline cross-check,
+the table sidecars and the record of the extractor. One copy, so the two collections cannot drift
+(`val.ingest_crosscheck`, `val.tables_layout_garbled`)."""
 
 from __future__ import annotations
 
@@ -47,6 +48,11 @@ def after_split(
     except (LibError, OSError) as error:
         message = error.message if isinstance(error, LibError) else str(error)
         warnings.append(f"{doc_id}: no raw-mode table text kept: {message}")
+    try:
+        tables.record_extractor(corpus, doc_id)
+    except (LibError, OSError) as error:
+        message = error.message if isinstance(error, LibError) else str(error)
+        warnings.append(f"{doc_id}: the text's extractor was not recorded: {message}")
     for line in warnings:
         print(f"warning: {line}", file=sys.stderr)
     return warnings

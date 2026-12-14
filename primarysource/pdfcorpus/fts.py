@@ -7,6 +7,9 @@ so the server never re-reads or re-tokenises the text to answer a query.
 A section's indexed body is the text it owns: the lines in its range that no narrower section claims, so a parent
 section is not credited with its children's text (the rule the old in-memory scan had).
 
+**Extractor.** It also records which `pdftotext` made each text (`extractors.json`, written at fetch), so text
+re-extracted by another program makes the index stale even when no section moved.
+
 **Staleness.** The index records the sha256 of the `index.json` it was built from in the core `meta` table
 (`SOURCE_KEY`). It is written in the same atomic rebuild as the sections. An index whose digest differs from the
 loaded corpus is refused with a `CorpusError` whose `action` is the index command, as is a missing one.
@@ -26,6 +29,7 @@ from primarysource.errors import LibError
 from primarysource.model import Document as IndexedDocument
 from primarysource.model import Section as IndexedSection
 from primarysource.model import Unit
+from primarysource.pdfcorpus import tables
 from primarysource.pdfcorpus.corpus import Corpus, CorpusError, load_corpus
 from primarysource.pdfcorpus.models import Document
 
@@ -34,6 +38,7 @@ if TYPE_CHECKING:
 
 INDEX_FILE = "sections.sqlite"
 SOURCE_KEY = "source"
+EXTRACTOR_KEY = "extractor"
 
 # The old scan scored a heading word 3 above a body word, plus 5 per distinct word: heading hits weigh more. As
 # BM25 column weights: the section heading counts four times the body, the document's number and title once.
@@ -76,6 +81,12 @@ def indexed_document(corpus: Corpus, document: Document) -> IndexedDocument:
     )
 
 
+def _extractors(corpus: Corpus) -> str:
+    """One line naming the extractor of each indexed document that has one recorded."""
+    recorded = tables.load_extractors(corpus.root)
+    return "; ".join(f"{d.doc_id}={recorded[d.doc_id]}" for d in corpus.documents if d.doc_id in recorded)
+
+
 def build(corpus: Corpus) -> int:
     """Rebuild `<corpus>/sections.sqlite` from the loaded corpus; returns the number of sections indexed."""
     documents = [indexed_document(corpus, document) for document in corpus.documents]
@@ -83,7 +94,7 @@ def build(corpus: Corpus) -> int:
         index_path(corpus.root),
         documents,
         rebuild_command=corpus.index_command,
-        meta={SOURCE_KEY: corpus.digest},
+        meta={SOURCE_KEY: corpus.digest, EXTRACTOR_KEY: _extractors(corpus)},
     )
 
 
@@ -95,13 +106,16 @@ def open_index(corpus: Corpus) -> sqlite3.Connection:
         raise CorpusError(f"no search index at {path}: the corpus has not been indexed", action=action)
     conn = index.open_read(path, rebuild_command=action)
     try:
-        recorded = index.read_meta(conn).get(SOURCE_KEY)
+        meta = index.read_meta(conn)
     except sqlite3.DatabaseError as error:
         conn.close()
         raise CorpusError(f"{path} is not a readable search index: {error}", action=action) from None
-    if recorded != corpus.digest:
+    changed = "index.json" if meta.get(SOURCE_KEY) != corpus.digest else ""
+    if not changed and meta.get(EXTRACTOR_KEY, "") != _extractors(corpus):
+        changed = "the text extractor"
+    if changed:
         conn.close()
-        stale = f"the search index at {path} is stale: index.json changed since it was built"
+        stale = f"the search index at {path} is stale: {changed} changed since it was built"
         raise CorpusError(stale, action=action)
     return conn
 

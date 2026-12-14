@@ -211,8 +211,11 @@ TABLE_SECTION = re.compile(r"table-([A-Za-z]?\d+(?:[-.]\d+)*)", re.IGNORECASE)
 """`§table-12` names the table captioned `Table 12`; it is read from the raw-mode page text, not the layout text."""
 
 
-def _table_dir(corpus: Corpus) -> Path:
-    return corpus.root / "tables"
+def _table_dir(corpus: Corpus, doc_id: str) -> Path:
+    """Where `doc_id`'s table sidecars are: `tables/` for the reference-document collections, beside the text for
+    the nist and usb fetches, which write them there."""
+    kept = corpus.root / "tables"
+    return kept if (kept / f"{doc_id}.tables.json").is_file() else corpus.root
 
 
 def _read_table(corpus: Corpus, doc: str, number: str, max_tokens: int) -> str | None:
@@ -221,11 +224,11 @@ def _read_table(corpus: Corpus, doc: str, number: str, max_tokens: int) -> str |
         d = resolve_doc(corpus, doc.split("§", 1)[0])
     except ToolError:
         return None
-    found = [r for r in tables.load_tables(_table_dir(corpus), d.doc_id) if r.number == number]
+    found = [r for r in tables.load_tables(_table_dir(corpus, d.doc_id), d.doc_id) if r.number == number]
     if not found:
         return None
     region = found[0]
-    rows = tables.raw_lines(_table_dir(corpus), d.doc_id, region)
+    rows = tables.raw_lines(_table_dir(corpus, d.doc_id), d.doc_id, region)
     taken: list[str] = []
     used = 0
     for row in rows:
@@ -253,7 +256,9 @@ def _read_table(corpus: Corpus, doc: str, number: str, max_tokens: int) -> str |
 def _layout_table_warning(corpus: Corpus, d: Document, start: int, end: int) -> str:
     """Names the tables whose layout lines this read overlaps, and how to read them from the raw text."""
     hits = [
-        r for r in tables.load_tables(_table_dir(corpus), d.doc_id) if r.layout_start <= end and start <= r.layout_end
+        r
+        for r in tables.load_tables(_table_dir(corpus, d.doc_id), d.doc_id)
+        if r.layout_start <= end and start <= r.layout_end
     ]
     if not hits:
         return ""
