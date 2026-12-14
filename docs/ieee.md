@@ -9,13 +9,15 @@ primarysource posix import susv5.tgz          # your own download, see section 4
 primarysource posix search "sprocket gasket"   # ranked sections; `primarysource posix index` rebuilds the index
 primarysource mcp --collection posix            # tools posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info
 primarysource ieee802 import file.pdf 802.1Q-2022   # a PDF you downloaded yourself (sections 4 and 9b)
+primarysource ieee802 download --family 802.3        # or download 802.1Q-2022: your account fetches (section 9e)
 primarysource mcp --collection ieee802          # tools ieee802_read, ieee802_outline, ieee802_search, ieee802_cite, ieee802_docs
 primarysource mcp --collection auto             # every collection that has local data (section 9)
 ```
 
-**Nothing here signs in to IEEE or sends it a request, and real IEEE PDFs have not been tried**: the 802 import
-and readers are tested on invented PDFs only. `ieee802 fetch` asks your own browser to open a page; signing in,
-accepting terms and downloading are yours.
+**`fetch` asks your own browser to open a page; signing in, accepting terms and downloading are yours.**
+`ieee802 download` is the one command that signs in to IEEE, with your own account (section 9e), and it has
+been tried live on 2026-12-14: it fetched a real GET PDF (2,596,944 bytes of `8021X-2020.pdf`, matching the
+browser's copy). Everything else has been exercised on invented PDFs only.
 
 The repository holds **no IEEE or Open Group text**: only code, the catalogue (designations, titles, URLs, sizes
 and sha256 digests) and invented test pages. Text you import lives under `$PRIMARYSOURCE_HOME/posix/` and
@@ -375,6 +377,7 @@ it does not recognise or cannot take, rebuilds the index if anything was importe
 primarysource ieee802 catalog ieeexplore.ieee.org.har
 primarysource ieee802 catalog --family 802.3
 primarysource ieee802 fetch --family 802.3
+primarysource ieee802 sweep-har ieeexplore.ieee.org.har
 ```
 
 Browse the GET 802 pages while your browser's network log records, save it as a HAR **with content**, and `catalog`
@@ -388,6 +391,62 @@ through a family's Active documents that are not imported, one at a time (`--sup
 that cannot be imported is reported and the next one is fetched; if nothing arrives it stops, and the same command
 resumes. Corrigenda are listed but not importable. Set your browser to download PDFs rather than display them, or
 save each from the viewer. Delete the HAR afterwards.
+
+### 9d. The capture itself: `sweep-har`
+
+A HAR of a session in which the browser downloaded PDFs already holds those PDFs, complete, as captured response
+bodies (a capture with content stores base64 bodies; the GET Program serves the PDF through `stampPDF/getPDF.jsp`,
+named by a `content-disposition` header or a `filename=` query parameter). `sweep-har` reads that capture and nothing
+else:
+
+```
+primarysource ieee802 sweep-har ieeexplore.ieee.org.har [--downloads DIR]
+```
+
+It merges the capture's GET listing into the catalogue (as `catalog` does), writes each complete captured PDF into
+the downloads folder under the name the browser gave it, then imports them exactly as `sweep` does. A body the
+capture left out, a cut-off one, or one from another host is skipped; a PDF already on disk is used as it is. The
+command sends nothing: **no request is replayed**, so the capture's session cookies and tokens are never used, and
+nothing is downloaded that the browser did not already fetch. That is the boundary: automating the *download from
+IEEE* stays with the person, because Xplore guards it with a bot manager and a CAPTCHA and its GET terms are unread
+(sections 2 and 10); what may be automated is importing what the person's own browser captured. The terms gate
+applies (`PRIMARYSOURCE_IEEE802_ACCEPT_TERMS`), and the HAR holds your password and session cookies in clear text:
+delete it when you are done, as with `catalog`.
+
+The two documents the 2026-12-13 capture held (`8021X-2020.pdf`, `802E-2020.pdf`) came back byte-identical to the
+files the browser had saved earlier: the capture route reproduces the download, for the documents that were
+downloaded during the capture.
+
+### 9e. The account route: `ieee802 download`
+
+```
+primarysource ieee802 download 802.1X-2020
+primarysource ieee802 download --family 802.3 [--superseded] [--limit N]
+```
+
+The browser is still where a person signs in and is challenged. What is automated here is the step around those
+gates: the owner's account signs in once and fetches the GET PDF itself. `IEEE_EMAIL` and `IEEE_PASSWORD` in
+`.env` (the same convention as `ISO_EMAIL`/`IEC_EMAIL`); without them the error names the variables. The login
+is the POST the browser's sign-in modal makes (`/servlet/LoginModalController`), and the download is the URL
+the stamp page links to (`/stampPDF/getPDF.jsp?arnumber=…`). The terms gate applies: the run is refused before
+any request unless `PRIMARYSOURCE_IEEE802_ACCEPT_TERMS` is set.
+
+Measured live on 2026-12-14 (the probes are in `scripts/`):
+
+- the PDF endpoint answered the whole document to a script — 2,596,944 bytes of `8021X-2020.pdf`, the same as
+  the browser's copy (sizes matched exactly);
+- a login was once refused with errorCode -211, "institution or membership concurrency limit has been reached",
+  and later succeeded: the limit is real and transient. The code therefore never retries a stated refusal in a
+  loop — one login, reported with its remedy ("close another session"), because a retry can cost the person a
+  session elsewhere. Only a non-200 reply is tried once more;
+- the GET listing *page* is a JavaScript shell (36 KB, no REST endpoint embedded), so the family route still
+  needs the HAR capture for its listing (`catalog`); what the account route automates is the fetch and import
+  of documents the catalogue already knows.
+
+Rules kept: one request per document, a 1-second gap between documents, one login for a whole family run,
+documents already imported cost nothing, a document that fails does not end the run, and no endpoint beyond
+the two above is touched. A challenged or expired session is a stop, not an evasion: no CAPTCHA is solved and
+`fetch` (the browser route) remains.
 
 ## 10. How the IEEE GET Program works (read 2026-12-05)
 
