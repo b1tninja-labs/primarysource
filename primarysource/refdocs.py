@@ -6,7 +6,8 @@ of two formats:
 
 - `pdf`: one URL, text from `pdftotext -layout` (or pypdf), cut at the numbered headings by the shared splitter;
 - `html`: one or more page URLs, read by the core HTML reader (`primarysource.readers.html`), each heading a
-  section. A multi-page document (the gABI is ten pages) gives every section its page's key as a prefix.
+  section. A multi-page document (the gABI is ten pages) gives every section its page's key as a prefix. A power or an
+  index keeps its position (`2^32`, `T_n`).
 
 Section ids of an HTML document: the heading's own number when it has one (`1.4.1 Runtime Libraries` is `1.4.1`,
 `Chapter 5: ...` is `5`, `Appendix R: ...` is `R`), else a slug of its text (`elf-identification`).
@@ -176,6 +177,25 @@ _LEADING_NUMBER = re.compile(
     r"(?:(?:Chapter|Appendix|Annex)\s+(?P<word>[0-9A-Z]+(?:\.\d+)*)|(?P<plain>\d+(?:\.\d+)*))(?=[:.\s]|$)"
 )
 _CHAPTER_PAGE = re.compile(r"ch(\d+)\.(.+)")
+_PROFILE = html_reader.Profile(scripts=True)
+# A raised or lowered run that is no power or index, so it gets no `^` or `_`.
+_NOT_A_SCRIPT = re.compile(
+    r"""
+    <(?P<tag>su[pb])\b[^>]*>\s*
+        (?P<sign>(?:&(?:reg|trade|copy|[dD]agger);|[\u00ae\u2122\u00a9\u2020\u2021*]|\([0-9A-Za-z]\))+)
+    \s*</(?P=tag)>                                             # a trade mark sign, a dagger, a footnote `(a)`
+    | (?<=\s)<sup\b[^>]*>(?P<mark>[a-z])</sup>                 # a footnote letter standing apart
+    | (?<=[I1>])<sup\b[^>]*>(?P<i2c>2)</sup>(?=C\b)            # I2C: the name as it is searched for
+    | (?<=I\ )<sub\b[^>]*>(?P<i2o>2)</sub>(?=\ O)              # I2O, likewise
+    """,
+    re.VERBOSE,
+)
+
+
+def keep_marks_plain(markup: str) -> str:
+    """`markup` without the `<sup>`/`<sub>` round what is no power or index, so a reader that writes those as
+    `^` and `_` (`Profile.scripts`) leaves it as it reads."""
+    return _NOT_A_SCRIPT.sub(lambda found: found["sign"] or found["mark"] or found["i2c"] or found["i2o"], markup)
 
 
 def page_key(url: str) -> str:
@@ -204,7 +224,7 @@ def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Sect
     sections: list[Section] = []
     used: set[str] = set()
     for url, markup in pages:
-        converted = html_reader.convert(markup, urlsplit(url).path)
+        converted = html_reader.convert(keep_marks_plain(markup), urlsplit(url).path, _PROFILE)
         if not converted.blocks:
             continue
         key = page_key(url) if len(pages) > 1 else ""
@@ -238,20 +258,51 @@ def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Sect
 # --- PDF --------------------------------------------------------------------------------------------------------
 
 
-_MARGIN = re.compile(r"^(\f?)\s*\d{1,3}(?:\s+|$)")
+_MARGIN = re.compile(r"^(\f?)(\d{1,3})(?:\s+|$)")
+_MARGIN_STEP = 3
+"""How far the count may jump: two margin numbers pdftotext runs together leave a gap."""
+
+
+def strip_margin_numbers(page: str) -> str:
+    """`page` without its margin line numbers; the line count stays.
+
+    A margin number starts in the first column and counts up from 1 again on every page. Any other number is part of
+    the text and stays: an indented table cell or figure index, or one in the first column that is not next in the
+    count. A page where no two counts are on neighbouring lines (a contents page listing chapters 1 and 2) has no
+    margin numbers."""
+    lines = page.split("\n")
+    found: list[int] = []
+    last = 0
+    previous = 0  # the margin number of the previous non-blank line, or 0
+    neighbours = False
+    for position, line in enumerate(lines):
+        if not line.strip():
+            continue
+        match = _MARGIN.match(line)
+        value = int(match[2]) if match else 0
+        if (value == 1) if not last else (last < value <= last + _MARGIN_STEP):
+            neighbours = neighbours or (previous > 0 and value == previous + 1)
+            found.append(position)
+            last = previous = value
+        else:
+            previous = 0
+    if neighbours:
+        for position in found:
+            lines[position] = _MARGIN.sub(r"\1", lines[position])
+    return "\n".join(lines)
 
 
 def pdf_to_text(path: Path, margin_numbers: bool = False) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
-    With `margin_numbers` the line number printed at the start of every line is removed (the line count stays)."""
+    With `margin_numbers` the line numbers printed in the left margin are removed (`strip_margin_numbers`)."""
     from primarysource.pdfcorpus.pages import read_pages
     from primarysource.pdfcorpus.split import split_sections
 
     pages, extractor, _created = read_pages(path)
-    text = "\n".join(pages)
     if margin_numbers:
-        text = "\n".join(_MARGIN.sub(r"\1", line) for line in text.split("\n"))
+        pages = [strip_margin_numbers(page) for page in pages]
+    text = "\n".join(pages)
     lines = text.split("\n")
     seen: set[str] = set()
     sections: list[Section] = []
