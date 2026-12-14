@@ -33,7 +33,7 @@ fixed (a rolling build, an HTML page) the first fetch is pinned in `pins.json` a
 | elf | `aapcs32` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 81 | `27f2d36b76dd04772adacddcf434759315a2c9b38fb22eb55123d46366e542ff` |
 | elf | `aapcs64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 124 | `b284bd0295a8741ae0dbc54d69712af45008de42bcf8bd84882652637e464004` |
 | elf | `elf-tis-1-2` | 1.2 (May 1995) | superseded | 2026-12-13 | 106 | `422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18` |
-| elf | `gabi` | Fourteenth draft, 10 June 2013 (the latest the page publishes) | draft | 2026-12-05 | 49 | `465f929d5d75af26f68398afd42c7f1d198f34e5cd7e4abdcb13ef567344c316` |
+| elf | `gabi` | Fourteenth draft, 10 June 2013 (the latest the page publishes) | draft | 2026-12-05 | 42 | `465f929d5d75af26f68398afd42c7f1d198f34e5cd7e4abdcb13ef567344c316` |
 | elf | `i386-psabi` | Version 1.2, file docs/i386-psABI-2025-08-24.pdf (2025-08-24) | final | 2026-12-05 | 53 | `6bda5b620ffcb05a2939916a79aa82d497414bcd013dddaedf5354c58dcc6c03` |
 | elf | `itanium-cxx-abi` | Revised March 14, 2017 (the site's revision date), page last modified 2026-01-20 | final | 2026-12-05 | 135 | `f342de5630d98f208f165cb3231554f4850d1b7af3397c219aa642a340b684bf` |
 | elf | `riscv-psabi` | Version 1.0: Ratified (release v1.0 of 2022-11-08) | final | 2026-12-05 | 64 | `a8d06bdcaa82a6a4567a1904dc27ef1ca1043ebaa1f523558c927a9d72bc23d9` |
@@ -45,9 +45,9 @@ fixed (a rolling build, an HTML page) the first fetch is pinned in `pins.json` a
 | dwarf | `dwarf2` | Revision 2.0.0 (July 27, 1993), Industry Review Draft | superseded | 2026-12-05 | 133 | `9928ed24a4c8317e8488fa80e18a06793156ac209d8642058b153406bed1e570` |
 | dwarf | `dwarf3` | Version 3 (published 2005-12-20) | superseded | 2026-12-05 | 208 | `680c879a07126c89449c7665b94e4bce31190b87f1061ff7739f7030cc0587a8` |
 | dwarf | `dwarf4` | Version 4 (published 2010-06-10) | superseded | 2026-12-05 | 219 | `b0b88aab5cd07e3d9d45cc6780b74c0bac418c7d0b295e85f8a56b436b61c506` |
-| dwarf | `dwarf5` | Version 5 (published 2017-02-13) | final | 2026-12-05 | 294 | `cc9a9b49163aa7c65923b45ade0df6f5dff5ee50ecf8e5938c03ffbfa06a25e4` |
-| dwarf | `gdb-index-section` | GDB manual, current online edition | draft | 2026-12-05 | 1 | `23c120446d475141b5b165a0d8c5a3bb4a9b358cc958460699d19f6f18f098f1` |
-| dwarf | `gdb-separate-debug-files` | GDB manual, current online edition (page last modified 2026-12-05) | draft | 2026-12-05 | 1 | `9ec7c041932ab6917016f25667eddc5ad653a99732670fbb823475ec9f2b7f22` |
+| dwarf | `dwarf5` | Version 5 (published 2017-02-13) | final | 2026-12-05 | 295 | `cc9a9b49163aa7c65923b45ade0df6f5dff5ee50ecf8e5938c03ffbfa06a25e4` |
+| dwarf | `gdb-index-section` | GDB manual, current online edition | draft | 2026-12-05 | 9 | `23c120446d475141b5b165a0d8c5a3bb4a9b358cc958460699d19f6f18f098f1` |
+| dwarf | `gdb-separate-debug-files` | GDB manual, current online edition (page last modified 2026-12-05) | draft | 2026-12-05 | 7 | `9ec7c041932ab6917016f25667eddc5ad653a99732670fbb823475ec9f2b7f22` |
 For the HTML documents (`gabi`, `itanium-cxx-abi`, the two `gdb-*` pages) the sha256 is that of the one page, or, for the
 ten-page gABI, of the `url sha256` lines of its pages.
 
@@ -86,9 +86,9 @@ bot check and archive.org refused this network, so it comes from the MIT PDOS co
 ## How sections are cut, and where it falls short
 
 PDF documents are split at numbered headings; headings the splitter misses are recovered from the document's own
-contents. `elf-tis-1-2` has unnumbered headings, so its sections are its pages. Still coarse: the two GDB pages are one
-section each; `gabi` `§4.sheader` holds `Elf64_Shdr`, `SHF_COMPRESSED` and `Elf64_Chdr`, which have no headings of
-their own; the appendices of `dwarf1` and `dwarf2` are not sections; an index or the GFDL can trail the last appendix.
+contents. `elf-tis-1-2` has unnumbered headings, so its sections are its pages. Where an HTML page marks a topic only with an anchor or a bold label, `sources.toml` names the place in a
+`[[source.topic]]` table (markup only, never the document's words). Still coarse: the appendices of `dwarf1` and
+`dwarf2` are not sections, and an index or the GFDL can trail the last appendix.
 
 ## Not fetched, and why
 

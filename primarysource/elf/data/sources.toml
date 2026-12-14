@@ -30,6 +30,65 @@ urls = [
   "https://www.sco.com/developers/gabi/latest/revision.html",
 ]
 note = "Chapters 4 (object files) and 5 (program loading, dynamic linking) are the whole published text. The Linux Foundation refspecs copy (refspecs.linuxfoundation.org/elf/gabi4+/) is the 11th draft of 24 April 2001 and is older: it lacks SHT_SYMTAB_SHNDX in its current form and the 2013 revisions, so it is not fetched."
+one_section = ["revision.html"]
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<b>'
+nth = 1
+of = 23
+id = "special-section-indexes"
+level = 3
+title = "Special section indexes (SHN_*)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="section_header"></a>'
+id = "section-header"
+level = 3
+title = "Section header (Elf32_Shdr, Elf64_Shdr)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="sh_type"</a>'
+id = "section-types"
+level = 3
+title = "Section types (sh_type, SHT_*)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="sh_flags"</a>'
+id = "section-flags"
+level = 3
+title = "Section attribute flags (sh_flags, SHF_*)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<p><dt><code>SHF_COMPRESSED</code>'
+id = "shf-compressed"
+level = 4
+title = "SHF_COMPRESSED (compressed sections)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="compression_header"></a>'
+id = "compression-header"
+level = 5
+title = "Compression header (Elf32_Chdr, Elf64_Chdr, ch_type, ELFCOMPRESS_*)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<p><dt><code>SHF_MASKOS</code>'
+id = "shf-maskos-maskproc"
+level = 4
+title = "SHF_MASKOS and SHF_MASKPROC"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="sh_link"></a>'
+id = "sh-link-sh-info"
+level = 3
+title = "Interpretation of sh_link and sh_info"
 
 [[source]]
 doc_id = "elf-tis-1-2"

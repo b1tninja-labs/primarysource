@@ -108,6 +108,46 @@ licence = "GNU Free Documentation License 1.3 or later, with Invariant Sections 
 urls = ["https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html"]
 note = "The only official text for the .gnu_debuglink section and the CRC it carries. 'Current' is a moving edition, hence draft."
 
+[[source.topic]]
+at = '<p>'
+nth = 4
+of = 22
+id = "18.3.search-order"
+level = 4
+title = "Where GDB looks for a separate debug file (debug link, build ID, debuginfod)"
+
+[[source.topic]]
+at = '<a name="debug_002dfile_002ddirectory"></a>'
+id = "18.3.debug-file-directory"
+level = 4
+title = "Global debug directories (set debug-file-directory)"
+
+[[source.topic]]
+at = '<a name="index-_002egnu_005fdebuglink-sections"></a>'
+id = "18.3.gnu-debuglink"
+level = 4
+title = "The .gnu_debuglink section"
+
+[[source.topic]]
+at = '<a name="index-_002enote_002egnu_002ebuild_002did-sections"></a>'
+id = "18.3.build-id"
+level = 4
+title = "Build ID (.note.gnu.build-id)"
+
+[[source.topic]]
+at = '<p>'
+nth = 13
+of = 22
+id = "18.3.creating"
+level = 4
+title = "Creating a separate debug file (objcopy, strip, ld --build-id)"
+
+[[source.topic]]
+at = '<a name="index-CRC-algorithm-definition"></a>'
+id = "18.3.debuglink-crc"
+level = 4
+title = "The .gnu_debuglink CRC-32 (gnu_debuglink_crc32)"
+
 [[source]]
 doc_id = "gdb-index-section"
 number = "GDB manual: Index Section Format"
@@ -119,3 +159,67 @@ format = "html"
 publisher = "GNU Project / Free Software Foundation, sourceware.org/gdb"
 licence = "GNU Free Documentation License 1.3 or later, with Invariant Sections (the page's own notice)"
 urls = ["https://sourceware.org/gdb/current/onlinedocs/gdb.html/Index-Section-Format.html"]
+
+[[source.topic]]
+at = '<li>'
+nth = 1
+of = 17
+id = "J.header"
+level = 3
+title = ".gdb_index file header and versions"
+
+[[source.topic]]
+at = '<li>'
+nth = 9
+of = 17
+id = "J.cu-lists"
+level = 3
+title = ".gdb_index CU list and types CU list"
+
+[[source.topic]]
+at = '<li>'
+nth = 11
+of = 17
+id = "J.address-area"
+level = 3
+title = ".gdb_index address area"
+
+[[source.topic]]
+at = '<li>'
+nth = 15
+of = 17
+id = "J.symbol-table"
+level = 3
+title = ".gdb_index symbol table and hash function"
+
+[[source.topic]]
+at = '<li>'
+nth = 16
+of = 17
+id = "J.shortcut-table"
+level = 3
+title = ".gdb_index shortcut table (main function)"
+
+[[source.topic]]
+at = '<li>'
+nth = 17
+of = 17
+id = "J.constant-pool"
+level = 3
+title = ".gdb_index constant pool and CU vectors"
+
+[[source.topic]]
+at = '<p>'
+nth = 20
+of = 34
+id = "J.cu-index-attributes"
+level = 3
+title = ".gdb_index CU index and symbol attributes"
+
+[[source.topic]]
+at = '<p>'
+nth = 33
+of = 34
+id = "J.symbol-kind"
+level = 3
+title = ".gdb_index computing symbol kind and static flag"

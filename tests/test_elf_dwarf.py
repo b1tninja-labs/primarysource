@@ -477,7 +477,7 @@ def test_a_failed_import_keeps_the_stored_pdf(tmp_path: Path) -> None:
 def test_verify_checks_the_text_that_is_served(tmp_path: Path) -> None:
     listed = refdocs.parse_sources(SOURCES)
     _run(tmp_path, SERVED, ["single"])
-    text = tmp_path / "corpus" / "text" / "single.txt"
+    [text] = (tmp_path / "corpus" / "text").glob("single.*.txt")
     text.write_text("other\n", encoding="utf-8")
     assert "not the one this import wrote" in refdocs.verify(listed.sources, tmp_path, tmp_path / "corpus")[0]
     (tmp_path / "pins.json").unlink()
@@ -528,3 +528,156 @@ def test_a_document_with_unnumbered_headings_is_split_by_page(tmp_path: Path) ->
     _, sections, pages, _ = refdocs.pdf_to_text(pdf, by_page=True)
     assert [s.id for s in sections] == ["p1", "p2"] and sections[0].heading.startswith("page 1: INVENTED")
     assert pages == 2
+
+
+# ---- topics without headings, and pages that are one section ------------------------------------------------------
+
+MARKED = (
+    "<html><title>Records</title><h1>Records</h1><p>Invented preamble.</p>"
+    '<hr><a name="layout"></a><pre>struct quokka_record;</pre>'
+    "<dl><dt><code>QF_PACKED</code><dd>The numbat is packed."
+    '<p><a name="packhdr"></a><pre>struct quokka_pack;</pre>'
+    "<p><dt><code>QF_REST</code><dd>Other wombat bits.</dl>"
+    "<h2>Echidnas</h2><p>Echidna text.</p></html>"
+)
+LOG = "<html><h1>Changes</h1><h3>First</h3><p>Added QF_PACKED.</p><h3>Second</h3><p>More.</p></html>"
+TOPICS = (
+    refdocs.Topic('<a name="layout">', "layout", "Layout (quokka_record)", 3, "ch4.records.html"),
+    refdocs.Topic("<dt><code>QF_PACKED</code>", "qf-packed", "QF_PACKED", 3, "ch4.records.html"),
+    refdocs.Topic('<a name="packhdr">', "pack-header", "Pack header", 4, "ch4.records.html"),
+    refdocs.Topic("<dt><code>QF_REST</code>", "qf-rest", "QF_REST", 3, "ch4.records.html"),
+)
+MARKED_PAGES = [(BASE + "ch4.records.html", MARKED), (BASE + "revision.html", LOG)]
+
+
+def test_a_marked_place_starts_a_section_and_the_text_is_not_changed() -> None:
+    plain_lines, plain = refdocs.html_to_text(MARKED_PAGES)
+    lines, sections = refdocs.html_to_text(MARKED_PAGES, TOPICS, ("revision.html",))
+    assert lines == plain_lines
+    by_id = {s.id: s for s in sections}
+    assert list(by_id) == [
+        "4.records",
+        "4.records.layout",
+        "4.records.qf-packed",
+        "4.records.pack-header",
+        "4.records.qf-rest",
+        "4.records.echidnas",
+        "revision",
+    ]
+    before = {s.id: s for s in plain}
+    assert by_id["4.records"] == before["4.records"]  # an id that was cited still covers the same lines
+    assert by_id["4.records.echidnas"] == before["4.records.echidnas"]
+
+    def text(sid: str) -> str:
+        return "\n".join(lines[by_id[sid].start_line - 1 : by_id[sid].end_line])
+
+    assert by_id["4.records.layout"].heading == "Layout (quokka_record)"
+    assert "struct quokka_record" in text("4.records.layout") and "numbat" not in text("4.records.layout")
+    assert "numbat" in text("4.records.qf-packed") and "quokka_pack" in text("4.records.qf-packed")  # nested
+    assert "quokka_pack" in text("4.records.pack-header") and "wombat" not in text("4.records.pack-header")
+    assert "wombat" in text("4.records.qf-rest") and "Echidna" not in text("4.records.qf-rest")
+
+
+def test_a_page_named_as_one_section_keeps_all_its_text_in_it() -> None:
+    lines, sections = refdocs.html_to_text(MARKED_PAGES, one_section=("revision.html",))
+    log = [s for s in sections if s.id.startswith("revision")]
+    assert [(s.id, s.heading, s.end_line) for s in log] == [("revision", "Changes", len(lines))]
+    assert "More." in "\n".join(lines[log[0].start_line - 1 :])
+
+
+@pytest.mark.parametrize(
+    ("at", "message"),
+    [
+        ("<a name=gone>", "0 times"),
+        ("<p>", "times, not once"),
+        ("struct quokka_record", "cannot start a section"),
+    ],
+)
+def test_a_topic_that_cannot_be_placed_is_refused(at: str, message: str) -> None:
+    topic = refdocs.Topic(at, "x", "X", 3, "ch4.records.html")
+    with pytest.raises(LibError, match=message):
+        refdocs.html_to_text(MARKED_PAGES, (topic,))
+
+
+def test_a_source_list_gives_topics_and_one_section_pages_to_the_import(tmp_path: Path) -> None:
+    extra = (
+        'one_section = ["ch4.symbols.html"]\n'
+        '[[source.topic]]\npage = "ch4.header.html"\nat = "<p>Byte zero"\nid = "byte-zero"\ntitle = "Byte zero"\n'
+    )
+    listed = refdocs.parse_sources(_block("multi", "html", HTML_URLS, extra=extra))
+    fetcher = refdocs.new_fetcher(listed.hosts, "elf", _Transport(SERVED), 0)
+    report = refdocs.fetch_sources(ELF, listed.sources, fetcher, home=tmp_path, root=tmp_path / "corpus")
+    assert report.outcomes[0].status == "imported"
+    loaded = pdfcorpus_corpus.load_corpus(ELF, tmp_path / "corpus")
+    assert "quokka" in tools.read(loaded, "multi§4.header.byte-zero")
+
+
+@pytest.mark.parametrize(
+    ("fmt", "extra", "message"),
+    [
+        ("html", '[[source.topic]]\nat = "x"\nid = "x"\n', "non-empty at, id and title"),
+        ("html", '[[source.topic]]\nat = "x"\nid = "x"\ntitle = "X"\nlevel = 1\n', "level must be 2 to 6"),
+        ("html", '[[source.topic]]\nat = "x"\nid = "x"\ntitle = "X"\npage = "no.html"\n', "page must be"),
+        ("html", 'one_section = ["no.html"]\n', "one_section lists"),
+        ("pdf", '[[source.topic]]\nat = "x"\nid = "x"\ntitle = "X"\n', "html only"),
+    ],
+)
+def test_a_malformed_topic_is_refused_with_the_reason(fmt: str, extra: str, message: str) -> None:
+    with pytest.raises(LibError, match=message):
+        refdocs.parse_sources(_block("a", fmt, [BASE + "a.html"], extra=extra))
+
+
+def test_the_shipped_lists_mark_the_topics_that_have_no_heading() -> None:
+    elf = {s.doc_id: s for s in refdocs.load_sources(elf_paths.sources_file()).sources}
+    dwarf = {s.doc_id: s for s in refdocs.load_sources(dwarf_paths.sources_file()).sources}
+    gabi = {t.id for t in elf["gabi"].topics}
+    assert {"section-header", "shf-compressed", "compression-header"} <= gabi
+    assert elf["gabi"].one_section == ("revision.html",)
+    assert "18.3.gnu-debuglink" in {t.id for t in dwarf["gdb-separate-debug-files"].topics}
+    assert dwarf["gdb-index-section"].topics
+
+
+def test_a_margin_run_starts_at_one_and_may_be_short() -> None:
+    contents = "3  Invented Entries   59\n4  Other Object   97\n5  Type Things   103"
+    assert refdocs.strip_margin_numbers(contents) == contents
+    assert refdocs.strip_margin_numbers("1 7.13 Quokka\n2 words") == "7.13 Quokka\nwords"
+
+
+def test_an_interrupted_repin_leaves_the_old_text_readable_and_is_redone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _run(tmp_path, SERVED, ["sheet"])
+    index = (tmp_path / "corpus" / "index.json").read_text(encoding="utf-8")
+    [before] = (tmp_path / "corpus" / "text").glob("sheet.*.txt")
+    revised = dict(SERVED)
+    revised[BASE + "x.pdf"] = make_pdf([["1 Overview", "Invented revised text."]], [])
+
+    def interrupted(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(refdocs, "write_index", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        _run(tmp_path, revised, ["sheet"], repin=True)
+    monkeypatch.undo()
+    assert (tmp_path / "corpus" / "index.json").read_text(encoding="utf-8") == index and before.is_file()
+    again, _ = _run(tmp_path, revised, ["sheet"], repin=True)
+    assert again.outcomes[0].status == "imported"
+    assert len(list((tmp_path / "corpus" / "text").glob("sheet.*.txt"))) == 1
+
+
+def test_a_refused_dropped_file_is_named_and_moved_aside(tmp_path: Path) -> None:
+    (tmp_path / "drop").mkdir()
+    saved = tmp_path / "drop" / "hand.pdf"
+    saved.write_bytes(b"<html><title>captcha</title></html>")
+    report, _ = _run(tmp_path, {}, ["hand"], files={"hand": saved})
+    assert str(saved) in report.outcomes[0].note and report.outcomes[0].status == "failed"
+    assert not saved.exists() and (tmp_path / "drop" / "hand.pdf.rejected").is_file()
+
+
+def test_a_topic_without_an_anchor_is_the_nth_tag_and_a_changed_count_is_refused() -> None:
+    page = [(BASE + "t.html", "<h2>1 Quokka</h2><ul><li>one</li><li>two</li></ul>")]
+    place = refdocs.Topic("<li>", "1.two", "Second entry", 3, "", 2, 2)
+    lines, sections = refdocs.html_to_text(page, [place])
+    assert [s.id for s in sections][-1].endswith("1.two") and "two" in lines[sections[-1].start_line - 1]
+    with pytest.raises(LibError, match="times, not 3"):
+        refdocs.html_to_text(page, [refdocs.Topic("<li>", "x", "X", 3, "", 2, 3)])

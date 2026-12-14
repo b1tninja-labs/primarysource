@@ -11,6 +11,11 @@ of two formats:
 Section ids of an HTML document: the heading's own number when it has one (`1.4.1 Runtime Libraries` is `1.4.1`,
 `Chapter 5: ...` is `5`, `Appendix R: ...` is `R`), else a slug of its text (`elf-identification`).
 
+A page that marks a topic only with an anchor or a bold label gets a section for it from a `[[source.topic]]` table:
+`at` is a literal piece of the page's markup, found once, where the section starts; `id`, `title` and `level` (2 to 6,
+nesting as HTML headings do) are ours, and the text is not changed. A page named in `one_section` (a change log) is
+one section whatever its headings.
+
 **Pins.** `pins.json` records each file's sha256 as first fetched. A later fetch whose bytes differ is refused
 (`changed`) unless `repin` is set, because a rolling document (a psABI's latest draft) is replaced in place and a
 citation should not silently move. A `sha256` in `sources.toml` is checked on every fetch and is never overridden.
@@ -52,6 +57,23 @@ _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True, slots=True)
+class Topic:
+    """A section of an HTML page at a place that has no heading of its own (`[[source.topic]]`)."""
+
+    at: str
+    id: str
+    title: str
+    level: int = 3
+    page: str = ""
+    """The page's file name; empty for a document of one page."""
+    nth: int = 0
+    of: int = 0
+    """Where the page has no anchor, `at` is a bare tag such as `<li>` and the place is its `nth` occurrence out
+    of `of`: a locator made of the document's words would put its text in the source list. A page that no longer
+    has `of` of them is refused."""
+
+
+@dataclass(frozen=True, slots=True)
 class Source:
     """One document of a collection. `urls` has one entry for a PDF and one per page for HTML."""
 
@@ -74,6 +96,9 @@ class Source:
     """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch."""
     cite_url: str = ""
     """The address a citation gives, when it is not the first page (the gABI's contents page)."""
+    topics: tuple[Topic, ...] = ()
+    one_section: tuple[str, ...] = ()
+    """File names of HTML pages whose headings are not sections of their own."""
 
     @property
     def url(self) -> str:
@@ -86,6 +111,30 @@ class SourceList:
     sources: tuple[Source, ...]
     interval: float = 1.0
     """Seconds between requests, from `interval = ...` in the list (a slow host can be given more)."""
+
+
+def _page_name(url: str) -> str:
+    return urlsplit(url).path.rsplit("/", 1)[-1]
+
+
+def _topics(entry: dict[str, Any], urls: Sequence[str], label: str) -> tuple[Topic, ...]:
+    pages = [_page_name(u) for u in urls]
+    topics: list[Topic] = []
+    for table in entry.get("topic", []):
+        if not isinstance(table, dict) or not all(
+            isinstance(table.get(k), str) and table[k].strip() for k in ("at", "id", "title")
+        ):
+            raise LibError(f"{label}: a topic needs non-empty at, id and title", "")
+        level, page = table.get("level", 3), table.get("page", "")
+        if not isinstance(level, int) or not 2 <= level <= 6:
+            raise LibError(f"{label}: topic {table['id']!r}: level must be 2 to 6", "")
+        if page not in pages and (page or len(pages) > 1):
+            raise LibError(f"{label}: topic {table['id']!r}: page must be the file name of one of the urls", "")
+        nth, of = table.get("nth", 0), table.get("of", 0)
+        if not (isinstance(nth, int) and isinstance(of, int) and (nth == of == 0 or 1 <= nth <= of)):
+            raise LibError(f"{label}: topic {table['id']!r}: nth and of go together, with 1 <= nth <= of", "")
+        topics.append(Topic(table["at"], table["id"], table["title"], level, page, nth, of))
+    return tuple(topics)
 
 
 def parse_sources(text: str) -> SourceList:
@@ -127,6 +176,12 @@ def parse_sources(text: str) -> SourceList:
         for bad, message in problems:
             if bad:
                 raise LibError(f"{label}: {message}", "")
+        one_section = entry.get("one_section", [])
+        if not isinstance(one_section, list) or not set(one_section) <= {_page_name(u) for u in urls}:
+            raise LibError(f"{label}: one_section lists file names of the urls", "")
+        topics = _topics(entry, urls, label)
+        if (topics or one_section) and entry["format"] != "html":
+            raise LibError(f"{label}: topic and one_section apply to html only", "")
         hosts.update(str(urlsplit(u).hostname) for u in urls)
         sources.append(
             Source(
@@ -146,6 +201,8 @@ def parse_sources(text: str) -> SourceList:
                 by_page=bool(entry.get("by_page", False)),
                 manual=bool(entry.get("manual", False)),
                 cite_url=str(entry.get("cite_url", "")),
+                topics=topics,
+                one_section=tuple(one_section),
             )
         )
     interval = float(data.get("interval", 1.0))
@@ -195,37 +252,79 @@ def local_id(heading: str) -> str:
     return slug(heading)
 
 
-def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Section]]:
-    """`(url, html)` pages -> the document's lines and its sections. Raises `LibError` when nothing is readable."""
+_TOPIC_MARK = "\ufdd0"  # a noncharacter: no page holds it
+_TOPIC_BLOCK = re.compile(rf"#{{2,6}} {_TOPIC_MARK}\d+")
+
+
+def _mark_topics(url: str, markup: str, topics: Sequence[Topic]) -> tuple[str, int]:
+    """The page with a placeholder heading in front of each of its topics, and how many there are."""
+    marked = 0
+    for number, topic in enumerate(topics):
+        if topic.page and topic.page != _page_name(url):
+            continue
+        found = markup.count(topic.at)
+        expected = topic.of or 1
+        if found != expected:
+            raise LibError(
+                f"{url}: the place of topic {topic.id!r} is in the page {found} times, not {topic.of or 'once'}",
+                "the page changed; correct its [[source.topic]] in sources.toml",
+            )
+        position = -1
+        for _ in range(topic.nth or 1):
+            position = markup.index(topic.at, position + 1)
+        heading = f"<h{topic.level}>{_TOPIC_MARK}{number}</h{topic.level}>"
+        markup = markup[:position] + heading + markup[position:]
+        marked += 1
+    return markup, marked
+
+
+def html_to_text(
+    pages: Sequence[tuple[str, str]], topics: Sequence[Topic] = (), one_section: Sequence[str] = ()
+) -> tuple[list[str], list[Section]]:
+    """`(url, html)` pages -> the document's lines and its sections. Raises `LibError` when nothing is readable.
+
+    The lines are the same with or without `topics` and `one_section`: they only say where sections are."""
     lines: list[str] = []
     sections: list[Section] = []
     used: set[str] = set()
     for url, markup in pages:
+        markup, marked = _mark_topics(url, markup, topics)
         converted = html_reader.convert(markup, urlsplit(url).path)
+        if sum(_TOPIC_BLOCK.fullmatch(b) is not None for b in converted.blocks) != marked:
+            raise LibError(
+                f"{url}: a topic is at a place that cannot start a section (inside a table, code or navigation)",
+                "correct its [[source.topic]] in sources.toml",
+            )
         if not converted.blocks:
             continue
         key = page_key(url) if len(pages) > 1 else ""
         first: list[int] = []
         for block in converted.blocks:
+            if _TOPIC_BLOCK.fullmatch(block):
+                first.append(len(lines) + 2 if lines else 1)  # where the next block will start
+                continue
             if lines:
                 lines.append("")
             first.append(len(lines) + 1)
             lines.extend(block.split("\n"))
         last_line = len(lines)
-        for position, head in enumerate(converted.headings):
+        whole = _page_name(url) in one_section
+        for position, head in enumerate(converted.headings[:1] if whole else converted.headings):
             start_block, end_block = converted.span(position)
-            end_line = first[end_block] - 2 if end_block < len(first) else last_line
+            end_line = first[end_block] - 2 if not whole and end_block < len(first) else last_line
+            _, is_topic, number = head.text.partition(_TOPIC_MARK)
+            topic = topics[int(number)] if is_topic else None
             if head.level == 1 and key:
                 sid = key
             else:
-                local = local_id(head.text)
+                local = topic.id if topic else local_id(head.text)
                 sid = f"{key}.{local}" if key else local
             base, count = sid, 1
             while sid in used:
                 count += 1
                 sid = f"{base}-{count}"
             used.add(sid)
-            heading = " ".join(head.text.split()) or sid
+            heading = topic.title if topic else " ".join(head.text.split()) or sid
             sections.append(Section(sid, heading, first[start_block], max(first[start_block], end_line)))
     if not lines:
         raise LibError("the pages held no readable text", "the page layout may have changed; nothing was written")
@@ -237,7 +336,7 @@ def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Sect
 
 _MARGIN = re.compile(r"^(\f?)(\d{1,3})(?:[ \t]+|$)")
 _MARGIN_GAP = 2
-_MARGIN_MIN = 3
+_MARGIN_MIN = 2
 
 
 def strip_margin_numbers(page: str) -> str:
@@ -254,7 +353,8 @@ def strip_margin_numbers(page: str) -> str:
         if match is None:
             continue
         number = int(match[2])
-        if expected <= number <= expected + _MARGIN_GAP:
+        # The first is exactly 1: a contents page lists chapters from 3 down its left edge.
+        if expected <= number <= expected + (_MARGIN_GAP if found else 0):
             found.append((position, match.end()))
             expected = number + 1
     if len(found) < _MARGIN_MIN:
@@ -431,6 +531,16 @@ def _index_current(spec: CorpusSpec, root: Path) -> bool:
     return True
 
 
+def _intact(root: Path, document: Document, pin: dict[str, Any]) -> bool:
+    """The index, the pin and the text file are the ones one finished import wrote."""
+    text = root / document.text_file
+    return (
+        pin.get("sha256") == document.sha256
+        and text.is_file()
+        and pin.get("text_sha256") == sha256_bytes(text.read_bytes())
+    )
+
+
 def combined_digest(urls: Sequence[str], digests: Sequence[str]) -> str:
     """The document's sha256: the file's own for one file, else the digest of the `url sha256` lines of its pages."""
     if len(digests) == 1:
@@ -569,7 +679,7 @@ def fetch_sources(
             and not (force or repin)
             and source.doc_id not in files
             and source.sha256 in ("", known.sha256)
-            and (root / known.text_file).is_file()
+            and _intact(root, known, pins.get(source.doc_id, {}))
         ):
             done(Outcome(source.doc_id, "unchanged", len(known.sections)))
             continue
@@ -601,6 +711,8 @@ def fetch_sources(
             pinned = pins.get(source.doc_id, {}).get("sha256")
             if pinned and pinned != digest and not repin:
                 note = f"the document changed since it was pinned ({pinned[:12]} -> {digest[:12]}); use --repin"
+                if source.doc_id in files:
+                    note += f" (read from {files[source.doc_id]}, not the network)"
                 done(Outcome(source.doc_id, "changed", note=note))
                 continue
             extractor = "html reader"
@@ -612,10 +724,12 @@ def fetch_sources(
                 lines, sections, pages, extractor = pdf_to_text(part, source.margin_numbers, source.by_page)
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
-                lines, sections = html_to_text(list(zip(source.urls, texts, strict=True)))
+                pairs = list(zip(source.urls, texts, strict=True))
+                lines, sections = html_to_text(pairs, source.topics, source.one_section)
                 pages = len(bodies)
-            text_file = f"text/{source.doc_id}.txt"
             written = ("\n".join(lines) + "\n").encode("utf-8")
+            # Named for its content: the old text stays in place until index.json points at the new one.
+            text_file = f"text/{source.doc_id}.{sha256_bytes(written)[:12]}.txt"
             atomic_write(root / text_file, written)
             if source.format == "pdf":
                 replace(home / "raw" / f"{source.doc_id}.pdf.part", home / "raw" / f"{source.doc_id}.pdf")
@@ -659,9 +773,21 @@ def fetch_sources(
             if used is not None and used.parent == home / DROP:
                 used.unlink()  # drop/ is an inbox: a file left there would override the network for ever after
                 note += f", taken from {used}"
+            for old in (root / "text").glob(f"{source.doc_id}.*txt"):
+                if old.name != Path(text_file).name and old.name.split(".")[0] == source.doc_id:
+                    old.unlink(missing_ok=True)
             done(Outcome(source.doc_id, "imported", len(sections), note))
         except LibError as exc:
-            done(Outcome(source.doc_id, "failed", note=f"{exc.message} ({exc.hint})" if exc.hint else exc.message))
+            note = f"{exc.message} ({exc.hint})" if exc.hint else exc.message
+            local = files.get(source.doc_id)
+            if local is not None:
+                note += f" (read from {local}, not the network)"
+                if local.parent == home / DROP and local.is_file():
+                    # Left in place, a refused file would be used instead of the network for ever after.
+                    rejected = local.with_name(local.name + ".rejected")
+                    replace(local, rejected)
+                    note += f"; moved to {rejected.name}"
+            done(Outcome(source.doc_id, "failed", note=note))
         except OSError as exc:
             done(Outcome(source.doc_id, "failed", note=str(exc)))
     report.requests = fetcher.requests
