@@ -3,7 +3,8 @@
 Files in, a `Doc` out. The reader runs nothing and opens no path: `@include` is looked up in the mapping it was
 given, never on disk, and a missing file is a warning. It resolves the conditionals that decide what an Info reader
 sees (`@ifset`, `@ifclear`, `@ifinfo`, `@iftex`, ...), `@set`/`@value` and simple `@macro`s, and renders the inline
-markup as plain text.
+markup as plain text. The lines a macro expands to are read like source lines, conditionals included, and a braced
+command that wraps across source lines is read as one.
 
 Sections: each sectioning command (`@chapter`, `@section`, `@appendix`, `@unnumberedsec`, ...) is a section, with
 the ordinal path as id (`1`, `1.2`; an appendix is the next ordinal, not its printed letter), its title as title and
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+from collections import deque
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
@@ -190,8 +192,18 @@ _ACCENT = {
 }
 _COMMENT = re.compile(r"(?:^|(?<=[^@]))@(?:c|comment)(?:\s|$)")
 _NAME = re.compile(r"@([A-Za-z][A-Za-z0-9]*)")
+_NOT_CELL_TEXT = _VERBATIM_BLOCKS | _LIST_BLOCKS | _words("end noindent indent need sp page vskip refill group")
 _MAX_DEPTH = 24
 _MAX_EXPANSIONS = 200_000
+_ENVIRONMENT_LINE = re.compile(
+    r"^[ \t]*@(?:end[ \t]+)?(?:small)?(?:example|lisp|display|format|quotation|indentedblock)\b.*$", re.MULTILINE
+)
+_MAX_JOIN = 1000
+_WRAP = "\x1f"
+"""Stands for a line break inside a braced command while its lines are held together."""
+_BRACE = re.compile(r"@verb\{(.).*?\1\}|@([A-Za-z][A-Za-z0-9]*)\{|@.|[{}]", re.DOTALL)
+_BOUNDARIES = frozenset({*_LEVELS, "node", "bye", "include"})
+"""A line starting with one of these ends a braced command that never closed."""
 
 
 @dataclass(slots=True)
@@ -203,6 +215,19 @@ class _Macro:
 def _strip_comment(line: str) -> str:
     match = _COMMENT.search(line)
     return line[: match.start()] if match else line
+
+
+def _open_commands(text: str) -> list[str]:
+    """The braced commands `text` opens and does not close, outermost first (a bare brace inside one is `""`)."""
+    stack: list[str] = []
+    for match in _BRACE.finditer(text):
+        if match[2]:
+            stack.append(match[2])
+        elif match[0] == "{" and stack:
+            stack.append("")
+        elif match[0] == "}" and stack:
+            stack.pop()
+    return stack
 
 
 def _decode(data: bytes, warnings: set[str], path: str) -> str:
@@ -228,6 +253,7 @@ class _Source:
         self.warnings: set[str] = set()
         self.settitle = ""
         self._expansions = 0
+        self._examples = 0  # open @example-like blocks, across includes: a blank line inside braces is kept there
 
     def _find(self, name: str, here: str) -> str | None:
         for base in (posixpath.dirname(here), ""):
@@ -249,13 +275,16 @@ class _Source:
         macro: tuple[str, _Macro] | None = None
         verbatim = False
         pending = ""
-        for physical in text.split("\n"):
+        held: list[str] = []  # the lines of a braced command that has not closed yet
+        queue = deque((physical, False) for physical in text.split("\n"))  # (line, came out of a macro)
+        while queue:
+            physical, expanded = queue.popleft()
             if verbatim:
                 if physical.strip() == "@end verbatim":
                     verbatim = False
                     yield "@end verbatim", False
                 else:
-                    yield physical, True
+                    yield physical.replace(_WRAP, "\n"), True
                 continue
             line = physical
             if macro is not None:
@@ -273,6 +302,12 @@ class _Source:
             stripped = line.strip()
             name = _NAME.match(stripped)
             command = name[1] if name else ""
+            if held:
+                # A footnote may hold paragraphs and blocks; anything else ends at a blank line or a new block.
+                ends = () if "footnote" in _open_commands(_WRAP.join(held)) else ("end", "item", "itemx")
+                if command in _BOUNDARIES or command in ends or (ends and not stripped and not self._examples):
+                    yield from self._unjoined(held)
+                    held = []
             if command.startswith("if") and command not in ("iftex_",):
                 arg = stripped[len(command) + 1 :].strip()
                 if command in _IF_TRUE:
@@ -323,6 +358,10 @@ class _Source:
                     params = [p.strip() for p in (match[2] or match[3] or "").split(",") if p.strip()]
                     macro = (match[1], _Macro(params, []))
                 continue
+            if command in _VERBATIM_BLOCKS:
+                self._examples += 1
+            elif command == "end" and stripped[4:].strip() in _VERBATIM_BLOCKS:
+                self._examples = max(0, self._examples - 1)
             if command == "verbatim":
                 verbatim = True
                 yield "@verbatim", False
@@ -351,7 +390,31 @@ class _Source:
             if line.endswith("@") and not line.endswith("@@") and command in _DEF_ANY:
                 pending = line[:-1] + " "
                 continue
-            for piece in self.expand_macros(line).split(chr(10)):
+            if held:
+                if stripped and not line.strip():
+                    continue  # a comment-only line inside the braces
+                line = _WRAP.join([*held, line])
+                held = []
+            if _open_commands(line):
+                held = line.split(_WRAP)
+                if len(held) >= _MAX_JOIN:
+                    yield from self._unjoined(held)
+                    held = []
+                continue
+            if not expanded:
+                result = self.expand_macros(line)
+                if result != line:
+                    queue.extendleft((piece, True) for piece in reversed(result.split("\n")))
+                    continue
+            yield line.replace(_WRAP, "\n"), False
+        yield from self._unjoined(held)
+
+    def _unjoined(self, held: list[str]) -> Iterator[tuple[str, bool]]:
+        """The lines of a braced command that never closed, one by one as they stand."""
+        if held:
+            self.warnings.add("a braced command is not closed")
+        for line in held:
+            for piece in self.expand_macros(line).split("\n"):
                 yield piece, False
 
     def expand_macros(self, line: str) -> str:
@@ -371,11 +434,14 @@ class _Source:
                 args: list[str] = []
                 if line[end : end + 1] == "{":
                     close = _matching(line, end)
-                    args = [a.strip() for a in _split_args(line[end + 1 : close])]
+                    inner = line[end + 1 : close]
+                    # A macro of one parameter takes everything between the braces, commas included.
+                    args = [inner] if len(macro.params) == 1 else _split_args(inner)
                     end = close + 1
                 elif len(macro.params) == 1:
-                    args = [line[end:].strip()]
+                    args = [line[end:]]
                     end = len(line)
+                args = [a.strip().replace(_WRAP, "\n") for a in args]
                 body = "\n".join(macro.body)
                 for i, param in enumerate(macro.params):
                     body = body.replace(f"\\{param}\\", args[i] if i < len(args) else "")
@@ -426,6 +492,10 @@ def _split_args(text: str) -> list[str]:
         i += 1
     parts.append(text[start:])
     return parts
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
 
 
 class _Inline:
@@ -502,17 +572,21 @@ class _Inline:
             return ""
         if word in ("xref", "pxref", "ref", "inforef"):
             parts = [p.strip() for p in _split_args(inner)]
-            label = self(next((p for p in parts[1:2] + parts[:1] if p), ""), depth + 1)
-            target = self(parts[0], depth + 1) if parts else ""
+            label = _flat(self(next((p for p in parts[1:2] + parts[:1] if p), ""), depth + 1))
+            target = _flat(self(parts[0], depth + 1)) if parts else ""
             lead = {"xref": "See ", "pxref": "see ", "ref": "", "inforef": "see "}[word]
-            return f"{lead}{label if label == target else f'{label} ({target})'}"
+            # The fourth and fifth arguments (`@inforef`: the third) name another manual the node is in.
+            elsewhere = parts[2:3] if word == "inforef" else parts[4:5] + parts[3:4]
+            manual = _flat(self(next((p for p in elsewhere if p), ""), depth + 1))
+            shown = label if label == target else f"{label} ({target})"
+            return f"{lead}{shown} in {manual}" if manual else f"{lead}{shown}"
         if word in ("uref", "url", "email"):
             parts = _split_args(inner)
-            target = self(parts[0].strip(), depth + 1)
-            label = self(parts[1].strip(), depth + 1) if len(parts) > 1 and parts[1].strip() else ""
+            target = _flat(self(parts[0].strip(), depth + 1))
+            label = _flat(self(parts[1].strip(), depth + 1)) if len(parts) > 1 and parts[1].strip() else ""
             return f"{label} <{target}>" if label else target
         if word == "footnote":
-            return f" [footnote: {self(inner, depth + 1)}]"
+            return f" [footnote: {_flat(self(_ENVIRONMENT_LINE.sub('', inner), depth + 1))}]"
         if word in ("image", "anchor", "cindex", "findex", "vindex", "kindex", "pindex", "tindex"):
             return ""
         if word == "sc":
@@ -635,9 +709,13 @@ def read_texinfo(files: Mapping[str, bytes], root: str, doc_id: str, values: Map
                 multitable = None
             elif command in ("item", "headitem") or "@tab" in text:
                 row = re.sub(r"^@(?:item|headitem)\b", "", stripped)
-                multitable.append(" | ".join(inline(c).strip() for c in row.split("@tab")))
-            elif stripped and not command:
-                multitable.append(inline(stripped))
+                multitable.append(" | ".join(_flat(inline(c)) for c in row.split("@tab")))
+            elif command not in _DROP_LINE and command not in _NOT_CELL_TEXT and not command.endswith("index"):
+                # A cell carried on from the line above, which may well begin with an inline command.
+                if command in ("center", "exdent"):
+                    stripped = stripped[len(command) + 1 :]
+                if rest := _flat(inline(stripped)):
+                    multitable.append(rest)
             continue
         if not stripped:
             flush()

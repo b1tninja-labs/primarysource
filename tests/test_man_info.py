@@ -371,3 +371,113 @@ def test_the_info_build_supplies_the_files_a_release_leaves_to_the_makefile() ->
     [doc] = built.docs
     assert [s.title for s in doc.sections] == ["Lib", "Alpha", "Beta", "Gamma"]
     assert "generated" in doc.meta
+
+
+def _man_units(source: str) -> dict[str, tuple[str, ...]]:
+    doc = read_roff(source.encode(), "x(1)")
+    return {s.title: s.units for s in doc.sections}
+
+
+def test_a_heading_ends_an_unclosed_no_fill_or_example_block() -> None:
+    units = _man_units(
+        ".TH X 1\n.SH SYNOPSIS\n.nf\nint frob(void);\n.SH DESCRIPTION\nFirst words\nsame paragraph.\n"
+        ".EX\ncode\n.SS Later\nMore words\non two lines.\n.EX\nlast code\n"
+    )
+    assert units["SYNOPSIS"] == ("```\nint frob(void);\n```",)
+    assert units["DESCRIPTION"] == ("First words same paragraph.", "```\ncode\n```")
+    assert units["Later"] == ("More words on two lines.", "```\nlast code\n```"), "kept at the end of the page too"
+
+
+def test_a_second_no_fill_request_does_not_discard_the_open_block() -> None:
+    units = _man_units(".TH X 1\n.SH A\n.nf\nfirst\n.EX\nsecond\n.EE\n.fi\n")
+    assert units["A"] == ("```\nfirst\nsecond\n```",)
+
+
+def test_requests_inside_table_cells_are_rendered_not_printed() -> None:
+    units = _man_units(
+        ".TH X 1\n.SH A\n.TS\ntab(;);\nl l.\nT{\n.na\n.nh\n.BR frob (3),\n.br\n.B bold words\nT};second\n"
+        ".T&\nl s.\nspanned\n.TE\n"
+    )
+    assert units["A"] == ("```\nfrob(3), bold words | second\nspanned\n```",)
+
+
+def test_comments_are_not_text() -> None:
+    units = _man_units(
+        '.TH X 1\n.SH A\nvisible \\" hidden one\n  \\" hidden two\nstill the same\\# hidden three\n'
+        '.BR frob (3), \\" hidden four\nan escaped backslash \\\\"quoted"\n'
+        '.TS\ntab(;);\nl l.\ncell;other \\" hidden five\n.TE\n'
+    )
+    assert units["A"] == (
+        'visible still the same frob(3), an escaped backslash \\"quoted"',
+        "```\ncell | other\n```",
+    )
+
+
+def test_strings_and_special_characters_are_mapped_or_left_visible() -> None:
+    doc = read_roff(
+        b'.TH X 1\n.SH A\n.ds d " degrees\n.ie t .ds m \\(fm\n.el .ds m min\n'
+        b"40\\*d 2\\*m \\('a \\(:A \\(12 \\[fm] \\z= \\o'ab' \\(zz \\*(zz \\*[long]\n",
+        "x(1)",
+    )
+    assert doc.sections[0].units == ("40 degrees 2min á Ä ½ ′ = ab \\(zz \\*[zz] \\*[long]",)
+    assert "unknown special character \\(zz" in doc.warnings
+    assert "unknown string \\*[long]" in doc.warnings
+
+
+def _texi_units(body: str, **more: bytes) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The units of the only chapter of an invented manual, and the warnings."""
+    files = {"a.texi": f"@node Top\n@top T\n@node C\n@chapter C\n{body}".encode(), **more}
+    doc = read_texinfo(files, "a.texi", "a")
+    return tuple(u for s in doc.sections[1:] for u in s.units), doc.warnings
+
+
+def test_conditionals_inside_a_macro_body_are_evaluated() -> None:
+    body = (
+        "@macro pick{name}\n@ifset FROB\nfor frob, \\name\\\n@end ifset\n@ifclear FROB\nfor others, \\name\\\n"
+        "@end ifclear\n@end macro\n@set FROB\n@pick{one}\n\n@clear FROB\n@pick{two}\n"
+    )
+    units, warnings = _texi_units(body)
+    assert units == ("for frob, one", "for others, two")
+    assert warnings == ()
+
+
+def test_a_multitable_cell_may_continue_with_an_inline_command() -> None:
+    body = (
+        "@multitable @columnfractions .5 .5\n@item left\n@tab starts here\n@code{FROB} goes on\n"
+        "@cindex not text\n@example\nsample\n@end example\n@end multitable\n"
+    )
+    units, warnings = _texi_units(body)
+    assert units == ("```\nleft\n | starts here\nFROB goes on\nsample\n```",)
+    assert warnings == ()
+
+
+def test_a_braced_command_may_wrap_across_lines() -> None:
+    body = (
+        "Use @code{frob\n--all} here, @pxref{Other Node, , A\nTitle, other, The Other\nManual}.\n\n"
+        "Note@footnote{first\n\nsecond} end.\n\n"
+        "@macro opts{list}\n@example\n\\list\\\n@end example\n@end macro\n"
+        "@opts{\n-a, -b\n-c}\n"
+    )
+    units, warnings = _texi_units(body)
+    assert units == (
+        "Use frob --all here, see Other Node in The Other Manual.",
+        "Note [footnote: first second] end.",
+        "```\n-a, -b\n-c\n```",
+    )
+    assert warnings == ()
+
+
+def test_braces_wrap_over_a_blank_line_inside_an_included_example() -> None:
+    included = b"int x; /* @r{one\n\n   two} */\n"
+    units, warnings = _texi_units("@example\n@include c.texi\n@end example\n", **{"c.texi": included})
+    assert units == ("```\nint x; /* one\n\n   two */\n```",)
+    assert warnings == ()
+
+
+def test_a_brace_that_never_closes_does_not_swallow_what_follows() -> None:
+    body = "An @code{open brace\nsecond line.\n\nNext paragraph.\n@footnote{open\n@node D\n@chapter D\nD } text.\n"
+    files = {"a.texi": f"@node Top\n@top T\n@node C\n@chapter C\n{body}".encode()}
+    doc = read_texinfo(files, "a.texi", "a")
+    assert [s.title for s in doc.sections] == ["T", "C", "D"]
+    assert doc.sections[1].units[1].startswith("Next paragraph.")
+    assert "a braced command is not closed" in doc.warnings
