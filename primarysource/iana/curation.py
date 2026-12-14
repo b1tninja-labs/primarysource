@@ -69,13 +69,13 @@ def parse_ref(name: str, text: Any, sources: tuple[str, ...]) -> Xref:
     data = ref.doc.lower()
     if ref.section is not None:
         if ref.section.startswith("Appendix"):
-            return Xref("rfc", data, ref.section)
-        return Xref("rfc", data, f"Section {ref.section}", ref.section)
+            return Xref("rfc", data, ref.section, as_ref=raw.strip())
+        return Xref("rfc", data, f"Section {ref.section}", ref.section, as_ref=raw.strip())
     assert ref.lines is not None  # noqa: S101 - checked above: a section or lines
     first, last = ref.lines
     if first > last:
         raise _bad(name, f"{raw!r} is a reversed line range")
-    return Xref("rfc", data, f"lines {first}-{last}")
+    return Xref("rfc", data, f"lines {first}-{last}", as_ref=raw.strip())
 
 
 def _record(name: str, registry: str, ordinal: int, raw: Any, sources: tuple[str, ...]) -> Record:

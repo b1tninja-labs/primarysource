@@ -267,3 +267,18 @@ def test_the_cli_cites_a_ref(home: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert cli.main(["iana", "cite", f"{NAME}§{NAME}-1#1"]) == 0
     out = capsys.readouterr().out
     assert out.startswith(f"ref: {NAME}§{NAME}-1#1") and "cite: IANA," in out and "span: " in out
+
+
+def test_a_lookup_given_a_value_twice_is_an_error_not_a_silent_choice(home: Path) -> None:
+    with pytest.raises(LibError, match="already names the value"):
+        reader.lookup(f"{NAME}§{NAME}-1#1", "2")
+
+
+def test_a_lookup_of_part_of_a_name_shows_the_records_that_contain_it(home: Path) -> None:
+    out = reader.lookup(f"{NAME}§{NAME}-1", "ELL")
+    assert "no record has value 'ELL'" in out
+    assert "records that contain it:" in out and "HELLO" in out
+
+
+def test_a_lookup_of_a_missing_number_shows_no_mentions(home: Path) -> None:
+    assert "records that contain it" not in reader.lookup(f"{NAME}§{NAME}-1", "987654")
