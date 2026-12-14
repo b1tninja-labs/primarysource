@@ -71,7 +71,8 @@ def ecma_cli_types(query: str = "", library: str = "", limit: int = 50, start: i
 
 def ecma_cli_type(name: str, member: str = "", language: str = "C#", start: int = 0, max_tokens: int = 2000) -> str:
     """One CLI library type ('System.String'): signature, library, base, documentation and its member signatures.
-    member='Compare' gives every overload with parameters, return value and exceptions. language: 'C#' | 'ILAsm'.
+    member='Compare' (or name='System.String.Compare') gives every overload with parameters, return value and
+    exceptions. language: 'C#' | 'ILAsm'.
     A 'next: start=N' footer line means call again with start=N."""
     return cliapi.show(name, member, language, start, max_tokens)
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 
 from primarysource.errors import LibError
 from primarysource.model import Unit
@@ -169,6 +170,16 @@ def build_riscv(files: Mapping[str, bytes], pin: Pin) -> Build:
 _ARM_ONE = re.compile(r"(?P<name>[a-z0-9]+)/(?P=name)\.rst")
 
 
+def _titled(doc: Doc) -> Doc:
+    """An Arm document opens with a logo and a notice, so `read_rst` does not take its first heading for the title
+    and names it after the file; that heading is the title."""
+    first = next((s for s in doc.sections if s.id != "0"), None)
+    if doc.title != doc.id or first is None:
+        return doc
+    sections = tuple(replace(s, title=first.title) if s.id == "0" else s for s in doc.sections)
+    return replace(doc, title=first.title, sections=sections)
+
+
 def build_arm(files: Mapping[str, bytes], pin: Pin) -> Build:
     docs: list[Doc] = []
     skipped: Counter[str] = Counter()
@@ -179,7 +190,7 @@ def build_arm(files: Mapping[str, bytes], pin: Pin) -> Build:
         except LibError:
             skipped["not UTF-8 text"] += 1
             continue
-        docs.append(doc.with_meta(path=path, licence=_LICENCES["arm"]))
+        docs.append(_titled(doc).with_meta(path=path, licence=_LICENCES["arm"]))
     return Build(tuple(docs), {}, skipped)
 
 
