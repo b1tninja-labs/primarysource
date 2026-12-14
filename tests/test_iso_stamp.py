@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from primarysource.identify import Probe
@@ -48,7 +50,11 @@ def test_ordinary_text_is_untouched(line: str) -> None:
 
 
 def test_an_extraction_is_cleaned_in_every_field() -> None:
-    raw = {"title": f"Widgets {CUSTOMER}", "pages": 1, "sections": [{"title": f"1 Scope {CUSTOMER}", "text": ORDER}]}
+    raw: dict[str, Any] = {
+        "title": f"Widgets {CUSTOMER}",
+        "pages": 1,
+        "sections": [{"title": f"1 Scope {CUSTOMER}", "text": ORDER}],
+    }
     cleaned = unstamp_extraction(raw)
     assert cleaned == {"title": "Widgets", "pages": 1, "sections": [{"title": "1 Scope", "text": ""}]}
     assert raw["title"].endswith(CUSTOMER)

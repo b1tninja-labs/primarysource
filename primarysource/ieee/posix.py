@@ -164,9 +164,8 @@ def outline(page: str, *, edition: Edition = POSIX_2024, home: Path | None = Non
     return render(body, {"cite": cite(loaded), "unit": POSIX.unit})
 
 
-def read(ref: str, *, max_tokens: int = 2000, edition: Edition = POSIX_2024, home: Path | None = None) -> str:
-    """A page or a section (`#anchor`), from block n with `¶n`, as text with the fixed footer. Long results are
-    paged: the `next:` footer is the ref that reads the next page."""
+def _select(ref: str, edition: Edition, home: Path | None) -> tuple[Ref, str, Page, Section | None, tuple[str, ...]]:
+    """What a ref names: its parsed form, the page, the section if it names one, and that span's blocks."""
     if "§" not in ref and "::" not in ref and _PAGE.match(ref.strip()):
         ref = f"{edition.id}§{ref.strip()}"  # a bare page (`functions/open#tag_17_372_03`) reads this edition
     parsed = POSIX.grammar.parse(ref)
@@ -189,13 +188,20 @@ def read(ref: str, *, max_tokens: int = 2000, edition: Edition = POSIX_2024, hom
         units = section.units
     if parsed.para is not None and parsed.para > len(units):
         raise LibError(f"{ref!r}: there are {len(units)} blocks here", f"use ¶1 to ¶{len(units)}" if units else "")
+    return parsed, parsed.section, loaded, section, units
+
+
+def read(ref: str, *, max_tokens: int = 2000, edition: Edition = POSIX_2024, home: Path | None = None) -> str:
+    """A page or a section (`#anchor`), from block n with `¶n`, as text with the fixed footer. Long results are
+    paged: the `next:` footer is the ref that reads the next page."""
+    parsed, page_id, loaded, section, units = _select(ref, edition, home)
     result = budget_page(units, parsed.para or 1, max_tokens)
     body = "\n\n".join(result.units)
     footer = {
         "cite": cite(loaded, section, cursor.para_label(parsed.para, result)),
         "unit": POSIX.unit,
         "span": span_hash(body) if body else "",
-        "next": cursor.read_next(_ref_text(edition.id, parsed.section, parsed.anchor), result),
+        "next": cursor.read_next(_ref_text(edition.id, page_id, parsed.anchor), result),
         "warning": join_warning(
             "one block is larger than max_tokens" if result.oversize else "",
             standing_of(edition),
@@ -206,6 +212,22 @@ def read(ref: str, *, max_tokens: int = 2000, edition: Edition = POSIX_2024, hom
 
 def _plain(block: str) -> str:
     return re.sub(r"\s+", " ", _html.to_plain(block).replace("*", "")).strip()
+
+
+def cite_ref(ref: str, *, edition: Edition = POSIX_2024, home: Path | None = None) -> str:
+    """The citation string for a ref, with the span hash of the exact text cited: the page or section, or with `¶n`
+    that one block."""
+    parsed, page_id, loaded, section, units = _select(ref, edition, home)
+    if parsed.para is not None:
+        units = (units[parsed.para - 1],)
+    footer = {
+        "cite": cite(loaded, section, parsed.para),
+        "unit": POSIX.unit,
+        "span": span_hash("\n\n".join(units)) if units else "",
+        "warning": standing_of(edition),
+    }
+    label = _ref_text(edition.id, page_id, parsed.anchor, parsed.para)
+    return render(label, footer)
 
 
 def grep(

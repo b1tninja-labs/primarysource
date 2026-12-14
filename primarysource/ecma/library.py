@@ -95,7 +95,7 @@ def _split_doc(token: str) -> tuple[str, int | None]:
 def load(token: str, home: Path | None = None) -> Loaded:
     """Load `number[@edition]` (the highest imported edition if none is named), verifying the stored PDF."""
     home = home or default_home()
-    number, wanted = _split_doc(token)
+    number, wanted = _split_doc(PREFIX.sub("", token.strip(), count=1))
     record = read_record(home)
     candidates: list[tuple[int, str]] = []
     for key in record["editions"]:

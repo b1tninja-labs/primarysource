@@ -222,7 +222,7 @@ def resolve(token: str, home: Path) -> str:
     """The imported document a token names: exact when it carries `@year`, else the newest imported year of that
     number (the standard itself before an amendment). A free-joint year that the cover prints differently still
     resolves to the import of that file."""
-    number, rest = split_doc(token)
+    number, rest = split_doc(PREFIX.sub("", token.strip(), count=1))
     documents = read_record(home)["documents"]
     if rest is not None:
         doc = f"{number}@{rest}"
