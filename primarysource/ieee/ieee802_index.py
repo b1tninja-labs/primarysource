@@ -34,6 +34,9 @@ MAX_HITS = 50
 RANKING = index.Ranking(doc_title=1.0, title=4.0, body=1.0)
 
 
+_NOT_BODY = frozenset({"contents", "front-matter", "front-cover", "title-page"})
+
+
 def index_path(home: Path | None = None) -> Path:
     return collection_home("ieee802", home) / "ieee802.sqlite"
 
@@ -48,7 +51,11 @@ def _documents(home: Path | None) -> Iterator[Document]:
     for name in installed_designations(home):
         standard = load(name, home)
         pinned = standard.edition
-        sections = tuple(Section(s.id, s.title, ("\n".join(s.units),), s.depth) for s in standard.sections if s.id)
+        sections = tuple(
+            Section(s.id, s.title, ("\n".join(s.units),), s.depth)
+            for s in standard.sections
+            if s.id and s.id not in _NOT_BODY
+        )
         yield Document(pinned.id, f"{pinned.designations[0]}, {pinned.title}", IEEE802.unit, sections)
 
 
@@ -72,7 +79,10 @@ def open_index(*, home: Path | None = None) -> sqlite3.Connection:
     """A read-only connection to the index, or a LibError naming `primarysource ieee802 index`."""
     path = index_path(home)
     if not path.is_file():
-        raise LibError("no search index for the 802 standards: it has not been built", "", INDEX_COMMAND)
+        remedy = (
+            INDEX_COMMAND if installed_designations(home) else "primarysource ieee802 import <file.pdf> <designation>"
+        )
+        raise LibError("no search index for the 802 standards: it has not been built", "", remedy)
     conn = index.open_read(path, rebuild_command=INDEX_COMMAND)
     try:
         recorded = index.read_meta(conn).get(SOURCE_KEY)
@@ -108,7 +118,7 @@ def _para(doc: str, section_id: str, stems: list[str], home: Path | None) -> int
     best, best_count = None, 0
     for number, sentence in enumerate(section.units if section is not None else (), start=1):
         text = sentence.casefold()
-        count = sum(1 for s in stems if s in text)
+        count = sum(1 for s in stems if re.search(rf"\b{re.escape(s)}", text))
         if count > best_count:
             best, best_count = number, count
     return best

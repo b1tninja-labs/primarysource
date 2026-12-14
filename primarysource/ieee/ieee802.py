@@ -36,7 +36,7 @@ from primarysource.refs import Ref
 from primarysource.render import render
 from primarysource.terms import require_served
 
-_CLAUSE = re.compile(r"(?:[0-9]+|[A-Z])(?:\.[0-9A-Za-z]+)*")
+_CLAUSE = re.compile(r"(?:[0-9]+[A-Z]?|[A-Z]{1,2})(?:\.[0-9A-Za-z]+)*")
 """A clause or annex number: `5`, `5.4`, `A`, `A.1`. Any other id is a slug (`bibliography`, `contents`)."""
 
 
@@ -62,10 +62,12 @@ def installed(designation: str, home: Path | None = None) -> Path:
     pinned = edition802(canonical_802(designation, home))
     root = collection_home("ieee802", home) / pinned.id
     if not (root / INSTALL_RECORD).is_file():
+        item = getprogram.find(pinned.id, home)
+        page = item.url if item else pinned.page_url
         raise LibError(
             f"{pinned.id} is not imported",
             "",
-            f"obtain the PDF yourself from {pinned.page_url} (IEEE GET Program terms, see docs/ieee.md), then run "
+            f"obtain the PDF yourself from {page} (IEEE GET Program terms, see docs/ieee.md), then run "
             f"primarysource ieee802 import <file.pdf> {pinned.id}",
         )
     try:
@@ -120,7 +122,7 @@ def _cut(root: str, digest: str) -> Standard:
         page = entry["page"] - 1 if entry["page"] else last  # a broken destination keeps the previous page
         last = max(0, min(page, len(pages) - 1))
         flat.append((entry["title"], last, entry["depth"] - 1))
-    cut_sections, located = cut(pages, flat)
+    cut_sections, located = cut(pages, flat, edge=4)
     sections = tuple(
         Section(s["id"], s["title"], tuple(s["text"].split("\n")) if s["text"] else (), s["depth"] + 1)
         for s in cut_sections
@@ -152,46 +154,92 @@ def docs(*, home: Path | None = None) -> str:
     lines = ["imported:"]
     lines += [f"  {name}  {edition802(name).title}" for name in have] or ["  (none)"]
     lines.append("catalogued, not imported (page to fetch it from):")
-    todo = [e for e in EDITIONS.values() if e.collection == "ieee802" and e.id not in have]
-    lines += [f"  {e.id}  {e.page_url}" for e in sorted(todo, key=lambda e: e.id)] or ["  (none)"]
     try:
         listed = [i for i in getprogram.load(home) if i.status == "Active" and i.importable]
     except LibError as exc:
         listed = []
         lines.append(f"GET Program catalogue unreadable: {exc}")
     held = {name.casefold() for name in have}
-    pending = [i for i in listed if i.designation.casefold() not in held]
+    pending = [i.designation for i in listed if i.designation.casefold() not in held]
+    offered = {name.casefold() for name in pending}
+    todo = [
+        e
+        for e in EDITIONS.values()
+        if e.collection == "ieee802" and e.id not in have and e.id.casefold() not in offered
+    ]
+    lines += [f"  {e.id}  {e.page_url}" for e in sorted(todo, key=lambda e: e.id)] or ["  (none)"]
     if pending:
         lines.append(f"in your GET Program catalogue, Active and not imported ({len(pending)}):")
-        lines += [f"  {i.designation}  {i.url}" for i in pending]
+        lines.append("  " + ", ".join(pending))
+        lines.append("  to get one: primarysource ieee802 fetch <designation>")
     lines.append("families (IEEE 802 working groups; import any edition or amendment by designation):")
     lines += [f"  {g.number}  {g.title or '(title not stated)'}  [{g.status}]" for g in IEEE802_GROUPS]
     lines.append(f"every free 802 PDF is listed at {IEEE802_LISTING} (not read by this tool)")
     return render("\n".join(lines), {"unit": IEEE802.unit})
 
 
-def outline(designation: str, *, home: Path | None = None) -> str:
-    """The PDF's bookmarks, indented by depth, with a ref for each clause and its PDF page."""
-    standard = load(designation, home)
+OUTLINE_LINES = 150
+_YEAR = re.compile(r"(?P<base>.+)-(?P<year>[0-9]{4})")
+
+
+def _missed(standard: Standard) -> str:
+    missing = len(standard.entries) - standard.located
+    if missing <= 0:
+        return ""
+    return (
+        f"{missing} of {len(standard.entries)} bookmarked headings were not found in the page text; their "
+        "clauses start at the top of their page"
+    )
+
+
+def outline(designation: str, *, start: int = 0, home: Path | None = None) -> str:
+    """The PDF's bookmarks, indented by depth, with a ref for each clause and its PDF page, `OUTLINE_LINES` from
+    the 0-based `start`. `802.1Q-2022§5` lists clause 5 and what is under it."""
+    name, _, under = designation.partition("§")
+    standard = load(name, home)
     pinned = standard.edition
     lines = []
+    inside: int | None = None
     for entry, section in zip(standard.entries, standard.sections, strict=True):
+        if under:
+            if section.id.casefold() == under.casefold():
+                inside = entry["depth"]
+            elif inside is None or entry["depth"] <= inside:
+                inside = None
+                continue
         where = f"p. {entry['page']}" if entry["page"] else "no page"
         parts = [entry["title"], ref_text(pinned.id, section.id), f"({where})"]
         lines.append("  " * (entry["depth"] - 1) + "  ".join(part for part in parts if part))
-    body = "\n".join(lines) if lines else f"{pinned.id} has no bookmarks"
-    missing = len(standard.entries) - standard.located
+    if under and not lines:
+        raise LibError(f"no clause {under!r} in {pinned.id}", f"ieee802_outline('{pinned.id}') lists the clauses")
+    shown = lines[start : start + OUTLINE_LINES]
+    body = "\n".join(shown) if shown else f"{pinned.id} has no bookmarks" if not lines else "nothing past the end"
     footer = {
         "cite": f"{pinned.designations[0]}, {pinned.title}",
         "unit": IEEE802.unit,
-        "warning": (
-            f"{missing} of {len(standard.entries)} bookmarked headings were not found in the page text; their "
-            "clauses start at the top of their page"
-            if missing > 0
-            else ""
-        ),
+        "next": f"start={start + OUTLINE_LINES}" if start + OUTLINE_LINES < len(lines) else "",
+        "warning": _missed(standard),
     }
     return render(body, footer)
+
+
+def _successor(designation: str, home: Path | None) -> str | None:
+    """None when nothing known replaces the edition; else the newest later edition known, or "" when the GET
+    catalogue marks it superseded and no later one is known."""
+    match = _YEAR.fullmatch(designation)
+    if match is None:
+        return None
+    listed = getprogram.load(home)
+    known = [*installed_designations(home), *(i.designation for i in listed if i.status == "Active")]
+    later = sorted(
+        (other["year"], other.string)
+        for other in map(_YEAR.fullmatch, known)
+        if other and other["base"].casefold() == match["base"].casefold() and other["year"] > match["year"]
+    )
+    if later:
+        return later[-1][1]
+    item = getprogram.find(designation, home)
+    return "" if item is not None and item.status != "Active" else None
 
 
 def _resolve(ref: str, home: Path | None) -> tuple[Standard, Section, Ref]:
@@ -223,14 +271,21 @@ def read(ref: str, *, max_tokens: int = 2000, home: Path | None = None) -> str:
         raise LibError(f"{ref!r}: there are {len(units)} sentences here", f"use ¶1 to ¶{len(units)}" if units else "")
     result = budget_page(units, parsed.para or 1, max_tokens)
     body = "\n".join(result.units)
+    para = parsed.para if parsed.para is not None or result.last >= len(units) else result.first
+    warnings = ["one sentence is larger than max_tokens" if result.oversize else "", _missed(standard)]
+    newer = _successor(standard.edition.id, home)
+    if newer is not None:
+        warnings.append(f"a later edition is known: {newer}" if newer else "IEEE lists this edition as not active")
     footer = {
-        "cite": cite_label(standard.edition, section, cursor.para_label(parsed.para, result)),
+        "cite": cite_label(standard.edition, section, cursor.para_label(para, result)),
         "unit": IEEE802.unit,
         "span": span_hash(body) if body else "",
         "next": cursor.read_next(ref_text(standard.edition.id, section.id), result),
-        "warning": "one sentence is larger than max_tokens" if result.oversize else "",
+        "warning": "; ".join(filter(None, warnings)),
     }
-    empty = "(this clause has no text of its own; ieee802_outline lists its subclauses)"
+    below = [s.id for s in standard.sections if s.id.startswith(f"{section.id}.")][:12]
+    listed = ", ".join(ref_text(standard.edition.id, i) for i in below)
+    empty = "(this clause has no text of its own" + (f"; its subclauses: {listed})" if below else ")")
     return render(body or empty, footer)
 
 
@@ -249,7 +304,10 @@ def cite(ref: str, style: str = "verbose", *, home: Path | None = None) -> str:
     pinned = standard.edition
     label = pinned.designations[0]
     where = ref_text(pinned.id, section.id, parsed.para)
+    newer = _successor(pinned.id, home)
     citation = Citation(
+        current=newer is None,
+        successor=newer or "",
         label=label,
         section=section.id if _CLAUSE.fullmatch(section.id) else "",
         section_title=section.title,

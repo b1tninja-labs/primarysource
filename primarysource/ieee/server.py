@@ -34,7 +34,8 @@ IEEE802_INSTRUCTIONS = (
     "Loop: ieee802_search('<question>') (ranked clauses) or ieee802_outline('802.1Q-2022') (clauses as refs with "
     "their PDF pages) -> ieee802_read('<ref>') -> ieee802_cite('<ref>'). Refs: '802.1Q-2022§5.4' (a clause's own "
     "sentences, subclauses excluded), '802.1Q-2022§5.4¶2' (from its 2nd sentence), '802.1Q-2022§A' (Annex A), "
-    "'802.1Q-2022#bibliography' (a bookmark with no number). The cite: footer line is the citation. If the "
+    "'802.1Q-2022#bibliography' (a bookmark with no number). The cite: footer line names what was read; "
+    "ieee802_cite gives the full citation. If the "
     "standard is not imported, the error says how. ieee802_docs lists what is imported, what to fetch and the "
     "802 families; any 802 designation (802.3bz-2016) can be imported."
 )
@@ -83,9 +84,11 @@ def posix_pages(volume: str | None = None) -> str:
     return "\n".join(posix.pages(volume)) or "no pages"
 
 
-def ieee802_outline(designation: str) -> str:
-    """List an imported 802 standard's clauses from its PDF bookmarks. designation: '802.1Q-2022'."""
-    return ieee802.outline(designation)
+def ieee802_outline(designation: str, start: int = 0) -> str:
+    """List an imported 802 standard's clauses from its PDF bookmarks. designation: '802.1Q-2022', or
+    '802.1Q-2022§5' for clause 5 and what is under it. A 'next: start=N' footer line means call again with
+    start=N."""
+    return ieee802.outline(designation, start=start)
 
 
 def ieee802_read(ref: str, max_tokens: int = 2000) -> str:
