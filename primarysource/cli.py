@@ -5,7 +5,7 @@
     primarysource status [<collection> ...] [--json] [--upstream]
                                                     which local indexes are current, stale or missing, and the
                                                     command that rebuilds each; exit 0 current, 1 stale, 2 unchecked
-    primarysource validate <collection> [--list] [--verbose]
+    primarysource validate <collection> [--list] [--verbose] [--save-baseline]
                                                     rerun the collection's scripts/<collection>_*.py
     primarysource search <collection> <query> [--<argument> <value> ...]
     primarysource read <collection> <ref> [--<argument> <value> ...]
