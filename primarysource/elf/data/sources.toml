@@ -39,11 +39,12 @@ version = "1.2 (May 1995)"
 date = "1995-05"
 status = "superseded"
 format = "pdf"
-publisher = "TIS Committee, hosted by the Linux Foundation at refspecs.linuxfoundation.org"
+publisher = "TIS Committee; the bytes come from the MIT PDOS course copy, the canonical address is refspecs.linuxfoundation.org"
 licence = "no licence stated in the document or on the host; fetched for local reading only"
 cite_url = "https://refspecs.linuxfoundation.org/elf/elf.pdf"
-urls = ["https://web.archive.org/web/20261109071413id_/https://refspecs.linuxfoundation.org/elf/elf.pdf"]
-note = "The Linux Foundation host serves this PDF only to clients that pass a bot check, so the bytes come from the Internet Archive capture of 2026-11-09 07:14 UTC of the same address (raw, id_ form). The original ELF specification; the gABI above supersedes its generic parts. Kept because most references to the ELF spec name it. A copy saved by hand into drop/ as elf-tis-1-2.pdf is used instead of the network."
+urls = ["https://pdos.csail.mit.edu/6.1810/2004/readings/elf.pdf"]
+sha256 = "422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18"
+note = "The Linux Foundation host serves this PDF only to clients that pass a bot check, so it is fetched from MIT PDOS: 345215 bytes, the size the refspecs host announces, and identical to the copies at Yale, Princeton, Harvard and KAIST (checked 2026-12-13). Not the canonical publisher: the citation address stays refspecs. A copy saved by hand into drop/ as elf-tis-1-2.pdf is used instead of the network."
 
 [[source]]
 doc_id = "x86-64-psabi"

@@ -32,6 +32,7 @@ fixed (a rolling build, an HTML page) the first fetch is pinned in `pins.json` a
 | elf | `aaelf64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 75 | `4c6a4a477b484ba346c03f5770dadfaa2d21875e761ac71ba0ed86225e781488` |
 | elf | `aapcs32` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 81 | `27f2d36b76dd04772adacddcf434759315a2c9b38fb22eb55123d46366e542ff` |
 | elf | `aapcs64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 109 | `b284bd0295a8741ae0dbc54d69712af45008de42bcf8bd84882652637e464004` |
+| elf | `elf-tis-1-2` | 1.2 (May 1995) | superseded | 2026-12-13 | 8 | `422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18` |
 | elf | `gabi` | Fourteenth draft, 10 June 2013 (the latest the page publishes) | draft | 2026-12-05 | 49 | `465f929d5d75af26f68398afd42c7f1d198f34e5cd7e4abdcb13ef567344c316` |
 | elf | `i386-psabi` | Version 1.2, file docs/i386-psABI-2025-08-24.pdf (2025-08-24) | final | 2026-12-05 | 50 | `6bda5b620ffcb05a2939916a79aa82d497414bcd013dddaedf5354c58dcc6c03` |
 | elf | `itanium-cxx-abi` | Revised March 14, 2017 (the site's revision date), page last modified 2026-01-20 | final | 2026-12-05 | 135 | `f342de5630d98f208f165cb3231554f4850d1b7af3397c219aa642a340b684bf` |
@@ -78,11 +79,12 @@ are CC BY-SA 4.0 with a patent grant; RISC-V is CC BY 4.0; the x86-64 psABI says
 GDB pages are GFDL 1.3 with Invariant Sections. The gABI (SCO/Xinous), the TIS PDF, the i386 psABI and the Itanium C++
 ABI state no redistribution terms: they are fetched for the owner's local reading and never redistributed.
 
+`elf-tis-1-2` is the one document not taken from its publisher: `refspecs.linuxfoundation.org` answers this importer with a
+bot check and archive.org refused this network, so it comes from the MIT PDOS course copy, pinned by sha256
+(`422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18`), the same size the refspecs host announces.
+
 ## Not fetched, and why
 
-- `elf-tis-1-2` (marked `manual`): `refspecs.linuxfoundation.org` answers this importer with a bot check instead of
-  the PDF, which the fetcher recognises and reports with the file name to use. Save the PDF from a browser as
-  `elf-tis-1-2.pdf` in `$PRIMARYSOURCE_HOME/elf/drop/`; the next `fetch` imports it (or pass `--file`).
 - The 1997 i386 supplement (`refspecs.linuxfoundation.org/elf/abi386-4.pdf`) and the x86-64 0.99 PDF: older than what
   is fetched, on the same host.
 - Arm's `bpabi32`, `aapcs`-adjacent and Morello documents; the DWARF 5 errata page; the GCC wiki "DebugFission" page

@@ -152,8 +152,8 @@ def test_the_shipped_lists_name_the_documents_the_collections_are_for() -> None:
     assert {"dwarf5", "dwarf4", "dwarf3", "dwarf2", "aadwarf64", "gdb-separate-debug-files"} <= set(dwarf)
     assert dwarf["dwarf5"].margin_numbers and dwarf["dwarf5"].status == "final"
     assert dwarf["dwarf4"].status == "superseded"
-    tis = elf["elf-tis-1-2"]  # the host bot-checks clients: the bytes come from an archive capture of its address
-    assert tis.urls[0].startswith("https://web.archive.org/web/") and tis.url.startswith("https://refspecs.")
+    tis = elf["elf-tis-1-2"]  # the host bot-checks clients: the bytes come from a pinned university copy
+    assert tis.sha256 and tis.urls[0].startswith("https://pdos.csail.mit.edu/") and tis.url.startswith("https://refspecs.")
     assert elf["gabi"].url.endswith("/contents.html") and len(elf["gabi"].urls) > 1
 
 
