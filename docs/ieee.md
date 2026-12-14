@@ -427,7 +427,8 @@ primarysource ieee802 download --family 802.3 [--superseded] [--limit N]
 
 The browser is still where a person signs in and is challenged. What is automated here is the step around those
 gates: the owner's account signs in once and fetches the GET PDF itself. `IEEE_EMAIL` and `IEEE_PASSWORD` in
-`.env` (the same convention as `ISO_EMAIL`/`IEC_EMAIL`); without them the error names the variables. A
+`.env` (the same convention as `ISO_EMAIL`/`IEC_EMAIL`; added there 2026-12-14, migrated from the owner's HAR
+capture — the same credentials the browser signs in with); without them the error names the variables. A
 designation outside your GET catalogue is refused, because its Xplore number is unknown; capture the listing
 first (section 9c) or use `fetch` for that one document. The login
 is the POST the browser's sign-in modal makes (`/servlet/LoginModalController`), and the download is the URL

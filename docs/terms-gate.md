@@ -1,8 +1,9 @@
 # The terms-acknowledgement gate
 
-Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae` and `ieee802` collections and is meant for `autosar` later. The
-code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the gate tests in `tests/test_gm.py` and
-`tests/test_can.py`.
+Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae` and `ieee802` collections, and the variable
+also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import and `datasets`' terms.
+It is meant for `autosar` later. The code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the
+gate tests in `tests/test_gm.py` and `tests/test_can.py`.
 
 ## 1. What it is, and what it is not
 
@@ -55,6 +56,22 @@ The refusal is a `LibError`: the message names the variable and the home folder;
 publisher's terms and, if the owner accepts them, to set the variable. A terms URL appears in the hint only when the
 collection passes one that was read and checked. `Terms(url=None)` is the default, and both `gm` and `can` pass
 `None`: GM's and Bosch's terms pages were not verified, so the error does not point at one.
+
+## 3b. Where the variables live: the checkout's `.env`
+
+The variables are the owner's assertion, so no agent sets them. In practice they are set once, by the owner, in
+the main checkout's `.env` (`D:/code/primarysource/.env`, gitignored), next to `PRIMARYSOURCE_HOME` and the
+account credentials (`ISO_EMAIL`/`ISO_PASSWORD`, `IEC_EMAIL`/`IEC_PASSWORD`, `IEEE_EMAIL`/`IEEE_PASSWORD`, the
+last two added 2026-12-14 from the owner's HAR capture, migrated out of the HAR itself so the HAR can be deleted).
+`primarysource/envfile.py` reads that file — a worktree falls back to the main checkout's `.env` — and the CLI
+loads it at start (`load_env`), so a stdio MCP server started by a client has the same values.
+
+As of 2026-12-14 the `.env` sets: `PRIMARYSOURCE_IEEE802_ACCEPT_TERMS=1` (accepted 2026-12-05),
+`PRIMARYSOURCE_SAE_ACCEPT_TERMS=1`, `PRIMARYSOURCE_DMTF_ACCEPT_TERMS=1` (2026-12-10),
+`PRIMARYSOURCE_DATASETS_ACCEPT_TERMS=1` (NIST), `PRIMARYSOURCE_SYSVABI_ACCEPT_TERMS=1` (2026-12-06), and the
+`PRIMARYSOURCE_HOME` / `PRIMARYSOURCE_VIN_HOME` variables. **An agent that meets a terms refusal for a collection
+whose variable is not yet in the `.env` should ask the owner, not set it** (§1). `scripts/_which_gated.py` lists
+every gated collection and which variables the `.env` sets.
 
 ## 4. Why `iso` is not behind it
 
