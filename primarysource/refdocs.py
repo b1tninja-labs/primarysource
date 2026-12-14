@@ -591,7 +591,7 @@ def pdf_to_text(
     seen: set[str] = set()
     sections: list[Section] = []
     cut = split_annexed if annexes else split_sections
-    for section in () if by_page else cut(text, keep_bare_chapters):
+    for section in () if by_page else cut(text, keep_bare_chapters=keep_bare_chapters):
         if section.id not in seen and section.end_line <= len(lines):
             seen.add(section.id)
             sections.append(section)

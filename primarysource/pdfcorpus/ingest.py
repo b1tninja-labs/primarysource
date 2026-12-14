@@ -4,12 +4,21 @@ sidecars. One copy, so the two collections cannot drift (`val.ingest_crosscheck`
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from primarysource.errors import LibError
 from primarysource.pdfcorpus import crosscheck, tables
 from primarysource.pdfcorpus.models import Section
+from primarysource.pdfcorpus.split import split_sections
+
+
+def split_with_outline(
+    pdf: Path, layout_text: str, split: Callable[..., tuple[Section, ...]] = split_sections
+) -> tuple[Section, ...]:
+    """The numbered-heading split of a fetched PDF, its bookmark titles choosing between candidate lines."""
+    titles = crosscheck.outline_titles(pdf)
+    return split(layout_text, titles) if titles else split(layout_text)
 
 
 def after_split(

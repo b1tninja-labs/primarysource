@@ -34,7 +34,7 @@ from primarysource.usb.models import Document
 from primarysource.usb.spec import SPEC
 from primarysource.errors import LibError
 from primarysource.pdfcorpus.fts import build_after_fetch
-from primarysource.pdfcorpus.ingest import after_split
+from primarysource.pdfcorpus.ingest import after_split, split_with_outline
 from primarysource.pdfcorpus.split import sequence_errors
 
 USER_AGENT = "usblib-fetch/0.1 (corpus fetcher; one request per listed URL)"
@@ -133,7 +133,7 @@ def build_document(source: Source, corpus: Path, digest: str, *, refuse_below: f
     text = extract_text(corpus / f"{source.doc_id}.pdf")
     text_name = f"{source.doc_id}.txt"
     (corpus / text_name).write_text(text, encoding="utf-8", newline="")
-    sections = split_sections(text)
+    sections = split_with_outline(corpus / f"{source.doc_id}.pdf", text, split_sections)
     for problem in sequence_errors(sections):
         print(f"warning: {source.doc_id}: section ids out of order: {problem}", file=sys.stderr)
     pdf = corpus / f"{source.doc_id}.pdf"
