@@ -640,3 +640,51 @@ def test_the_virtio_fs_design_page_has_its_own_publisher_terms_and_date(home: Pa
     assert f"page snapshot of {day}" in out and "not a specification" in out
     assert "Home" not in library.read("virtio:virtio-fs-design", home=home)
     assert "virtio:virtio-fs-design#introduction" in library.search("quokka", home=home)
+
+
+# --- footnotes nothing refers to -------------------------------------------------------------------------
+
+
+def _mark(number: int) -> str:
+    return (
+        f'<span class="footnote-mark"><a \nhref="#fn{number}x1" id="fn{number}x1-bk">'
+        f'<sup class="textsuperscript">{number}</sup></a></span>'
+    )
+
+
+def _note(number: int, text: str) -> str:
+    return (
+        f'<!--l. 1--><p class="noindent" ><span class="footnote-mark"><a \nhref="#fn{number}x1-bk" id="fn{number}x1">'
+        f'<sup class="textsuperscript">{number}</sup></a></span><span class="aer-8">{text}</span>\n'
+    )
+
+
+def _noted_page() -> str:
+    head = '<h3 class="sectionHead"><span class="titlemark">{0}</span> <a id="x1-{1}"></a>{2}</h3>'
+    return (
+        "<html><head><title>Invented</title></head><body>"
+        + head.format("1.1", 1, "Rings")
+        + '<p class="noindent">Up to <span>2</span><sup><span>31</span></sup> quokkas, see '
+        + '[<a href="#XQUOKKA">QUOKKA</a>] and <a href="https://example.org/q#a">the site</a>.'
+        + _mark(1)
+        + '<p class="noindent">A second paragraph.'
+        + head.format("1.2", 2, "Widgets")
+        + '<p class="noindent">Widgets'
+        + _mark(2)
+        + ' are round, per <a href="#x1-1">1.1</a>.'
+        + head.format("1.3", 3, "Last")
+        + '<p class="noindent">Nothing to note.'
+        + '<div class="footnotes">'
+        + _note(1, "About quokkas.")
+        + _note(2, "About widgets.")
+        + _note(3, "Nothing refers to this.")
+        + " </div></body></html>"
+    )
+
+
+def test_a_footnote_nothing_refers_to_stays_at_the_end_of_the_page() -> None:
+    topics = {t.id: t.blocks for t in store.convert(_noted_page(), numbered=True).topics}
+    assert any("About quokkas." in block for block in topics["1.1"])
+    assert any("About widgets." in block for block in topics["1.2"])
+    assert "Nothing refers to this." in topics["1.3"][-1]
+    assert not any("Nothing refers to this." in block for t in ("1.1", "1.2") for block in topics[t])
