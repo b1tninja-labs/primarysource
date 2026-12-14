@@ -1,0 +1,113 @@
+# ITU-R documents the `itur` collection fetches, from www.itu.int only.
+# Each Recommendation is the version in force on ITU's listing page (https://www.itu.int/rec/R-REC-<number>/en) as
+# read 2026-12-13; a newer version gets a new address, so update the entry when ITU replaces one. No sha256 is
+# recorded here: `fetch` pins the digest of the first copy it receives. No document text is kept in this repository.
+hosts = []
+
+[[source]]
+doc_id = "sm.1138"
+number = "Rec. ITU-R SM.1138-3"
+title = "Determination of necessary bandwidths including examples for their calculation and associated examples for the designation of emissions"
+version = "SM.1138-3 (10/2019), in force"
+date = "2019-10"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pubrec/itu-r/rec/sm/R-REC-SM.1138-3-201910-I!!PDF-E.pdf"]
+
+[[source]]
+doc_id = "sm.853"
+number = "Rec. ITU-R SM.853-2"
+title = "Necessary bandwidth"
+version = "SM.853-2 (09/2024), in force"
+date = "2024-09"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pubrec/itu-r/rec/sm/R-REC-SM.853-2-202409-I!!PDF-E.pdf"]
+
+[[source]]
+doc_id = "sm.328"
+number = "Rec. ITU-R SM.328-12"
+title = "Spectra and bandwidth of emissions"
+version = "SM.328-12 (09/2025), in force"
+date = "2025-09"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pubrec/itu-r/rec/sm/R-REC-SM.328-12-202509-I!!PDF-E.pdf"]
+
+[[source]]
+doc_id = "sm.329"
+number = "Rec. ITU-R SM.329-13"
+title = "Unwanted emissions in the spurious domain"
+version = "SM.329-13 (09/2024), in force"
+date = "2024-09"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pubrec/itu-r/rec/sm/R-REC-SM.329-13-202409-I!!PDF-E.pdf"]
+
+[[source]]
+doc_id = "sm.1541"
+number = "Rec. ITU-R SM.1541-7"
+title = "Unwanted emissions in the out-of-band domain"
+version = "SM.1541-7 (09/2024), in force"
+date = "2024-09"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pubrec/itu-r/rec/sm/R-REC-SM.1541-7-202409-I!!PDF-E.pdf"]
+
+[[source]]
+doc_id = "v.431"
+number = "Rec. ITU-R V.431-9"
+title = "Nomenclature of the frequency and wavelength bands used in telecommunications"
+version = "V.431-9 (10/2025), in force"
+date = "2025-10"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pubrec/itu-r/rec/v/R-REC-V.431-9-202510-I!!PDF-E.pdf"]
+
+[[source]]
+doc_id = "m.1677"
+number = "Rec. ITU-R M.1677-1"
+title = "International Morse code"
+version = "M.1677-1 (10/2009), in force"
+date = "2009-10"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.1677-1-200910-I!!PDF-E.pdf"]
+
+[[source]]
+doc_id = "m.1544"
+number = "Rec. ITU-R M.1544-1"
+title = "Minimum qualifications of radio amateurs"
+version = "M.1544-1 (09/2015), in force"
+date = "2015-09"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.1544-1-201509-I!!PDF-E.pdf"]
+
+[[source]]
+doc_id = "m.2410"
+number = "Report ITU-R M.2410-0"
+title = "Minimum requirements related to technical performance for IMT-2020 radio interface(s)"
+version = "M.2410-0 (2017)"
+date = "2017-11"
+status = "final"
+format = "pdf"
+publisher = "International Telecommunication Union, Radiocommunication Sector (ITU-R)"
+licence = "(c) ITU. ITU's terms of use allow download and copy for personal, educational or non-commercial purposes with attribution and withhold reproduction, distribution and derivative works; fetched for local reading only"
+urls = ["https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2410-2017-PDF-E.pdf"]
