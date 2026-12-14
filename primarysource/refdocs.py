@@ -32,7 +32,7 @@ from urllib.parse import urlsplit
 
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher, Transport
-from primarysource.fsutil import atomic_write
+from primarysource.fsutil import atomic_write, replace
 from primarysource.pdfcorpus import fts
 from primarysource.pdfcorpus.corpus import load_corpus
 from primarysource.pdfcorpus.index import document_from_dict, sha256_bytes, write_index
@@ -68,6 +68,7 @@ class Source:
     sha256: str = ""
     note: str = ""
     margin_numbers: bool = False
+    by_page: bool = False
     """The PDF prints a line number in the left margin of every line (DWARF 5): it is dropped before splitting."""
     manual: bool = False
     """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch."""
@@ -142,6 +143,7 @@ def parse_sources(text: str) -> SourceList:
                 sha256=str(entry.get("sha256", "")),
                 note=str(entry.get("note", "")),
                 margin_numbers=bool(entry.get("margin_numbers", False)),
+                by_page=bool(entry.get("by_page", False)),
                 manual=bool(entry.get("manual", False)),
                 cite_url=str(entry.get("cite_url", "")),
             )
@@ -233,33 +235,141 @@ def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Sect
 # --- PDF --------------------------------------------------------------------------------------------------------
 
 
-_MARGIN = re.compile(r"^(\f?)\s*\d{1,3}(?:\s+|$)")
+_MARGIN = re.compile(r"^(\f?)(\d{1,3})(?:[ \t]+|$)")
+_MARGIN_GAP = 2
+_MARGIN_MIN = 3
 
 
-def pdf_to_text(path: Path, margin_numbers: bool = False) -> tuple[list[str], list[Section], int, str]:
+def strip_margin_numbers(page: str) -> str:
+    """Drop the line numbers a page prints at its left edge; every other number stays.
+
+    A margin number starts at column 0 and belongs to a run that counts up from 1 (give or take two lines) down
+    the page; table rows between them carry none. Anything indented (an operand, an abbreviation code in a
+    figure) or outside that run is data and is kept."""
+    lines = page.split("\n")
+    found: list[tuple[int, int]] = []
+    expected = 1
+    for position, line in enumerate(lines):
+        match = _MARGIN.match(line)
+        if match is None:
+            continue
+        number = int(match[2])
+        if expected <= number <= expected + _MARGIN_GAP:
+            found.append((position, match.end()))
+            expected = number + 1
+    if len(found) < _MARGIN_MIN:
+        return page
+    for position, end in found:
+        feed = "\f" if lines[position].startswith("\f") else ""
+        lines[position] = feed + lines[position][end:]
+    return "\n".join(lines)
+
+
+_SECTION_ID = r"(?:\d{1,2}|[A-Z])(?:\.\d{1,3}){0,4}"
+_CONTENTS_ENTRY = re.compile(
+    rf"^\s*({_SECTION_ID})\.?[ \t]+(\S.*?)(?:(?:\s*\.){{3,}}|[ \t]{{2,}})[ \t]*\d{{1,4}}[ \t]*$"
+)
+_LISTS_AFTER_CONTENTS = re.compile(r"^\s*List of (?:Figures|Tables)\b", re.IGNORECASE)
+
+
+def _words(line: str) -> str:
+    return " ".join(line.split())
+
+
+def _contents_of(lines: Sequence[str]) -> tuple[list[tuple[str, str]], int]:
+    """The table of contents near the front, in order, and the number of its last row's line."""
+    entries: dict[str, str] = {}
+    last = 0
+    for number, line in enumerate(lines[: max(len(lines) // 3, 400)], start=1):
+        if entries and _LISTS_AFTER_CONTENTS.match(line):
+            break  # a list of figures reuses section numbers
+        match = _CONTENTS_ENTRY.match(line)
+        if match is not None and match[1] not in entries:
+            entries[match[1]] = _words(match[2])
+            last = number
+    return list(entries.items()), last
+
+
+def _is_heading(lines: Sequence[str], index: int, sec_id: str, title: str) -> bool:
+    line = lines[index]
+    if len(line) - len(line.lstrip()) > 4 or _CONTENTS_ENTRY.match(line):
+        return False
+    text = _words(line)
+    if len(sec_id) == 1 and sec_id.isalpha() and text == f"Appendix {sec_id}":
+        following = next((_words(x) for x in lines[index + 1 : index + 4] if x.strip()), "")
+        return following != ""  # "Appendix B" alone on a line is where the appendix starts
+    number, _, rest = text.partition(" ")
+    # A long title wraps in the body, so its first line is a prefix of the contents' title; some contents are
+    # set in capitals.
+    found, listed = rest.casefold(), title.casefold()
+    same = found == listed or (len(rest) > 8 and listed.startswith(found))
+    return number.rstrip(".") == sec_id and rest != "" and same
+
+
+def recover_sections(lines: Sequence[str], sections: Sequence[Section]) -> list[Section]:
+    """Add the headings the document's contents lists and the splitter missed (`32-Bit ...`, `va_list`, `A.1`).
+
+    Each is looked for only between its neighbours in the contents, so a cross-reference or a table row elsewhere
+    is not taken for it. An appendix the splitter found late (at a running header) is moved back to its title."""
+    contents, after = _contents_of(lines)
+    start = {s.id: s.start_line for s in sections}
+    heading = {s.id: s.heading for s in sections}
+    changed = False
+    for position, (sec_id, title) in enumerate(contents):
+        appendix = len(sec_id) == 1 and sec_id.isalpha()
+        if sec_id in start and not appendix:
+            continue
+        low = max([after, *(start[i] for i, _ in contents[:position] if i in start)])
+        high = next((start[i] for i, _ in contents[position + 1 :] if i in start and start[i] > low), len(lines) + 1)
+        if sec_id in start:
+            high = min(high, start[sec_id])
+        for number in range(low + 1, high):
+            if _is_heading(lines, number - 1, sec_id, title):
+                start[sec_id] = number
+                heading[sec_id] = f"{sec_id} {title}"
+                changed = True
+                break
+    if not changed:
+        return list(sections)
+    order = sorted(start, key=lambda i: start[i])
+    ends = [start[i] - 1 for i in order[1:]] + [len(lines)]
+    return [Section(i, heading[i], start[i], max(start[i], end)) for i, end in zip(order, ends, strict=True)]
+
+
+def _page_sections(pages: Sequence[str]) -> list[Section]:
+    """One section a page, headed by its first line (the running title, where the document prints one)."""
+    sections: list[Section] = []
+    first = 1
+    for number, page in enumerate(pages, start=1):
+        title = next((_words(x) for x in page.split("\n") if x.strip()), "")
+        last = first + page.count("\n")
+        sections.append(Section(f"p{number}", f"page {number}: {title}" if title else f"page {number}", first, last))
+        first = last + 1
+    return sections
+
+
+def pdf_to_text(
+    path: Path, margin_numbers: bool = False, by_page: bool = False
+) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
-    With `margin_numbers` the line number printed at the start of every line is removed (the line count stays)."""
+    With `margin_numbers` the line number printed at the start of every line is removed (the line count stays).
+    `by_page` is for a document whose headings are unnumbered, where numbered steps would be taken for them."""
     from primarysource.pdfcorpus.pages import read_pages
     from primarysource.pdfcorpus.split import split_sections
 
     pages, extractor, _created = read_pages(path)
-    text = "\n".join(pages)
     if margin_numbers:
-        text = "\n".join(_MARGIN.sub(r"\1", line) for line in text.split("\n"))
+        pages = [strip_margin_numbers(page) for page in pages]
+    text = "\n".join(pages)
     lines = text.split("\n")
     seen: set[str] = set()
     sections: list[Section] = []
-    for section in split_sections(text):
+    for section in [] if by_page else split_sections(text):
         if section.id not in seen and section.end_line <= len(lines):
             seen.add(section.id)
             sections.append(section)
-    if not sections:
-        first = 1
-        for number, page in enumerate(pages, start=1):
-            last = first + page.count("\n")
-            sections.append(Section(f"p{number}", f"page {number}", first, max(first, last)))
-            first = last + 1
+    sections = recover_sections(lines, sections) if sections else _page_sections(pages)
     return lines, sections, len(pages), extractor
 
 
@@ -289,6 +399,36 @@ def _json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
     except (OSError, ValueError):
         return default
     return loaded if isinstance(loaded, dict) else default
+
+
+def _state(path: Path, default: dict[str, Any]) -> dict[str, Any]:
+    """A state file that must not be guessed at (pins, the index): `default` when absent, an error when damaged."""
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError) as exc:
+        raise LibError(f"{path} cannot be read ({exc})", "repair or delete it, then fetch with --force") from exc
+    if not isinstance(loaded, dict):
+        raise LibError(f"{path} does not hold a JSON object", "repair or delete it, then fetch with --force")
+    return loaded
+
+
+def _documents(root: Path) -> dict[str, Document]:
+    path = root / "index.json"
+    raw = _state(path, {"documents": []})
+    try:
+        return {d.doc_id: d for d in (document_from_dict(x) for x in raw["documents"])}
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LibError(f"{path} is damaged ({exc!r})", "delete it, then fetch with --force") from exc
+
+
+def _index_current(spec: CorpusSpec, root: Path) -> bool:
+    try:
+        fts.open_index(load_corpus(spec, root)).close()
+    except LibError:
+        return False
+    return True
 
 
 def combined_digest(urls: Sequence[str], digests: Sequence[str]) -> str:
@@ -323,7 +463,13 @@ _CHALLENGE = re.compile(rb"not a bot|are you human|captcha|checking your browser
 def looks_like_challenge(body: bytes) -> bool:
     """A page a site serves in place of a file to decide whether the client is a person."""
     head = body[:4096].lstrip().lower()
-    return head.startswith((b"<!doctype html", b"<html")) and _CHALLENGE.search(body[:8192]) is not None
+    if not head.startswith((b"<!doctype html", b"<html", b"<?xml", b"<h1")):
+        return False
+    title = re.search(rb"<title[^>]*>(.*?)</title>", body[:8192], re.IGNORECASE | re.DOTALL)
+    if title is not None and _CHALLENGE.search(title[1]) is not None:
+        return True
+    # A long document may well mention a captcha; a check page is short.
+    return len(body) < 4096 and _CHALLENGE.search(body) is not None
 
 
 def drop_name(source: Source) -> str:
@@ -340,22 +486,40 @@ def dropped(home: Path, sources: Sequence[Source]) -> dict[str, Path]:
     return found
 
 
-def verify(sources: Sequence[Source], home: Path) -> list[str]:
-    """Problems found rechecking each stored PDF against its pin (and the source list's sha256): empty if none."""
-    pins = _json(home / PINS, {})
+def verify(sources: Sequence[Source], home: Path, root: Path) -> list[str]:
+    """Problems found rechecking what is imported against the pins and the source list: empty if none.
+
+    Every document in the index must have a pin with the same sha256 and the text that was written for it; a PDF's
+    stored copy must still be the pinned file. (An HTML page is not kept, so its text is what is checked.)"""
+    pins = _state(home / PINS, {})
+    documents = _documents(root)
+    listed = {s.doc_id: s for s in sources}
     problems: list[str] = []
-    for source in sources:
-        pin = pins.get(source.doc_id)
-        if pin is None:
+    for doc_id in sorted({*documents, *(d for d in pins if d in listed)}):
+        document, pin, source = documents.get(doc_id), pins.get(doc_id), listed.get(doc_id)
+        if document is None:
+            problems.append(f"{doc_id}: pinned but not in the index")
             continue
-        raw = home / "raw" / f"{source.doc_id}.pdf"
+        if pin is None:
+            problems.append(f"{doc_id}: imported but has no pin")
+            continue
+        if pin.get("sha256") != document.sha256:
+            problems.append(f"{doc_id}: the index and the pin name different sha256")
+        text = root / document.text_file
+        if not text.is_file():
+            problems.append(f"{doc_id}: the text file {text} is missing")
+        elif pin.get("text_sha256") != sha256_bytes(text.read_bytes()):
+            problems.append(f"{doc_id}: the text file is not the one this import wrote")
+        if source is None:
+            continue
         if source.format == "pdf":
+            raw = home / "raw" / f"{doc_id}.pdf"
             if not raw.is_file():
-                problems.append(f"{source.doc_id}: the stored PDF {raw} is missing")
-            elif sha256_bytes(raw.read_bytes()) != pin["sha256"]:
-                problems.append(f"{source.doc_id}: the stored PDF no longer matches its pin")
-        if source.sha256 and pin["sha256"] != source.sha256:
-            problems.append(f"{source.doc_id}: the pin differs from the sha256 in the source list")
+                problems.append(f"{doc_id}: the stored PDF {raw} is missing")
+            elif sha256_bytes(raw.read_bytes()) != pin.get("sha256"):
+                problems.append(f"{doc_id}: the stored PDF no longer matches its pin")
+        if source.sha256 and pin.get("sha256") != source.sha256:
+            problems.append(f"{doc_id}: the pin differs from the sha256 in the source list")
     return problems
 
 
@@ -384,14 +548,10 @@ def fetch_sources(
     instead of the network (a document with one url only)."""
     root = spec.corpus_dir() if root is None else root
     files = files or {}
-    pins = _json(home / PINS, {})
+    pins = _state(home / PINS, {})
     record = _json(root / INSTALL_RECORD, {"documents": {}})
     record.setdefault("documents", {})
-    try:
-        raw = json.loads((root / "index.json").read_text(encoding="utf-8"))
-        documents = {d.doc_id: d for d in (document_from_dict(x) for x in raw["documents"])}
-    except (OSError, ValueError, KeyError, TypeError):
-        documents = {}
+    documents = _documents(root)
     (root / "text").mkdir(parents=True, exist_ok=True)
     (home / "raw").mkdir(parents=True, exist_ok=True)
     report = Report()
@@ -404,7 +564,13 @@ def fetch_sources(
 
     for source in sources:
         known = documents.get(source.doc_id)
-        if known is not None and not force and source.doc_id not in files and (root / known.text_file).is_file():
+        if (
+            known is not None
+            and not (force or repin)
+            and source.doc_id not in files
+            and source.sha256 in ("", known.sha256)
+            and (root / known.text_file).is_file()
+        ):
             done(Outcome(source.doc_id, "unchanged", len(known.sections)))
             continue
         try:
@@ -416,12 +582,14 @@ def fetch_sources(
             else:
                 limit = MAX_PDF if source.format == "pdf" else MAX_PAGE
                 bodies = [get_patiently(fetcher, url, limit) for url in source.urls]
+            if any(looks_like_challenge(b) for b in bodies):
+                raise LibError(
+                    f"{source.url} answered with a bot check, not the document",
+                    f"save it from a browser as {drop_name(source)} in {home / DROP}, then run fetch again"
+                    if len(source.urls) == 1
+                    else "try again later",
+                )
             if source.format == "pdf" and not bodies[0].startswith(b"%PDF-"):
-                if looks_like_challenge(bodies[0]):
-                    raise LibError(
-                        f"{source.url} answered with a bot check, not the PDF",
-                        f"save it from a browser as {drop_name(source)} in {home / DROP}, then run fetch again",
-                    )
                 raise LibError(f"{source.url} is not a PDF", "the publisher may have moved it; nothing was written")
             digests = [sha256_bytes(b) for b in bodies]
             digest = combined_digest(source.urls, digests)
@@ -438,15 +606,19 @@ def fetch_sources(
             extractor = "html reader"
             pages = 0
             if source.format == "pdf":
-                pdf_path = home / "raw" / f"{source.doc_id}.pdf"
-                atomic_write(pdf_path, bodies[0])
-                lines, sections, pages, extractor = pdf_to_text(pdf_path, source.margin_numbers)
+                # Extracted from a side file: the stored PDF is replaced only by one that could be imported.
+                part = home / "raw" / f"{source.doc_id}.pdf.part"
+                atomic_write(part, bodies[0])
+                lines, sections, pages, extractor = pdf_to_text(part, source.margin_numbers, source.by_page)
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
                 lines, sections = html_to_text(list(zip(source.urls, texts, strict=True)))
                 pages = len(bodies)
             text_file = f"text/{source.doc_id}.txt"
-            atomic_write(root / text_file, ("\n".join(lines) + "\n").encode("utf-8"))
+            written = ("\n".join(lines) + "\n").encode("utf-8")
+            atomic_write(root / text_file, written)
+            if source.format == "pdf":
+                replace(home / "raw" / f"{source.doc_id}.pdf.part", home / "raw" / f"{source.doc_id}.pdf")
             documents[source.doc_id] = Document(
                 doc_id=source.doc_id,
                 number=source.number,
@@ -461,6 +633,7 @@ def fetch_sources(
             now = datetime.now(UTC).isoformat(timespec="seconds")
             pins[source.doc_id] = {
                 "sha256": digest,
+                "text_sha256": sha256_bytes(written),
                 "files": {
                     u: {"sha256": d, "bytes": len(b)} for u, d, b in zip(source.urls, digests, bodies, strict=True)
                 },
@@ -481,11 +654,19 @@ def fetch_sources(
             atomic_write(home / PINS, (json.dumps(pins, indent=1) + "\n").encode("utf-8"))
             write_index(root / "index.json", sorted(documents.values(), key=lambda d: d.doc_id))
             atomic_write(root / INSTALL_RECORD, (json.dumps(record, indent=1) + "\n").encode("utf-8"))
-            done(Outcome(source.doc_id, "imported", len(sections), f"{extractor}, sha256 {digest[:12]}"))
+            note = f"{extractor}, sha256 {digest[:12]}"
+            used = files.get(source.doc_id)
+            if used is not None and used.parent == home / DROP:
+                used.unlink()  # drop/ is an inbox: a file left there would override the network for ever after
+                note += f", taken from {used}"
+            done(Outcome(source.doc_id, "imported", len(sections), note))
         except LibError as exc:
             done(Outcome(source.doc_id, "failed", note=f"{exc.message} ({exc.hint})" if exc.hint else exc.message))
+        except OSError as exc:
+            done(Outcome(source.doc_id, "failed", note=str(exc)))
     report.requests = fetcher.requests
-    if changed:
+    # Also when nothing changed: an interrupted earlier run can have left the index missing or stale.
+    if documents and (changed or not _index_current(spec, root)):
         report.indexed_sections = fts.build(load_corpus(spec, root))
     return report
 
@@ -507,17 +688,17 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
     fetch.add_argument("--repin", action="store_true", help="accept a document whose sha256 differs from its pin")
     fetch.add_argument("--file", action="append", default=[], metavar="DOC_ID=PATH", help="use a copy you have")
     commands.add_parser("index", help="rebuild the search index from the imported text")
-    commands.add_parser("verify", help="recheck the stored PDFs against their pins and the source list")
+    commands.add_parser("verify", help="recheck what is imported against the pins and the source list")
     args = parser.parse_args(list(argv))
     try:
         listed = load_sources(sources_file)
         if args.command == "index":
             return fts.main(spec, [])
         if args.command == "verify":
-            problems = verify(listed.sources, home)
+            problems = verify(listed.sources, home, spec.corpus_dir())
             for line in problems:
                 print(line)
-            print(f"{len(problems)} problem(s)" if problems else "every stored PDF matches its pin")
+            print(f"{len(problems)} problem(s)" if problems else "every imported document matches its pin")
             return 1 if problems else 0
         if args.command == "list":
             for s in listed.sources:

@@ -33,6 +33,7 @@ note = "Chapters 4 (object files) and 5 (program loading, dynamic linking) are t
 
 [[source]]
 doc_id = "elf-tis-1-2"
+by_page = true
 number = "TIS ELF 1.2"
 title = "Tool Interface Standard (TIS) Executable and Linking Format (ELF) Specification, Version 1.2"
 version = "1.2 (May 1995)"

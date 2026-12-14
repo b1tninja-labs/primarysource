@@ -20,6 +20,7 @@ from primarysource.elf.spec import SPEC as ELF
 from primarysource.errors import LibError
 from primarysource.pdfcorpus import corpus as pdfcorpus_corpus
 from primarysource.pdfcorpus import tools
+from primarysource.pdfcorpus.models import Section
 
 pytest.importorskip("pypdf")
 
@@ -153,7 +154,11 @@ def test_the_shipped_lists_name_the_documents_the_collections_are_for() -> None:
     assert dwarf["dwarf5"].margin_numbers and dwarf["dwarf5"].status == "final"
     assert dwarf["dwarf4"].status == "superseded"
     tis = elf["elf-tis-1-2"]  # the host bot-checks clients: the bytes come from a pinned university copy
-    assert tis.sha256 and tis.urls[0].startswith("https://pdos.csail.mit.edu/") and tis.url.startswith("https://refspecs.")
+    assert (
+        tis.sha256
+        and tis.urls[0].startswith("https://pdos.csail.mit.edu/")
+        and tis.url.startswith("https://refspecs.")
+    )
     assert elf["gabi"].url.endswith("/contents.html") and len(elf["gabi"].urls) > 1
 
 
@@ -205,7 +210,7 @@ def test_a_margin_line_number_is_dropped_so_the_heading_is_found(tmp_path: Path)
     pdf = make_pdf(
         [
             ["1 1 Introduction", "2 1.1 Scope", "3  Invented numbat text.", "4 1.2 Terms", "5  More text."],
-            ["1 2 Overview", "2  Overview text."],
+            ["1 2 Overview", "2  Overview text.", "3  More overview."],
         ],
         [],
     )
@@ -267,8 +272,8 @@ def test_a_changed_document_is_refused_until_repinned_and_the_old_text_still_ser
     revised[BASE + "x.pdf"] = make_pdf([["1 Introduction", "Replaced invented text."]], [])
     refused, _ = _run(tmp_path, revised, ["sheet"], force=True)
     assert refused.outcomes[0].status == "changed"
-    assert "bandicoot" in tools.search(pdfcorpus_corpus.load_corpus(ELF, tmp_path / "corpus"), "bandicoot")
-    accepted, _ = _run(tmp_path, revised, ["sheet"], force=True, repin=True)
+    assert "sheet§1" in tools.search(pdfcorpus_corpus.load_corpus(ELF, tmp_path / "corpus"), "bandicoot")
+    accepted, _ = _run(tmp_path, revised, ["sheet"], repin=True)  # --repin alone fetches again
     assert accepted.outcomes[0].status == "imported"
 
 
@@ -364,11 +369,11 @@ def test_a_file_saved_into_the_drop_folder_is_found_for_a_single_file_source(tmp
 def test_verify_reports_a_stored_pdf_that_changed_or_vanished(tmp_path: Path) -> None:
     listed = refdocs.parse_sources(SOURCES)
     _run(tmp_path, SERVED, ["sheet"])
-    assert refdocs.verify(listed.sources, tmp_path) == []
+    assert refdocs.verify(listed.sources, tmp_path, tmp_path / "corpus") == []
     (tmp_path / "raw" / "sheet.pdf").write_bytes(b"%PDF-tampered")
-    assert "no longer matches" in refdocs.verify(listed.sources, tmp_path)[0]
+    assert "no longer matches" in refdocs.verify(listed.sources, tmp_path, tmp_path / "corpus")[0]
     (tmp_path / "raw" / "sheet.pdf").unlink()
-    assert "is missing" in refdocs.verify(listed.sources, tmp_path)[0]
+    assert "is missing" in refdocs.verify(listed.sources, tmp_path, tmp_path / "corpus")[0]
 
 
 def test_the_interval_is_read_from_the_list_and_has_a_floor() -> None:
@@ -407,3 +412,119 @@ def test_a_busy_host_is_retried_after_each_delay_then_given_up_on(monkeypatch: p
     with pytest.raises(LibError, match="404"):
         refdocs.get_patiently(Gone(), "u", 1, (1.0,))  # type: ignore[arg-type]
     assert slept == []  # a 404 is not retried
+
+
+# ---- what the review found ------------------------------------------------------------------------------------
+
+
+def test_only_the_counting_column_of_margin_numbers_is_dropped() -> None:
+    page = "1  2.1 Scope\n2  Invented text.\n\n3  0 is an operand here.\n4  Last line."
+    assert refdocs.strip_margin_numbers(page) == "2.1 Scope\nInvented text.\n\n0 is an operand here.\nLast line."
+    figure = "        4      DW_TAG_invented\n        1      DW_AT_invented\n        0\n"
+    assert refdocs.strip_margin_numbers(figure) == figure
+    rows = "0   end\n121 122 123\nwords\nmore words\neven more"
+    assert refdocs.strip_margin_numbers(rows) == rows
+
+
+def test_a_bot_check_served_as_an_html_document_is_not_imported(tmp_path: Path) -> None:
+    served = dict(SERVED)
+    served[BASE + "abi.html"] = b"<!doctype html><title>Making sure you're not a bot!</title><h1>Wait</h1>"
+    report, _ = _run(tmp_path, served, ["single"])
+    assert report.outcomes[0].status == "failed" and "bot check" in report.outcomes[0].note
+    assert not (tmp_path / "pins.json").exists()
+    long_page = b"<html><title>ABI</title><p>captcha</p>" + b"<p>text</p>" * 600 + b"</html>"
+    assert not refdocs.looks_like_challenge(long_page)
+
+
+def test_a_new_digest_in_the_source_list_is_fetched_without_force(tmp_path: Path) -> None:
+    _run(tmp_path, SERVED, ["sheet"])
+    listed = refdocs.parse_sources(_block("sheet", "pdf", [BASE + "x.pdf"], extra=f'sha256 = "{"0" * 64}"\n'))
+    transport = _Transport(SERVED)
+    fetcher = refdocs.new_fetcher(listed.hosts, "elf", transport, 0)
+    report = refdocs.fetch_sources(ELF, listed.sources, fetcher, home=tmp_path, root=tmp_path / "corpus")
+    assert transport.calls and report.outcomes[0].status == "failed"
+
+
+def test_damaged_pins_stop_the_run_and_a_byte_order_mark_does_not(tmp_path: Path) -> None:
+    _run(tmp_path, SERVED, ["sheet"])
+    pins = tmp_path / "pins.json"
+    good = pins.read_bytes()
+    pins.write_bytes(b"\xef\xbb\xbf" + good)
+    assert refdocs.verify(refdocs.parse_sources(SOURCES).sources, tmp_path, tmp_path / "corpus") == []
+    pins.write_bytes(good[:10])
+    with pytest.raises(LibError, match="cannot be read"):
+        _run(tmp_path, SERVED, ["single"])
+    assert pins.read_bytes() == good[:10]  # nothing was written over it
+
+
+def test_a_missing_local_file_fails_alone_and_a_lost_index_is_rebuilt(tmp_path: Path) -> None:
+    report, _ = _run(tmp_path, SERVED, ["sheet", "hand"], files={"hand": tmp_path / "nope.pdf"})
+    assert [o.status for o in report.outcomes] == ["imported", "failed"] and report.indexed_sections > 0
+    (tmp_path / "corpus" / "sections.sqlite").unlink()
+    again, _ = _run(tmp_path, SERVED, ["sheet"])
+    assert again.outcomes[0].status == "unchanged" and again.indexed_sections > 0
+
+
+def test_a_failed_import_keeps_the_stored_pdf(tmp_path: Path) -> None:
+    _run(tmp_path, SERVED, ["sheet"])
+    broken = dict(SERVED)
+    broken[BASE + "x.pdf"] = b"%PDF-1.7 broken"
+    report, _ = _run(tmp_path, broken, ["sheet"], force=True, repin=True)
+    assert report.outcomes[0].status == "failed"
+    assert (tmp_path / "raw" / "sheet.pdf").read_bytes() == PDF
+
+
+def test_verify_checks_the_text_that_is_served(tmp_path: Path) -> None:
+    listed = refdocs.parse_sources(SOURCES)
+    _run(tmp_path, SERVED, ["single"])
+    text = tmp_path / "corpus" / "text" / "single.txt"
+    text.write_text("other\n", encoding="utf-8")
+    assert "not the one this import wrote" in refdocs.verify(listed.sources, tmp_path, tmp_path / "corpus")[0]
+    (tmp_path / "pins.json").unlink()
+    assert "has no pin" in refdocs.verify(listed.sources, tmp_path, tmp_path / "corpus")[0]
+
+
+def test_a_dropped_file_is_used_once_and_named(tmp_path: Path) -> None:
+    (tmp_path / "drop").mkdir()
+    saved = tmp_path / "drop" / "hand.pdf"
+    saved.write_bytes(PDF)
+    report, _ = _run(tmp_path, {}, ["hand"], files={"hand": saved})
+    assert str(saved) in report.outcomes[0].note and not saved.exists()
+    assert (tmp_path / "raw" / "hand.pdf").read_bytes() == PDF
+
+
+def test_headings_the_contents_lists_are_recovered_between_their_neighbours() -> None:
+    body = [
+        "Contents",
+        "1 Numbat . . . . . . 1",
+        "1.1 32-Bit Forms . . . . . . 2",
+        "1.2 Terms . . . . . . 3",
+        "A Invented Appendix          4",
+        "A.1 quokka_t . . . . . . 4",
+        "",
+        "1 Numbat",
+        "1.1 32-Bit Forms",
+        "Invented text.",
+        "1.2 Terms",
+        "Appendix A",
+        "Invented Appendix",
+        "A.1 quokka_t",
+    ]
+    split = [Section("1", "1 Numbat", 8, 10), Section("1.2", "1.2 Terms", 11, 14)]
+    found = refdocs.recover_sections(body, split)
+    assert [(s.id, s.start_line, s.end_line) for s in found] == [
+        ("1", 8, 8),
+        ("1.1", 9, 10),
+        ("1.2", 11, 11),
+        ("A", 12, 13),
+        ("A.1", 14, 14),
+    ]
+    assert refdocs.recover_sections(["no contents here"], split) == split
+
+
+def test_a_document_with_unnumbered_headings_is_split_by_page(tmp_path: Path) -> None:
+    pdf = tmp_path / "p.pdf"
+    pdf.write_bytes(make_pdf([["Quokka Header", "1. first step"], ["Numbat Table", "2. second step"]], []))
+    _, sections, pages, _ = refdocs.pdf_to_text(pdf, by_page=True)
+    assert [s.id for s in sections] == ["p1", "p2"] and sections[0].heading.startswith("page 1: INVENTED")
+    assert pages == 2

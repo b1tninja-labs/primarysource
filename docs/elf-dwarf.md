@@ -29,23 +29,23 @@ fixed (a rolling build, an HTML page) the first fetch is pinned in `pins.json` a
 | collection | doc_id | version | status | retrieved | sections | sha256 |
 |---|---|---|---|---|---|---|
 | elf | `aaelf32` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 94 | `271017ce3590acea1a4226c6f16bbcb3461188295f1097def37b6ddc75a61742` |
-| elf | `aaelf64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 75 | `4c6a4a477b484ba346c03f5770dadfaa2d21875e761ac71ba0ed86225e781488` |
+| elf | `aaelf64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 80 | `4c6a4a477b484ba346c03f5770dadfaa2d21875e761ac71ba0ed86225e781488` |
 | elf | `aapcs32` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 81 | `27f2d36b76dd04772adacddcf434759315a2c9b38fb22eb55123d46366e542ff` |
-| elf | `aapcs64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 109 | `b284bd0295a8741ae0dbc54d69712af45008de42bcf8bd84882652637e464004` |
-| elf | `elf-tis-1-2` | 1.2 (May 1995) | superseded | 2026-12-13 | 8 | `422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18` |
+| elf | `aapcs64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 124 | `b284bd0295a8741ae0dbc54d69712af45008de42bcf8bd84882652637e464004` |
+| elf | `elf-tis-1-2` | 1.2 (May 1995) | superseded | 2026-12-13 | 106 | `422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18` |
 | elf | `gabi` | Fourteenth draft, 10 June 2013 (the latest the page publishes) | draft | 2026-12-05 | 49 | `465f929d5d75af26f68398afd42c7f1d198f34e5cd7e4abdcb13ef567344c316` |
-| elf | `i386-psabi` | Version 1.2, file docs/i386-psABI-2025-08-24.pdf (2025-08-24) | final | 2026-12-05 | 50 | `6bda5b620ffcb05a2939916a79aa82d497414bcd013dddaedf5354c58dcc6c03` |
+| elf | `i386-psabi` | Version 1.2, file docs/i386-psABI-2025-08-24.pdf (2025-08-24) | final | 2026-12-05 | 53 | `6bda5b620ffcb05a2939916a79aa82d497414bcd013dddaedf5354c58dcc6c03` |
 | elf | `itanium-cxx-abi` | Revised March 14, 2017 (the site's revision date), page last modified 2026-01-20 | final | 2026-12-05 | 135 | `f342de5630d98f208f165cb3231554f4850d1b7af3397c219aa642a340b684bf` |
-| elf | `riscv-psabi` | Version 1.0: Ratified (release v1.0 of 2022-11-08) | final | 2026-12-05 | 63 | `a8d06bdcaa82a6a4567a1904dc27ef1ca1043ebaa1f523558c927a9d72bc23d9` |
-| elf | `riscv-psabi-2-0-rc1` | Version 2.0-rc1, December 03, 2026: Pre-release | draft | 2026-12-05 | 98 | `b3009a42e6ce58ae6f11ef42a5508dbf575489842e629c1f963df83f6a547105` |
-| elf | `x86-64-psabi` | Version 1.0, built from master (rolling) | draft | 2026-12-05 | 93 | `19f346cc723dbeb6ad80494614291f4e85aba3caca48dcfd537d33f82af6d6ac` |
+| elf | `riscv-psabi` | Version 1.0: Ratified (release v1.0 of 2022-11-08) | final | 2026-12-05 | 64 | `a8d06bdcaa82a6a4567a1904dc27ef1ca1043ebaa1f523558c927a9d72bc23d9` |
+| elf | `riscv-psabi-2-0-rc1` | Version 2.0-rc1, December 03, 2026: Pre-release | draft | 2026-12-05 | 100 | `b3009a42e6ce58ae6f11ef42a5508dbf575489842e629c1f963df83f6a547105` |
+| elf | `x86-64-psabi` | Version 1.0, built from master (rolling) | draft | 2026-12-05 | 102 | `19f346cc723dbeb6ad80494614291f4e85aba3caca48dcfd537d33f82af6d6ac` |
 | dwarf | `aadwarf32` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 28 | `8639c6f76be44266bbdd9403d4546572269655699d5a09c21539553fca5fa7ff` |
 | dwarf | `aadwarf64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 24 | `54e45cc9f0f8a05035925850f89bafc204f09157e6bbe6131878123331effb2d` |
 | dwarf | `dwarf1` | Revision 1.1.0 (October 6, 1992) | superseded | 2026-12-05 | 73 | `a0193a3b3803d54a012c7c4334abbe4c3546433aa45821c65df602136a864906` |
 | dwarf | `dwarf2` | Revision 2.0.0 (July 27, 1993), Industry Review Draft | superseded | 2026-12-05 | 133 | `9928ed24a4c8317e8488fa80e18a06793156ac209d8642058b153406bed1e570` |
-| dwarf | `dwarf3` | Version 3 (published 2005-12-20) | superseded | 2026-12-05 | 203 | `680c879a07126c89449c7665b94e4bce31190b87f1061ff7739f7030cc0587a8` |
-| dwarf | `dwarf4` | Version 4 (published 2010-06-10) | superseded | 2026-12-05 | 213 | `b0b88aab5cd07e3d9d45cc6780b74c0bac418c7d0b295e85f8a56b436b61c506` |
-| dwarf | `dwarf5` | Version 5 (published 2017-02-13) | final | 2026-12-05 | 270 | `cc9a9b49163aa7c65923b45ade0df6f5dff5ee50ecf8e5938c03ffbfa06a25e4` |
+| dwarf | `dwarf3` | Version 3 (published 2005-12-20) | superseded | 2026-12-05 | 208 | `680c879a07126c89449c7665b94e4bce31190b87f1061ff7739f7030cc0587a8` |
+| dwarf | `dwarf4` | Version 4 (published 2010-06-10) | superseded | 2026-12-05 | 219 | `b0b88aab5cd07e3d9d45cc6780b74c0bac418c7d0b295e85f8a56b436b61c506` |
+| dwarf | `dwarf5` | Version 5 (published 2017-02-13) | final | 2026-12-05 | 294 | `cc9a9b49163aa7c65923b45ade0df6f5dff5ee50ecf8e5938c03ffbfa06a25e4` |
 | dwarf | `gdb-index-section` | GDB manual, current online edition | draft | 2026-12-05 | 1 | `23c120446d475141b5b165a0d8c5a3bb4a9b358cc958460699d19f6f18f098f1` |
 | dwarf | `gdb-separate-debug-files` | GDB manual, current online edition (page last modified 2026-12-05) | draft | 2026-12-05 | 1 | `9ec7c041932ab6917016f25667eddc5ad653a99732670fbb823475ec9f2b7f22` |
 For the HTML documents (`gabi`, `itanium-cxx-abi`, the two `gdb-*` pages) the sha256 is that of the one page, or, for the
@@ -55,8 +55,8 @@ ten-page gABI, of the `url sha256` lines of its pages.
 
 `primarysource/refdocs.py`, shared by both collections and configured by each `sources.toml`: https only, to the
 hosts the list names; one request per `interval` seconds (default and floor 1); a byte ceiling; sha256 checked against
-the list and pinned in `pins.json`; a `drop/` folder for files saved by hand (single-file sources); a bot-check page
-is reported as such, never retried; `verify` rechecks the stored PDFs against their pins. Not done: conditional
+the list and pinned in `pins.json`; a `drop/` inbox for files saved by hand (single-file sources; the file is removed once imported); a bot-check page
+is reported as such, never retried; `verify` rechecks every imported text and stored PDF against its pin. Not done: conditional
 requests and `robots.txt` (the shared `primarysource.fetch.Fetcher` has neither yet).
 
 ## Which edition is current
@@ -82,6 +82,13 @@ ABI state no redistribution terms: they are fetched for the owner's local readin
 `elf-tis-1-2` is the one document not taken from its publisher: `refspecs.linuxfoundation.org` answers this importer with a
 bot check and archive.org refused this network, so it comes from the MIT PDOS course copy, pinned by sha256
 (`422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18`), the same size the refspecs host announces.
+
+## How sections are cut, and where it falls short
+
+PDF documents are split at numbered headings; headings the splitter misses are recovered from the document's own
+contents. `elf-tis-1-2` has unnumbered headings, so its sections are its pages. Still coarse: the two GDB pages are one
+section each; `gabi` `§4.sheader` holds `Elf64_Shdr`, `SHF_COMPRESSED` and `Elf64_Chdr`, which have no headings of
+their own; the appendices of `dwarf1` and `dwarf2` are not sections; an index or the GFDL can trail the last appendix.
 
 ## Not fetched, and why
 
