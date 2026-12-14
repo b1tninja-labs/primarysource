@@ -1147,3 +1147,11 @@ def test_a_referenced_in_popup_is_page_furniture_and_never_takes_a_heading_with_
         '<h2 id="b">2 B</h2><p>b.</p><aside>side</aside></body>'
     )
     assert [p.id for p in extract.extract(open_ended).parts] == ["1", "2"]
+
+
+def test_a_record_that_cannot_be_read_is_an_error_not_an_empty_library(tmp_path: Path) -> None:
+    assert store.read_record(tmp_path) == {"documents": {}}
+    for damaged in ("", "{", "[]"):
+        (tmp_path / "install.json").write_text(damaged, encoding="utf-8")
+        with pytest.raises(LibError, match="install record"):
+            store.read_record(tmp_path)
