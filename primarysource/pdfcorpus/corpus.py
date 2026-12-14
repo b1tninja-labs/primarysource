@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -46,6 +46,7 @@ class Corpus:
     ref_prefix: str = ""
     standing: Callable[[Document, Mapping[str, str]], str] | None = None
     provenance: Callable[[Document], str] | None = None
+    flags: Callable[[Document, Sequence[str], int], str] | None = None
 
     def unprefixed(self, text: str) -> str:
         """`text` without the collection's ref prefix (`gm:`), if it has one."""
@@ -191,4 +192,5 @@ def load_corpus(spec: CorpusSpec, root: Path | None = None) -> Corpus:
         ref_prefix=spec.ref_prefix,
         standing=spec.standing,
         provenance=spec.provenance,
+        flags=spec.flags,
     )

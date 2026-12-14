@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,7 +20,8 @@ class CorpusSpec:
     turns a normalised reference into such a name (NIST: "nist sp 800-53" -> "800-53"). `standing(document,
     defaults)` is the warning line when this document is not the current text of its publication. All three are
     optional. `provenance(document)` names the file a citation quotes; when it gives text, `cite` and a read's
-    `cite:` line end with it in parentheses.
+    `cite:` line end with it in parentheses. `flags(document, lines, first)` is a warning about the text a read is
+    about to show (`lines`, the first of them numbered `first`); the text itself is served unchanged.
 
     `fetch_command` and `index_command` are what a human runs when the corpus or its search index is missing or
     stale; they become an error's `action:` line. With no `index_command` the fetch command is named, since a fetch
@@ -39,6 +40,7 @@ class CorpusSpec:
     standing: Callable[[Document, Mapping[str, str]], str] | None = None
     index_command: str = ""
     provenance: Callable[[Document], str] | None = None
+    flags: Callable[[Document, Sequence[str], int], str] | None = None
     ref_prefix: str = ""
     """A prefix a ref may carry and the tools drop (`gm:` in `gm:mode6-can§01-02`); empty for none."""
     terms: Terms | None = None

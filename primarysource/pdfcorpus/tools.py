@@ -157,7 +157,9 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
         section = _section_lines(document).get(hit.section_id) if document else None
         where = f"lines {section.start_line}-{section.end_line}, " if section else ""
         snippet = " ".join(hit.snippet.split())
-        out.append(f"\n{hit.doc_id}§{hit.section_id}  {hit.title}  ({where}score {hit.score:.3g})\n  {snippet}")
+        number = f"  {document.number}" if document else ""
+        head = f"{hit.doc_id}§{hit.section_id}  {hit.title}  ({where}score {hit.score:.3g}){number}"
+        out.append(f"\n{head}\n  {snippet}")
     footer = {
         "next": next_start(result.next_start),
         "relaxed": "no section holds every query word; these hold some" if result.relaxed else "",
@@ -275,10 +277,11 @@ def read(
     last = start + len(taken) - 1
     shown = f"lines {start}-{last}" + ("" if last == end else f" of {start}-{end}")
     cite = f"{d.number} §{target.section.id}" if target.section is not None else f"{d.number}, lines {start}-{last}"
+    flagged = corpus.flags(d, text[start - 1 : last], start) if corpus.flags is not None else ""
     footer = {
         "cite": _cited(corpus, d, cite),
         "next": f"{d.doc_id}:{last + 1}-{end}" if last < end else "",
-        "warning": join_warning(_warning(corpus, d), _layout_table_warning(corpus, d, start, last)),
+        "warning": join_warning(_warning(corpus, d), _layout_table_warning(corpus, d, start, last), flagged),
     }
     return render(f"{label} ({shown})\n" + "\n".join(taken), footer)
 
