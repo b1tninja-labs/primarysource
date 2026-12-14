@@ -37,12 +37,14 @@ all does it ask for any term, and says so with `relaxed`.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -484,6 +486,10 @@ class Ranking:
     `candidates` is how many BM25 hits beyond the requested page are fetched for `adjust` to reorder.
     `snippet_marks` is what a snippet puts around a matched word (before, after) and where it was cut: the default
     leaves the words bare and cuts with an ellipsis.
+
+    With `blend`, a query of several words also takes the sections holding only some of them, each scored by the
+    share it holds: for a large corpus, where the section that answers often says one of the words differently and
+    another that happens to hold them all would otherwise stand alone.
     """
 
     doc_title: float = 1.0
@@ -492,6 +498,7 @@ class Ranking:
     adjust: RankAdjust | None = None
     candidates: int = 200
     snippet_marks: tuple[str, str, str] = ("", "", " … ")
+    blend: bool = False
 
     def bm25(self) -> str:
         # Floats formatted here, never user text: the weights are part of the SQL, as bm25() requires constants.
@@ -522,26 +529,56 @@ def _match(
     fetch: int,
     doc_id: str | None = None,
     doc_prefix: str | None = None,
-) -> list[Hit]:
+    doc_ids: Collection[str] | None = None,
+) -> dict[int, Hit]:
+    """The `fetch` best sections for `expression` by BM25, by row id, the title standing for the snippet: a snippet is
+    read from the whole body, so it is made only for the page that is shown (`_snippets`)."""
     order = ranking.bm25()
     where = "sections_fts MATCH ?"
-    params: list[object] = [*ranking.snippet_marks, expression]
+    params: list[object] = [expression]
     if doc_id is not None:
         where += " AND s.doc_id = ?"
         params.append(doc_id)
     if doc_prefix is not None:
         where += " AND s.doc_id LIKE ? ESCAPE '!'"
         params.append(_like_prefix(doc_prefix))
+    if doc_ids is not None:
+        where += " AND s.doc_id IN (SELECT value FROM json_each(?))"
+        params.append(json.dumps(sorted(doc_ids)))
     params.append(fetch)
     anchor = "s.anchor" if _has_anchor(conn) else "''"
     rows = conn.execute(
-        "SELECT s.doc_id, s.section_id, s.doc_title, s.title, "  # noqa: S608 - only formatted floats are interpolated
-        f"snippet(sections_fts, 2, ?, ?, ?, 24), {order}, {anchor} "
+        "SELECT s.id, s.doc_id, s.section_id, s.doc_title, s.title, "  # noqa: S608 - only formatted floats are interpolated
+        f"{order}, {anchor} "
         "FROM sections_fts JOIN sections AS s ON s.id = sections_fts.rowid "
         f"WHERE {where} ORDER BY {order}, s.id LIMIT ?",
         params,
     ).fetchall()
-    return [Hit(row[0], row[1], row[2], row[3], row[4] or row[3], -row[5], row[6]) for row in rows]
+    return {row[0]: Hit(row[1], row[2], row[3], row[4], row[4], -row[5], row[6]) for row in rows}
+
+
+def _snippets(
+    conn: sqlite3.Connection, expression: str, marks: tuple[str, str, str], ids: list[int]
+) -> dict[int, str]:
+    rows = conn.execute(
+        "SELECT rowid, snippet(sections_fts, 2, ?, ?, ?, 24) FROM sections_fts "
+        "WHERE sections_fts MATCH ? AND rowid IN (SELECT value FROM json_each(?))",
+        (*marks, expression, json.dumps(ids)),
+    ).fetchall()
+    return {row[0]: row[1] for row in rows if row[1]}
+
+
+def _coverage(conn: sqlite3.Connection, terms: tuple[str, ...], ids: list[int]) -> Counter[int]:
+    """How many of `terms` each of the rows `ids` holds."""
+    held: Counter[int] = Counter()
+    wanted = json.dumps(ids)
+    for term in terms:
+        rows = conn.execute(
+            "SELECT rowid FROM sections_fts WHERE sections_fts MATCH ? AND rowid IN (SELECT value FROM json_each(?))",
+            (_fts_term(term), wanted),
+        )
+        held.update(row[0] for row in rows)
+    return held
 
 
 def search(
@@ -553,30 +590,47 @@ def search(
     start: int = 0,
     doc_id: str | None = None,
     doc_prefix: str | None = None,
+    doc_ids: Collection[str] | None = None,
 ) -> SearchResult:
     """The best sections for `query`, best first, `limit` from `start`.
 
     `doc_id` restricts the search to one document and `doc_prefix` to documents whose id starts with it (both
-    together must hold). The strict-then-relaxed decision is taken within the restriction, not across the index.
+    together must hold), and `doc_ids` to the documents it names. The strict-then-relaxed decision is taken within the
+    restriction, not across the index.
 
     Every term is required first. If no section holds them all and there is more than one term, any term will do
-    and the result says `relaxed`. `ranking.adjust`, when given, rescales each candidate and the candidates are
-    re-sorted before the page is cut.
+    and the result says `relaxed`; with `ranking.blend` both are ranked together and `relaxed` says the page has a
+    section holding only some. `ranking.adjust`, when given, rescales each candidate and the candidates are re-sorted
+    before the page is cut.
     """
     ranking = ranking or Ranking()
     fetch = start + limit + ranking.candidates
+    terms = query_terms(query)
     strict = fts_query(query)
-    hits = _match(conn, strict, ranking, fetch, doc_id, doc_prefix)
-    relaxed = False
-    if not hits:
-        loose = fts_query(query, any_term=True)
-        if loose != strict:
-            hits = _match(conn, loose, ranking, fetch, doc_id, doc_prefix)
-            relaxed = bool(hits)
+    loose = fts_query(query, any_term=True)
+    found = _match(conn, strict, ranking, fetch, doc_id, doc_prefix, doc_ids)
+    expression = strict
+    partial: set[int] = set()
+    blend = ranking.blend and len(terms) > 1
+    if (blend or not found) and loose != strict:
+        for row, hit in _match(conn, loose, ranking, fetch, doc_id, doc_prefix, doc_ids).items():
+            if row not in found:
+                found[row] = hit
+                partial.add(row)
+        expression = loose
+    if blend:
+        held = _coverage(conn, terms, list(found))
+        found = {row: replace(hit, score=hit.score * held[row] / len(terms)) for row, hit in found.items()}
     if ranking.adjust is not None:
         adjust = ranking.adjust
-        hits = [replace(hit, score=hit.score * adjust(hit, query)) for hit in hits]
-        hits.sort(key=lambda hit: -hit.score)  # stable: equal scores keep BM25 order
-    page = tuple(hits[start : start + limit])
+        found = {row: replace(hit, score=hit.score * adjust(hit, query)) for row, hit in found.items()}
+    order = list(found)
+    if blend or ranking.adjust is not None:
+        order.sort(key=lambda row: -found[row].score)  # stable: equal scores keep BM25 order
+    shown = order[start : start + limit]
+    snippets = _snippets(conn, expression, ranking.snippet_marks, shown) if shown else {}
+    page = tuple(replace(found[row], snippet=snippets.get(row, found[row].title)) for row in shown)
+    relaxed = any(row in partial for row in shown) if blend else bool(partial)
+    hits = order
     more = len(hits) > start + limit
     return SearchResult(page, relaxed, start + len(page) if more else None)

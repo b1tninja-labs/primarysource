@@ -252,6 +252,39 @@ ended and every Bikeshed page (WebAuthn, most CSS and many others) read as empty
 - Not verified: the wording of documents beyond WebAuthn, CSS2 and the 60 that the audits above sampled (structure was
   sampled for all, text only for those); pages that hit the converter's 4,000,000 character ceiling (none was reported, which is not proof).
 
+**End-to-end test, 2026-12-13.** A separate reviewer used the command line and the MCP tools on the whole corpus. Fixed:
+`search --doc` and `--status` filtered the best 500 hits of the whole corpus, so a word a document holds hundreds of times
+could give "no matches" (the documents are now chosen before ranking, `index.search(doc_ids=)`); "newer level" named a
+lower one (`core-aam-1.2` pointed at `core-aam-1.1`; the series' current specification counts only when its level is
+higher); `docs --catalogue` showed W3C's coarse status and "imported" for a date not held; `--max-tokens 0` raised a
+traceback; a `--start` past the last hit printed an empty line; `list --status` took any word. The same round turned on the
+reader's `cell_breaks`, resolved relative links against the address read, trimmed code spans in heading titles, and gave
+a section more weight when its document and heading titles hold the query's words.
+Search was still the weak part after that round (7 of 12 developer questions in the top five), so a second reviewer
+measured candidate changes on 56 questions, tuning on 31 and holding 25 out, with the expected sections fixed by reading
+them first. Adopted: sections holding only some of the words are ranked beside those holding all, each scored by the share
+it holds (`Ranking.blend`; `relaxed` then means the page has such a section), and a document the others cite counts for
+more. Snippets are now made only for the page shown.
+
+| | top 1 | top 5 | MRR |
+|---|---|---|---|
+| tuned on, before | 0.48 | 0.55 | 0.515 |
+| tuned on, after | 0.61 | 0.77 | 0.693 |
+| held out, before | 0.28 | 0.56 | 0.408 |
+| held out, after | 0.52 | 0.88 | 0.669 |
+
+The questions and answers were written by the model that measured them and 25 is a small sample. Known to be worse:
+"container queries" moved from 1st to 3rd behind the HTML Standard, and "css specificity calculation" fell out of the
+first fifty. Median query time on the machine used was 113 ms (held out) and 152 ms (tuned on).
+
+Those figures were taken before the popups below were removed from the index. Run again afterwards on the same
+questions: tuned on 0.68 / 0.81 / 0.732, held out 0.44 / 0.88 / 0.623, median 159 to 200 ms.
+
+The corpus comparison for this round also found that the "Referenced in" popups of Bikeshed (`<aside>`) and ReSpec
+(`<div>`) pages had been stored as the body of the last section of each page. They are dropped; after re-fetching the
+affected documents the corpus holds 257 million characters where it had 488 million, with the same documents, and fewer
+sections only in three that W3C had republished.
+
 ## 5. Not covered
 
 - **Terms and definitions** are not sections of their own. A `#id` that is not a heading but that something in the

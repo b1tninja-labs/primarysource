@@ -11,10 +11,11 @@ from typing import Any
 import pytest
 import w3cfixture as fx
 
-from primarysource import registry
+from primarysource import index, registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
-from primarysource.model import Section
+from primarysource.model import Document, Section, Unit
+from primarysource.readers import html as html_reader
 from primarysource.w3c import catalogue, extract, importer, library, store
 from primarysource.w3c.cli import main
 from primarysource.w3c.refs import GRAMMAR, encode, split_doc
@@ -1042,3 +1043,107 @@ def test_a_subscript_and_an_exponent_holding_a_variable_are_not_run_into_the_tex
         "-2<sup><var>bitLength</var> &minus; 1</sup>, 4<sup>th</sup>.</p></body>"
     )
     assert extract.extract(page).parts[0].blocks == ("m_I and S_j: -2^(bitLength − 1), 4th.",)
+
+
+def test_relative_links_are_resolved_cell_lines_kept_and_heading_code_trimmed() -> None:
+    page = (
+        '<html><head><title>T</title><body><h2 id="a">1 The <code> <a href="#x">x</a></code> property</h2>'
+        '<p><a href="other.html">o</a> <a href="#a">here</a> <a href="https://e.example/y">y</a></p>'
+        "<table><tr><th>A</th><th>B</th></tr><tr><td><p>one</p><p>two</p></td><td>c<br>d</td></tr></table></body>"
+    )
+    part = extract.extract(page, base="https://www.w3.org/TR/2026/gizmo/").parts[0]
+    text = "\n".join(part.blocks)
+    assert part.title == "The `x` property"
+    assert "(https://www.w3.org/TR/2026/gizmo/other.html)" in text
+    assert "[here](#a)" in text and "(https://e.example/y)" in text
+    assert "one<br>two" in text and "c<br>d" in text
+    assert "(other.html)" in extract.extract(page).parts[0].blocks[0]
+
+
+def test_a_lower_or_equal_level_is_never_called_newer() -> None:
+    def entry(name: str, version: str, current: str) -> catalogue.Entry:
+        return catalogue.Entry(name, name, "gizmo", version, "20260101", "Recommendation", "recommendation", current)
+
+    old, new = entry("gizmo-1", "1.1", "gizmo-1"), entry("gizmo-2", "1.2", "gizmo-1")
+    kept = catalogue.only_newer([old, new, entry("gizmo-0", "", "gizmo-1")])
+    assert [e.newer for e in kept] == ["", "", "gizmo-1"]
+    assert catalogue.only_newer([entry("gizmo-1", "1.1", "elsewhere")])[0].newer == "elsewhere"
+
+
+def test_a_search_limited_to_one_document_finds_it_however_low_it_ranks(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_W3C_HOME", str(tmp_path))
+    monkeypatch.setattr(library, "SEARCH_WINDOW", 1)
+    for name in ("fetch", "url"):
+        web.put(importer.LIVING[name], fx.RESPEC)
+        importer.fetch_version(tmp_path, _fetcher(web), name, "20261203", living=_living(web))
+    store.rebuild_index(tmp_path)
+    for name in ("fetch", "url"):
+        assert f"w3c:{name}§" in library.search("humming", doc=name)
+        assert f"w3c:{name}§" in library.search("humming", doc=name, status=catalogue.LIVING_STATUS)
+    assert "no more matches" in library.search("humming", start=5)
+    with pytest.raises(LibError, match="max_tokens must be 1 or more"):
+        library.read("w3c:fetch§1.1", max_tokens=0)
+
+
+def test_a_title_that_holds_the_query_words_counts_for_more_than_a_passing_mention() -> None:
+    hit = index.Hit("gizmo", "1", "Gizmo Queries", "Containers", "", 1.0)
+    assert library._title_share(hit, "gizmo queries") == 1.0
+    assert library._title_share(hit, "queries about widgets") == pytest.approx(1 / 3)
+    assert library._title_share(hit, "") == 0.0
+
+
+def test_the_catalogue_listing_shows_the_imported_status_and_which_date_is_held(tmp_path: Path) -> None:
+    catalogue.write(
+        tmp_path / store.CATALOGUE_FILE,
+        [catalogue.Entry("gizmo", "Gizmo", "gizmo", "", "20260301", "Retired", "retired")],
+    )
+    store.write_record(tmp_path, {"documents": {"gizmo": {"versions": {"20250101": {"status": "superseded"}}}}})
+    listed = library.docs("superseded", catalogue=True, home=tmp_path)
+    assert "[superseded] 2026-03-01  (imported 2025-01-01)" in listed
+    assert library.docs("retired", catalogue=True, home=tmp_path).startswith("no documents")
+
+
+def test_an_unlevelled_current_specification_is_newer_only_when_its_date_is() -> None:
+    def entry(name: str, version: str, latest: str, current: str = "gizmo") -> catalogue.Entry:
+        return catalogue.Entry(name, name, "gizmo", version, latest, "Note", "note", current)
+
+    kept = catalogue.only_newer(
+        [entry("gizmo", "", "20250101"), entry("gizmo-2", "2", "20200101"), entry("gizmo-9", "9", "20260101")]
+    )
+    assert [e.newer for e in kept] == ["", "gizmo", ""]
+
+
+def test_the_addresses_written_into_links_do_not_count_against_the_text_ceiling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    links = "".join(f'<p><a href="p{n}.html">w</a></p>' for n in range(20))
+    page = f'<html><head><title>T</title><body><h2 id="a">1 A</h2>{links}<h2 id="z">2 Z</h2><p>end</p></body>'
+    monkeypatch.setattr(html_reader, "MAX_OUTPUT_CHARS", 600)
+    found = extract.extract(page, base="https://www.w3.org/TR/2026/a-rather-long-address-for-a-gizmo/")
+    assert [p.id for p in found.parts] == ["1", "2"] and not found.warnings
+
+
+def test_a_document_the_others_cite_counts_for_more(tmp_path: Path) -> None:
+    conn = index.open_write(tmp_path / store.INDEX_FILE, rebuild_command=store.REBUILD)
+    for name, cites in (("cited", ()), ("citing", ("biblio-cited",)), ("also", ("bib-the-series",))):
+        sections = (Section("1", "A", ("words",)), *(Section(c, c, ("entry",)) for c in cites))
+        index.index_document(conn, Document(name, name, Unit.BLOCK, sections))
+    conn.close()
+    names = (("cited", "the-series"), ("citing", ""), ("also", ""))
+    found = library._cited(tmp_path / store.INDEX_FILE, 1, names)
+    assert found["cited"] == 1.0 and found["citing"] == 0.0 and found["also"] == 0.0
+
+
+def test_a_referenced_in_popup_is_page_furniture_and_never_takes_a_heading_with_it() -> None:
+    panel = '<aside class="dfn-panel"><b><a href="#x">#x</a></b><b>Referenced in:</b><ul><li>y</li></ul></aside>'
+    page = f'<html><head><title>T</title><body><h2 id="a">1 A</h2><p>Kept.</p>{panel}{panel}</body>'
+    assert extract.extract(page).parts[0].blocks == ("Kept.",)
+    respec = '<div class="dfn-panel" hidden=""><div><a href="#x">Permalink</a></div><p>Referenced in:</p></div>'
+    assert extract.extract(page.replace(panel, respec)).parts[0].blocks == ("Kept.",)
+    open_ended = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><aside class="dfn-panel"><p>lost tag</p>'
+        '<h2 id="b">2 B</h2><p>b.</p><aside>side</aside></body>'
+    )
+    assert [p.id for p in extract.extract(open_ended).parts] == ["1", "2"]
