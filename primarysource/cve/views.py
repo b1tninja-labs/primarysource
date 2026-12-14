@@ -50,6 +50,8 @@ def _next(payload: Mapping[str, Any]) -> str:
 def _score(metric: Mapping[str, Any] | None) -> str:
     if not metric:
         return "none"
+    if metric["score"] is None:
+        return f"no numeric score (CVSS {metric['version']}, {metric['label']})"
     severity = f" {metric['severity']}" if metric.get("severity") else ""
     return f"{metric['score']}{severity} (CVSS {metric['version']}, {metric['label']})"
 
@@ -147,11 +149,15 @@ def _affected_line(entry: Any) -> str:
         if not isinstance(version, Mapping):
             continue
         bits = [str(version.get("status", "")), str(version.get("version", ""))]
-        bits += [f"{key} {version[key]}" for key in ("lessThan", "lessThanOrEqual") if version.get(key)]
+        bounds = ("greaterThan", "lessThan", "lessThanOrEqual")
+        bits += [f"{key} {version[key]}" for key in bounds if version.get(key)]
         ranges.append(" ".join(bit for bit in bits if bit))
+    origin = f"[{entry['source']}] " if entry.get("source") else ""
+    condition = " (only in combination with other conditions; see the NVD configuration)"
+    tail = condition if entry.get("conditional") else ""
     if ranges:
-        return f"{head}: {'; '.join(ranges)}"
-    return head or _json_line(entry)
+        return f"{origin}{head}: {'; '.join(ranges)}{tail}"
+    return f"{origin}{head or _json_line(entry)}{tail}"
 
 
 def read(payload: Mapping[str, Any]) -> str:

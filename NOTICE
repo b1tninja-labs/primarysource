@@ -47,5 +47,7 @@ terms, summarised in docs/cve-sources.md:
   MITRE's copyright designation and that licence.
 - CISA Known Exploited Vulnerabilities and Vulnrichment: CC0 1.0.
 - FIRST EPSS: published free of charge; cite it as FIRST EPSS, https://www.first.org/epss.
-- NVD (not ingested yet): if added, display "This product uses data from the NVD API but is not endorsed or
-  certified by the NVD."
+- NVD (optional, fetched from the CVE API or read from feed files the user has): public domain per NIST. "This product
+  uses data from the NVD API but is not endorsed or certified by the NVD."
+- GitHub Advisory Database (optional, fetched as a git checkout or read from one the user has): CC-BY 4.0; an answer that uses it says so
+  in its cite line and names the advisories.
