@@ -27,7 +27,7 @@ from primarysource import cursor
 from primarysource.budget import page as budget_page
 from primarysource.cite import STYLES, Citation, render_citation
 from primarysource.errors import LibError
-from primarysource.ieee import IEEE802
+from primarysource.ieee import IEEE802, getprogram
 from primarysource.ieee.catalogue import EDITIONS, IEEE802_GROUPS, IEEE802_LISTING, Edition, edition802
 from primarysource.ieee.importer import INSTALL_RECORD, TERMS, canonical_802, collection_home, installed_802
 from primarysource.model import Section, span_hash
@@ -154,6 +154,16 @@ def docs(*, home: Path | None = None) -> str:
     lines.append("catalogued, not imported (page to fetch it from):")
     todo = [e for e in EDITIONS.values() if e.collection == "ieee802" and e.id not in have]
     lines += [f"  {e.id}  {e.page_url}" for e in sorted(todo, key=lambda e: e.id)] or ["  (none)"]
+    try:
+        listed = [i for i in getprogram.load(home) if i.status == "Active" and i.importable]
+    except LibError as exc:
+        listed = []
+        lines.append(f"GET Program catalogue unreadable: {exc}")
+    held = {name.casefold() for name in have}
+    pending = [i for i in listed if i.designation.casefold() not in held]
+    if pending:
+        lines.append(f"in your GET Program catalogue, Active and not imported ({len(pending)}):")
+        lines += [f"  {i.designation}  {i.url}" for i in pending]
     lines.append("families (IEEE 802 working groups; import any edition or amendment by designation):")
     lines += [f"  {g.number}  {g.title or '(title not stated)'}  [{g.status}]" for g in IEEE802_GROUPS]
     lines.append(f"every free 802 PDF is listed at {IEEE802_LISTING} (not read by this tool)")

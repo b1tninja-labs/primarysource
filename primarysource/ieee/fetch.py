@@ -18,16 +18,24 @@ from pathlib import Path
 
 from primarysource.errors import LibError
 from primarysource.ieee import getprogram
-from primarysource.ieee.catalogue import EDITIONS, edition802
+from primarysource.ieee.catalogue import EDITIONS, edition802, is_designation802
 from primarysource.ieee.importer import TERMS, canonical_802, collection_home, import_pdf, installed_802
 from primarysource.terms import require_accepted
 
 POLL_SECONDS = 2.0
-_REPEAT = re.compile(r" \([0-9]+\)$")
+_REPEAT = re.compile(r" ?\([0-9]+\)$")
 
 
 def _squash(text: str) -> str:
     return text.replace(".", "").casefold()
+
+
+def _say(text: str) -> None:
+    print(text, flush=True)  # the prompt must show while waiting, also through a pipe
+
+
+def _pdfs(folder: Path) -> set[Path]:
+    return {path for path in folder.iterdir() if path.suffix.casefold() == ".pdf"}
 
 
 def downloaded(designation: str, folder: Path) -> list[Path]:
@@ -47,7 +55,7 @@ def _complete(path: Path) -> bool:
         with path.open("rb") as stream:
             if stream.read(5) != b"%PDF-":
                 return False
-            stream.seek(max(0, path.stat().st_size - 2048))
+            stream.seek(max(0, path.stat().st_size - 65536))  # some writers pad the end
             return b"%%EOF" in stream.read()
     except OSError:  # renamed or locked by the browser; it is looked at again on the next poll
         return False
@@ -61,7 +69,7 @@ def wait_for_download(
     open_page: bool = True,
     home: Path | None = None,
     page_url: str | None = None,
-    say: Callable[[str], None] = print,
+    say: Callable[[str], None] = _say,
     sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[str, Path]:
     """The canonical designation and the downloaded PDF of it, opening the page to fetch it from if it is not
@@ -78,6 +86,7 @@ def wait_for_download(
     opened = False
     waited = 0.0
     sizes: dict[Path, int] = {}
+    seen = _pdfs(folder)
     while True:
         for path in downloaded(pinned.id, folder):
             try:
@@ -101,6 +110,12 @@ def wait_for_download(
                 f"primarysource ieee802 import <file.pdf> {pinned.id}",
             )
         sleep(POLL_SECONDS)
+        for path in sorted(_pdfs(folder) - seen):
+            seen.add(path)
+            if _squash(_REPEAT.sub("", path.stem)) != _squash(pinned.id):
+                say(
+                    f'new file {path.name}; if that is {pinned.id}: primarysource ieee802 import "{path}" {pinned.id}'
+                )
         waited += POLL_SECONDS
 
 
@@ -111,7 +126,7 @@ def _known(home: Path | None) -> dict[str, str]:
     return {_squash(name): name for name in (*listed, *installed_802(home), *catalogued)}
 
 
-def sweep(folder: Path | None = None, *, home: Path | None = None, say: Callable[[str], None] = print) -> int:
+def sweep(folder: Path | None = None, *, home: Path | None = None, say: Callable[[str], None] = _say) -> int:
     """Import every downloaded 802 PDF in `folder` that is not imported yet, and return how many failed. Only files
     whose name starts with `802` are opened; the newest whole copy of each is used. Opens no browser."""
     require_accepted(TERMS, collection_home("ieee802", home), "importing downloaded 802 PDFs")
@@ -126,23 +141,23 @@ def sweep(folder: Path | None = None, *, home: Path | None = None, say: Callable
     have = {name.casefold() for name in installed_802(home)}
     imported = skipped = failed = 0
     for key, paths in copies.items():
-        designation = known.get(key)
-        if designation is None:
+        stem = _REPEAT.sub("", paths[0].stem)
+        designation = known.get(key) or (canonical_802(stem, home) if is_designation802(stem) else None)
+        if designation is None:  # not a failure: a corrigendum or an unlisted amendment has no name to go by
             say(f'not recognised: {paths[0].name}; primarysource ieee802 import "{paths[0]}" <designation>')
-            failed += 1
             continue
         if designation.casefold() in have:
             skipped += 1
             continue
         whole = [path for path in paths if _complete(path)]
         if not whole:
-            say(f"not a whole PDF: {paths[0].name}; download {designation} again")
+            say(f"not a whole PDF, or locked: {paths[0]}; close it or download {designation} again")
             failed += 1
             continue
         try:
             report = import_pdf(max(whole, key=lambda p: p.stat().st_mtime), designation, home=home)
         except LibError as error:
-            say(f"{designation} not imported:\n{error.as_text()}")
+            say(f"{designation} not imported; delete or replace {whole[0]}\n{error.as_text()}")
             failed += 1
             continue
         say(f"imported {report.edition}: {report.pages} pages")

@@ -55,6 +55,7 @@ def _har(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.delenv("PRIMARYSOURCE_IEEE802_HOME", raising=False)  # it would win over _HOME
     monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
     return tmp_path / "home"

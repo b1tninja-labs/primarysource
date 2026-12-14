@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,7 @@ pytest.importorskip("pypdf")
 
 @pytest.fixture
 def downloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.delenv("PRIMARYSOURCE_IEEE802_HOME", raising=False)  # it would win over _HOME
     monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
     monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path / "home"))
     monkeypatch.setattr("webbrowser.open", lambda url: pytest.fail(f"opened {url}"))
@@ -42,7 +45,7 @@ def test_sweep_names_each_file_it_cannot_take(downloads: Path, capsys: pytest.Ca
     (downloads / "8029999-2001.pdf").write_bytes(standard()[0])
     assert cli.main(["ieee802", "sweep", "--downloads", str(downloads)]) == 1
     out = capsys.readouterr().out
-    assert "not a whole PDF: 8023-2022.pdf" in out and "not recognised: 8029999-2001.pdf" in out
+    assert "not a whole PDF, or locked:" in out and "not recognised: 8029999-2001.pdf" in out
 
 
 def test_a_half_saved_file_is_named_and_the_page_still_opens(downloads: Path) -> None:
@@ -53,6 +56,22 @@ def test_a_half_saved_file_is_named_and_the_page_still_opens(downloads: Path) ->
             "802.3-2022", folder=downloads, timeout=2, open_page=False, say=said.append, sleep=lambda _: None
         )
     assert "not a whole PDF" in said[0] and "download 802.3-2022 yourself" in said[1]
+
+
+def test_a_family_goes_on_past_a_bad_file_and_a_firefox_repeat_name(
+    downloads: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    har = [getprogram.Item(f"802.3{x}-2022", "T", "Active", str(n)) for n, x in enumerate(("", "zz"))]
+    path = getprogram.catalog_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps([asdict(item) for item in har]), encoding="utf-8")
+    (downloads / "8023-2022.pdf").write_bytes(b"%PDF-1.7 broken %%EOF")
+    (downloads / "8023zz-2022(1).pdf").write_bytes(standard()[0])
+    assert "802.3zz-2022" in ieee802.docs()
+    argv = ["ieee802", "fetch", "--family", "802.3", "--no-open", "--downloads", str(downloads)]
+    assert cli.main(argv) == 1
+    assert "1 of 2 not imported: 802.3-2022" in capsys.readouterr().out
+    assert ieee802.installed_designations() == ["802.3zz-2022"]
 
 
 def test_a_damaged_catalogue_is_set_aside_by_the_next_capture(downloads: Path, tmp_path: Path) -> None:

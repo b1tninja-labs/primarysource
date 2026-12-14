@@ -18,6 +18,7 @@ VAR = "PRIMARYSOURCE_IEEE802_ACCEPT_TERMS"
 
 @pytest.fixture
 def downloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.delenv("PRIMARYSOURCE_IEEE802_HOME", raising=False)  # it would win over _HOME
     monkeypatch.setenv(VAR, "1")
     monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path / "home"))
     folder = tmp_path / "Downloads"

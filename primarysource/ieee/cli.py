@@ -135,14 +135,21 @@ def _fetch(args: argparse.Namespace) -> int:
             dict.fromkeys(r.designation for r in rows if r.importable and r.designation.casefold() not in have)
         )
         print(f"{len(wanted)} document(s) of {args.family} to fetch")
-    for designation in wanted:
-        name, path = fetch.wait_for_download(
-            designation, folder=args.downloads, timeout=args.timeout, open_page=not args.no_open
-        )
-        code = importer.main(["ieee802", str(path), name])
-        if code:
-            return code
-    return 0
+    failed: list[str] = []
+    for done, designation in enumerate(wanted):
+        try:
+            name, path = fetch.wait_for_download(
+                designation, folder=args.downloads, timeout=args.timeout, open_page=not args.no_open
+            )
+        except LibError:  # nothing arrived: the person is away, so stop rather than open more pages
+            print(f"{done - len(failed)} of {len(wanted)} imported; run the same command again for the rest")
+            raise
+        if importer.main(["ieee802", str(path), name]):
+            print(f"{name} not imported; delete or replace {path}", flush=True)
+            failed.append(name)
+    if failed:
+        print(f"{len(failed)} of {len(wanted)} not imported: {', '.join(failed)}")
+    return 1 if failed else 0
 
 
 def ieee802_main(argv: Sequence[str]) -> int:
@@ -173,6 +180,9 @@ def ieee802_main(argv: Sequence[str]) -> int:
         if args.command == "search":
             return _run(ieee802_index.search(args.query, limit=args.limit, start=args.start, standard=args.standard))
         return _run(ieee802.outline(args.designation))
+    except KeyboardInterrupt:
+        print("stopped; what was imported stays, and the same command resumes", file=sys.stderr)
+        return 130
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
         return 1

@@ -234,8 +234,14 @@ def canonical_802(text: str, home: Path | None = None) -> str:
     """The designation as the catalogue, else an import, already spells it: `802.1q-2022` is `802.1Q-2022`. Two
     spellings are one directory on a case-insensitive file system, so they must be one edition."""
     name = normalise_designation(text)
+    from primarysource.ieee import getprogram  # it imports this module
+
     catalogued = [e.id for e in EDITIONS.values() if e.collection == "ieee802"]
-    for known in (*catalogued, *installed_802(home)):
+    try:
+        listed = [item.designation for item in getprogram.load(home) if item.importable]
+    except LibError:  # a damaged listing does not stop an import
+        listed = []
+    for known in (*catalogued, *installed_802(home), *listed):
         if known.casefold() == name.casefold():
             return known
     return name
