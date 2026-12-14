@@ -9,6 +9,7 @@ primarysource posix index
 primarysource posix search <query> [--volume V] [--limit N] [--start N]
 primarysource posix grep <text> [--volume V] [--limit N] [--start N]
 primarysource ieee802 import <file.pdf> <designation>
+primarysource ieee802 fetch <designation> [--downloads DIR] [--timeout S] [--no-open]
 primarysource ieee802 outline <designation>
 primarysource ieee802 read <ref> [--max-tokens N]
 primarysource ieee802 cite <ref> [--style S]
@@ -22,9 +23,10 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from primarysource.errors import LibError
-from primarysource.ieee import ieee802, ieee802_index, importer, posix, posix_index
+from primarysource.ieee import fetch, ieee802, ieee802_index, importer, posix, posix_index
 
 
 def _posix_parser() -> argparse.ArgumentParser:
@@ -57,6 +59,11 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     imp = commands.add_parser("import", help="import a PDF you obtained yourself")
     imp.add_argument("pdf")
     imp.add_argument("designation")
+    fetch_ = commands.add_parser("fetch", help="open the page, wait for your download, import it")
+    fetch_.add_argument("designation")
+    fetch_.add_argument("--downloads", type=Path, help="where your browser saves files (default: ~/Downloads)")
+    fetch_.add_argument("--timeout", type=float, default=600.0, help="seconds to wait for the file")
+    fetch_.add_argument("--no-open", action="store_true", help="do not open a browser")
     commands.add_parser("outline", help="clauses from the PDF's bookmarks").add_argument("designation")
     read = commands.add_parser("read", help="a clause's sentences by ref")
     read.add_argument("ref")
@@ -107,6 +114,11 @@ def ieee802_main(argv: Sequence[str]) -> int:
     try:
         if args.command == "import":
             return importer.main(["ieee802", args.pdf, args.designation])
+        if args.command == "fetch":
+            designation, path = fetch.wait_for_download(
+                args.designation, folder=args.downloads, timeout=args.timeout, open_page=not args.no_open
+            )
+            return importer.main(["ieee802", str(path), designation])
         if args.command == "read":
             return _run(ieee802.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "cite":

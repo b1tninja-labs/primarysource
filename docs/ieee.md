@@ -331,6 +331,21 @@ the owner's, in the client configuration, which this repository does not edit:
 
 `primarysource identify <pdf>` says whether a PDF is one the collection recognises, and the exact import command. It reads `IEEE Std 802…-YYYY` on the cover, so it may not recognise 802.2 (published as ISO/IEC 8802-2): import that one by designation, `802.2-1998`. With the terms variable unset, a tool says the standard is "not imported" before it reaches the gate.
 
+## 9b. Fetching: you click, the tool imports
+
+```
+primarysource ieee802 fetch 802.3-2022
+```
+
+It opens the standard's page in your browser and waits (10 minutes, `--timeout`) for `8023-2022.pdf` in
+`~/Downloads` (`--downloads`), then imports and indexes it. A file already there is imported at once. You sign in and
+click the download yourself. The command sends nothing to IEEE and needs no password: a browser capture of
+2026-12-13 shows Xplore behind F5 bot defense and reCAPTCHA, which a program must not get round, so there is no
+scripted login and no `IEEE_*` credential is read. The file name rule was seen on two downloads (`8021X-2020.pdf`,
+`802E-2020.pdf`); if IEEE names one differently, use `ieee802 import`.
+
+A HAR capture of a sign-in holds your password and session cookies in clear text: delete it when you are done.
+
 ## 10. How the IEEE GET Program works (read 2026-12-05)
 
 Sources: <https://standards.ieee.org/products-programs/ieee-get-program/> and the standards.ieee.org product pages
