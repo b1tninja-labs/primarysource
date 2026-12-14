@@ -23,7 +23,9 @@ from primarysource.virtio import importer, library, store
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="primarysource virtio", description="OASIS VIRTIO and vhost-user")
+    parser = argparse.ArgumentParser(
+        prog="primarysource virtio", description="OASIS VIRTIO, vhost-user and virtio-fs"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="the catalogue and what is imported")
     fetch = commands.add_parser("fetch", help="download, convert and index documents")
@@ -58,6 +60,13 @@ def _out(text: str) -> int:
     return 0
 
 
+def _report(outcomes: Sequence[importer.Outcome]) -> None:
+    for outcome in outcomes:
+        _out(f"{outcome.state:<10}{outcome.doc}  {outcome.detail}")
+        for warning in outcome.warnings:
+            _out(f"warning: {outcome.doc}: {warning}")
+
+
 def _fetch(args: argparse.Namespace, home: Path) -> int:
     entries = importer.select(args.docs, approved_only=args.approved)
     if args.file is not None:
@@ -65,12 +74,13 @@ def _fetch(args: argparse.Namespace, home: Path) -> int:
             raise LibError("--file imports one document", "name exactly one DOC, e.g. virtio-1.4")
         result = importer.import_file(home, entries[0], args.file)
         store.rebuild_index(home)
+        for warning in result.warnings:
+            _out(f"warning: {result.doc}: {warning}")
         return _out(f"imported  {result.doc}: {result.sections} sections")
     if args.dry_run:
         return _out("\n".join(f"would fetch {e.doc_id}  {e.url}" for e in entries))
     outcomes = importer.fetch_docs(entries, importer.new_fetcher(), home=home, force=args.force)
-    for outcome in outcomes:
-        _out(f"{outcome.state:<10}{outcome.doc}  {outcome.detail}")
+    _report(outcomes)
     if any(o.state in ("imported", "unchanged") for o in outcomes):
         sections = store.rebuild_index(home)
         _out(f"indexed {sections} sections")
@@ -88,8 +98,7 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "index":
             return _out(f"indexed {store.rebuild_index(home)} sections")
         if args.command == "reparse":
-            for outcome in importer.reparse(home):
-                _out(f"{outcome.state:<10}{outcome.doc}  {outcome.detail}")
+            _report(importer.reparse(home))
             return _out(f"indexed {store.rebuild_index(home)} sections")
         if args.command == "info":
             return _out(library.info(args.doc, home=home))

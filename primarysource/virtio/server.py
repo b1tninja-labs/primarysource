@@ -15,14 +15,17 @@ from primarysource.virtio import library
 from primarysource.virtio.refs import EXAMPLE
 
 _INSTRUCTIONS = (
-    "Virtual I/O Device (VIRTIO) specification from OASIS (versions 1.0 to 1.4) and the QEMU vhost-user protocol "
-    "documents, fetched by the user. Loop: virtio_search('<words>') -> virtio_read('<ref>') -> virtio_cite('<ref>'). "
-    f"Refs: '{EXAMPLE}' (split virtqueues of version 1.3, a section by its printed number), 'virtio:virtio§5.2' "
+    "Virtual I/O Device (VIRTIO) specification from OASIS (versions 1.0 to 1.4), QEMU's vhost-user protocol, virtio "
+    "balloon statistics and PCI ID documents, and the virtio-fs design document, fetched by the user. Loop: "
+    "virtio_search('<words>') -> virtio_read('<ref>') -> virtio_cite('<ref>'). "
+    f"Refs: '{EXAMPLE}' (split virtqueues of version 1.4, a section by its printed number), 'virtio:virtio§5.2' "
     "(the newest approved version imported; the result says defaulted and names the version), "
-    "'virtio:vhost-user#message-specification' (a QEMU page has no numbers: by anchor), '...¶3' (from its 3rd "
-    "block). Always check status: version 1.3 was never approved beyond a Committee Specification Draft, and "
-    "vhost-user is a snapshot of QEMU's documentation. virtio_info lists what is imported, with source, digest and "
-    "terms. Structures, #defines and tables are returned verbatim."
+    "'virtio:vhost-user#message-specification' (a QEMU or virtio-fs page has no numbers: by anchor), "
+    "'virtio:virtio-1.4#<label>' (a label that virtio_outline shows, stable across renumbering), "
+    "'virtio:virtio-1.4#x1-350007' (the target of an in-text link), '...¶3' (from its 3rd block). Always check "
+    "status: version 1.3 was never approved beyond a Committee Specification Draft, the QEMU pages are snapshots of "
+    "its documentation, and virtio-fs-design is an undated design page, not a specification. virtio_info lists what "
+    "is imported, with source, digest and terms. Structures, #defines and tables are returned verbatim."
 )
 
 
@@ -31,14 +34,16 @@ def read(ref: str, max_tokens: int = 2000) -> str:
     ref that reads the next page: pass it back as ref.
 
     ref: 'virtio:<doc>' (the whole document) | 'virtio:<doc>§<section>' (a section and those nested in it) |
-    'virtio:<doc>#<anchor>' | '...¶3' (from its 3rd block). <doc> is virtio-1.4, vhost-user, or virtio."""
+    'virtio:<doc>#<anchor>' (a heading anchor, a #label, or an in-text link target #x1-...) | '...¶3' (from its 3rd
+    block). <doc> is virtio-1.4, vhost-user, virtio-fs-design, or virtio."""
     return library.read(ref, max_tokens=max_tokens)
 
 
 def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0) -> str:
     """Find sections containing the query words (all of them, else any, flagged 'relaxed'), best first. One line per
-    hit: '<ref>  <section title>: <snippet>'. With no doc it searches the newest approved version and the vhost-user
-    documents ('defaulted: true'); doc='all' searches every imported version, doc='virtio-1.2' or 'vhost-user' one.
+    hit: '<ref>  <section title>: <snippet>'. With no doc it searches the newest approved version and every other
+    document ('defaulted: true'); doc='virtio' only the newest approved version, doc='all' every imported version,
+    doc='virtio-1.2' or 'vhost-user' one.
     A 'next: start=N' footer line means call again with start=N (a 0-based offset)."""
     return library.search(query, doc=doc, limit=limit, start=start)
 

@@ -36,9 +36,9 @@ def _site(**quirks: str) -> Site:
     pages: dict[str, bytes] = {}
     for entry in catalogue.CATALOGUE:
         if entry.publisher == catalogue.OASIS:
-            pages[entry.url] = fx.oasis_page(
-                title=f"Invented Gadget Bus (GADGET) Version {entry.version}", beacon=True
-            )
+            pages[entry.url] = fx.oasis_page(version=entry.version, beacon=True)
+        elif entry.publisher == catalogue.VIRTIO_FS:
+            pages[entry.url] = fx.design_page(title=entry.title)
         else:
             pages[entry.url] = fx.sphinx_page(title=entry.title)
     pages.update({url: data.encode() for url, data in quirks.items()})
@@ -150,12 +150,66 @@ def test_a_page_with_no_text_is_an_error_and_writes_nothing(tmp_path: Path) -> N
     assert not (tmp_path / store.INSTALL_RECORD).exists()
 
 
+def test_the_rules_of_a_table_leave_no_empty_rows() -> None:
+    table = fx.ruled_table(("Part", "Size"), ("Ring", "16"), ("Pouch", ""))
+    topics = {t.id: t for t in store.convert(fx.oasis_page(extra=table).decode(), numbered=True).topics}
+    assert topics["2.1"].blocks[-1] == "| Part | Size |\n| --- | --- |\n| Ring | 16 |\n| Pouch |  |"
+
+
+def test_a_table_of_nothing_but_rules_is_dropped() -> None:
+    table = fx.ruled_table(("", ""))
+    topics = {t.id: t for t in store.convert(fx.oasis_page(extra=table).decode(), numbered=True).topics}
+    assert not any(block.startswith("|") for block in topics["2.1"].blocks)
+
+
+# Links to 1.1 (twice, two kinds of label), to chapter 2 and to a listing line, which is not a heading. A label is
+# wrapped in the source the way TeX4ht wraps it.
+REFERENCES = (
+    "<p>See "
+    + fx.xref("x1-30001", "sec:Overview / Widget Rings", "1.1")
+    + ", "
+    + fx.xref("x1-30001", "drivernormative:Overview / Widget\nRings", "1.1")
+    + ", "
+    + fx.xref("x1-60001", "sec:Devices", "2")
+    + " and "
+    + fx.xref("x1-1r1", "lst:widget", "1")
+    + ".</p>"
+)
+
+
+def test_a_cross_reference_label_is_the_anchor_of_the_heading_it_links_to() -> None:
+    topics = store.convert(fx.oasis_page(extra=REFERENCES).decode(), numbered=True).topics
+    assert {t.id: t.anchor for t in topics if t.anchor} == {
+        "1.1": "drivernormative-overview-widget-rings",
+        "2": "sec-devices",
+    }
+    assert [t.id for t in topics] == ["1", "1.1", "1.1.1", "1.2", "2", "2.1", "A"]
+    assert not any("tex4ht" in block for t in topics for block in t.blocks)
+
+
+def test_a_label_ref_reads_the_same_section_after_it_is_renumbered(tmp_path: Path) -> None:
+    link = "<p>See " + fx.xref("x1-70001", "sec:Devices / Block Device", "2.1") + ".</p>"
+    old = fx.oasis_page(version="1.2", extra=link)
+    new = fx.oasis_page(version="1.4", extra=link).replace(b">2.1   <", b">2.4   <")
+    store.import_page(tmp_path, catalogue.by_id("virtio-1.2"), old, source="t")
+    store.import_page(tmp_path, catalogue.by_id("virtio-1.4"), new, source="t")
+    for doc, number in (("virtio-1.2", "2.1"), ("virtio-1.4", "2.4")):
+        ref = f"virtio:{doc}#sec-devices-block-device"
+        out = library.read(ref, home=tmp_path)
+        assert "gadget block device" in out and f"§{number} Block Device" in out
+        assert library.cite(ref, home=tmp_path).splitlines()[0] == f"virtio:{doc}§{number}"
+        assert f"virtio:{doc}§{number}  #sec-devices-block-device" in library.outline(doc, home=tmp_path)
+    assert "§2.4 Block Device" in library.read("virtio:virtio-1.4#Sec-Devices-Block-Device", home=tmp_path)
+    with pytest.raises(LibError):
+        library.read("virtio:virtio-1.4#sec-overview-widget-rings", home=tmp_path)
+
+
 # --- fetch and import ------------------------------------------------------------------------------------------
 
 
 def test_a_fetch_records_address_digest_status_and_strips_the_analytics_beacon(home: Path) -> None:
     record = store.read_record(home)["documents"]["virtio-1.4"]
-    page = fx.oasis_page(title="Invented Gadget Bus (GADGET) Version 1.4")
+    page = fx.oasis_page(version="1.4")
     assert record["sha256"] == sha256(page)  # the page without the beacon is what is hashed and kept
     assert b"cloudflareinsights" not in store.raw_path(home, "virtio-1.4").read_bytes()
     assert record["source"] == catalogue.by_id("virtio-1.4").url
@@ -207,7 +261,7 @@ def test_the_network_setting_refuses_before_a_request(monkeypatch: pytest.Monkey
 
 def test_a_saved_page_imports_with_file_as_its_source(tmp_path: Path) -> None:
     saved = tmp_path / "saved.html"
-    saved.write_bytes(fx.oasis_page())
+    saved.write_bytes(fx.oasis_page(version="1.2"))
     result = importer.import_file(tmp_path / "h", catalogue.by_id("virtio-1.2"), saved)
     assert result.sections == 7
     assert store.read_record(tmp_path / "h")["documents"]["virtio-1.2"]["source"] == "file:saved.html"
@@ -326,7 +380,8 @@ def test_search_can_cover_every_version_or_one_document(home: Path) -> None:
     one = library.search("quokka", doc="virtio-1.2", home=home)
     assert "virtio:virtio-1.2§2.1" in one and "virtio-1.4" not in one
     family = library.search("quokka", doc="virtio", limit=50, home=home)
-    assert "virtio:virtio-1.0§2.1" in family and "vhost-user" not in family
+    assert "virtio:virtio-1.4§2.1" in family and "defaulted: true" in family
+    assert "virtio:virtio-1.0" not in family and "virtio:vhost-user" not in family
 
 
 def test_search_that_matches_only_some_words_says_relaxed_and_none_says_so(home: Path) -> None:
@@ -394,7 +449,7 @@ def test_the_command_line_fetches_indexes_and_reads(
 def test_fetch_file_needs_exactly_one_document(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PRIMARYSOURCE_VIRTIO_HOME", str(tmp_path / "home"))
     page = tmp_path / "p.html"
-    page.write_bytes(fx.oasis_page())
+    page.write_bytes(fx.oasis_page(version="1.2"))
     assert main(["fetch", "--file", str(page)]) == 1
     assert main(["fetch", "virtio-1.2", "--file", str(page)]) == 0
     assert json.loads((tmp_path / "home" / store.INSTALL_RECORD).read_text())["documents"]["virtio-1.2"]
@@ -407,3 +462,181 @@ def test_the_mcp_tools_are_the_five_prefixed_ones() -> None:
     tools = (server.read, server.search, server.outline, server.cite, server.info)
     assert [t.__name__ for t in tools] == ["read", "search", "outline", "cite", "info"]
     assert "virtio_search" in server._INSTRUCTIONS and "virtio_info" in server._INSTRUCTIONS
+
+
+# --- review of 952a153 -----------------------------------------------------------------------------------------
+
+
+def _topic_map(page: bytes) -> dict[str, store.Topic]:
+    return {t.id: t for t in store.convert(page.decode(), numbered=True).topics}
+
+
+def test_a_superscript_is_not_run_into_its_base() -> None:
+    topics = _topic_map(fx.oasis_page(extra="<p>A ring of 2<sup><span>32</span></sup> widgets.</p>"))
+    assert "A ring of 2^32 widgets." in topics["2.1"].blocks
+
+
+def test_an_included_listing_keeps_its_lines() -> None:
+    included = fx.listing("#define GIZMO 1", "#define GADGET 2", kind="lstinputlisting")
+    topics = _topic_map(fx.oasis_page(extra=included))
+    assert "```\n#define GIZMO 1\n#define GADGET 2\n```" in topics["2.1"].blocks
+
+
+def test_a_footnote_follows_the_block_that_holds_its_marker() -> None:
+    (first, first_note), (second, second_note) = fx.footnoted(1), fx.footnoted(2)
+    extra = f"<p>A marked quokka{first}.</p><p>An unmarked block.</p><ul><li>A marked item{second}</li></ul>"
+    topics = _topic_map(fx.oasis_page(extra=extra, tail=fx.footnotes(first_note, second_note)))
+    blocks = topics["2.1"].blocks
+    at = blocks.index("A marked quokka[^1].")
+    assert blocks[at + 1 : at + 3] == ("[^1]: Invented footnote 1 about a quokka.", "An unmarked block.")
+    assert blocks[-2:] == ("- A marked item[^2]", "[^2]: Invented footnote 2 about a quokka.")
+    assert not any("footnote" in block for block in topics["A"].blocks)
+
+
+def test_search_within_one_document_says_there_is_more(tmp_path: Path) -> None:
+    extra = "".join(
+        f'<h3 class="sectionHead"><span class="titlemark">2.{n}</span> Part {n}</h3><p>A wombat.</p>'
+        for n in (2, 3, 4)
+    )
+    store.import_page(tmp_path, catalogue.by_id("virtio-1.4"), fx.oasis_page(extra=extra), source="t")
+    store.rebuild_index(tmp_path)
+    first = library.search("wombat", doc="virtio-1.4", limit=2, home=tmp_path)
+    assert "next: start=2" in first
+    rest = library.search("wombat", doc="virtio-1.4", limit=2, start=2, home=tmp_path)
+    assert "next:" not in rest and rest.count("virtio:virtio-1.4§") == 1
+
+
+def test_a_snapshot_is_cited_by_the_day_its_content_was_retrieved(tmp_path: Path) -> None:
+    entry = catalogue.by_id("vhost-user")
+    page = fx.sphinx_page(title=entry.title)
+    store.import_page(tmp_path, entry, page, source="t")
+    record = store.read_record(tmp_path)
+    record["documents"]["vhost-user"]["retrieved"] = "2001-02-03T00:00:00+00:00"
+    store.write_record(tmp_path, record)
+    store.import_page(tmp_path, entry, page, source="t")  # the same content keeps its date
+    assert "snapshot of 2001-02-03" in library.cite("virtio:vhost-user#header", home=tmp_path)
+    assert "snapshot of 2001-02-03" in library.info("vhost-user", home=tmp_path)
+    store.import_page(tmp_path, entry, fx.sphinx_page(title=entry.title, quirk=" Changed."), source="t")
+    assert "2001-02-03" not in library.cite("virtio:vhost-user#header", home=tmp_path)
+
+
+def test_a_page_that_is_not_the_document_replaces_nothing(tmp_path: Path) -> None:
+    entry = catalogue.by_id("virtio-1.4")
+    store.import_page(tmp_path, entry, fx.oasis_page(), source="t")
+    kept = store.raw_path(tmp_path, "virtio-1.4").read_bytes()
+    challenge = b"<html><head><title>Just a moment...</title></head><body><p>Checking.</p></body></html>"
+    unnumbered = (
+        b"<html><head><title>Virtual I/O Device (VIRTIO) Version 1.4</title></head><body><p>Busy.</p></body></html>"
+    )
+    for page, why in (
+        (challenge, "is titled"),
+        (fx.oasis_page(version="1.2"), "is titled"),
+        (unnumbered, "numbered"),
+    ):
+        with pytest.raises(LibError) as err:
+            store.import_page(tmp_path, entry, page, source="t")
+        assert why in err.value.message
+    assert store.raw_path(tmp_path, "virtio-1.4").read_bytes() == kept
+    qemu = catalogue.by_id("vhost-user")
+    with pytest.raises(LibError):
+        store.import_page(tmp_path, qemu, fx.sphinx_page(title="Another page"), source="t")
+    assert not store.raw_path(tmp_path, "vhost-user").exists()
+
+
+def test_the_command_line_prints_import_warnings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_VIRTIO_HOME", str(tmp_path / "home"))
+    page = tmp_path / "p.html"
+    page.write_bytes(fx.oasis_page().replace(b"The Gadget Bus", b"\x93The Gadget Bus"))
+    for command in (["fetch", "virtio-1.4", "--file", str(page)], ["reparse"]):
+        assert main(command) == 0
+        assert "warning: virtio-1.4: some bytes were not UTF-8" in capsys.readouterr().out
+
+
+def test_search_with_only_the_draft_imported_names_the_remedy(tmp_path: Path) -> None:
+    importer.fetch_docs(importer.select(["virtio-1.3"]), importer.new_fetcher(_site(), interval=0), home=tmp_path)
+    store.rebuild_index(tmp_path)
+    for doc in (None, "virtio"):
+        with pytest.raises(LibError) as err:
+            library.search("quokka", doc=doc, home=tmp_path)
+        assert err.value.action == "primarysource virtio fetch virtio-1.4"
+    assert "virtio:virtio-1.3§2.1" in library.search("quokka", doc="all", home=tmp_path)
+
+
+def test_a_search_with_no_match_still_says_what_was_searched(home: Path) -> None:
+    out = library.search("zeppelin", home=home)
+    assert out.startswith("no matches") and "defaulted: true" in out and "searched " in out
+
+
+def test_hits_from_the_draft_carry_its_warning(home: Path) -> None:
+    assert "virtio-1.3 is a Committee Specification Draft" in library.search("quokka", doc="1.3", home=home)
+    assert "Committee Specification Draft" not in library.search("quokka", doc="1.4", home=home)
+
+
+@pytest.mark.parametrize("name", ["1.4", "virtio:virtio-1.4", "VIRTIO-1.4", "Virtio"])
+def test_every_tool_takes_the_same_spellings_of_a_document(home: Path, name: str) -> None:
+    assert "virtio:virtio-1.4§2.1" in library.search("quokka", doc=name, home=home)
+    assert "id: virtio-1.4" in library.info(name, home=home)
+    assert "virtio:virtio-1.4§2.1" in library.outline(name, home=home)
+    assert "Version 1.4" in library.read(f"{name}§2.1", home=home)
+
+
+def test_an_unknown_name_is_never_suggested_for_fetching(home: Path) -> None:
+    for call in (library.info, lambda name, home: library.search("quokka", doc=name, home=home)):
+        with pytest.raises(LibError) as err:
+            call("virtio-9.9", home=home)
+        assert "fetch virtio-9.9" not in err.value.action and "virtio-1.4" in err.value.hint
+
+
+def test_an_in_text_link_target_reads_the_section_that_holds_it(tmp_path: Path) -> None:
+    link = "<p>See " + fx.xref("x1-70001", "sec:Devices / Block Device", "2.1") + ".</p>"
+    inner = '<p><a id="x1-9001"></a>A target inside the section.</p>'
+    refer = "<p>Also " + fx.xref("x1-9001", "item:target", "1") + ".</p>"
+    page = fx.oasis_page(extra=link + inner + refer)
+    store.import_page(tmp_path, catalogue.by_id("virtio-1.4"), page, source="t")
+    assert "](#x1-70001)" in library.read("virtio:virtio-1.4§2.1", home=tmp_path)
+    for anchor in ("x1-70001", "x1-9001", "sec-devices-block-device"):
+        assert library.cite(f"virtio:virtio-1.4#{anchor}", home=tmp_path).splitlines()[0] == "virtio:virtio-1.4§2.1"
+
+
+def test_a_sphinx_label_beside_a_heading_reads_that_heading(tmp_path: Path) -> None:
+    entry = catalogue.by_id("vhost-user")
+    page = fx.sphinx_page(title=entry.title, quirk=' See <a href="#old-name">this</a>.').replace(
+        b'<section id="header">', b'<section id="header"><span id="old-name"></span>'
+    )
+    store.import_page(tmp_path, entry, page, source="t")
+    assert library.cite("virtio:vhost-user#old-name", home=tmp_path).splitlines()[0] == "virtio:vhost-user#header"
+
+
+def test_the_table_of_contents_is_not_searched(tmp_path: Path) -> None:
+    contents = '<h3 class="likesectionHead">Table of Contents</h3><p>Zeppelin Rings</p>'
+    store.import_page(tmp_path, catalogue.by_id("virtio-1.4"), fx.oasis_page(extra=contents), source="t")
+    store.rebuild_index(tmp_path)
+    assert library.search("zeppelin", home=tmp_path).startswith("no matches")
+    assert "Zeppelin Rings" in library.read("virtio:virtio-1.4", max_tokens=5000, home=tmp_path)
+
+
+def test_the_shallower_of_two_like_sections_ranks_first(tmp_path: Path) -> None:
+    def head(kind: str, level: int, number: str) -> str:
+        return (
+            f'<h{level} class="{kind}"><span class="titlemark">{number}</span> Wombat Setup</h{level}><p>Set up.</p>'
+        )
+
+    extra = head("subsectionHead", 4, "2.1.1") + head("sectionHead", 3, "2.2")
+    store.import_page(tmp_path, catalogue.by_id("virtio-1.4"), fx.oasis_page(extra=extra), source="t")
+    store.rebuild_index(tmp_path)
+    out = library.search("wombat setup", home=tmp_path)
+    assert out.index("virtio:virtio-1.4§2.2") < out.index("virtio:virtio-1.4§2.1.1")
+
+
+def test_the_virtio_fs_design_page_has_its_own_publisher_terms_and_date(home: Path) -> None:
+    entry = catalogue.by_id("virtio-fs-design")
+    assert entry.url == "https://virtio-fs.gitlab.io/design.html" and "virtio-fs.gitlab.io" in catalogue.HOSTS
+    detail = library.info("virtio-fs-design", home=home)
+    assert "CC" not in entry.cite_name and "Attribution-ShareAlike 4.0" in detail and "GNU" not in detail
+    day = store.read_record(home)["documents"]["virtio-fs-design"]["retrieved"][:10]
+    out = library.read("virtio:virtio-fs-design#shared-directories", home=home)
+    assert f"page snapshot of {day}" in out and "not a specification" in out
+    assert "Home" not in library.read("virtio:virtio-fs-design", home=home)
+    assert "virtio:virtio-fs-design#introduction" in library.search("quokka", home=home)

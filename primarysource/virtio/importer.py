@@ -1,4 +1,4 @@
-"""Fetch the catalogued pages through the core's `Fetcher` (https, two named hosts, paced, network settings) and
+"""Fetch the catalogued pages through the core's `Fetcher` (https, the named hosts, paced, network settings) and
 import them. A failure on one document does not stop the rest."""
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ class Outcome:
     doc: str
     state: str  # imported | unchanged | skipped | failed
     detail: str = ""
+    warnings: tuple[str, ...] = ()
 
 
 def new_fetcher(
@@ -66,7 +67,7 @@ def fetch_docs(entries: Sequence[Entry], fetcher: Fetcher, *, home: Path, force:
             continue
         before = record.get(entry.doc_id, {}).get("sha256")
         state = "unchanged" if before == store.read_record(home)["documents"][entry.doc_id]["sha256"] else "imported"
-        outcomes.append(Outcome(entry.doc_id, state, f"{result.sections} sections"))
+        outcomes.append(Outcome(entry.doc_id, state, f"{result.sections} sections", result.warnings))
     return outcomes
 
 
@@ -90,5 +91,5 @@ def reparse(home: Path) -> list[Outcome]:
         except (LibError, OSError) as exc:
             outcomes.append(Outcome(doc, "failed", str(exc)))
             continue
-        outcomes.append(Outcome(doc, "imported", f"{result.sections} sections"))
+        outcomes.append(Outcome(doc, "imported", f"{result.sections} sections", result.warnings))
     return outcomes

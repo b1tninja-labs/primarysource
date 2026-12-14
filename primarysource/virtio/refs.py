@@ -3,7 +3,9 @@
 `<doc>` is a document id (`virtio-1.3`, `vhost-user`) or the family name `virtio`, which reads the newest *approved*
 version imported (a Committee Specification; a draft is never what "latest" means). `1.3` is short for `virtio-1.3`.
 A section is the number the OASIS specification prints (`2.7`, `5.2.3`, `B.1`); a QEMU document has no numbers, so
-its sections are addressed by the heading's anchor (`#message-specification`).
+its sections are addressed by the heading's anchor (`#message-specification`), as are the virtio-fs design page's.
+`#<label>` (a LaTeX label, see `outline`) and `#x1-350007` (the target of a link in the text) address an OASIS
+section too.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from primarysource.refs import Ref, RefGrammar
 
 DOC_PATTERN = r"[0-9A-Za-z][0-9A-Za-z._-]*"
 SECTION_PATTERN = r"[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*"
-EXAMPLE = "virtio:virtio-1.3§2.7"
+EXAMPLE = "virtio:virtio-1.4§2.7"
 PREFIX = "virtio:"
 
 _PREFIX = re.compile(r"^virtio:", re.IGNORECASE)
