@@ -132,7 +132,19 @@ primarysource ieee802 import file.pdf 802.1Q-2022
 - refuses a malformed designation (any well-formed one is accepted, section 8b), a file that does not start with `%PDF-`, and an encrypted
   PDF. It never decrypts;
 - needs `pypdf`, from the `[ieee]` extra. Without it, the error names `pip install "primarysource[ieee]"`;
-- stores the bookmarks (with clause numbers) and the page text under `$PRIMARYSOURCE_HOME/ieee802/<designation>/`.
+- refuses a PDF that would give nothing to search: one with no text apart from repeated headers and footers (a
+  scan has no text layer; this collection does no OCR), or one with neither bookmarks nor numbered headings. A
+  refused import writes nothing, so an earlier import of the same standard stays;
+- stores the bookmarks (with clause numbers) and the page text under `$PRIMARYSOURCE_HOME/ieee802/<designation>/`,
+  and the clauses cut from them in `cut.json` beside them.
+
+A PDF with text but no bookmarks is cut at its numbered headings (`readers.bookmarks.cut_numbered`), and reads and
+outlines carry a `warning:` saying so. That is less exact than bookmarks: a heading that is not recognised (an
+`Annex A` title line, for one) leaves its text in the clause before it.
+
+Cutting a large standard takes seconds, so `cut.json` keeps the result. It is used only while `install.json` and the
+cutting code are the ones it was made from. Missing, stale or damaged, it is made again on the next read; where the
+home cannot be written (a read-only volume), every process cuts for itself.
 
 No 802 digest is pinned yet, so the first import records the file's sha256 in `install.json` (trust on first
 use) rather than checking it.
@@ -198,7 +210,8 @@ The HTML has real paragraphs, but it also has lists, tables and code, so block i
     `next:` footer is a ref that read accepts back. A citation reads `IEEE Std 802.1Q-2022, cl. 5.4 <title> ¶2`.
   - `ieee802_cite(ref, style)`: the core citation (`verbose`, `short`, `markdown`, `comment`) with the sha256 span
     of the exact sentence or clause.
-  - `ieee802_search(query, limit, start, standard)`: the clauses that best answer a question, from the core index
+  - `ieee802_search(query, limit, start, standard)` (`standard` is an edition or a family such as `802.3`; a replaced
+    edition ranks last and hit lines mark amendments and older editions): the clauses that best answer a question, from the core index
     (`primarysource/ieee/ieee802_index.py`): one document per imported standard, one section per clause, heading
     words weigh four times body words. A hit is `802.1Q-2022§5.4¶3`. The index is
     `$PRIMARYSOURCE_HOME/ieee802/ieee802.sqlite`, built at the end of `ieee802 import` and by `ieee802 index`; it is

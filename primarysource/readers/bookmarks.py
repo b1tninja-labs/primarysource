@@ -26,6 +26,8 @@ _LETTERED = re.compile(r"^(?P<id>(?:[A-Z]{1,2}|\d+[A-Z])(?:\.\d+)+)\.?\s+(?P<tit
 _ANNEX = re.compile(r"^(?:Annex|Appendix)\s+(?P<id>[A-Z0-9]+(?:\.\d+)*)\b[.:]?\s*(?P<title>.*)$", re.IGNORECASE)
 _DIGITS = re.compile(r"\d+(?:\s+of\s+\d+)?")
 _ROMAN = re.compile(r"^(?:[ivxlcdm]+\s+)|(?:\s+[ivxlcdm]+)$", re.IGNORECASE)
+_ROMAN_ENDS = frozenset("ivxlcdmIVXLCDM\u0130\u0131")
+"""Every character `_ROMAN` can start or end a match with (the last two match `i` when case is ignored)."""
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\[\"'•])")
 _ABBREV = ("e.g.", "i.e.", "etc.", "vs.", "cf.", "No.", "Fig.", "Sec.", "approx.")
 
@@ -58,8 +60,9 @@ def furniture_key(line: str) -> str:
     """A line with its digits and leading or trailing Roman numerals folded away, so a running header or footer
     gives the same key on every page."""
     key = _DIGITS.sub("#", line.strip())
-    key = _ROMAN.sub("", key).strip()
-    return re.sub(r"\s+", " ", key)
+    if key and (key[0] in _ROMAN_ENDS or key[-1] in _ROMAN_ENDS):  # `_ROMAN` is slow and matches only at an end
+        key = _ROMAN.sub("", key).strip()
+    return " ".join(key.split())
 
 
 def heading_id(title: str) -> tuple[str, str]:
@@ -97,13 +100,15 @@ def clean_pages(
     that are never dropped there: a bookmarked heading such as `2.1 General` must survive looking like its twins."""
 
     def tidy(raw: str) -> str:
-        line = _TRACKING_MARK.sub("", raw)
+        mark = _TRACKING_MARK.match(raw)
+        line = raw[mark.end() :] if mark else raw
         return line.rstrip() if keep_spacing else " ".join(line.split())
 
     per_page = [[ln for ln in (tidy(raw) for raw in text.splitlines()) if ln.strip()] for text in pages]
+    keys = [[furniture_key(" ".join(ln.split()) if keep_spacing else ln) for ln in lines] for lines in per_page]
     seen: Counter[str] = Counter()
-    for lines in per_page:
-        seen.update({furniture_key(" ".join(ln.split())) for ln in lines})
+    for page_keys in keys:
+        seen.update(set(page_keys))
     limit = max(3, len(pages) // 4)
 
     def stays(page: int, at: int, total: int, line: str) -> bool:
@@ -111,7 +116,7 @@ def clean_pages(
             return True
         if keep is not None and _fold(line) in keep.get(page, ()):
             return True
-        return seen[furniture_key(" ".join(line.split()))] < limit
+        return seen[keys[page][at]] < limit
 
     return [
         [ln for at, ln in enumerate(lines) if stays(page, at, len(lines), ln)] for page, lines in enumerate(per_page)

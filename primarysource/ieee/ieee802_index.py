@@ -8,6 +8,10 @@ The index is one file, `<home>/ieee802/ieee802.sqlite`, rebuilt atomically by `b
 `primarysource ieee802 import` and by `primarysource ieee802 index`. Its source record is the digest of every
 imported standard's `install.json`, so importing a standard again, or another one, makes an earlier index stale and
 it is refused with the command that rebuilds it.
+
+Editions are told apart when a search is answered, not when the index is built: the clauses of a standard whose later
+edition is also imported rank after all others, and a hit line says when its document is an amendment or an older
+edition.
 """
 
 from __future__ import annotations
@@ -16,13 +20,14 @@ import hashlib
 import re
 import sqlite3
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 from primarysource import index
 from primarysource.errors import LibError
-from primarysource.ieee import IEEE802
-from primarysource.ieee.ieee802 import installed, installed_designations, load, record_digest, ref_text
-from primarysource.ieee.importer import canonical_802, collection_home
+from primarysource.ieee import IEEE802, getprogram
+from primarysource.ieee.ieee802 import _successor, installed, installed_designations, load, record_digest, ref_text
+from primarysource.ieee.importer import canonical_802, collection_home, normalise_designation
 from primarysource.model import Document, Section
 from primarysource.render import next_start, render
 
@@ -33,6 +38,13 @@ MAX_HITS = 50
 
 RANKING = index.Ranking(doc_title=1.0, title=4.0, body=1.0)
 
+_LATER = 1e6
+"""Taken from the score of a replaced edition's hit, so that it sorts after every other hit; no BM25 score is this
+large."""
+_EVERY = 1_000_000
+"""More clauses than any corpus holds. Re-ranking must see every match, or a later page would order them anew."""
+_FAMILY = re.compile(r"802E?(?:\.[0-9]+[A-Za-z]*)*", re.IGNORECASE)
+_AMENDMENT = re.compile(r"(?P<base>802E?(?:\.[0-9]+[A-Z]*)+)[a-z]+-[0-9]{4}")
 
 _NOT_BODY = frozenset({"contents", "front-matter", "front-cover", "title-page"})
 
@@ -124,6 +136,63 @@ def _para(doc: str, section_id: str, stems: list[str], home: Path | None) -> int
     return best
 
 
+def _scope(standard: str, home: Path | None) -> list[str]:
+    """The imported designations `standard` names: that edition, or else every one of a family. `802.3` takes
+    802.3-2022, 802.3dd-2022 and 802.3.1-2024 but not 802.30; `802.1Q` takes its editions and amendments."""
+    have = installed_designations(home)
+    name = canonical_802(standard, home)
+    if name in have:
+        return [name]
+    prefix = normalise_designation(standard)
+    if _FAMILY.fullmatch(prefix):
+        boundary = r"(?![0-9])" if prefix[-1].isdigit() else r"(?=[-.]|(?-i:[a-z]))"
+        family = re.compile(re.escape(prefix) + boundary, re.IGNORECASE)
+        found = [other for other in have if family.match(other)]
+        if found:
+            return found
+    raise LibError(
+        f"{name!r} is not an imported 802 standard or family",
+        "imported: " + (", ".join(have) or "none"),
+    )
+
+
+def _replaced(names: list[str]) -> frozenset[str]:
+    """The designations in `names` for which `names` also holds a later edition."""
+    newest: dict[str, str] = {}
+    for name in names:
+        base, _, year = name.rpartition("-")
+        newest[base.casefold()] = max(year, newest.get(base.casefold(), year))
+    return frozenset(n for n in names if n.rpartition("-")[2] < newest[n.rpartition("-")[0].casefold()])
+
+
+def _ranking(replaced: frozenset[str]) -> index.Ranking:
+    if not replaced:
+        return RANKING
+
+    def later(hit: index.Hit, _query: str) -> float:
+        # A factor that lowers the score by _LATER, which keeps the order among the replaced editions' own hits.
+        return 1.0 - _LATER / hit.score if hit.doc_id in replaced and hit.score > 0 else 1.0
+
+    return replace(RANKING, adjust=later, candidates=_EVERY)
+
+
+def _marks(designation: str, home: Path | None) -> str:
+    """What a hit line says about its document: `[amendment to 802.3]`, `[older edition; later: 802.1Q-2022]`."""
+    marks = []
+    item = getprogram.find(designation, home)
+    named = _AMENDMENT.fullmatch(designation)
+    if named is not None or (item is not None and re.search(r"\bamendment\b", item.title, re.IGNORECASE)):
+        # 802.1ad and its like amend a lettered standard that their own name does not say.
+        base = named["base"] if named is not None and named["base"] != "802.1" else ""
+        marks.append(f"amendment to {base}" if base else "amendment")
+    newer = _successor(designation, home)
+    if newer:
+        marks.append(f"older edition; later: {newer}")
+    elif newer is not None:
+        marks.append("superseded: IEEE lists it as not active")
+    return "".join(f"  [{mark}]" for mark in marks)
+
+
 def search(
     query: str,
     *,
@@ -133,8 +202,9 @@ def search(
     home: Path | None = None,
 ) -> str:
     """The best clauses for `query`, best first, `limit` from the 0-based `start`: one `<ref>  <title>` line per hit
-    with a snippet under it. `standard` (`802.1Q-2022`) keeps only that standard. `next: start=<n>` continues. No
-    hits means nothing matched."""
+    with a snippet under it. `standard` keeps one edition (`802.1Q-2022`) or a family (`802.3`). Clauses of an
+    edition whose later edition is imported come after all others; `[...]` on a hit line marks an amendment or an
+    older or inactive edition. `next: start=<n>` continues. No hits means nothing matched."""
     if not index.query_terms(query) or len(query) > MAX_QUERY:
         raise LibError(
             f"search needs between 1 and {MAX_QUERY} characters with at least one word",
@@ -144,18 +214,14 @@ def search(
         raise LibError("limit must be at least 1", "")
     if start < 0:
         raise LibError(f"start is a 0-based offset, not {start}", "pass the start= value of the last next: line")
-    standard = canonical_802(standard, home) if standard is not None else None
-    if standard is not None and standard not in installed_designations(home):
-        raise LibError(
-            f"{standard!r} is not an imported 802 standard",
-            "imported: " + (", ".join(installed_designations(home)) or "none"),
-        )
+    scope = _scope(standard, home) if standard is not None else None
     limit = min(limit, MAX_HITS)
     for name in installed_designations(home):
         installed(name, home)  # a snippet is text of that standard: the terms gate covers every imported one
     conn = open_index(home=home)
     try:
-        result = index.search(conn, query, ranking=RANKING, limit=limit, start=start, doc_id=standard)
+        ranking = _ranking(_replaced(installed_designations(home)))
+        result = index.search(conn, query, ranking=ranking, limit=limit, start=start, doc_ids=scope)
     finally:
         conn.close()
     if not result.hits:
@@ -163,11 +229,13 @@ def search(
         return render(body, {"unit": IEEE802.unit})
     stems = _stems(query)
     lines = [f"Clauses {start + 1}-{start + len(result.hits)} for {query!r}, best first:"]
+    marks = {name: _marks(name, home) for name in {hit.doc_id for hit in result.hits}}
     for hit in result.hits:
+        score = hit.score + _LATER if hit.score < 0 else hit.score
         para = _para(hit.doc_id, hit.section_id, stems, home)
         ref = ref_text(hit.doc_id, hit.section_id, para)
         snippet = " ".join(hit.snippet.split())
-        lines.append(f"\n{ref}  {hit.title}  (score {hit.score:.3g})\n  {snippet}")
+        lines.append(f"\n{ref}  {hit.title}  (score {score:.3g}){marks[hit.doc_id]}\n  {snippet}")
     footer = {
         "unit": IEEE802.unit,
         "next": next_start(result.next_start),

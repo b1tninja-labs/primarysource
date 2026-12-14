@@ -105,7 +105,11 @@ def ieee802_search(query: str, limit: int = 8, start: int = 0, standard: str | N
     than body text, words are stemmed). One entry per hit: a ref ('802.1Q-2022§5.4¶3', pass it to ieee802_read),
     the clause title and a snippet. A 'next: start=N' footer line means call again with start=N. If the index is
     missing or stale the error's action: line is the command to run; no hits means nothing matched.
-    standard: '802.1Q-2022' keeps only that standard."""
+    Clauses of an edition whose later edition is also imported rank after all others. A hit line ends in '[...]'
+    for an amendment ('[amendment to 802.3]'), for an edition a later one is known for ('[older edition; later:
+    802.1Q-2022]', which may not be imported) and for one IEEE lists as not active.
+    standard: '802.1Q-2022' keeps only that edition; a family keeps all of its imported documents ('802.3' takes
+      802.3-2022 and 802.3dd-2022, not 802.30; '802.1Q' takes its editions and amendments)."""
     return ieee802_index.search(query, limit=limit, start=start, standard=standard)
 
 

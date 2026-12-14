@@ -74,7 +74,9 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     catalog.add_argument("har", nargs="?", type=Path, help="a HAR file to read the listing from")
     catalog.add_argument("--family", help="list one family, such as 802.3")
     catalog.add_argument("--superseded", action="store_true", help="list superseded and inactive documents too")
-    commands.add_parser("outline", help="clauses from the PDF's bookmarks").add_argument("designation")
+    out = commands.add_parser("outline", help="clauses from the PDF's bookmarks")
+    out.add_argument("designation")
+    out.add_argument("--start", type=int, default=0, help="what a next: line names")
     read = commands.add_parser("read", help="a clause's sentences by ref")
     read.add_argument("ref")
     read.add_argument("--max-tokens", type=int, default=2000)
@@ -144,7 +146,12 @@ def _fetch(args: argparse.Namespace) -> int:
         except LibError:  # nothing arrived: the person is away, so stop rather than open more pages
             print(f"{done - len(failed)} of {len(wanted)} imported; run the same command again for the rest")
             raise
-        if importer.main(["ieee802", str(path), name]):
+        try:
+            code = importer.main(["ieee802", str(path), name])
+        except Exception as error:  # one unreadable file must not end the family
+            print(f"{name}: {type(error).__name__}: {error}", file=sys.stderr)
+            code = 1
+        if code:
             print(f"{name} not imported; delete or replace {path}", flush=True)
             failed.append(name)
     if failed:
@@ -179,7 +186,7 @@ def ieee802_main(argv: Sequence[str]) -> int:
             return _run(f"indexed {ieee802_index.build()} clause(s) into {ieee802_index.index_path()}")
         if args.command == "search":
             return _run(ieee802_index.search(args.query, limit=args.limit, start=args.start, standard=args.standard))
-        return _run(ieee802.outline(args.designation))
+        return _run(ieee802.outline(args.designation, start=args.start))
     except KeyboardInterrupt:
         print("stopped; what was imported stays, and the same command resumes", file=sys.stderr)
         return 130
