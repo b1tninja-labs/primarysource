@@ -32,4 +32,4 @@ Each address names one revision. When ITU replaces a Recommendation, update `pri
 
 ## Checked and not checked
 
-The versions were read from ITU's listing pages and every address answered a HEAD request on 2026-12-13. **No document has been downloaded**, so how well the numbered-heading splitter cuts them is unknown; a document with no headings it recognises is cut by page. The Radio Regulations are not included.
+The versions were read from ITU's listing pages and every address answered a HEAD request on 2026-12-13. Only SM.1138-3 has been downloaded and imported. It is one large table whose numbered group labels restart, so the heading splitter found 3 sections starting two thirds of the way in; it is now cut by page (`by_page` in the source list): `p3` is the third page of the PDF, not printed page 3. In the extracted text a column can sit a line off its row, so **check the PDF before pairing an emission designator with a description**. The other eight have not been imported, and how well they split is unknown. The Radio Regulations are not included.

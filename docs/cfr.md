@@ -31,8 +31,12 @@ The bulk file `https://www.govinfo.gov/bulkdata/ECFR/title-47/ECFR-title47.xml`.
 
 - The XML has no paragraph hierarchy: each paragraph is a flat element starting `(a)`, `(1)` or `(i)`. The ids are derived from the sequence. A designation that does not follow is kept and counted in a `warning:`.
 - A closing paragraph with no designation is filed with the last designated one before it, which may be deeper than the rule intends.
+- A table longer than 3000 characters is cut between rows, each piece repeating the column headings.
+- A subject group's own introductory text is `group-<n>`.
 - Figures, emission masks and equations are images. They are marked `[graphic not shown]` and named in a warning.
 
 ## Checked and not checked
 
-Tests use invented XML in the shape GPO's [user guide](https://github.com/usgpo/bulk-data/blob/main/ECFR-XML-User-Guide.md) describes. The paragraph derivation was also run on one real section (15.247, from the eCFR API). **The bulk file itself has not been downloaded or imported.**
+Tests use invented XML in the shape GPO's [user guide](https://github.com/usgpo/bulk-data/blob/main/ECFR-XML-User-Guide.md) describes.
+
+The bulk file dated Nov. 17, 2026 (20 MB, UTF-8) was imported on 2026-12-13: the 16 default parts gave 21,921 sections and paragraphs. Of 1.1 million words of rule text (headings and source and authority notes aside), about 0.1% did not match in a word-for-word comparison, the ones sampled being formula symbols that are joined differently. 32 paragraph designations did not follow in sequence and are counted in their part's warning; they were not all checked by hand. The eCFR's frequency allocation table (2.106) was not checked.

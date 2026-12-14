@@ -130,6 +130,33 @@ def test_the_sequence_decides_between_a_letter_and_a_roman_numeral(
     assert _ids(_paragraphs(*texts))[1:] == expected
 
 
+def test_a_reserved_range_leaves_the_sequence_at_its_end() -> None:
+    body = _paragraphs("(a) x", "(b)-(d) [Reserved]", "(e) x", "(1) x", "(2) through (4) [Reserved]", "(5) x")
+    docs, _ = xmlread.documents(xmlread.parse(_title(_part("15", _section("15.9", body)))))
+    assert [s.id for s in docs[0].sections][1:] == [
+        f"15.9{p}" for p in ("(a)", "(b)", "(e)", "(e)(1)", "(e)(2)", "(e)(5)")
+    ]
+    assert docs[0].warnings == ()
+
+
+def test_a_long_table_is_cut_between_rows_and_keeps_its_headings() -> None:
+    rows = "".join(f"<TR><TD>channel {n}</TD><TD>{'quokka ' * 12}</TD></TR>" for n in range(100))
+    table = f"<TABLE><TR><TH>Channel</TH><TH>Use</TH></TR>{rows}</TABLE>"
+    docs, _ = xmlread.documents(xmlread.parse(_title(_part("15", _section("15.9", table)))))
+    units = docs[0].sections[0].units
+    assert len(units) > 2
+    assert all(u.startswith("Channel | Use\n") and len(u) <= xmlread.TABLE_BLOCK + 200 for u in units)
+    assert sum(u.count("channel ") for u in units) == 100
+
+
+def test_a_subject_groups_own_paragraphs_are_kept() -> None:
+    group = '<DIV7 N="4" TYPE="SUBJGRP"><HEAD>Invented group</HEAD><P>Applies to quokkas.</P>'
+    docs, _ = xmlread.documents(
+        xmlread.parse(_title(_part("15", group + _section("15.9", _paragraphs("x")) + "</DIV7>")))
+    )
+    assert [(s.id, s.units) for s in docs[0].sections] == [("group-4", ("Applies to quokkas.",)), ("15.9", ("x",))]
+
+
 def test_a_designation_out_of_sequence_is_filed_and_counted() -> None:
     docs, _ = xmlread.documents(
         xmlread.parse(_title(_part("15", _section("15.9", _paragraphs("(a) x", "(d) x", "(a) again")))))
@@ -185,6 +212,7 @@ def test_search_and_outline_give_refs_that_read(tmp_path: Path) -> None:
     hit = library.search("numbat").splitlines()[0]
     ref = hit.split(": ", 1)[0]
     assert ref.endswith("§15.901(a)(1)(ii)(A)") and "With a numbat." in library.read(ref)
+    assert " / " not in hit  # a paragraph has no title of its own
     assert "no sections matched" in library.search("platypus")
     part = library.outline("15")
     assert "subpart-C" in part and "appendix-A" in part and "15.901(a)" not in part

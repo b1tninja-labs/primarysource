@@ -1,8 +1,8 @@
 """The `cfr` collection on the pkgdocs store, index and read paths, with its own import and citations.
 
-Refs: `[cfr:]<doc>[@<edition>]§<section>[¶n]`, where `<doc>` is `47-<part>` (or the part alone) and `<section>` is
-a section or paragraph (`15.247`, `15.247(b)(1)`), a subpart (`subpart-C`) or an appendix (`appendix-A`). The way a
-person writes a rule works too: `15.247(b)(1)`, `47 CFR 15.247`.
+Refs: `[cfr:]<doc>[@<edition>]§<section>[¶n]`, where `<doc>` is `47-<part>` (or the part alone). `<section>` is a
+section or paragraph (`15.247`, `15.247(b)(1)`), a subpart (`subpart-C`), an appendix (`appendix-A`) or a subject
+group's own text (`group-12`). The way a person writes a rule works too: `15.247(b)(1)`, `47 CFR 15.247`.
 
 An edition is one import: the sha256 of the XML and the chosen parts. eCFR changes daily and keeps no file for a
 past day at the bulk address, so nothing is pinned in advance; the citation carries the file's own date.
@@ -150,7 +150,7 @@ class CfrLibrary(Library):
         base = sec.id.split("(")[0]
         section = doc.section(base)
         heading = section.title if section else sec.title
-        if base.startswith(("subpart-", "appendix-")):
+        if base.startswith(("subpart-", "appendix-", "group-")):
             name = f'47 CFR Part {doc.meta["part"]}, "{heading}"'
             address = f"https://www.ecfr.gov/current/title-47/part-{doc.meta['part']}"
         else:
@@ -190,6 +190,10 @@ class CfrLibrary(Library):
         if doc.warnings:
             footer["warning"] = "; ".join(doc.warnings)
         return render(f"{doc.title}\n" + "\n".join(taken.units), footer)
+
+    def search(self, query: str, limit: int = 10, start: int = 0, doc_prefix: str = "") -> str:
+        # a paragraph has no title of its own, so its hit reads `<ref>: <part> -- <snippet>`
+        return super().search(query, limit=limit, start=start, doc_prefix=doc_prefix).replace(" /  -- ", " -- ")
 
     def docs(self, prefix: str = "", limit: int = 200, start: int = 0) -> str:
         rows: list[tuple[int, str]] = []

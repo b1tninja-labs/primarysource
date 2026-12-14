@@ -26,6 +26,8 @@ from primarysource.pkgdocs.model import Doc, Sec
 from primarysource.readers import xml as hardened
 
 MAX_BYTES = 200 * 1024 * 1024
+TABLE_BLOCK = 3000
+"""A table longer than this many characters is cut between rows: frequency tables run to 90,000 in one section."""
 TITLE = 47
 
 _DECLARED = re.compile(rb"^\s*<\?xml[^>]*?encoding\s*=\s*[\"']([A-Za-z0-9._-]+)[\"'][^>]*\?>")
@@ -35,6 +37,7 @@ _HEAD_CLOSE = "\x03"
 _MARKS = re.compile("[\x01\x02\x03]")
 _LEAD = re.compile(r"\(" + "(\x01?)" + r"(\d{1,3}|[a-z]{1,5}|[A-Z]{1,2})\)\s*")
 _RUN_IN = re.compile("\x02[^\x03]*\x03[\\s.:\u2014-]*(?=\\(\x01?(?:1|i)\\))")
+_RANGE = re.compile("(?:-|\u2013|\u2014|through )\\s*\\(\x01?([0-9a-zA-Z]{1,5})\\)\\s*")
 _ROMAN = re.compile(r"(?:x{0,3})(?:ix|iv|v?i{0,3})")
 _PARAGRAPHS = frozenset({"P", "FP", "FP-1", "FP-2", "FP-3", "FP-DASH", "FP1-2", "FP2", "FP2-2", "FP2-3", "PSPACE"})
 _GRAPHICS = frozenset({"img", "MATH", "GPH"})
@@ -78,13 +81,29 @@ def _text(element: ET.Element, counts: _Counts) -> str:
     return _clean(_raw(element, counts))
 
 
-def _table(element: ET.Element, counts: _Counts) -> str:
-    rows = []
+def _table(element: ET.Element, counts: _Counts) -> list[str]:
+    """One block per `TABLE_BLOCK` characters of rows; each continuation repeats the column headings."""
+    rows: list[str] = []
+    head: list[str] = []
     for row in element.iter("TR"):
         cells = [_text(cell, counts) for cell in row if cell.tag in ("TH", "TD")]
-        if any(cells):
-            rows.append(" | ".join(cells))
-    return "\n".join(rows)
+        if not any(cells):
+            continue
+        rows.append(" | ".join(cells))
+        if len(head) == len(rows) - 1 and all(cell.tag == "TH" for cell in row if cell.tag in ("TH", "TD")):
+            head.append(rows[-1])
+    if sum(map(len, rows)) <= TABLE_BLOCK:
+        return ["\n".join(rows)] if rows else []
+    blocks: list[str] = []
+    chunk: list[str] = []
+    for row_text in rows:
+        if len(chunk) > len(head) and sum(map(len, chunk)) + len(row_text) > TABLE_BLOCK:
+            blocks.append("\n".join(chunk))
+            chunk = list(head)
+        chunk.append(row_text)
+    if len(chunk) > len(head) or not blocks:
+        blocks.append("\n".join(chunk))
+    return blocks
 
 
 def _blocks(element: ET.Element, counts: _Counts) -> list[str]:
@@ -92,8 +111,7 @@ def _blocks(element: ET.Element, counts: _Counts) -> list[str]:
     if element.tag in _SKIP or (element.tag == "DIV" and not len(element)):
         return []
     if element.tag == "TABLE":
-        text = _table(element, counts)
-        return [text] if text else []
+        return _table(element, counts)
     if element.tag in _GRAPHICS:
         counts.graphics += 1
         return ["[graphic not shown]"]
@@ -164,9 +182,10 @@ def _level(token: str, italic: bool, stack: Sequence[tuple[int, str]], upcoming:
     return 3 if roman else 1
 
 
-def _leading(raw: str) -> list[tuple[str, bool]]:
-    """The designations a paragraph opens with: `(a)(1)`, or `(a) <heading>. (1)`."""
-    found: list[tuple[str, bool]] = []
+def _leading(raw: str) -> list[tuple[str, bool, str]]:
+    """The designations a paragraph opens with, `(a)(1)` or `(a) <heading>. (1)`, each with the italic flag and,
+    for a range such as `(b)-(d) [Reserved]`, the designation the range ends at."""
+    found: list[tuple[str, bool, str]] = []
     rest = raw.lstrip()
     while True:
         match = _LEAD.match(rest)
@@ -175,8 +194,11 @@ def _leading(raw: str) -> list[tuple[str, bool]]:
         token = match[2]
         if token.islower() and not (_is_letter(token) or _is_roman(token)):
             break
-        found.append((token, bool(match[1])))
         rest = rest[match.end() :]
+        until = _RANGE.match(rest)
+        if until:
+            rest = rest[until.end() :]
+        found.append((token, bool(match[1]), until[1] if until else ""))
         heading = _RUN_IN.match(rest)
         if heading:
             rest = rest[heading.end() :]
@@ -209,17 +231,19 @@ class _Part:
         stack: list[tuple[int, str]] = []
         paragraphs = [(child, _raw(child, _Counts())) for child in element if child.tag == "P"]
         leads = {id(child): _leading(raw) for child, raw in paragraphs}
-        order = [token for child, _ in paragraphs for token, _ in leads[id(child)]]
+        order = [token for child, _ in paragraphs for token, _, _ in leads[id(child)]]
         position = 0
         for child in element:
             lead = leads.get(id(child), [])
-            for token, italic in lead:
+            for token, italic, until in lead:
                 position += 1
                 upcoming = order[position] if position < len(order) else ""
                 level = _level(token, italic, stack, upcoming, self.counts)
                 stack = [entry for entry in stack if entry[0] < level] + [(level, token)]
                 sid = number + "".join(f"({t})" for _, t in stack)
                 entries.append((sid, depth + level, []))
+                if until:
+                    stack[-1] = (level, until)
             entries[-1][2].extend(_blocks(child, self.counts))
         for index, (sid, level, units) in enumerate(entries):
             self.add(sid, title if index == 0 else "", level, units)
@@ -234,6 +258,9 @@ class _Part:
                 self.add(f"subpart-{child.get('N', '').strip()}", title, depth, units)
                 self.walk(child, depth + 1)
             elif child.tag == "DIV7":
+                units = [b for c in child if not c.tag.startswith("DIV") for b in _blocks(c, self.counts)]
+                if units:
+                    self.add(f"group-{child.get('N', '').strip()}", title, depth, units)
                 self.walk(child, depth)
             elif child.tag == "DIV8":
                 self.section(child, depth)

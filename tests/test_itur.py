@@ -45,5 +45,6 @@ def test_a_fetched_document_is_pinned_searched_and_cited(tmp_path: Path, monkeyp
     assert [o.status for o in report.outcomes] == ["imported"], report.outcomes
     corpus = load_corpus(spec)
     assert "sm.1138" in tools.search(corpus, "numbat")
-    cited = tools.cite(corpus, "sm.1138", "2")
+    cited = tools.cite(corpus, "sm.1138", "p2")  # a table: its numbered rows are not headings
     assert "SM.1138-3" in cited
+    assert [s.id for s in corpus.documents[0].sections] == ["p1", "p2"]

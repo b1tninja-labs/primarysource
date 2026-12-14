@@ -18,10 +18,12 @@ SPEC = CorpusSpec(
         "band names (V.431), Morse code (M.1677), amateur qualifications (M.1544) and the IMT-2020 minimum "
         "requirements (Report M.2410). ITU-T is a different collection (itu). Tools are named itur_<tool>. "
         "search('<words>') -> read('<doc_id>§<section>') -> cite('<doc_id>§<section>'). Documents are addressed "
-        "by doc_id (sm.1138, m.2410) or by number. info(doc) gives the version: cite it, because a later version "
-        "replaces the whole document. A missing corpus or index is an error whose 'action:' line is the command "
-        "to run (`primarysource itur fetch`, `primarysource itur index`)."
+        "by doc_id (sm.1138, m.2410) or by number. sm.1138 is one table, so its sections are PDF pages (p5) and "
+        "a column can slip a line in extraction: check the PDF before pairing an emission designator with its "
+        "row. info(doc) gives the version: cite it, because a later version replaces the whole document. A "
+        "missing corpus or index is an error whose 'action:' line is the command to run (`primarysource itur "
+        "fetch`, `primarysource itur index`)."
     ),
-    cite_example="Rec. ITU-R SM.1138-3 §1",
+    cite_example="Rec. ITU-R SM.1138-3 §p5",
     ref_prefix="itur:",
 )

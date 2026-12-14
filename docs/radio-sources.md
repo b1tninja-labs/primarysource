@@ -1,6 +1,6 @@
 # Radio-communication sources: what can be fetched, and what was built
 
-Read 2026-12-13 from the publishers' pages. No specification file was downloaded, no terms were accepted and no form was submitted; PDF addresses were checked with HEAD requests only. "Import" means the user obtains the file and it is indexed locally. These are readings of web pages, not legal advice.
+Read 2026-12-13 from the publishers' pages. No terms were accepted and no form was submitted. The research downloaded no specification; ITU-R PDF addresses were checked with HEAD requests. Afterwards, with the owner's approval, the title 47 XML and SM.1138-3 were downloaded to check the two collections (see `cfr.md`, `itur.md`). "Import" means the user obtains the file and it is indexed locally. These are readings of web pages, not legal advice.
 
 The starting description (radio protocols specified as PHY, MAC and framing, and network profiles, plus ITU-R emission designators) is a fair way to sort documents. It was not checked against the specifications themselves.
 

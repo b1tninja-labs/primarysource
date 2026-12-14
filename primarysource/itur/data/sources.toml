@@ -9,6 +9,7 @@ doc_id = "sm.1138"
 number = "Rec. ITU-R SM.1138-3"
 title = "Determination of necessary bandwidths including examples for their calculation and associated examples for the designation of emissions"
 version = "SM.1138-3 (10/2019), in force"
+by_page = true
 date = "2019-10"
 status = "final"
 format = "pdf"
