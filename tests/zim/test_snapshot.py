@@ -358,3 +358,73 @@ def test_cli_available_without_a_snapshot_exits_2_and_names_the_fix(
 ) -> None:
     assert cli.main(["available", "flask"]) == 2
     assert "hint: primarysource zim catalog --refresh" in capsys.readouterr().err
+
+
+# --- the network and read-only settings ------------------------------------------------------------------------
+
+OFFLINE = [
+    ("ZIMLORE_NETWORK", "offline"),
+    ("PRIMARYSOURCE_ZIM_NETWORK", "offline"),
+    ("PRIMARYSOURCE_NETWORK", "offline"),
+    ("ZIMLORE_READONLY", "1"),
+    ("PRIMARYSOURCE_ZIM_READONLY", "1"),
+    ("PRIMARYSOURCE_READONLY", "1"),
+]
+
+
+def _never(request: urllib.request.Request) -> Any:
+    raise AssertionError(f"a request was made: {request.full_url}")
+
+
+@pytest.mark.parametrize(("variable", "value"), OFFLINE)
+def test_offline_or_read_only_refuses_the_feed_before_any_request_and_the_snapshot_stays_readable(
+    snap: Path, monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    before = snap.read_bytes()
+    monkeypatch.setenv(variable, value)
+    for call in (
+        lambda: catalog.query("acme", opener=_never),
+        lambda: catalog.editions_of("devdocs_en_acme", opener=_never),
+        lambda: snapshot.refresh(opener=_never),
+    ):
+        with pytest.raises(ZimloreError, match=variable) as caught:
+            call()
+        assert variable in caught.value.hint
+    assert snap.read_bytes() == before and not list(snap.parent.glob("*.tmp"))
+    assert len(snapshot.load()[0]) == len(CATALOGUE)
+    assert snapshot.available("acme")["available"]
+
+
+def test_a_refused_refresh_writes_nothing(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZIMLORE_NETWORK", "offline")
+    before = sorted(home.rglob("*"))
+    with pytest.raises(ZimloreError, match="ZIMLORE_NETWORK"):
+        snapshot.refresh(opener=_never)
+    assert sorted(home.rglob("*")) == before and not snapshot.path().exists()
+
+
+def test_a_misspelt_network_setting_stops_a_feed_query_instead_of_fetching(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZIMLORE_NETWORK", "ofline")
+    with pytest.raises(ZimloreError, match="ZIMLORE_NETWORK"):
+        catalog.query("acme", opener=_never)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["catalog", "acme"],
+        ["catalog", "--refresh"],
+        ["get", "devdocs_en_acme"],
+        ["sync", "--group", "languages-core", "--dry-run"],
+    ],
+)
+def test_the_commands_that_read_the_feed_exit_2_offline_without_a_request(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    def forbidden(*_: object, **__: object) -> Any:
+        raise AssertionError("a request was made")
+
+    monkeypatch.setattr(catalog, "_open", forbidden)
+    monkeypatch.setenv("ZIMLORE_NETWORK", "offline")
+    assert cli.main(argv) == 2
+    assert "ZIMLORE_NETWORK=offline" in capsys.readouterr().err

@@ -19,8 +19,9 @@ host. Host names are not resolved, so a public name that points at a private add
 
 The download itself is the core's (`primarysource.fetch.Fetcher.download_resolved`): the `.part`, its lock, the
 resume, the size cap and the digest check. This module supplies the URL rules above, the transports that apply them,
-the pin read from the `.meta4`, and what to refuse before a byte is requested. Downloads therefore honour
-`ZIMLORE_`, `PRIMARYSOURCE_ZIM_` and `PRIMARYSOURCE_` `NETWORK` and `READONLY` (`primarysource.settings`).
+the pin read from the `.meta4`, and what to refuse before a byte is requested. Feed requests and downloads both go
+through that `Fetcher`, so they honour `ZIMLORE_`, `PRIMARYSOURCE_ZIM_` and `PRIMARYSOURCE_` `NETWORK` and
+`READONLY` (`primarysource.settings`). The stored snapshot (`snapshot.load`) needs neither.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from primarysource.errors import LibError
-from primarysource.fetch import BodyResponse, Fetcher, Pin, Response, StreamTransport
+from primarysource.fetch import BodyResponse, Fetcher, Pin, Response, StreamTransport, Transport
 from primarysource.fsutil import LockHeld, LockStale
 
 from . import __version__, library, manage
@@ -65,6 +66,7 @@ DOWNLOAD_DEADLINE_SECONDS = 6 * 3600
 """A download that has not finished this long after it started is stopped (the `.part` stays and resumes). The
 socket timeout is per read, so without this a mirror sending one byte a minute would hold the lock for ever."""
 METALINK_LIMIT = 20_000_000
+FEED_LIMIT = 20_000_000
 CHUNK = 1 << 20
 """The read size of a download: also the granularity of the deadline and byte-cap checks."""
 PAGE_SIZE = 100
@@ -193,6 +195,24 @@ def _get(url: str, opener: Opener | None = None, limit: int = 20_000_000, *, pin
     return data
 
 
+def _fetcher(transport: Transport, stream: StreamTransport | None = None) -> Fetcher:
+    """The core's fetcher under zim's settings. No host list: `_check_url` is the rule, and the transports passed
+    here apply it to every hop."""
+    return Fetcher(
+        (), transport, stream=stream, check=_check_url, min_interval=0, collection="zim", legacy_app="zimlore"
+    )
+
+
+def get_feed(url: str, opener: Opener | None = None) -> bytes:
+    """One page of the catalogue feed, refused before the request when the settings say offline or read-only."""
+    try:
+        return _fetcher(lambda url, limit: _get(url, opener, limit)).get(url, FEED_LIMIT)
+    except ZimloreError:
+        raise
+    except LibError as error:  # the core's refusals: offline, read-only, a setting it does not understand
+        raise ZimloreError(error.message, error.hint) from error
+
+
 def parse_feed(xml: bytes) -> tuple[list[CatalogEntry], int]:
     """Entries and the feed's `totalResults`. Entries without a ZIM acquisition link are skipped (the catalogue
     also lists non-ZIM resources in principle) and are not counted as results. Text fields are `clean`ed and
@@ -258,7 +278,7 @@ def query(
         params["tag"] = tag  # e.g. "devdocs": 243 ZIMs on 2026-11-07
     if max_bytes > 0:
         params["maxsize"] = str(max_bytes)  # bytes (checked: 140 DevDocs ZIMs are <= 1,000,000)
-    return parse_feed(_get(f"{base}?{urllib.parse.urlencode(params)}", opener))
+    return parse_feed(get_feed(f"{base}?{urllib.parse.urlencode(params)}", opener))
 
 
 def editions_of(name: str, *, opener: Opener | None = None) -> list[CatalogEntry]:
@@ -444,14 +464,9 @@ def download_result(
         )
     part = final.with_name(final.name + ".part")
     lock = part.with_name(part.name + ".lock")
-    fetcher = Fetcher(
-        (),  # no host list: `check` is the rule, and both transports below apply it to every hop
+    fetcher = _fetcher(
         lambda url, limit: _get(url, opener, limit, pinned=True),  # the .meta4, the root of trust
-        stream=_stream(entry.name, opener),
-        check=_check_url,
-        min_interval=0,
-        collection="zim",
-        legacy_app="zimlore",
+        _stream(entry.name, opener),
     )
     existing = False
     meta: Metalink | None = None
