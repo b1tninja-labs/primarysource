@@ -194,3 +194,14 @@ def test_info_with_no_match_suggests_near_names(installed: tuple[Path, Edition])
     assert "functions/frob" in caught.value.hint
     with pytest.raises(LibError):
         posix.info(" ", home=home, edition=pinned)
+
+
+def test_cite_names_a_section_or_one_block_and_hashes_it(installed: tuple[Path, Edition]) -> None:
+    home, pinned = installed
+    whole = posix.cite_ref("posix-2024§functions/frob#tag_99_01_02", home=home, edition=pinned)
+    one = posix.cite_ref("posix-2024§functions/frob#tag_99_01_02¶2", home=home, edition=pinned)
+    assert one.startswith("posix-2024§functions/frob#tag_99_01_02¶2\n")
+    assert "DESCRIPTION ¶2" in one and "span: sha256:" in one
+    assert whole.split("span: ")[1] != one.split("span: ")[1]
+    with pytest.raises(LibError, match="blocks here"):
+        posix.cite_ref("posix-2024§functions/frob#tag_99_01_02¶99", home=home, edition=pinned)

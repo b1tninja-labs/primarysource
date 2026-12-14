@@ -11,6 +11,7 @@ import re
 
 from primarysource.identify import Candidate, Probe, candidates, points
 from primarysource.iso.designation import _PATTERN, Designation, _from_match
+from primarysource.iso.stamp import unstamp
 
 _REFERENCE = re.compile(r"Reference\s+number\s+(?P<designation>ISO\S*(?:\s+\S+){0,3})", re.IGNORECASE)
 REFERENCE_POINTS = 3
@@ -28,11 +29,18 @@ def designation_of(label: str) -> Designation:
 
 
 _EDITION = re.compile(r"\bedition\b", re.IGNORECASE)
-_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-_STOP = re.compile(r"Reference\s+number|\bPartie\b|[àâçéèêëîïôûùüÿœ]")
+# A cover's date line, to the month or the day. A scan reads some 1s as `l` or `I`: `1992-l O-l 5`.
+_DATE = re.compile(r"\d{4}(?:\s?-\s?[0-9OIl](?:\s?[0-9OIl])?){1,2}")
+# Where an English title ends: the reference line, the French title (which a scan may strip of its accents), a notice.
+_STOP = re.compile(
+    r"Reference\s+number|\bPartie\b|\bTechnologies\s+de\s|\bInformatique\b|Please\s+share\s+your\s+feedback"
+    r"|[àâçéèêëîïôûùüÿœ]"
+)
 _BANNER = re.compile(r"^(?:©.*|INTERNATIONAL(?:\s+STANDARD)?|STANDARD|ISO(?:/IEC)?|\d+(?:-\d+)*)$", re.IGNORECASE)
 _JUNK_TITLE = re.compile(r"^\s*$|^(?:Microsoft Word|untitled)|\.(?:docx?|pdf|indd|fm)\b", re.IGNORECASE)
 _LETTER = re.compile(r"[A-Za-z]")
+# `ISO/IEC TC /SC  N `: a committee document number template left in the metadata.
+_COMMITTEE = re.compile(r"ISO(?:/IEC)?\s+(?:J?TC)\s*\d*\s*/\s*SC\s*\d*\s*(?:WG\s*\d*\s*)?N\s*\d*", re.IGNORECASE)
 
 
 def _title_lines(lines: list[str]) -> list[str]:
@@ -71,7 +79,7 @@ def cover_title(probe: Probe) -> str:
     `INTERNATIONAL STANDARD` between the title and the edition. Empty when the cover does not have that shape."""
     if not probe.pages:
         return ""
-    lines = [" ".join(line.split()) for line in probe.pages[0].splitlines() if line.strip()]
+    lines = [" ".join(line.split()) for line in unstamp(probe.pages[0]).splitlines() if line.strip()]
     edition = next((i for i, line in enumerate(lines) if _EDITION.search(line)), None)
     if edition is None:
         return ""
@@ -83,9 +91,12 @@ def cover_title(probe: Probe) -> str:
 
 def useful_title(title: str, designation: str) -> bool:
     """False for title metadata that names a file or a word processor (`Microsoft Word - C038770e.doc`), that is
-    only the designation again, or that has no letters (a byte-order mark stored as the title)."""
-    text = title.replace("\ufeff", "").strip()
-    return bool(_LETTER.search(text)) and not _JUNK_TITLE.search(text) and text != designation
+    only a designation or a committee's blank document number, that carries the buyer's licence stamp, or that has
+    no letters (a byte-order mark stored as the title)."""
+    text = " ".join(title.replace("\ufeff", "").split())
+    if not _LETTER.search(text) or _JUNK_TITLE.search(text) or unstamp(text) != text:
+        return False
+    return text != designation and not _PATTERN.fullmatch(text) and not _COMMITTEE.fullmatch(text)
 
 
 def _merge(found: list[Candidate]) -> list[Candidate]:

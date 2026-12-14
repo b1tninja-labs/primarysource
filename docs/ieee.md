@@ -7,7 +7,7 @@ dependency; `ieee802` needs `[ieee]` (`pypdf`, to import PDFs), the umbrella for
 pip install "primarysource[posix]"             # or "primarysource[ieee]" for posix and ieee802
 primarysource posix import susv5.tgz          # your own download, see section 4 (also builds the search index)
 primarysource posix search "sprocket gasket"   # ranked sections; `primarysource posix index` rebuilds the index
-primarysource mcp --collection posix            # tools posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info
+primarysource mcp --collection posix            # tools posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info, posix_cite
 primarysource mcp --collection ieee802          # tools ieee802_read, ieee802_outline, ieee802_search, ieee802_cite, ieee802_docs
 ```
 

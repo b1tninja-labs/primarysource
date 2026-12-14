@@ -272,3 +272,7 @@ def test_the_server_serves_five_prefixed_text_tools(home: Path) -> None:
         "iso_cite",
         "iso_docs",
     ]
+
+
+def test_outline_takes_the_prefixed_id(home: Path) -> None:
+    assert library.outline("iso:9999@2024", home=home) == library.outline("9999@2024", home=home)
