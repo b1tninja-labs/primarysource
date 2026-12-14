@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -122,6 +123,84 @@ def test_the_mcp_read_tool_takes_loose_spellings_alone_and_composed(registered: 
     assert read("INVENTED-NOTE§Format paragraph 1") == read("invented-note§Format¶1")
     with pytest.raises(ToolError, match="hint: "):
         read("nothing like a ref")
+
+
+@pytest.mark.parametrize("verb", ["read", "cite"])
+def test_a_collections_own_read_and_cite_commands_take_loose_spellings(
+    registered: None, capsys: pytest.CaptureFixture[str], verb: str
+) -> None:
+    assert cli.main(["c2sp", verb, "invented-note§Format¶1"]) == 0
+    canonical = capsys.readouterr()
+    assert cli.main(["c2sp", verb, "Invented-Note§Format paragraph 1"]) == 0
+    assert capsys.readouterr() == canonical
+
+
+def test_a_collections_own_command_keeps_its_options_after_the_ref(
+    registered: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["c2sp", "read", "invented-note§Format", "--max-tokens", "1"]) == 0
+    canonical = capsys.readouterr().out
+    assert cli.main(["c2sp", "read", "INVENTED-NOTE§Format", "--max-tokens", "1"]) == 0
+    assert capsys.readouterr().out == canonical
+
+
+@pytest.mark.parametrize("ref", ["nothing like a ref", "invented-note p3"])
+def test_a_collections_own_command_refuses_a_non_ref_with_its_first_lines(
+    registered: None, capsys: pytest.CaptureFixture[str], ref: str
+) -> None:
+    own = registry.attribute(C2SP, C2SP.cli, "command line")
+    code = own(["read", ref])
+    first = capsys.readouterr()
+    assert code and "hint: " in first.err
+    assert cli.main(["c2sp", "read", ref]) == code
+    assert capsys.readouterr() == first
+
+
+def own_command(monkeypatch: pytest.MonkeyPatch, *docs: str) -> list[str]:
+    """Put an invented command line behind `primarysource c2sp`, and return the refs it is asked for. Like
+    several real ones it writes bytes to `sys.stdout.buffer`, and prints its refusal and returns 2."""
+    asked: list[str] = []
+
+    def main(argv: list[str]) -> int:
+        asked.append(argv[1])
+        try:
+            parsed = DEMO.parse(argv[1])
+            if parsed.doc not in docs:
+                raise LibError(f"nothing at {argv[1]!r}", "demo_docs lists them")
+        except LibError as exc:
+            print(exc.as_text(), file=sys.stderr)
+            return 2
+        sys.stdout.buffer.write(f"{DEMO.format(parsed)}\n".encode())
+        return 0
+
+    monkeypatch.setattr(registry, "attribute", lambda *args: main)
+    return asked
+
+
+def test_a_ref_a_collections_command_accepts_as_written_runs_once(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = own_command(monkeypatch, "gadget")
+    assert cli.main(["c2sp", "read", "gadget§9.6"]) == 0
+    assert asked == ["gadget§9.6"]
+    assert capsys.readouterr().out == "gadget§9.6\n"
+
+
+def test_two_documents_that_both_answer_a_collections_command_are_refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    own_command(monkeypatch, "gadget", "GADGET")
+    assert cli.main(["c2sp", "read", "Gadget section 9.6"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out and "ambiguous" in captured.err and "hint: " in captured.err
+
+
+def test_a_usage_error_from_a_collections_command_is_still_shown(
+    registered: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["c2sp", "read", "invented-note§Format", "--no-such-option"])
+    assert "--no-such-option" in capsys.readouterr().err
 
 
 def test_every_collections_read_and_cite_tools_are_reached() -> None:
