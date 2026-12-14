@@ -365,3 +365,7 @@ def test_a_pdf_with_neither_bookmarks_nor_headings_is_refused(tmp_path: Path) ->
     with pytest.raises(LibError, match="fewer than 3 numbered headings"):
         import_edition(tmp_path, "999", cat=cat(data), transport=fetch(data))
     assert not list(tmp_path.glob("999-1*"))
+
+
+def test_outline_takes_the_prefixed_id(home: Path) -> None:
+    assert library.outline("ecma:999", home=home) == library.outline("999", home=home)

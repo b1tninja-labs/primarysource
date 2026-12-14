@@ -12,8 +12,8 @@ segmenter. When the PDF's title metadata is useless (`Microsoft Word - C038770e.
 cover is used. A free joint edition named by the IEC sync record, whose PDF has no bookmarks and no numbered
 headings, is indexed one section per page; any other unbookmarked PDF is still refused. A zip of such an
 edition contributes its own PDF and leaves every other member where it is. After an import the core FTS5 index
-(`index.sqlite`) is rebuilt atomically. Nothing here fetches, and nothing records the buyer's watermark or a
-distributor's tracking string.
+(`index.sqlite`) is rebuilt atomically. Nothing here fetches, and the buyer's licence stamp is removed before
+anything is recorded (`iso.stamp`).
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from primarysource.fsutil import atomic_write, sha256
 from primarysource.iso import joint
 from primarysource.iso.designation import Designation, from_filename, parse
 from primarysource.iso.identify import cover_title, useful_title
+from primarysource.iso.stamp import unstamp, unstamp_extraction
 from primarysource.model import Document, Section, Unit
 
 INSTALL_RECORD = "install.json"
@@ -131,6 +132,7 @@ def import_file(home: Path, path: Path, designation: str | None = None, *, reind
             raise
         extraction = pdf.extract_pages(data, path)
         note = "; ".join(part for part in (note, "free joint publication, indexed by page") if part)
+    extraction = unstamp_extraction(extraction)
     digest = sha256(data)
     extraction.update({"designation": found.label, "doc": found.doc, "sha256": digest})
     if not useful_title(str(extraction["title"]), found.label):
@@ -228,6 +230,7 @@ def documents(home: Path) -> Iterator[Document]:
         stored = home / EXTRACTED / f"{entry['key']}.json"
         try:
             raw = json.loads(stored.read_text(encoding="utf-8"))
+            raw = unstamp_extraction(raw)
             sections = tuple(
                 Section(
                     str(s["id"]),
@@ -243,7 +246,7 @@ def documents(home: Path) -> Iterator[Document]:
                 "",
                 f"re-import it: {IMPORT_COMMAND}",
             ) from exc
-        title = f"{entry['designation']} {entry.get('title') or ''}".strip()
+        title = f"{entry['designation']} {unstamp(str(entry.get('title') or ''))}".strip()
         yield Document(doc, title, Unit.SENTENCE, sections)
 
 

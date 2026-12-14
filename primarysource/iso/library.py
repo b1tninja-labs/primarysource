@@ -33,6 +33,7 @@ from primarysource.iso.importer import (
     REBUILD_COMMAND,
     read_record,
 )
+from primarysource.iso.stamp import unstamp, unstamp_extraction
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
 from primarysource.render import render
@@ -221,7 +222,7 @@ def resolve(token: str, home: Path) -> str:
     """The imported document a token names: exact when it carries `@year`, else the newest imported year of that
     number (the standard itself before an amendment). A free-joint year that the cover prints differently still
     resolves to the import of that file."""
-    number, rest = split_doc(token)
+    number, rest = split_doc(PREFIX.sub("", token.strip(), count=1))
     documents = read_record(home)["documents"]
     if rest is not None:
         doc = f"{number}@{rest}"
@@ -247,7 +248,7 @@ def load(token: str, home: Path | None = None) -> Loaded:
         raise LibError(
             f"cannot read the import of {entry.get('designation', doc)}: {exc}", "", f"re-import it: {IMPORT_COMMAND}"
         ) from exc
-    document = PdfDocument.from_json(raw)
+    document = PdfDocument.from_json(unstamp_extraction(raw))
     return Loaded(
         doc,
         str(entry["designation"]),
@@ -409,7 +410,8 @@ def docs(home: Path | None = None) -> str:
             state = "source file missing"
         if _is_free(str(doc), str(source), known):
             state += ", free joint publication"
-        lines.append(f"iso:{doc}  {entry['designation']}  {entry.get('title', '')}  ({state})")
+        title = unstamp(str(entry.get("title", "")))
+        lines.append(f"iso:{doc}  {entry['designation']}  {title}  ({state})")
     if twins:
         lines.append(twins)
     return render("\n".join(lines), {})
