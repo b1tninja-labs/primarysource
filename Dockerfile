@@ -49,8 +49,8 @@ ENV PRIMARYSOURCE_HOME=/data \
 USER primarysource
 VOLUME /data
 EXPOSE 8765
-# The composed server has no /healthz route, so the check is a TCP connect, and only in http mode: a stdio server
-# has no port and is healthy while its client holds the pipe.
+# In http mode the check is GET /healthz (liveness only). It is behind the same Host check as /mcp, so it sends the
+# first allowed host. A stdio server has no port and is healthy while its client holds the pipe.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD python -c "import os,socket,sys; sys.exit(0 if os.environ.get('PRIMARYSOURCE_TRANSPORT','stdio')!='http' else socket.create_connection(('127.0.0.1',int(os.environ.get('PRIMARYSOURCE_PORT','8765'))),4).close())" || exit 1
+  CMD python -c "import http.client,os,sys; e=os.environ; e.get('PRIMARYSOURCE_TRANSPORT','stdio')=='http' or sys.exit(0); p=e.get('PRIMARYSOURCE_PORT','8765'); h=e.get('PRIMARYSOURCE_ALLOWED_HOSTS','').split(); c=http.client.HTTPConnection('127.0.0.1',int(p),timeout=4); c.request('GET','/healthz',headers={'Host':h[0].replace('*',p)} if h else {}); sys.exit(c.getresponse().status!=200)" || exit 1
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
