@@ -8,6 +8,8 @@ each as a `§<number> <title>` line followed by its blocks; `¶n` is the nth blo
 from __future__ import annotations
 
 import difflib
+import functools
+import math
 import re
 from datetime import date as _date
 from pathlib import Path
@@ -17,7 +19,7 @@ from primarysource import budget, cursor, index
 from primarysource.errors import LibError
 from primarysource.home import collection_home
 from primarysource.model import span_hash
-from primarysource.render import render
+from primarysource.render import next_start, render
 from primarysource.w3c import catalogue as cat
 from primarysource.w3c import store
 from primarysource.w3c.extract import Part
@@ -38,6 +40,9 @@ TITLE_WORDS = 0.5
 """Up to this much more for a section whose document and heading titles hold the query's words: BM25 over every body
 listed an XPath use-case note first for "container queries", with the specification of that name 180th."""
 _WORDS = re.compile(r"[a-z0-9]+")
+CITED = 2.0
+"""Up to this much more for a section of a document that the others cite. On 25 held-out developer questions the
+expected section was in the top five for 14 before this and blending, and 22 after."""
 SUPERSEDED_LEVEL = 0.9
 """Factor for a document whose series has a higher level that is also a Recommendation or Note and is imported: of two
 equal texts, the newer level is listed first. A draft level does not count, so `webauthn-3` is not demoted by
@@ -86,6 +91,28 @@ def _title_share(hit: index.Hit, query: str) -> float:
     """The share of the query's words that the hit's document title or heading holds."""
     asked = set(_WORDS.findall(query.lower()))
     return len(asked & set(_WORDS.findall(f"{hit.doc_title} {hit.title}".lower()))) / len(asked) if asked else 0.0
+
+
+@functools.lru_cache(maxsize=4)
+def _cited(path: Path, stamp: int, names: tuple[tuple[str, str], ...]) -> dict[str, float]:
+    """shortname -> how much the corpus cites it, 0 to 1: the number of documents with a bibliography entry naming
+    it or its series, on a log scale. `names` is (shortname, series) of what is imported; `stamp` is the index's
+    modification time, so a rebuilt index is read again."""
+    citing: dict[str, set[str]] = {}
+    conn = index.open_read(path, rebuild_command=store.REBUILD)
+    try:
+        for doc, ident in conn.execute("SELECT doc_id, section_id FROM sections WHERE section_id GLOB 'bib*'"):
+            for prefix in BIBLIOGRAPHY_IDS:
+                if ident.startswith(prefix):
+                    citing.setdefault(ident[len(prefix) :].lower(), set()).add(doc)
+    finally:
+        conn.close()
+    counts = {
+        name: len(set().union(*(citing.get(n, set()) for n in {name.lower(), series.lower()} if n)))
+        for name, series in names
+    }
+    top = math.log1p(max(counts.values(), default=0))
+    return {name: math.log1p(n) / top for name, n in counts.items()} if top else {}
 
 
 def _check_status(status: str | None) -> None:
@@ -321,14 +348,26 @@ def search(
         entry = record.get(shortname)
         return str(entry["versions"][store.newest(entry)].get("status", "")) if entry else ""
 
-    older = _older_levels(_catalogue(home), record)
+    cursor.window((), start, limit)  # refuses a negative start and a limit below 1
+    known = _catalogue(home)
+    older = _older_levels(known, record)
+    path = home / store.INDEX_FILE
+    listed = tuple((name, known[name].series if name in known else "") for name in sorted(record))
+    try:
+        cited = _cited(path, path.stat().st_mtime_ns if path.is_file() else 0, listed)
+    except LibError as exc:
+        raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     ranking = index.Ranking(
         doc_title=RANKING.doc_title,
         title=RANKING.title,
         body=RANKING.body,
+        blend=True,
+        # The same candidates for every page of the window, so paging neither repeats a hit nor skips one.
+        candidates=max(SEARCH_WINDOW - start - limit, 0),
         adjust=lambda hit, asked: (
             WEIGHTS.get(cat.kind(state(hit.doc_id)), 1.0)
             * (1.0 + TITLE_WORDS * _title_share(hit, asked))
+            * (1.0 + CITED * cited.get(hit.doc_id, 0.0))
             * (SUPERSEDED_LEVEL if hit.doc_id in older else 1.0)
             * (BIBLIOGRAPHY_FACTOR if hit.section_id.lower().startswith(BIBLIOGRAPHY_IDS) else 1.0)
         ),
@@ -344,17 +383,14 @@ def search(
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {store.REBUILD}") from exc
     try:
-        found = index.search(conn, query, ranking=ranking, limit=SEARCH_WINDOW, doc_ids=only)
+        found = index.search(conn, query, ranking=ranking, limit=limit, start=start, doc_ids=only)
     finally:
         conn.close()
 
-    hits = list(found.hits)
-    if not hits:
-        return render("no matches", {})
-    shown, nxt = cursor.window(hits, start, limit)
+    shown = found.hits
     if not shown:
-        total = f"the {SEARCH_WINDOW} best are listed" if len(hits) >= SEARCH_WINDOW else f"{len(hits)} in all"
-        return render(f"no more matches: {total}", {})
+        return render("no more matches" if start else "no matches", {})
+    nxt = next_start(found.next_start)
     lines = [
         f"w3c:{h.doc_id}§{encode(h.section_id)}  {h.title}"
         f"{f' #{h.anchor}' if h.anchor and h.anchor != h.section_id else ''} [{state(h.doc_id)}]: "

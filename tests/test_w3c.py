@@ -14,7 +14,7 @@ import w3cfixture as fx
 from primarysource import index, registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
-from primarysource.model import Section
+from primarysource.model import Document, Section, Unit
 from primarysource.readers import html as html_reader
 from primarysource.w3c import catalogue, extract, importer, library, store
 from primarysource.w3c.cli import main
@@ -1082,7 +1082,7 @@ def test_a_search_limited_to_one_document_finds_it_however_low_it_ranks(
     for name in ("fetch", "url"):
         assert f"w3c:{name}§" in library.search("humming", doc=name)
         assert f"w3c:{name}§" in library.search("humming", doc=name, status=catalogue.LIVING_STATUS)
-    assert "no more matches: the 1 best are listed" in library.search("humming", start=5)
+    assert "no more matches" in library.search("humming", start=5)
     with pytest.raises(LibError, match="max_tokens must be 1 or more"):
         library.read("w3c:fetch§1.1", max_tokens=0)
 
@@ -1123,3 +1123,14 @@ def test_the_addresses_written_into_links_do_not_count_against_the_text_ceiling(
     monkeypatch.setattr(html_reader, "MAX_OUTPUT_CHARS", 600)
     found = extract.extract(page, base="https://www.w3.org/TR/2026/a-rather-long-address-for-a-gizmo/")
     assert [p.id for p in found.parts] == ["1", "2"] and not found.warnings
+
+
+def test_a_document_the_others_cite_counts_for_more(tmp_path: Path) -> None:
+    conn = index.open_write(tmp_path / store.INDEX_FILE, rebuild_command=store.REBUILD)
+    for name, cites in (("cited", ()), ("citing", ("biblio-cited",)), ("also", ("bib-the-series",))):
+        sections = (Section("1", "A", ("words",)), *(Section(c, c, ("entry",)) for c in cites))
+        index.index_document(conn, Document(name, name, Unit.BLOCK, sections))
+    conn.close()
+    names = (("cited", "the-series"), ("citing", ""), ("also", ""))
+    found = library._cited(tmp_path / store.INDEX_FILE, 1, names)
+    assert found["cited"] == 1.0 and found["citing"] == 0.0 and found["also"] == 0.0

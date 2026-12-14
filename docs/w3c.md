@@ -260,10 +260,22 @@ higher); `docs --catalogue` showed W3C's coarse status and "imported" for a date
 traceback; a `--start` past the last hit printed an empty line; `list --status` took any word. The same round turned on the
 reader's `cell_breaks`, resolved relative links against the address read, trimmed code spans in heading titles, and gave
 a section more weight when its document and heading titles hold the query's words.
-Search is still the weak part. Of twelve developer questions, 7 had the expected section in the top five (5 before the
-title weighting): "color contrast minimum ratio" and "cache API match request" find nothing useful because every word
-must be in one section and the right one says it differently, and "Web IDL dictionary default value" moved from 7th to
-19th behind dictionaries of that name.
+Search was still the weak part after that round (7 of 12 developer questions in the top five), so a second reviewer
+measured candidate changes on 56 questions, tuning on 31 and holding 25 out, with the expected sections fixed by reading
+them first. Adopted: sections holding only some of the words are ranked beside those holding all, each scored by the share
+it holds (`Ranking.blend`; `relaxed` then means the page has such a section), and a document the others cite counts for
+more. Snippets are now made only for the page shown.
+
+| | top 1 | top 5 | MRR |
+|---|---|---|---|
+| tuned on, before | 0.48 | 0.55 | 0.515 |
+| tuned on, after | 0.61 | 0.77 | 0.693 |
+| held out, before | 0.28 | 0.56 | 0.408 |
+| held out, after | 0.52 | 0.88 | 0.669 |
+
+The questions and answers were written by the model that measured them and 25 is a small sample. Known to be worse:
+"container queries" moved from 1st to 3rd behind the HTML Standard, and "css specificity calculation" fell out of the
+first fifty. Median query time on the machine used was 113 ms (held out) and 152 ms (tuned on).
 
 ## 5. Not covered
 

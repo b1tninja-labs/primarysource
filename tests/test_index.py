@@ -771,3 +771,21 @@ def test_a_writer_adds_the_anchor_column_in_place_and_keeps_the_rows(built: Path
         assert zebra == {"1.1": "zebra-crossing", "1.2": ""}
     finally:
         conn.close()
+
+
+def test_blend_ranks_sections_holding_some_words_beside_those_holding_all(tmp_path: Path) -> None:
+    path = tmp_path / "blend.sqlite"
+    conn = index.open_write(path, rebuild_command="rebuild")
+    doc = _doc(
+        "gizmo",
+        ("1", "Humming widgets", "humming widgets everywhere"),
+        ("2", "Widgets", "widgets " * 3),
+        ("3", "Other", "nothing to see"),
+    )
+    index.index_document(conn, doc)
+    strict = index.search(conn, "humming widgets")
+    blended = index.search(conn, "humming widgets", ranking=Ranking(blend=True))
+    conn.close()
+    assert [h.section_id for h in strict.hits] == ["1"] and not strict.relaxed
+    assert [h.section_id for h in blended.hits] == ["1", "2"] and blended.relaxed
+    assert "widgets" in blended.hits[1].snippet
