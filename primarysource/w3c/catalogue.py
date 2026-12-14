@@ -191,11 +191,18 @@ def level(text: str) -> tuple[int, ...]:
 
 
 def only_newer(entries: list[Entry]) -> list[Entry]:
-    """`current` cleared where it is not a higher level: a series' current specification is often an older one
-    (`core-aam-1.1` while `core-aam-1.2` is a draft), and calling that newer sends a reader backwards."""
-    levels = {e.shortname: level(e.series_version) for e in entries}
+    """`current` cleared where it is not newer: a series' current specification is often an older one (`core-aam-1.1`
+    while `core-aam-1.2` is a draft), and calling that newer sends a reader backwards. Two levels are compared as
+    numbers; a current one with no level (`png-3` is `3`, but `dom` and `html` have none) is newer unless its latest
+    version is older."""
+    by_name = {e.shortname: e for e in entries}
+
+    def is_newer(entry: Entry, current: Entry) -> bool:
+        theirs, ours = level(current.series_version), level(entry.series_version)
+        return theirs > ours if theirs else current.latest >= entry.latest
+
     return [
-        replace(e, current="") if e.newer and e.current in levels and levels[e.current] <= levels[e.shortname] else e
+        replace(e, current="") if e.newer and e.current in by_name and not is_newer(e, by_name[e.current]) else e
         for e in entries
     ]
 

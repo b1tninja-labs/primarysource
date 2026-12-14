@@ -353,7 +353,8 @@ def search(
         return render("no matches", {})
     shown, nxt = cursor.window(hits, start, limit)
     if not shown:
-        return render(f"no more matches: {len(hits)} in all", {})
+        total = f"the {SEARCH_WINDOW} best are listed" if len(hits) >= SEARCH_WINDOW else f"{len(hits)} in all"
+        return render(f"no more matches: {total}", {})
     lines = [
         f"w3c:{h.doc_id}§{encode(h.section_id)}  {h.title}"
         f"{f' #{h.anchor}' if h.anchor and h.anchor != h.section_id else ''} [{state(h.doc_id)}]: "

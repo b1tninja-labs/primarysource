@@ -324,8 +324,15 @@ def extract(page: str, max_chars: int | None = None, base: str = "") -> Extracti
     """Read a TR page's HTML text into numbered, anchored sections. Raises nothing for odd markup; a page with no
     heading at all gives no parts, which the importer refuses. `max_chars` raises the converter's text ceiling;
     `base`, the address the page was read from, makes its relative links absolute."""
-    page = whole_page(absolute_links(page, base) if base else page)
-    profile = PROFILE if max_chars is None else replace(PROFILE, max_chars=max_chars)
+    ceiling = max_chars or html.MAX_OUTPUT_CHARS
+    if base:
+        # The addresses written in are not the page's text, so they do not count against the ceiling: without this
+        # the ends of HTML 5.1's chapters were dropped.
+        written = absolute_links(page, base)
+        ceiling += max(len(written) - len(page), 0)
+        page = written
+    page = whole_page(page)
+    profile = replace(PROFILE, max_chars=ceiling)
     document = html.convert(page, profile=profile)
     warnings: list[str] = []
     renamed: list[str] = []
@@ -347,7 +354,8 @@ def extract(page: str, max_chars: int | None = None, base: str = "") -> Extracti
             for c in split_block(b)
         )
         number, title = split_number(head.text) if head.kind == "heading" else ("", head.text)
-        title = _CODE_SPAN.sub(lambda m: f"`{m[1].strip()}`", title)  # `<code> <a>x</a></code>` in a heading
+        if title.count("`") % 2 == 0:  # an odd one is a backtick of the text, and pairing would take the wrong two
+            title = _CODE_SPAN.sub(lambda m: f"`{m[1].strip()}`", title)  # `<code> <a>x</a></code>` in a heading
         anchor = head.anchor
         if not anchor and head.kind == "heading":
             spare = inner.get(_squash(head.text))

@@ -15,6 +15,7 @@ from primarysource import index, registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
 from primarysource.model import Section
+from primarysource.readers import html as html_reader
 from primarysource.w3c import catalogue, extract, importer, library, store
 from primarysource.w3c.cli import main
 from primarysource.w3c.refs import GRAMMAR, encode, split_doc
@@ -1081,7 +1082,7 @@ def test_a_search_limited_to_one_document_finds_it_however_low_it_ranks(
     for name in ("fetch", "url"):
         assert f"w3c:{name}§" in library.search("humming", doc=name)
         assert f"w3c:{name}§" in library.search("humming", doc=name, status=catalogue.LIVING_STATUS)
-    assert "no more matches: 1 in all" in library.search("humming", start=5)
+    assert "no more matches: the 1 best are listed" in library.search("humming", start=5)
     with pytest.raises(LibError, match="max_tokens must be 1 or more"):
         library.read("w3c:fetch§1.1", max_tokens=0)
 
@@ -1102,3 +1103,23 @@ def test_the_catalogue_listing_shows_the_imported_status_and_which_date_is_held(
     listed = library.docs("superseded", catalogue=True, home=tmp_path)
     assert "[superseded] 2026-03-01  (imported 2025-01-01)" in listed
     assert library.docs("retired", catalogue=True, home=tmp_path).startswith("no documents")
+
+
+def test_an_unlevelled_current_specification_is_newer_only_when_its_date_is() -> None:
+    def entry(name: str, version: str, latest: str, current: str = "gizmo") -> catalogue.Entry:
+        return catalogue.Entry(name, name, "gizmo", version, latest, "Note", "note", current)
+
+    kept = catalogue.only_newer(
+        [entry("gizmo", "", "20250101"), entry("gizmo-2", "2", "20200101"), entry("gizmo-9", "9", "20260101")]
+    )
+    assert [e.newer for e in kept] == ["", "gizmo", ""]
+
+
+def test_the_addresses_written_into_links_do_not_count_against_the_text_ceiling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    links = "".join(f'<p><a href="p{n}.html">w</a></p>' for n in range(20))
+    page = f'<html><head><title>T</title><body><h2 id="a">1 A</h2>{links}<h2 id="z">2 Z</h2><p>end</p></body>'
+    monkeypatch.setattr(html_reader, "MAX_OUTPUT_CHARS", 600)
+    found = extract.extract(page, base="https://www.w3.org/TR/2026/a-rather-long-address-for-a-gizmo/")
+    assert [p.id for p in found.parts] == ["1", "2"] and not found.warnings
