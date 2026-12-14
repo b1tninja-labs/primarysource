@@ -109,13 +109,22 @@ def collection_server(collection: registry.Collection) -> Any:
 def run_tool(collection_name: str, tool_name: str, argument: str) -> str:
     """Call `tool_name` of the collection's own server with one positional argument and return its text."""
     server = collection_server(registry.load(collection_name))
-    tool = server._tool_manager.get_tool(tool_name)
+    # most collections name their tools `<collection>_read`; some keep the bare name
+    tools = server._tool_manager
+    tool = tools.get_tool(tool_name) or tools.get_tool(f"{collection_name}_{tool_name}")
     if tool is None:
         known = ", ".join(sorted(t.name for t in server._tool_manager.list_tools()))
         raise LibError(f"{collection_name} has no {tool_name} tool", f"its tools are: {known}")
-    result = tool.fn(argument)
-    if inspect.isawaitable(result):
-        result = asyncio.run(_await(result))
+    try:
+        result = tool.fn(argument)
+        if inspect.isawaitable(result):
+            result = asyncio.run(_await(result))
+    except Exception as exc:
+        # a guarded tool raises the SDK's ToolError; print the collection's own error lines instead
+        refusal = getattr(exc, "lib_error", None)
+        if isinstance(refusal, LibError):
+            raise refusal from None
+        raise
     return str(result)
 
 
@@ -176,8 +185,11 @@ def build_server(
         except scaffold.ToolFilterError:
             raise
         except LibError as exc:
-            # a clash (--bare-names) among auto-detected collections: drop the last one that was not named
-            drop = next((s for s in reversed(served) if s.name not in named), None)
+            # a clash (--bare-names): drop the later claimant that was not named; other failures, the last one
+            owners = getattr(exc, "owners", None)
+            drop = next(
+                (s for s in reversed(served) if s.name not in named and (owners is None or s.name in owners)), None
+            )
             if drop is None:
                 raise
             served.remove(drop)

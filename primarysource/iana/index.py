@@ -22,6 +22,7 @@ from pathlib import Path
 from primarysource import index
 from primarysource.errors import LibError
 from primarysource.iana import curation, store
+from primarysource.iana.model import Registry, RegistryFile
 from primarysource.model import Document, Section, Unit
 
 REBUILD = "primarysource iana index"
@@ -54,10 +55,21 @@ def file_digest(name: str, base: Path | None = None) -> str:
     return _digest(str(target), stat.st_mtime_ns, stat.st_size)
 
 
+def _anchor(file: RegistryFile, registry: Registry) -> str:
+    """The fragment of IANA's page for the file that leads to this registry: its id, which every record of the
+    registry shares. None for the file's own top registry (the page itself), a hidden registry (the page does not
+    show it) or a curated file (not IANA's)."""
+    if file.curated or registry.hidden or registry.id == file.name:
+        return ""
+    return registry.id
+
+
 def _document(name: str, base: Path | None) -> tuple[Document, str]:
     loaded = store.load(name, base)
     sections = tuple(
-        Section(f"{registry.id}¶{record.ordinal}", registry.title, (record.text(),), 1)
+        Section(
+            f"{registry.id}¶{record.ordinal}", registry.title, (record.text(),), 1, _anchor(loaded.file, registry)
+        )
         for registry in loaded.file.visible_registries()
         for record in registry.records
     )

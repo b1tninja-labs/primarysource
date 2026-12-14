@@ -25,6 +25,7 @@ class Corpus(_shared.Corpus):
             fetch_command=SPEC.fetch_command,
             index_command=SPEC.index_command,
             prefix=f"{SPEC.name}_",
+            provenance=SPEC.provenance,
         )
 
 

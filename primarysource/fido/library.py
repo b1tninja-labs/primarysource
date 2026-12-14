@@ -250,31 +250,43 @@ def search(
     ]
     if not hits:
         return render("no matches", {})
-    shown, nxt = cursor.window(hits, start, limit)
     topics_by_doc: dict[str, tuple[store.Topic, ...]] = {}
-    lines = []
-    for h in shown:
+    # One line for a passage that several versions of a specification share: the best-ranked version carries it and
+    # the others are named after it.
+    merged: dict[tuple[str, str, str], tuple[str, list[str]]] = {}
+    for h in hits:
         if h.doc_id not in topics_by_doc:
             topics_by_doc[h.doc_id] = store.load_topics(home, h.doc_id)
         topic = next((t for t in topics_by_doc[h.doc_id] if t.id == h.section_id), None)
         anchor = topic.anchor if topic else ""
         label = f"fido:{h.doc_id}§{h.section_id}" + (f"#{anchor}" if anchor and anchor != h.section_id else "")
-        line = f"{label}  {h.title}: {_snippet(h.snippet, topic)}"
+        text = _snippet(h.snippet, topic)
+        line = f"{label}  {h.title}: {text}"
         entry, state = documents.get(h.doc_id), states.get(h.doc_id)
         if entry is not None and (entry["status"] != "proposed-standard" or (state and state.name != "current")):
             line += f"  [{_status(entry, states, h.doc_id)}]"
-        lines.append(line)
+        key = (entry["family"] if entry is not None else h.doc_id, h.title, text)
+        if key not in merged:
+            merged[key] = (line, [h.doc_id])
+        elif h.doc_id not in merged[key][1]:
+            merged[key][1].append(h.doc_id)
+    rows = [line + (f"  (also in {', '.join(docs[1:])})" if len(docs) > 1 else "") for line, docs in merged.values()]
+    lines, nxt = cursor.window(rows, start, limit)
     footer = {"next": nxt, "relaxed": "only some query words matched" if found.relaxed else ""}
     return render("\n".join(lines), footer)
+
+
+# A markdown link, or one the snippet window cut inside its address: a search line shows the link's text only.
+_LINK = re.compile(r"\[([^\[\]]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\)|(?=\s*…|$))")
 
 
 def _snippet(snippet: str, topic: store.Topic | None) -> str:
     """The snippet on one line, without the section's own heading when that is how it begins: the heading repeats
     the title the line already shows. Left whole when the heading is all the snippet holds."""
-    flat = " ".join(snippet.split())
+    flat = _LINK.sub(lambda m: m[1], " ".join(snippet.split()))
     if topic is None or not topic.blocks:
         return flat
-    heading = " ".join(topic.blocks[0].split())
+    heading = _LINK.sub(lambda m: m[1], " ".join(topic.blocks[0].split()))
     if heading.startswith("#") and flat.startswith(heading):
         rest = flat[len(heading) :].lstrip()
         return rest or flat
@@ -385,12 +397,30 @@ def _unified(a: tuple[str, ...], b: tuple[str, ...], name_a: str, name_b: str) -
             if tag == "equal":
                 out.extend(f"  {block.splitlines()[0] if block else ''}" for block in a[i1:i2])
                 continue
-            if tag == "replace" and i2 - i1 == j2 - j1:
-                for old, new in zip(a[i1:i2], b[j1:j2], strict=True):
-                    out.extend(_table_rows(old, new) or _whole(old, new))
-                continue
-            out.extend(_whole("\n".join(a[i1:i2]) if i2 > i1 else None, "\n".join(b[j1:j2]) if j2 > j1 else None))
+            out.extend(_hunk(list(a[i1:i2]), list(b[j1:j2])))
     return out
+
+
+def _hunk(old: list[str], new: list[str]) -> list[str]:
+    """One changed run of blocks. Tables with the same header row are compared row by row, however many blocks each
+    side has; the rest is shown whole, block against block when the counts match."""
+    out: list[str] = []
+    for before in [block for block in old if _is_table(block)]:
+        after = next((b for b in new if _is_table(b) and _header(b) == _header(before)), None)
+        if after is not None:
+            out.extend(_table_rows(before, after))
+            old.remove(before)
+            new.remove(after)
+    if len(old) == len(new):
+        for before, after in zip(old, new, strict=True):
+            out.extend(_whole(before, after))
+    else:
+        out.extend(_whole("\n".join(old) if old else None, "\n".join(new) if new else None))
+    return out
+
+
+def _header(table: str) -> str:
+    return "".join(table.strip().split("\n", 1)[0].split())
 
 
 def _whole(old: str | None, new: str | None) -> list[str]:

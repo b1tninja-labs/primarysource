@@ -12,6 +12,7 @@ primarysource ieee802 import <file.pdf> <designation>
 primarysource ieee802 outline <designation>
 primarysource ieee802 read <ref> [--max-tokens N]
 primarysource ieee802 cite <ref> [--style S]
+primarysource ieee802 docs
 primarysource ieee802 index
 primarysource ieee802 search <query> [--standard D] [--limit N] [--start N]
 """
@@ -63,6 +64,7 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     cite = commands.add_parser("cite", help="a citation for a clause or sentence")
     cite.add_argument("ref")
     cite.add_argument("--style", default="verbose")
+    commands.add_parser("docs", help="imported standards, catalogued ones to fetch, and the 802 families")
     commands.add_parser("index", help="rebuild the search index from the imported standards")
     search = commands.add_parser("search", help="ranked clauses for a question")
     search.add_argument("query")
@@ -109,6 +111,8 @@ def ieee802_main(argv: Sequence[str]) -> int:
             return _run(ieee802.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "cite":
             return _run(ieee802.cite(args.ref, args.style))
+        if args.command == "docs":
+            return _run(ieee802.docs())
         if args.command == "index":
             return _run(f"indexed {ieee802_index.build()} clause(s) into {ieee802_index.index_path()}")
         if args.command == "search":

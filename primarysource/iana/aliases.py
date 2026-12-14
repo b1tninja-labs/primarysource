@@ -64,6 +64,7 @@ ALIASES: dict[str, Alias] = {
             note="IP protocol numbers, by number or name",
         ),
         Alias("tftp-opcode", "tftp-parameters", "tftp-opcodes", note="TFTP opcodes (curated from RFCs)"),
+        Alias("tftp-mode", "tftp-parameters", "tftp-modes", note="TFTP transfer modes (curated from RFCs)"),
         Alias("tftp-error", "tftp-parameters", "tftp-error-codes", note="TFTP error codes (curated from RFCs)"),
         Alias("tftp-option", "tftp-parameters", "tftp-options", note="TFTP option names (curated from RFCs)"),
     )

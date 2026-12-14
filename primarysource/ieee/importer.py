@@ -35,9 +35,12 @@ from primarysource.errors import LibError
 from primarysource.home import atomic_write
 from primarysource.home import collection_home as core_collection_home
 from primarysource.ieee import POSIX_PAGE
-from primarysource.ieee.catalogue import POSIX_2024, Edition, edition
+from primarysource.ieee.catalogue import EDITIONS, POSIX_2024, Edition, edition802, is_designation802
+from primarysource.terms import RECORD_KEY, Terms, record_acceptance, require_accepted
 
 INSTALL_RECORD = "install.json"
+TERMS = Terms("ieee802", "IEEE", "https://standards.ieee.org/products-programs/ieee-get-program/")
+"""The GET Program page was read (docs/ieee.md section 10); the terms page itself was not, so the owner reads it."""
 INSTALL_HINT = 'pip install "primarysource[ieee]"'
 _PAGE = re.compile(POSIX_PAGE)
 _CHUNK = 1 << 20
@@ -217,6 +220,26 @@ def normalise_designation(text: str) -> str:
     return re.sub(r"^\s*IEEE\s+(?:Std\.?\s+)?", "", text).strip()
 
 
+def installed_802(home: Path | None = None) -> list[str]:
+    """The imported 802 designations, sorted. A directory whose name is not a designation (a copy made by hand) is
+    not one of them."""
+    base = collection_home("ieee802", home)
+    if not base.is_dir():
+        return []
+    return sorted(p.name for p in base.iterdir() if is_designation802(p.name) and (p / INSTALL_RECORD).is_file())
+
+
+def canonical_802(text: str, home: Path | None = None) -> str:
+    """The designation as the catalogue, else an import, already spells it: `802.1q-2022` is `802.1Q-2022`. Two
+    spellings are one directory on a case-insensitive file system, so they must be one edition."""
+    name = normalise_designation(text)
+    catalogued = [e.id for e in EDITIONS.values() if e.collection == "ieee802"]
+    for known in (*catalogued, *installed_802(home)):
+        if known.casefold() == name.casefold():
+            return known
+    return name
+
+
 def import_pdf(
     pdf: Path | str,
     designation: str,
@@ -224,10 +247,11 @@ def import_pdf(
     home: Path | None = None,
     limits: Limits | None = None,
 ) -> Report:
-    """Store the bookmarks and page text of a user-supplied 802 PDF. Refuses a designation the catalogue does not
-    list, a file that is not a PDF, a digest that differs from a pin, and an encrypted PDF (never decrypted)."""
+    """Store the bookmarks and page text of a user-supplied 802 PDF. Refuses a malformed designation, a file that
+    is not a PDF, a digest that differs from a pin, and an encrypted PDF (never decrypted)."""
     limits = limits or Limits()
-    pinned = edition("ieee802", normalise_designation(designation))
+    pinned = edition802(canonical_802(designation, home))
+    require_accepted(TERMS, collection_home("ieee802", home), f"importing {pinned.id}")
     path = Path(pdf)
     if not path.is_file():
         raise LibError(f"no file at {path}", f"download {pinned.id} from {pinned.page_url} yourself first")
@@ -258,6 +282,13 @@ def import_pdf(
         "pages": len(pages),
         "imported": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    try:
+        earlier = json.loads((target / INSTALL_RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        earlier = None
+    if isinstance(earlier, dict) and isinstance(earlier.get(RECORD_KEY), dict):
+        record[RECORD_KEY] = earlier[RECORD_KEY]  # a re-import keeps the first acknowledgement time
+    record_acceptance(TERMS, record, [pinned.id])
     atomic_write(target / "outline.json", (json.dumps(outline, indent=1) + "\n").encode("utf-8"))
     atomic_write(target / "pages.json", json.dumps(pages).encode("utf-8"))
     atomic_write(target / INSTALL_RECORD, (json.dumps(record, indent=2) + "\n").encode("utf-8"))

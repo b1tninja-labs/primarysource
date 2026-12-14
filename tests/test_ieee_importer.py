@@ -12,10 +12,17 @@ from pathlib import Path
 import pytest
 from ieee_posixfixture import FROB, archive
 
+from primarysource import cli
 from primarysource.errors import LibError
-from primarysource.ieee import importer
-from primarysource.ieee.catalogue import EDITIONS, POSIX_2024
+from primarysource.ieee import ieee802, importer
+from primarysource.ieee.catalogue import EDITIONS, POSIX_2024, edition802
 from primarysource.ieee.importer import Limits, clause_of, import_pdf, import_posix, normalise_designation
+
+
+@pytest.fixture(autouse=True)
+def _terms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's assertion, on invented PDFs only; tests/test_ieee802_terms.py covers the gate itself."""
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
 
 
 def test_a_verified_archive_installs_only_its_html_pages(tmp_path: Path) -> None:
@@ -126,8 +133,21 @@ def test_a_pdf_import_stores_the_clause_outline(tmp_path: Path) -> None:
 
 
 def test_an_unknown_designation_is_refused_and_lists_the_known_ones(tmp_path: Path) -> None:
-    with pytest.raises(LibError, match=r"not in the ieee802 catalogue \(known: 802.1Q-2022, 802.3-2022\)"):
-        import_pdf(tmp_path / "x.pdf", "802.99-2030", home=tmp_path)
+    with pytest.raises(LibError, match="not an 802 designation") as raised:
+        import_pdf(tmp_path / "x.pdf", "803.1-2030", home=tmp_path)
+    assert "802.1Q-2022" in raised.value.hint and "802.3-2022" in raised.value.hint
+
+
+def test_any_well_formed_802_designation_imports_and_reads_as_an_uncatalogued_edition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The whole 802 family is importable: an amendment or another group needs no catalogue entry."""
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+    report = import_pdf(_pdf(tmp_path), "IEEE Std 802.3bz-2016", home=tmp_path)
+    assert report.edition == "802.3bz-2016"
+    assert "5 Invented clause  802.3bz-2016§5" in ieee802.outline("802.3bz-2016", home=tmp_path)
+    assert edition802("802.15.4-2020").designations == ("IEEE Std 802.15.4-2020",)
+    assert edition802("802.3-2022").title == "IEEE Standard for Ethernet"
 
 
 def test_a_file_that_is_not_a_pdf_is_refused(tmp_path: Path) -> None:
@@ -176,3 +196,32 @@ def test_the_command_line_reports_a_refusal(tmp_path: Path, capsys: pytest.Captu
     assert importer.main(["posix", str(tmp_path / "missing.tgz")]) == 1
     assert "no file at" in capsys.readouterr().err
     assert importer.main([]) == 2
+
+
+def test_letter_case_does_not_make_a_second_edition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+    assert import_pdf(_pdf(tmp_path), "802.1q-2022", home=tmp_path).edition == "802.1Q-2022"
+    assert import_pdf(_pdf(tmp_path), "802.3BZ-2016", home=tmp_path).edition == "802.3BZ-2016"
+    assert import_pdf(_pdf(tmp_path), "802.3bz-2016", home=tmp_path).edition == "802.3BZ-2016"
+    assert ieee802.installed_designations(tmp_path) == ["802.1Q-2022", "802.3BZ-2016"]
+    assert "802.1Q-2022§5" in ieee802.outline("802.1q-2022", home=tmp_path)
+
+
+def test_a_stray_directory_is_ignored_and_an_overlong_designation_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+    stray = tmp_path / "ieee802" / "802.1Q-2022 - Copy"
+    stray.mkdir(parents=True)
+    (stray / "install.json").write_text("{}", encoding="utf-8")
+    assert "(none)" in ieee802.docs(home=tmp_path).split("catalogued, not imported")[0]
+    with pytest.raises(LibError, match="not an 802 designation"):
+        import_pdf(_pdf(tmp_path), "802.3" + "a" * 300 + "-2022", home=tmp_path)
+
+
+def test_the_docs_command_and_the_successor_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
+    assert cli.main(["ieee802", "docs"]) == 0
+    assert "802.1AB-2026  https://standards.ieee.org/ieee/802.1AB/11787" in capsys.readouterr().out

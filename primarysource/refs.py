@@ -19,6 +19,46 @@ from primarysource.errors import LibError
 
 DOTTED_SECTION = r"[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*"
 
+# `section 9.6`, `sec. A.1`: only before something numbered like a section, so a word such as `Security` is left alone
+_SECTION_WORD = re.compile(r"(?i)(?<!\w)(?:section|sec)(?:(?![\w-])\.?\s*(?=\d|[a-z](?![a-z]))|(?=\d))")
+_PARA_WORD = re.compile(r"(?i)[\s,]*(?<!\w)(paragraph|para|p)\.?\s*(\d+)\s*$")
+_SPLIT_LETTERS = re.compile(r"^\s*([A-Za-z]+)[\s_-]+(?=\d)")
+_COLLECTION_PREFIX = re.compile(r"^\s*[A-Za-z][A-Za-z0-9]*:(?=[^:\d\s])")
+_SEPARATOR = re.compile(r"[§#¶:]")
+
+
+def loose_spelling(text: str) -> str:
+    """`text` with the spellings a person types rewritten to the ref grammar's: `%23` for `#`, `section 9.6` or
+    `sec 9.6` for `§9.6`, a trailing `p3`, `para 3` or `paragraph 3` for `¶3`, and a space between the letters and
+    digits of a document id (`rfc 9000`). A collection prefix (`fido:`) is kept. A bare `p3` is rewritten only
+    after a section: after a document alone it may mean a page, so it is left to be refused."""
+    prefix = _COLLECTION_PREFIX.match(text)
+    head = prefix.group(0).strip().lower() if prefix else ""
+    loose = text[prefix.end() :] if prefix else text
+    loose = _SECTION_WORD.sub("§", loose.replace("%23", "#"))
+
+    def paragraph(match: re.Match[str]) -> str:
+        before = match.string[: match.start()]
+        if match.group(1).lower() == "p" and "§" not in before and "::" not in before:
+            return match.group(0)
+        return f"¶{match.group(2)}"
+
+    loose = _PARA_WORD.sub(paragraph, loose)
+    return head + _SPLIT_LETTERS.sub(r"\1", loose)
+
+
+def case_variants(text: str) -> tuple[str, str]:
+    """`text` with its document id (what precedes the first `§`, `#`, `¶` or `:`, after any collection prefix) in
+    upper case and in lower case. The section and anchor keep their case."""
+    prefix = _COLLECTION_PREFIX.match(text)
+    start = prefix.end() if prefix else 0
+    found = _SEPARATOR.search(text, start)
+    end = found.start() if found else len(text)
+    return (
+        text[:start] + text[start:end].upper() + text[end:],
+        text[:start] + text[start:end].lower() + text[end:],
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class Ref:
@@ -73,20 +113,15 @@ class RefGrammar:
         return Ref(match.group("doc"), match.group("section"), para, match.group("anchor"), lines)
 
     def parse_loose(self, text: str) -> Ref:
-        """Parse `text` as `parse` does, then retry the spellings a person types: `%23` for `#`, `section 9.6` or
-        `sec 9.6` for `§9.6`, a trailing `p3` or `para 3` or `paragraph 3` for `¶3`, a space between the letters and
-        digits of a document id (`rfc 9000`) and a document id in the wrong case. The strict spelling always wins;
-        a string that is still not a ref raises the strict parser's `LibError`."""
+        """Parse `text` as `parse` does, then retry the spellings a person types (`loose_spelling`, and a document
+        id in the wrong case). The strict spelling always wins; a string that is still not a ref raises the strict
+        parser's `LibError`."""
         try:
             return self.parse(text)
         except LibError as strict:
             error = strict
-        loose = text.replace("%23", "#")
-        loose = re.sub(r"(?i)(?<!\w)(?:section|sec)\.?\s*(?=[0-9A-Za-z])", "§", loose)
-        loose = re.sub(r"(?i)[\s,]*(?<![\w])(?:paragraph|para|p)\.?\s*(\d+)\s*$", r"¶\1", loose)
-        loose = re.sub(r"^\s*([A-Za-z]+)[\s_-]+(?=\d)", r"\1", loose)
-        head, sep, tail = re.split(r"([§#¶:])", loose, maxsplit=1) if re.search(r"[§#¶:]", loose) else (loose, "", "")
-        for candidate in (loose, head.upper() + sep + tail, head.lower() + sep + tail):
+        loose = loose_spelling(text)
+        for candidate in (loose, *case_variants(loose)):
             try:
                 return self.parse(candidate)
             except LibError:

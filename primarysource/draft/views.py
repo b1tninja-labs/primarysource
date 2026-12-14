@@ -14,7 +14,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 
 from primarysource import budget, cursor
 from primarysource.draft import catalogue, datatracker, licence, names
@@ -304,6 +304,8 @@ def info(store: Store, text: str) -> str:
             + (f", became {tracked.became_rfc}" if tracked.became_rfc else ""),
             f"refresh it: primarysource draft refresh {name}",
         ]
+        if tracked.state.lower() == "active" and _past(tracked.expires):
+            lines.append(f"EXPIRED: past its expiry date {tracked.expires[:10]}, whatever the snapshot says")
     lines.append(f"revisions stored: {', '.join('-' + r for r in stored) or 'none'}")
     if stored:
         meta = store.meta(name, stored[-1])
@@ -329,6 +331,14 @@ def info(store: Store, text: str) -> str:
     return render("\n".join(lines), {"warning": "; ".join(notes)})
 
 
+def _past(expires: str) -> bool:
+    """Whether an ISO date (or date-time) is before today; an empty or unreadable one is not."""
+    try:
+        return date.fromisoformat(expires[:10]) < datetime.now(UTC).date()
+    except ValueError:
+        return False
+
+
 def list_tracked(store: Store) -> str:
     """One line per tracked or stored draft: stored revisions, the state last seen, who replaced it."""
     rows = []
@@ -339,6 +349,11 @@ def list_tracked(store: Store) -> str:
         state = (
             status.state if status else (f"{tracked.state} (catalogue)" if tracked and tracked.state else "unknown")
         )
+        # the datatracker can go on saying Active after the expiry date; a stored status wins over the catalogue's
+        expires = status.expires if status else (tracked.expires if tracked else "")
+        seen = status.state if status else (tracked.state if tracked else "")
+        if seen.lower() == "active" and _past(expires):
+            state += f", EXPIRED {expires[:10]}"
         later = f"-{status.rev}" if status else (f"-{tracked.rev_read}" if tracked and tracked.rev_read else "-")
         extra = ""
         if status and status.replaced_by:

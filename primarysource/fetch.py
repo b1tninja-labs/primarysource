@@ -8,7 +8,9 @@
   request is made;
 - `Fetcher.download` brings a large file to disk as zimlore does: a `<name>.part` written under an `O_EXCL`
   `<name>.part.lock`, resumed with a Range request, verified against the pinned size and sha256, and only then put
-  in place with `os.replace`. A failed or interrupted download leaves a `.part`, never a file that looks complete.
+  in place with `os.replace`. A failed or interrupted download leaves a `.part`, never a file that looks complete;
+- `Fetcher.download_resolved` is the same for a pin that is not known up front (a digest published in a second
+  file): it asks for the `Pin` under the lock, before any byte of the file is requested.
 
 Lifted from `primarysource/c2sp/_fetch.py` (bbf and ecma import it there, through a re-export) and zimlore's
 `catalog.py` (`_acquire_lock`, `_transfer`, `download_result`). Both transports are injectable, so every test runs
@@ -27,6 +29,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from http.client import HTTPMessage
 from pathlib import Path
 from typing import IO, Any, Protocol
@@ -40,7 +43,9 @@ __all__ = [
     "PART_LOCK_STALE_SECONDS",
     "TIMEOUT",
     "USER_AGENT",
+    "BodyResponse",
     "Fetcher",
+    "Pin",
     "Response",
     "StreamTransport",
     "Transport",
@@ -60,7 +65,7 @@ USER_AGENT = "primarysource-importer (+https://github.com/b1tninja-labs/primarys
 PART_LOCK_STALE_SECONDS = 3600.0
 """A `.part.lock` is touched on every chunk, so one untouched this long belongs to a download that died."""
 
-_RETRY = "run the same command again: it resumes from the .part"
+_RETRY = "run the same command again: it resumes"
 
 
 class Response(Protocol):
@@ -77,6 +82,14 @@ class Response(Protocol):
 StreamTransport = Callable[[str, int], AbstractContextManager[Response]]
 """URL and start offset in (0: the whole file; otherwise a `Range: bytes=<offset>-` request), a response out. A
 416 is a response with status 416, not an exception; any other failure raises `LibError` or `OSError`."""
+
+
+@dataclass(frozen=True)
+class Pin:
+    """What a downloaded file must be: its exact size and lowercase hex sha256."""
+
+    size: int
+    sha256: str
 
 
 def check_url(url: str, hosts: Sequence[str]) -> None:
@@ -127,7 +140,9 @@ def urllib_transport(hosts: Sequence[str], headers: Mapping[str, str] | None = N
     return fetch
 
 
-class _UrllibResponse:
+class BodyResponse:
+    """A `Response` over a urllib-like reply: its status, a header mapping (or None) and a body with `read`."""
+
     def __init__(self, status: int, headers: Any, body: IO[bytes] | None) -> None:
         self.status = status
         self._headers = headers
@@ -155,13 +170,13 @@ def urllib_stream_transport(hosts: Sequence[str]) -> StreamTransport:
             response = opener.open(request, timeout=TIMEOUT)
         except urllib.error.HTTPError as exc:
             if exc.code == 416:
-                yield _UrllibResponse(416, exc.headers, None)
+                yield BodyResponse(416, exc.headers, None)
                 return
             raise LibError(f"{url}: HTTP {exc.code}", "retry later") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise LibError(f"{url}: {exc}", "check the network, then run the same command again") from exc
         with response:
-            yield _UrllibResponse(getattr(response, "status", 200), response.headers, response)
+            yield BodyResponse(getattr(response, "status", 200), response.headers, response)
 
     return stream
 
@@ -181,6 +196,11 @@ class Fetcher:
 
     `collection` and `legacy_app` choose whose network settings apply (`primarysource.settings`); with neither,
     only `PRIMARYSOURCE_NETWORK` and `PRIMARYSOURCE_READONLY` do. They are read at each request.
+
+    `check` replaces the `hosts` list as the rule for a URL the caller passes in (it raises to refuse). It is for a
+    source whose file bytes come from mirrors no list can name, where a pinned digest is what is trusted. Such a
+    caller passes `hosts=()` and its own transports, which must apply the same rule to every redirect; the default
+    transports still allow only `hosts`.
     """
 
     def __init__(
@@ -195,8 +215,10 @@ class Fetcher:
         collection: str | None = None,
         legacy_app: str | None = None,
         environ: Mapping[str, str] | None = None,
+        check: Callable[[str], None] | None = None,
     ) -> None:
         self._hosts = tuple(hosts)
+        self._check = check or (lambda url: check_url(url, self._hosts))
         self._transport = transport or urllib_transport(self._hosts)
         self._stream = stream or urllib_stream_transport(self._hosts)
         self._interval = min_interval
@@ -210,7 +232,7 @@ class Fetcher:
 
     def _begin(self, url: str) -> None:
         """Check the URL and the settings, then wait out the interval and count the request."""
-        check_url(url, self._hosts)
+        self._check(url)
         require_network(url, self._collection, self._legacy_app, self._environ)
         if self._last is not None:
             wait = self._last + self._interval - self._clock()
@@ -245,33 +267,99 @@ class Fetcher:
         file of the pinned size and digest is moved to `dest`, with `os.replace`; a mismatch discards the `.part`
         and raises. An existing `dest` that is not the pinned file is replaced only by a verified download.
         """
-        check_url(url, self._hosts)
+        self._check(url)
         if dest.is_file() and dest.stat().st_size == size and sha256_file(dest) == sha256:
             return False
+        return self.download_resolved(
+            url,
+            dest,
+            lambda: Pin(size, sha256),
+            progress=progress,
+            stale_lock_seconds=stale_lock_seconds,
+        )
+
+    def download_resolved(
+        self,
+        url: str,
+        dest: Path,
+        resolve: Callable[[], Pin | None],
+        *,
+        progress: Callable[[int, int], None] | None = None,
+        stale_lock_seconds: float = PART_LOCK_STALE_SECONDS,
+        break_stale_lock: bool = True,
+        deadline_seconds: float | None = None,
+        chunk_size: int = CHUNK,
+        what: str | None = None,
+        complete_short_reply_is_final: bool = False,
+        install: Callable[[Path, Path], None] | None = None,
+    ) -> bool:
+        """`download` with a pin that `resolve` supplies. True if a download put `dest` there, False if `resolve`
+        returned None (nothing to do).
+
+        The URL and the network settings are checked before anything is written. `resolve` is then called with the
+        `.part.lock` held and before the file is requested: it may fetch the pin (with this `Fetcher`), and raise
+        to refuse (no room, a `dest` that must not be replaced).
+
+        - `break_stale_lock=False` reports an old lock (`LockStale`) instead of taking it over;
+        - `deadline_seconds` stops a transfer that is still incomplete after that long, keeping the `.part`;
+        - `what` names the file in errors (default: the URL);
+        - `complete_short_reply_is_final`: a reply that delivered all it announced, yet fewer bytes than the pin,
+          is a different file and is discarded, rather than a cut-off download to resume;
+        - `install(part, dest)` moves the verified `.part` into place instead of `os.replace` with retries.
+        """
+        self._check(url)
         require_network(url, self._collection, self._legacy_app, self._environ)
         dest.parent.mkdir(parents=True, exist_ok=True)
         part = dest.with_name(dest.name + ".part")
         lock_path = part.with_name(part.name + ".lock")
-        with write_lock(lock_path, stale_after=stale_lock_seconds, what=str(part)) as lock:
-            done, digest = self._transfer(url, part, lock, size, progress)
-            if done != size or digest != sha256:
+        named = what or url
+        with write_lock(
+            lock_path, stale_after=stale_lock_seconds, what=str(part), break_stale=break_stale_lock
+        ) as lock:
+            pin = resolve()
+            if pin is None:
+                return False
+            done, digest = self._transfer(
+                url,
+                part,
+                lock,
+                pin.size,
+                progress,
+                named,
+                deadline_seconds,
+                chunk_size,
+                complete_short_reply_is_final,
+            )
+            if done != pin.size or digest != pin.sha256:
                 part.unlink(missing_ok=True)
                 raise LibError(
-                    f"{url}: downloaded {done} bytes with sha256 {digest}, expected {size} bytes with the pinned "
-                    f"{sha256}; the download was discarded",
+                    f"{named}: downloaded {done} bytes with sha256 {digest}, expected {pin.size} bytes with the "
+                    f"pinned {pin.sha256}; the download was discarded",
                     "retry; if it persists the publisher changed the file or the download was altered",
                 )
+            if install:
+                install(part, dest)
+                return True
             try:
                 replace(part, dest)
             except OSError as exc:
                 raise LibError(
-                    f"the verified download of {url} could not be moved to {dest} ({exc})",
+                    f"the verified download of {named} could not be moved to {dest} ({exc})",
                     f"it is kept as {part}; free {dest} and run the same command again (no re-download is needed)",
                 ) from exc
         return True
 
     def _transfer(
-        self, url: str, part: Path, lock: Lock, size: int, progress: Callable[[int, int], None] | None
+        self,
+        url: str,
+        part: Path,
+        lock: Lock,
+        size: int,
+        progress: Callable[[int, int], None] | None,
+        named: str,
+        deadline: float | None,
+        chunk_size: int,
+        short_is_final: bool,
     ) -> tuple[int, str]:
         """Bring `part` to `size` bytes and return (bytes, sha256 of the whole file).
 
@@ -279,6 +367,15 @@ class Fetcher:
         instead of 206, a wrong Content-Range, 416) makes the download start over from byte zero, never splice.
         Never more than `size` bytes reach the disk.
         """
+        started = self._clock()
+
+        def check_deadline(done: int) -> None:
+            if deadline is not None and self._clock() - started >= deadline:
+                raise LibError(
+                    f"download of {named} passed its {deadline:.0f} s deadline at {done} of {size} bytes",
+                    f"run the same command again: it resumes from {part}",
+                )
+
         for _ in range(2):
             digest = hashlib.sha256()
             offset = part.stat().st_size if part.exists() else 0
@@ -290,6 +387,8 @@ class Fetcher:
                     while chunk := prefix.read(CHUNK):
                         digest.update(chunk)
                         lock.touch()
+                if progress:
+                    progress(offset, size)
             if offset == size:
                 return offset, digest.hexdigest()  # a complete .part: the digest check decides
             self._begin(url)
@@ -310,14 +409,25 @@ class Fetcher:
                         digest, offset = hashlib.sha256(), 0  # range refused: this 200 is the whole file
                     elif not offset and status != 200:
                         raise LibError(f"{url}: HTTP {status} for a request without a range", "retry later")
-                    return self._receive(url, response, part, lock, size, offset, digest, progress)
+                    return self._receive(
+                        response,
+                        part,
+                        lock,
+                        size,
+                        offset,
+                        digest,
+                        progress,
+                        named,
+                        check_deadline,
+                        chunk_size,
+                        short_is_final,
+                    )
             except (OSError, http.client.HTTPException, ValueError) as exc:
-                raise LibError(f"download of {url} failed ({exc})", _RETRY) from exc
-        raise LibError(f"the server for {url} kept refusing to serve the file", "retry later")
+                raise LibError(f"download of {named} failed ({exc})", f"{_RETRY} from {part}") from exc
+        raise LibError(f"the server for {named} kept refusing to serve the file", "retry later")
 
     @staticmethod
     def _receive(
-        url: str,
         response: Response,
         part: Path,
         lock: Lock,
@@ -325,23 +435,28 @@ class Fetcher:
         offset: int,
         digest: hashlib._Hash,
         progress: Callable[[int, int], None] | None,
+        named: str,
+        check_deadline: Callable[[int], None],
+        chunk_size: int,
+        short_is_final: bool,
     ) -> tuple[int, str]:
+        retry = f"{_RETRY} from {part}"
         promised = _content_length(response)
         if promised is not None and promised > size - offset:
             part.unlink(missing_ok=True)
             raise LibError(
-                f"{url}: the server announces {promised} bytes where the pin allows {size - offset}",
+                f"{named}: the server announces {promised} bytes where the pin allows {size - offset}",
                 "the server is serving a different file; nothing was kept",
             )
         done = offset
         try:
             with part.open("ab" if offset else "wb") as out:
-                while chunk := response.read(min(CHUNK, size - done + 1)):
+                while chunk := response.read(min(chunk_size, size - done + 1)):
                     if done + len(chunk) > size:
                         out.close()
                         part.unlink(missing_ok=True)
                         raise LibError(
-                            f"{url}: the server sent more than the pinned {size} bytes; discarded",
+                            f"{named}: the server sent more than the pinned {size} bytes; discarded",
                             "the server is serving a different file",
                         )
                     out.write(chunk)
@@ -350,10 +465,13 @@ class Fetcher:
                     lock.touch()
                     if progress:
                         progress(done, size)
+                    if done < size:
+                        check_deadline(done)
         except (OSError, http.client.HTTPException, ValueError) as exc:
-            raise LibError(f"download of {url} was interrupted at {done} of {size} bytes ({exc})", _RETRY) from exc
-        if done < size:
-            raise LibError(f"download of {url} was cut off at {done} of {size} bytes", _RETRY)
+            raise LibError(f"download of {named} was interrupted at {done} of {size} bytes ({exc})", retry) from exc
+        complete = promised is None or done - offset >= promised
+        if done < size and not (short_is_final and complete):
+            raise LibError(f"download of {named} was cut off at {done} of {size} bytes", retry)
         return done, digest.hexdigest()
 
 

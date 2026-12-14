@@ -238,3 +238,48 @@ def test_a_collection_whose_extra_is_missing_is_skipped_and_named_not_a_crash(
     assert "served (1): iana" in text and "usbids: cannot start: No module named 'pypdf'" in text
     with pytest.raises(ImportError):
         cli.build_server(["usbids"])
+
+
+def test_oid_is_served_from_the_itu_library_that_it_reads(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ITULIB_HOME", str(home / "itu"))
+    skipped = autoserve.detect(("oid",)).skipped["oid"]
+    assert "X.660 is not indexed" in skipped and "primarysource itu" in skipped
+    (home / "itu" / "index").mkdir(parents=True)
+    (home / "itu" / "index" / "X.660-2031-01.sqlite3").write_bytes(b"invented")
+    assert autoserve.detect(("oid",)).served == ("oid",)
+
+
+def test_zim_archives_in_the_search_path_are_data(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("ZIMLORE_HOME", "PRIMARYSOURCE_ZIM_HOME", "ZIMLORE_ZIM_PATH"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("PRIMARYSOURCE_ZIM_PATH", str(home / "books"))
+    assert autoserve.detect(("zim",)).served == ()
+    (home / "books").mkdir()
+    (home / "books" / "widgets.zim").write_bytes(b"invented")
+    assert autoserve.detect(("zim",)).served == ("zim",)
+
+
+def test_a_bare_name_clash_drops_only_the_collection_that_clashes(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    from mcp.server.mcpserver import MCPServer
+
+    from primarysource.scaffold import add_tools
+
+    def server(tool: str) -> object:
+        def fn() -> str:
+            return "x"
+
+        fn.__name__ = tool
+        built = MCPServer(tool)
+        add_tools(built, (fn,))
+        return built
+
+    servers = {"rfc": server("search"), "iana": server("search"), "usbids": server("lookup")}
+    monkeypatch.setattr(cli, "collection_server", lambda collection: servers[collection.name])
+    monkeypatch.setattr(autoserve, "detect", lambda n=None, exclude=(): autoserve.Detection(("iana", "usbids")))
+    built = cli.build_server(["rfc", "auto"], bare=True)
+    assert {"search", "lookup"} <= {t.name for t in asyncio.run(built.list_tools())}
+    text = str(asyncio.run(built.call_tool("primarysource_collections", {})))
+    assert "served (2): rfc, usbids" in text and "iana: cannot be served beside the others" in text

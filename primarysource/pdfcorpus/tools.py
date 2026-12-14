@@ -117,6 +117,12 @@ def _warning(corpus: Corpus, document: Document) -> str:
     return join_warning(status_warning(document.status, short=True), later)
 
 
+def _cited(corpus: Corpus, document: Document, what: str) -> str:
+    """The citation `what`, followed by the collection's name for the quoted file when it has one."""
+    named = corpus.provenance(document) if corpus.provenance is not None else ""
+    return f"{what} ({named})" if named else what
+
+
 def _numbered(lines: list[str], start: int, end: int, width: int) -> list[str]:
     return [f"{n:>{width}}: {lines[n - 1]}" for n in range(start, end + 1)]
 
@@ -206,7 +212,7 @@ def read(
     shown = f"lines {start}-{last}" + ("" if last == end else f" of {start}-{end}")
     cite = f"{d.number} §{target.section.id}" if target.section is not None else f"{d.number}, lines {start}-{last}"
     footer = {
-        "cite": cite,
+        "cite": _cited(corpus, d, cite),
         "next": f"{d.doc_id}:{last + 1}-{end}" if last < end else "",
         "warning": _warning(corpus, d),
     }
@@ -266,8 +272,8 @@ def cite(corpus: Corpus, doc: str, section: str | None = None) -> str:
     d = target.document
     if target.section is not None:
         s = target.section
-        return render(f"{d.number} §{s.id}\n{d.url}\nHeading: {s.heading}", {})
+        return render(f"{_cited(corpus, d, f'{d.number} §{s.id}')}\n{d.url}\nHeading: {s.heading}", {})
     if target.lines is not None:
         first, last = target.lines
-        return render(f"{d.number}, lines {first}-{last}\n{d.url}", {})
-    return render(f"{d.number}\n{d.url}", {})
+        return render(f"{_cited(corpus, d, f'{d.number}, lines {first}-{last}')}\n{d.url}", {})
+    return render(f"{_cited(corpus, d, d.number)}\n{d.url}", {})

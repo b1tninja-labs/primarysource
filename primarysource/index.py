@@ -42,6 +42,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import time
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -298,6 +299,21 @@ def _quiesce(path: Path, rebuild_command: str, busy_timeout_ms: int) -> None:
         )
 
 
+def _replace(source: Path, target: Path, timeout_ms: int) -> None:
+    """`os.replace`, retried while it is refused, until `timeout_ms` has passed."""
+    deadline = time.monotonic() + timeout_ms / 1000
+    delay = 0.001
+    while True:
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+        time.sleep(delay)
+        delay = min(delay * 2, 0.02)
+
+
 def rebuild(
     path: Path,
     documents: Iterable[Document],
@@ -315,6 +331,9 @@ def rebuild(
     the old index or the new one and never a partial one. If building fails, the old index is left as it was and
     the temporary file is removed. The new file is published in rollback-journal mode, so a `mode=ro` reader on a
     read-only volume can open it without creating `-wal`/`-shm` files; the next `open_write` switches it to WAL.
+
+    Windows refuses the move while any process has the old file open, even for one short query, so it is retried
+    for up to `busy_timeout_ms` before the rebuild gives up.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
@@ -334,7 +353,7 @@ def rebuild(
             conn.close()
         _quiesce(path, rebuild_command, busy_timeout_ms)
         try:
-            os.replace(temporary, path)
+            _replace(temporary, path, busy_timeout_ms)
         except PermissionError as error:
             raise LibError(
                 f"cannot replace the index at {path} while another process has it open: {error}",

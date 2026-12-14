@@ -277,6 +277,14 @@ The questions and answers were written by the model that measured them and 25 is
 "container queries" moved from 1st to 3rd behind the HTML Standard, and "css specificity calculation" fell out of the
 first fifty. Median query time on the machine used was 113 ms (held out) and 152 ms (tuned on).
 
+Those figures were taken before the popups below were removed from the index. Run again afterwards on the same
+questions: tuned on 0.68 / 0.81 / 0.732, held out 0.44 / 0.88 / 0.623, median 159 to 200 ms.
+
+The corpus comparison for this round also found that the "Referenced in" popups of Bikeshed (`<aside>`) and ReSpec
+(`<div>`) pages had been stored as the body of the last section of each page. They are dropped; after re-fetching the
+affected documents the corpus holds 257 million characters where it had 488 million, with the same documents, and fewer
+sections only in three that W3C had republished.
+
 ## 5. Not covered
 
 - **Terms and definitions** are not sections of their own. A `#id` that is not a heading but that something in the

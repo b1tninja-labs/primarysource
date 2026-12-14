@@ -34,7 +34,7 @@ registry is a tool error whose `action:` is the import command. Notes from using
   `service-names-port-numbers`, snoop (not libpcap) datalink types in `snoop-datalink-types`.
 - No TFTP registry is published as XML: `/assignments/tftp-parameters/` answered HTTP 404 on 2026-12-05 and the
   protocols index lists none. The package therefore ships a **curated** `tftp-parameters` (next section): opcodes,
-  error codes and option names compiled from RFC 1350, 2347, 2348, 2349 and 7440.
+  transfer modes, error codes and option names compiled from RFC 1350, 2347, 2348, 2349 and 7440.
 - libpcap link-layer types (LINKTYPE_*) are maintained by tcpdump.org, not IANA, and are **not here**: no primary source
   for them is readable through this project's tools (a search of the RFC corpus found none that lists them), and values are
   not written from memory. A curated `pcap-linktypes` can be added the day a citable source is importable.
@@ -59,8 +59,8 @@ in what it admits:
 `tftp-parameters` (verified 2026-12-05; none of the five RFCs is obsoleted, 1350 is STD 33 and updated by the other
 2348 and 2349): `tftp-opcodes` (1 to 5 from RFC 1350 section 5, 6 OACK from RFC 2347), `tftp-error-codes` (0 to 7 from RFC 1350
 Appendix I, 8 from RFC 2347) and `tftp-options` (`blksize` RFC 2348, `timeout` and `tsize` RFC 2349, `windowsize`
-RFC 7440 section 3, with the valid range each states). Aliases: `tftp-opcode`, `tftp-error`, `tftp-option`. TFTP modes
-(netascii, octet, mail) are not listed. The tests check the shipped files' structure only.
+RFC 7440 section 3, with the valid range each states) and `tftp-modes` (`netascii`, `octet` and the obsolete `mail`,
+RFC 1350 sections 5 and 1, checked 2026-12-13). Aliases: `tftp-opcode`, `tftp-mode`, `tftp-error`, `tftp-option`. The tests check the shipped files' structure only.
 
 ## Source, read 2026-11-13
 
@@ -153,9 +153,10 @@ columns were read from the real files on 2026-12-05 (`primarysource/iana/aliases
 | `http-status` | `http-status-codes§http-status-codes-1` | `value` |
 | `http-method` | `http-methods§methods` | `value` (a name: `get`) |
 | `protocol-number` | `protocol-numbers§protocol-numbers-1` | `value`; `udp` finds it by name |
-| `tftp-opcode`, `tftp-error`, `tftp-option` | the curated `tftp-parameters` registries | `value` (an option by name) |
+| `tftp-opcode`, `tftp-mode`, `tftp-error`, `tftp-option` | the curated `tftp-parameters` registries | `value` (a mode or option by name) |
 
-Text still matches a value, else any column, equal to it ignoring case. IANA renumbers registry ids now and then (a
+Text still matches a value, else any column, equal to it ignoring case; a number that no alias column holds matches
+nothing, and `0806` finds both the Ethertype written so and the row whose range holds decimal 806. IANA renumbers registry ids now and then (a
 `dhcpv6-parameters-2` can become another), so a changed id surfaces as "has no registry" with the file's registry
 list; fix the table, not the caller.
 

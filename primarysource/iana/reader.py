@@ -36,6 +36,7 @@ from primarysource.iana.model import (
     is_placeholder,
     matches,
     matches_in,
+    number_of,
 )
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
@@ -148,6 +149,23 @@ def _predicate(target: Target, value: str) -> Callable[[Record], bool]:
     return lambda r: matches_in(r, value, alias.columns, alias.hex_columns)
 
 
+def _select(registry: Registry, target: Target, value: str) -> tuple[Record, ...]:
+    """The records of one registry that `value` names, for a `#value` read and a lookup alike: by value, failing that
+    by a column equal to it. Through an alias a number is only ever looked for in the alias's columns."""
+    hit = _predicate(target, value)
+    found = tuple(r for r in registry.records if hit(r))
+    if found:
+        return found
+    wanted = value.strip().casefold()
+    alias = aliases.ALIASES.get(target.alias or "")
+    columns = alias.columns if alias is not None and number_of(value) is not None else None
+    return tuple(
+        r
+        for r in registry.records
+        if any(text.casefold() == wanted for name, text in r.fields if columns is None or name in columns)
+    )
+
+
 def _registry(loaded: store.Loaded, target: Target) -> Registry:
     found = loaded.file.registry(target.registry or "")
     if found is None:
@@ -250,8 +268,7 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
     registry = _registry(loaded, target)
     records: tuple[Record, ...] = registry.records
     if target.value is not None:
-        hit = _predicate(target, target.value)
-        records = tuple(r for r in records if hit(r))
+        records = _select(registry, target, target.value)
         if not records:
             return render(
                 f"no record in {registry.id} has value {target.value!r}",
@@ -282,10 +299,15 @@ def read(ref: str, max_tokens: int = 2000, base: Path | None = None) -> str:
 
 def cite(ref: str, base: Path | None = None) -> str:
     """The citation of a ref: the `cite:` line, the sha256 prefix of the text a read of it returns (`span:`) and the
-    ref to cite it by. The first page is cited; a long registry is cited by narrowing the ref (`#value`, `¶n`)."""
+    ref to cite it by. The first page is cited; a long registry is cited by narrowing the ref (`#value`, `¶n`).
+    A `#value` that no record has is an error: there is nothing to cite."""
     text = read(ref, max_tokens=2000, base=base)
     body, _, footer = text.rpartition("\n\n")
     keep = [ln for ln in footer.splitlines() if ln.split(":", 1)[0] in ("cite", "span", "warning")]
+    target = parse_ref(ref)
+    if target.value is not None and not any(ln.startswith("span:") for ln in keep):
+        registry_ref = format_ref(target.file, target.registry)
+        raise LibError(f"nothing to cite at {ref!r}: {body}", f"read {registry_ref} to find the record")
     if not any(ln.startswith("span:") for ln in keep):
         keep.append(f"span: {span_hash(body)}")
     return render(f"ref: {ref}", {k: v for k, _, v in (ln.partition(": ") for ln in keep)})
@@ -317,14 +339,9 @@ def lookup(where: str, value: str, base: Path | None = None) -> str:
     loaded = _load(target, base)
     file = loaded.file
     scope = [_registry(loaded, target)] if target.registry else list(file.visible_registries())
-    hit = _predicate(target, value)
-    wanted = value.strip().casefold()
     pool: list[tuple[Registry, Record]] = []
     for registry in scope:
-        hits = [r for r in registry.records if hit(r)]
-        if not hits:
-            hits = [r for r in registry.records if any(text.casefold() == wanted for _, text in r.fields)]
-        pool.extend((registry, record) for record in hits)
+        pool.extend((registry, record) for record in _select(registry, target, value))
     notes: list[str] = []
     if not target.registry and pool:
         exact = [(g, r) for g, r in pool if is_exact(r, value)]
@@ -363,6 +380,14 @@ def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, 
     if not words or len(text) > MAX_QUERY:
         raise LibError(f"not a search: {text!r}", f"give 1 to {MAX_QUERY} characters")
     names = (file,) if file else store.available(base)
+    if file in aliases.ALIASES:
+        alias = aliases.ALIASES[file]
+        raise LibError(
+            f"{file!r} is an alias for {format_ref(alias.file, alias.registry)}, not a registry file",
+            f"search takes a file name: {alias.file}",
+        )
+    if file:
+        _load(Target(file), base)  # an unknown or unimported file gets the error `read` gives
     if not names:
         raise LibError(
             "no registry is imported",

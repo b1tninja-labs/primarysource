@@ -16,7 +16,8 @@ import pytest
 
 from primarysource.c2sp import _fetch as shim
 from primarysource.errors import LibError
-from primarysource.fetch import Fetcher, Response, check_url, urllib_transport, verify
+from primarysource.fetch import Fetcher, Pin, Response, check_url, urllib_transport, verify
+from primarysource.fsutil import LockStale
 from primarysource.settings import NetworkDisabled
 
 HOST = "files.invented.example"
@@ -302,3 +303,76 @@ def test_extra_headers_are_sent_and_the_user_agent_cannot_be_replaced(monkeypatc
         "https://example.org/x", 10
     )
     assert body == b"ok" and seen["accept"] == "text/markdown" and seen["user-agent"].startswith("primarysource-")
+
+
+def test_a_resolved_pin_is_asked_for_under_the_lock_before_the_file_is_requested(tmp_path: Path) -> None:
+    dest = tmp_path / "invented.bin"
+    server = FakeServer()
+    seen: list[tuple[bool, int]] = []
+
+    def resolve() -> Pin:
+        seen.append(((tmp_path / "invented.bin.part.lock").exists(), len(server.calls)))
+        return Pin(len(DATA), PIN)
+
+    assert fetcher(server).download_resolved(URL, dest, resolve)
+    assert seen == [(True, 0)] and dest.read_bytes() == DATA
+    assert not fetcher(server).download_resolved(URL, dest, lambda: None)
+    assert len(server.calls) == 1 and sorted(p.name for p in tmp_path.iterdir()) == ["invented.bin"]
+
+
+def test_offline_refuses_a_resolved_download_before_the_pin_is_asked_for(tmp_path: Path) -> None:
+    offline = Fetcher(HOSTS, stream=FakeServer(), environ={"PRIMARYSOURCE_READONLY": "1"})
+
+    def never() -> Pin:
+        raise AssertionError("not asked")
+
+    with pytest.raises(NetworkDisabled):
+        offline.download_resolved(URL, tmp_path / "lib" / "invented.bin", never)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_stale_lock_is_reported_and_kept_when_it_must_not_be_broken(tmp_path: Path) -> None:
+    dest = tmp_path / "invented.bin"
+    lock = tmp_path / "invented.bin.part.lock"
+    lock.write_text("pid 1", "utf-8")
+    old = lock.stat().st_mtime - 7200
+    os.utime(lock, (old, old))
+    server = FakeServer()
+    with pytest.raises(LockStale, match="120 minutes old") as stale:
+        fetcher(server).download_resolved(URL, dest, lambda: Pin(len(DATA), PIN), break_stale_lock=False)
+    assert stale.value.age >= 7200 and lock.exists() and server.calls == []
+
+
+def test_a_complete_reply_shorter_than_the_pin_is_discarded_only_when_asked(tmp_path: Path) -> None:
+    dest = tmp_path / "invented.bin"
+    part = tmp_path / "invented.bin.part"
+    with pytest.raises(LibError, match="cut off at 100"):
+        fetcher(FakeServer(DATA[:100])).download(URL, dest, sha256=PIN, size=len(DATA))
+    assert part.exists()
+    part.unlink()
+    with pytest.raises(LibError, match="discarded"):
+        fetcher(FakeServer(DATA[:100])).download_resolved(
+            URL, dest, lambda: Pin(len(DATA), PIN), complete_short_reply_is_final=True
+        )
+    assert not part.exists() and not dest.exists()
+
+
+def test_a_download_past_its_deadline_keeps_the_part(tmp_path: Path) -> None:
+    dest = tmp_path / "invented.bin"
+    with pytest.raises(LibError, match="deadline at 1000 of"):
+        fetcher(FakeServer()).download_resolved(
+            URL, dest, lambda: Pin(len(DATA), PIN), deadline_seconds=0, chunk_size=1000
+        )
+    assert (tmp_path / "invented.bin.part").stat().st_size == 1000 and not dest.exists()
+
+
+def test_a_url_check_replaces_the_host_list_and_the_default_transports_stay_closed() -> None:
+    def refuse_http(url: str) -> None:
+        if not url.startswith("https://"):
+            raise LibError("refused by the check")
+
+    fetch = Fetcher((), check=refuse_http, environ=ONLINE, min_interval=0)
+    with pytest.raises(LibError, match="refused by the check"):
+        fetch.get(f"http://{HOST}/x", 10)
+    with pytest.raises(LibError, match="refusing to fetch"):
+        fetch.get(URL, 10)  # passes the check; the default transport still allows no host

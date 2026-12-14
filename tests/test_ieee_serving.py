@@ -13,6 +13,12 @@ from primarysource.ieee import IEEE802, POSIX
 from primarysource.ieee.importer import import_posix
 
 
+@pytest.fixture(autouse=True)
+def _terms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's assertion, on invented PDFs only; tests/test_ieee802_terms.py covers the gate itself."""
+    monkeypatch.setenv("PRIMARYSOURCE_IEEE802_ACCEPT_TERMS", "1")
+
+
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path, pinned = archive(tmp_path)
@@ -58,6 +64,7 @@ def test_each_collection_serves_prefixed_tools(home: Path) -> None:
         "ieee802_outline",
         "ieee802_search",
         "ieee802_cite",
+        "ieee802_docs",
     ]
 
 
@@ -71,3 +78,18 @@ def test_a_tool_answers_text_and_a_failure_is_a_tool_error_naming_the_remedy(hom
     assert "Upon success, zero sprockets." in str(result)
     with pytest.raises(ToolError, match="hint: did you mean"):
         asyncio.run(posix_server.call_tool("posix_outline", {"page": "functions/frab"}))
+
+
+def test_the_combined_server_has_ieee802_tools_only_when_the_collection_is_named() -> None:
+    pytest.importorskip("mcp")
+    with_802 = {t.name for t in cli.build_server(["rfc", "ieee802"])._tool_manager.list_tools()}
+    without = {t.name for t in cli.build_server(["rfc"])._tool_manager.list_tools()}
+    assert {"ieee802_read", "ieee802_outline", "ieee802_search", "ieee802_cite"} <= with_802
+    assert not {name for name in without if name.startswith("ieee802_")}
+
+
+def test_the_catalogue_lists_the_standards_the_docs_send_the_owner_to_fetch() -> None:
+    from primarysource.ieee.catalogue import EDITIONS
+
+    for edition in ("802.3-2022", "802.1Q-2022", "802.2-1998"):
+        assert edition in EDITIONS and EDITIONS[edition].sha256 is None
