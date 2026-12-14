@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from primarysource.errors import LibError
+from primarysource.ieee import getprogram
 from primarysource.ieee.catalogue import edition802
 from primarysource.ieee.importer import TERMS, canonical_802, collection_home
 from primarysource.terms import require_accepted
@@ -56,6 +57,7 @@ def wait_for_download(
     timeout: float = 600.0,
     open_page: bool = True,
     home: Path | None = None,
+    page_url: str | None = None,
     say: Callable[[str], None] = print,
     sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[str, Path]:
@@ -64,6 +66,8 @@ def wait_for_download(
     seconds."""
     pinned = edition802(canonical_802(designation, home))
     require_accepted(TERMS, collection_home("ieee802", home), f"fetching {pinned.id}")
+    listed = getprogram.find(pinned.id, home)
+    page_url = page_url or (listed.url if listed else pinned.page_url)
     folder = folder or Path.home() / "Downloads"
     if not folder.is_dir():
         raise LibError(f"no downloads folder at {folder}", "name it with --downloads")
@@ -79,9 +83,9 @@ def wait_for_download(
             sizes[path] = size
         if not opened and not sizes:
             opened = True
-            say(f"download {pinned.id} yourself from {pinned.page_url} (expected file: {expected} in {folder})")
+            say(f"download {pinned.id} yourself from {page_url} (expected file: {expected} in {folder})")
             if open_page:
-                webbrowser.open(pinned.page_url)
+                webbrowser.open(page_url)
         opened = True
         if waited >= timeout:
             raise LibError(

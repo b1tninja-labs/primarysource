@@ -346,6 +346,21 @@ scripted login and no `IEEE_*` credential is read. The file name rule was seen o
 
 A HAR capture of a sign-in holds your password and session cookies in clear text: delete it when you are done.
 
+## 9c. The catalogue, from your own browser capture
+
+```
+primarysource ieee802 catalog ieeexplore.ieee.org.har
+primarysource ieee802 catalog --family 802.3
+primarysource ieee802 fetch --family 802.3
+```
+
+Browse the GET 802 pages while your browser's network log records, save it as a HAR **with content**, and `catalog`
+keeps each document's designation, title, status and Xplore number in `<home>/ieee802/get-program.json` (your disk
+only; no abstract, account detail, cookie or password is kept, and nothing is sent). `fetch` then opens a
+document's own PDF page instead of the product page, and `fetch --family` goes through a family's Active documents
+one at a time, importing each as you save it. Corrigenda are listed but not importable. Set your browser to
+download PDFs rather than display them, or save each from the viewer. Delete the HAR afterwards.
+
 ## 10. How the IEEE GET Program works (read 2026-12-05)
 
 Sources: <https://standards.ieee.org/products-programs/ieee-get-program/> and the standards.ieee.org product pages

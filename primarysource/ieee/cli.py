@@ -9,7 +9,8 @@ primarysource posix index
 primarysource posix search <query> [--volume V] [--limit N] [--start N]
 primarysource posix grep <text> [--volume V] [--limit N] [--start N]
 primarysource ieee802 import <file.pdf> <designation>
-primarysource ieee802 fetch <designation> [--downloads DIR] [--timeout S] [--no-open]
+primarysource ieee802 catalog [<file.har>] [--family F] [--superseded]
+primarysource ieee802 fetch <designation> | --family F [--superseded] [--downloads DIR] [--timeout S] [--no-open]
 primarysource ieee802 outline <designation>
 primarysource ieee802 read <ref> [--max-tokens N]
 primarysource ieee802 cite <ref> [--style S]
@@ -26,7 +27,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from primarysource.errors import LibError
-from primarysource.ieee import fetch, ieee802, ieee802_index, importer, posix, posix_index
+from primarysource.ieee import fetch, getprogram, ieee802, ieee802_index, importer, posix, posix_index
 
 
 def _posix_parser() -> argparse.ArgumentParser:
@@ -60,10 +61,16 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     imp.add_argument("pdf")
     imp.add_argument("designation")
     fetch_ = commands.add_parser("fetch", help="open the page, wait for your download, import it")
-    fetch_.add_argument("designation")
+    fetch_.add_argument("designation", nargs="?")
+    fetch_.add_argument("--family", help="every catalogued document of a family, such as 802.3")
+    fetch_.add_argument("--superseded", action="store_true", help="with --family: superseded and inactive too")
     fetch_.add_argument("--downloads", type=Path, help="where your browser saves files (default: ~/Downloads)")
     fetch_.add_argument("--timeout", type=float, default=600.0, help="seconds to wait for the file")
     fetch_.add_argument("--no-open", action="store_true", help="do not open a browser")
+    catalog = commands.add_parser("catalog", help="the GET Program listing, read from your browser capture")
+    catalog.add_argument("har", nargs="?", type=Path, help="a HAR file to read the listing from")
+    catalog.add_argument("--family", help="list one family, such as 802.3")
+    catalog.add_argument("--superseded", action="store_true", help="list superseded and inactive documents too")
     commands.add_parser("outline", help="clauses from the PDF's bookmarks").add_argument("designation")
     read = commands.add_parser("read", help="a clause's sentences by ref")
     read.add_argument("ref")
@@ -109,16 +116,41 @@ def posix_main(argv: Sequence[str]) -> int:
         return 1
 
 
+def _fetch(args: argparse.Namespace) -> int:
+    """Fetch one designation, or each document of a family in turn, stopping at the first that does not arrive."""
+    if (args.designation is None) == (args.family is None):
+        raise LibError("name one designation or --family", "for example fetch 802.3-2022, or fetch --family 802.3")
+    if args.family is None:
+        wanted = [args.designation]
+    else:
+        rows = getprogram.listing(args.family, superseded=args.superseded)
+        for row in rows:
+            if not row.importable:
+                print(f"skipped {row.designation}: a corrigendum has no designation to import under; {row.url}")
+        have = set(ieee802.installed_designations())
+        wanted = list(dict.fromkeys(r.designation for r in rows if r.importable and r.designation not in have))
+        print(f"{len(wanted)} document(s) of {args.family} to fetch")
+    for designation in wanted:
+        name, path = fetch.wait_for_download(
+            designation, folder=args.downloads, timeout=args.timeout, open_page=not args.no_open
+        )
+        code = importer.main(["ieee802", str(path), name])
+        if code:
+            return code
+    return 0
+
+
 def ieee802_main(argv: Sequence[str]) -> int:
     args = _ieee802_parser().parse_args(list(argv))
     try:
         if args.command == "import":
             return importer.main(["ieee802", args.pdf, args.designation])
+        if args.command == "catalog":
+            if args.har is not None:
+                return _run(getprogram.import_har(args.har))
+            return _run(getprogram.render_listing(args.family, superseded=args.superseded))
         if args.command == "fetch":
-            designation, path = fetch.wait_for_download(
-                args.designation, folder=args.downloads, timeout=args.timeout, open_page=not args.no_open
-            )
-            return importer.main(["ieee802", str(path), designation])
+            return _fetch(args)
         if args.command == "read":
             return _run(ieee802.read(args.ref, max_tokens=args.max_tokens))
         if args.command == "cite":

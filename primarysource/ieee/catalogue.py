@@ -200,7 +200,7 @@ def _groups(raw: str) -> tuple[Group, ...]:
 _RAW = resources.files("primarysource.ieee").joinpath("catalogue.json").read_text(encoding="utf-8")
 IEEE802_GROUPS = _groups(_RAW)
 IEEE802_LISTING = json.loads(_RAW)["ieee802_family"]["listing_url"]
-_DESIGNATION = re.compile(r"802(?:\.[0-9]+[A-Za-z]*)*-[0-9]{4}")
+_DESIGNATION = re.compile(r"802E?(?:\.[0-9]+[A-Za-z]*)*-[0-9]{4}")
 
 
 DESIGNATION_LIMIT = 32
@@ -208,7 +208,7 @@ DESIGNATION_LIMIT = 32
 
 
 def is_designation802(text: str) -> bool:
-    """True for a well-formed 802 designation: `802.1Q-2022`, `802.15.4-2020`."""
+    """True for a well-formed 802 designation: `802.1Q-2022`, `802.15.4-2020`, `802E-2020`."""
     return len(text) <= DESIGNATION_LIMIT and _DESIGNATION.fullmatch(text) is not None
 
 

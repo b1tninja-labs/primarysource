@@ -9,7 +9,7 @@ import re
 
 from primarysource.identify import Candidate, Probe, candidates
 
-_STD = re.compile(r"\bIEEE\s+Std\.?\s+(?P<designation>802(?:\.\d{1,2}[A-Za-z]{0,4})*-\d{4})\b(?!\s*/\s*Cor)")
+_STD = re.compile(r"\bIEEE\s+Std\.?\s+(?P<designation>802E?(?:\.\d{1,2}[A-Za-z]{0,4})*-\d{4})\b(?!\s*/\s*Cor)")
 
 
 def _label(match: re.Match[str]) -> str:
