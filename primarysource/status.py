@@ -118,6 +118,8 @@ INDEXED: dict[str, Probe] = {
     "dotnet": _pkgdocs("dotnet"),
     "tianocore": _pkgdocs("tianocore"),
     "uefi": Probe("primarysource uefi index"),
+    "man": _pkgdocs("man"),
+    "info": _pkgdocs("info"),
     "iso": Probe("primarysource iso index"),
     "iec": Probe(
         "primarysource iec index",
