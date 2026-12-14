@@ -1134,3 +1134,14 @@ def test_a_document_the_others_cite_counts_for_more(tmp_path: Path) -> None:
     names = (("cited", "the-series"), ("citing", ""), ("also", ""))
     found = library._cited(tmp_path / store.INDEX_FILE, 1, names)
     assert found["cited"] == 1.0 and found["citing"] == 0.0 and found["also"] == 0.0
+
+
+def test_a_referenced_in_popup_is_page_furniture_and_never_takes_a_heading_with_it() -> None:
+    panel = '<aside class="dfn-panel"><b><a href="#x">#x</a></b><b>Referenced in:</b><ul><li>y</li></ul></aside>'
+    page = f'<html><head><title>T</title><body><h2 id="a">1 A</h2><p>Kept.</p>{panel}{panel}</body>'
+    assert extract.extract(page).parts[0].blocks == ("Kept.",)
+    open_ended = (
+        '<html><head><title>T</title><body><h2 id="a">1 A</h2><aside class="dfn-panel"><p>lost tag</p>'
+        '<h2 id="b">2 B</h2><p>b.</p><aside>side</aside></body>'
+    )
+    assert [p.id for p in extract.extract(open_ended).parts] == ["1", "2"]

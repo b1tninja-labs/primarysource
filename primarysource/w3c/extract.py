@@ -74,7 +74,16 @@ _BACKLINK = re.compile(r"<a\b[^>]*>\s*(?:&crarr;|&#8629;|&#x21b5;|↵)\s*</a>", 
 def prepare_furniture(page: str) -> str:
     """ReSpec's "WebIDL" label (`<span class="idlHeader">`), which the converter glues to the first line of the
     interface, and the `↵` link that Bikeshed and ReSpec put after each issue and reference, are page furniture."""
-    return prepare_marks(_BACKLINK.sub("", _IDL_HEADER.sub("", page)))
+    return prepare_marks(_BACKLINK.sub("", _IDL_HEADER.sub("", _DFN_PANEL.sub("", page))))
+
+
+# Bikeshed's "Referenced in:" popups, hidden on the site until a term is clicked. Older output writes them all at the
+# end of each page, so they were the body of its last section: 3.8 million characters on every page of HTML 5.2. The
+# match never crosses a heading or another `<aside>`, so one that is not closed takes nothing with it.
+_DFN_PANEL = re.compile(
+    r"""<aside\b[^>]*\bclass\s*=\s*["'][^"']*\bdfn-panel\b[^"']*["'][^>]*>(?:(?!<aside\b|<h[1-6]\b).)*?</aside>""",
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 _SUP = re.compile(r"<sup\b[^>]*>([0-9+\-−()ni]{1,12})</sup>", re.IGNORECASE)
