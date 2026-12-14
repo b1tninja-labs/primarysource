@@ -77,6 +77,10 @@ some responses; it is not part of the document, is removed before the page is ha
 recorded sha256 equals the digest of the page served to `curl` (`sha256sum` agrees). Tables become pipe tables; the
 reader leaves empty rows in some (`§2.7` has two), which is cosmetic.
 
+Superscripts are written `^` and subscripts `_`. TeX4ht collects every footnote at the end of the page; each is
+moved back to the end of the section whose mark refers to it. On the OASIS pages, a link to another place in the
+same page is read as its text alone. A `virtio reparse` applies all this to pages already fetched.
+
 Counts on 2026-12-05: 319, 454, 725, 773, 970 sections for 1.0 to 1.4; 43 for vhost-user, 16 for vhost-user-gpu.
 
 ## Terms, as read

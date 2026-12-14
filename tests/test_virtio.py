@@ -407,3 +407,61 @@ def test_the_mcp_tools_are_the_five_prefixed_ones() -> None:
     tools = (server.read, server.search, server.outline, server.cite, server.info)
     assert [t.__name__ for t in tools] == ["read", "search", "outline", "cite", "info"]
     assert "virtio_search" in server._INSTRUCTIONS and "virtio_info" in server._INSTRUCTIONS
+
+
+# --- superscripts, footnotes and links -------------------------------------------------------------------------
+
+
+def _mark(number: int) -> str:
+    return (
+        f'<span class="footnote-mark"><a \nhref="#fn{number}x1" id="fn{number}x1-bk">'
+        f'<sup class="textsuperscript">{number}</sup></a></span>'
+    )
+
+
+def _note(number: int, text: str) -> str:
+    return (
+        f'<!--l. 1--><p class="noindent" ><span class="footnote-mark"><a \nhref="#fn{number}x1-bk" id="fn{number}x1">'
+        f'<sup class="textsuperscript">{number}</sup></a></span><span class="aer-8">{text}</span>\n'
+    )
+
+
+def _noted_page() -> str:
+    head = '<h3 class="sectionHead"><span class="titlemark">{0}</span> <a id="x1-{1}"></a>{2}</h3>'
+    return (
+        "<html><head><title>Invented</title></head><body>"
+        + head.format("1.1", 1, "Rings")
+        + '<p class="noindent">Up to <span>2</span><sup><span>31</span></sup> quokkas, see '
+        + '[<a href="#XQUOKKA">QUOKKA</a>] and <a href="https://example.org/q#a">the site</a>.'
+        + _mark(1)
+        + '<p class="noindent">A second paragraph.'
+        + head.format("1.2", 2, "Widgets")
+        + '<p class="noindent">Widgets'
+        + _mark(2)
+        + ' are round, per <a href="#x1-1">1.1</a>.'
+        + head.format("1.3", 3, "Last")
+        + '<p class="noindent">Nothing to note.'
+        + '<div class="footnotes">'
+        + _note(1, "About quokkas.")
+        + _note(2, "About widgets.")
+        + _note(3, "Nothing refers to this.")
+        + " </div></body></html>"
+    )
+
+
+def test_a_superscript_keeps_its_position() -> None:
+    rings = store.convert(_noted_page(), numbered=True).topics[0]
+    assert "Up to 2^31 quokkas" in rings.blocks[1]
+
+
+def test_a_footnote_is_filed_at_the_end_of_the_section_that_refers_to_it() -> None:
+    topics = {t.id: t.blocks for t in store.convert(_noted_page(), numbered=True).topics}
+    assert topics["1.1"][-2:] == ("A second paragraph.", "^1 About quokkas.")
+    assert topics["1.2"][-1] == "^2 About widgets."
+    assert topics["1.3"][1:] == ("Nothing to note.", "^3Nothing refers to this.")
+
+
+def test_a_link_within_the_page_is_read_as_its_text() -> None:
+    topics = {t.id: t.blocks for t in store.convert(_noted_page(), numbered=True).topics}
+    assert topics["1.1"][1] == "Up to 2^31 quokkas, see [QUOKKA] and [the site](https://example.org/q#a).^1"
+    assert topics["1.2"][1] == "Widgets^2 are round, per 1.1."

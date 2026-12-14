@@ -5,9 +5,12 @@
     <home>/install.json           per document: address, sha256 as fetched, retrieval time, status, section count
     <home>/index.sqlite           the full-text index, rebuilt atomically after an import
 
-The OASIS pages are written by TeX4ht from the specification's LaTeX. Three things in them defeat the shared HTML
-reader and are repaired before it runs: chapter headings carry an `<hr>` that hides them, listings are `<div>`s of
-non-breaking spaces with `<br>` for line ends (they become `<pre>`, so structures and `#define`s keep their lines),
+The OASIS pages are written by TeX4ht from the specification's LaTeX. It collects every footnote at the end of the
+page, under whatever section comes last; each is moved back to the end of the section that refers to it. The links
+between a page's own parts name anchors no ref reads, so only their text is kept. Superscripts are written `^`
+(`2^32`), subscripts `_`. Three things in the pages defeat the shared HTML reader and are repaired before it runs:
+chapter headings carry an `<hr>` that hides them, listings are `<div>`s of non-breaking spaces with `<br>` for line
+ends (they become `<pre>`, so structures and `#define`s keep their lines),
 and a few bytes (the non-breaking space in `Appendix A`) are not valid UTF-8 and are read as Windows-1252. A section
 is one heading and the blocks up to the next heading of any level; a ref to a section reads it and the sections
 nested in it. The QEMU pages are Sphinx output with no heading numbers: their sections are named by the anchor.
@@ -46,6 +49,14 @@ _SOURCE_LINE_END = re.compile(r"^[ \t]*\r?\n")
 # Cloudflare adds an analytics `<script>` to the OASIS pages for some clients, so the same page hashes two ways. It is
 # not part of the document: it is removed before the page is hashed and stored, and `docs/virtio.md` says so.
 _BEACON = re.compile(rb'<script type="module" src="https://static\.cloudflareinsights\.com/[^>]*></script>\n?')
+_FOOTNOTES = re.compile(r'<div class="footnotes">(?P<body>.*)</div>(?=\s*</body>)', re.DOTALL)
+_FOOTNOTE = re.compile(r'(?=<p\b[^>]*>\s*<span class="footnote-mark">)')
+_NOTE_ID = re.compile(r'<span class="footnote-mark"><a\s[^>]*?\bid="(?P<id>fn\w+)"')
+_MARK_END = re.compile(r"</a></span>")
+_HEADING = re.compile(r"<h[1-6]\b")
+# A link to a place in the same page, its label possibly bracketed once (`[[RFC]]`); and a fence, left as it is.
+_LOCAL_LINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]{0,200}\]){0,500})\]\(#[^)\s]{0,200}\)")
+_PROFILE = html.Profile(scripts=True)
 _BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _TAG = re.compile(r"<[^>]+>")
 _NUMBER = re.compile(r"^(?:Appendix\s+)?(?P<n>\d+(?:\.\d+)*|[A-Z](?:\.\d+)*)\.?\s+(?P<title>\S.*)$")
@@ -104,9 +115,45 @@ def _listing_to_pre(found: re.Match[str]) -> str:
     return "<pre>" + escape("\n".join(lines), quote=False) + "</pre>"
 
 
+def _place_footnotes(page: str) -> str:
+    """Each footnote moved from the block at the end of the page to the end of the section that refers to it, that
+    is, to just before the first heading after its mark. One that nothing refers to stays where it was."""
+    block = _FOOTNOTES.search(page)
+    if block is None:
+        return page
+    text = page[: block.start()]
+    places: dict[int, list[str]] = {}
+    left: list[str] = []
+    for part in _FOOTNOTE.split(block["body"]):
+        found = _NOTE_ID.search(part)
+        mark = text.find(f'id="{found["id"]}-bk"') if found else -1
+        if mark < 0:
+            left.append(part)
+            continue
+        heading = _HEADING.search(text, mark)
+        note = '<div class="footnote">' + _MARK_END.sub("</a></span> ", part, count=1) + "</div>"
+        places.setdefault(heading.start() if heading else len(text), []).append(note)
+    out: list[str] = []
+    done = 0
+    for at in sorted(places):
+        out += [text[done:at], *places[at]]
+        done = at
+    out.append(text[done:])
+    rest = "".join(left)
+    if rest.strip():
+        out.append(f'<div class="footnotes">{rest}</div>')
+    return "".join(out) + page[block.end() :]
+
+
 def repair(page: str) -> str:
-    """The TeX4ht page with chapter headings exposed and listings turned into `<pre>`."""
-    return _LISTING.sub(_listing_to_pre, _CHAPTER_RULE.sub(r"\1", page))
+    """The TeX4ht page with chapter headings exposed, listings turned into `<pre>` and footnotes in their
+    sections."""
+    return _place_footnotes(_LISTING.sub(_listing_to_pre, _CHAPTER_RULE.sub(r"\1", page)))
+
+
+def _unlinked(block: str) -> str:
+    """`block` with its links to places in the same page reduced to their text."""
+    return block if block.startswith("```") else _LOCAL_LINK.sub(r"\1", block)
 
 
 def _unique(wanted: str, used: set[str]) -> str:
@@ -121,20 +168,21 @@ def _unique(wanted: str, used: set[str]) -> str:
 def convert(page: str, *, numbered: bool) -> Extraction:
     """A page as titled sections. `numbered` is true for an OASIS page, whose headings print their numbers."""
     declared = _TITLE.search(page)
-    parsed = html.convert(repair(page) if numbered else page)
+    parsed = html.convert(repair(page) if numbered else page, profile=_PROFILE)
+    blocks = [_unlinked(block) for block in parsed.blocks] if numbered else parsed.blocks
     title = " ".join(unescape(declared[1]).split()) if declared else parsed.title
     warnings: list[str] = []
     if parsed.truncated:
         warnings.append("the document is over the converter's size ceiling and was cut")
-    if not parsed.blocks:
+    if not blocks:
         raise LibError("the page holds no text", "the publisher may have changed its layout; nothing was written")
     heads = [h for h in parsed.headings if h.kind == "heading"]
     topics: list[Topic] = []
     used: set[str] = set()
     if heads and heads[0].block > 0:
-        topics.append(Topic(_unique("front", used), "Front matter", 1, "", tuple(parsed.blocks[: heads[0].block])))
+        topics.append(Topic(_unique("front", used), "Front matter", 1, "", tuple(blocks[: heads[0].block])))
     for position, head in enumerate(heads):
-        end = heads[position + 1].block if position + 1 < len(heads) else len(parsed.blocks)
+        end = heads[position + 1].block if position + 1 < len(heads) else len(blocks)
         found = _NUMBER.match(head.text) if numbered else None
         if found:
             section, name, depth = found["n"], found["title"].strip(), found["n"].count(".") + 1
@@ -147,12 +195,12 @@ def convert(page: str, *, numbered: bool) -> Extraction:
                 name,
                 depth,
                 head.anchor,
-                tuple(parsed.blocks[head.block : end]),
+                tuple(blocks[head.block : end]),
             )
         )
     if not heads:
         warnings.append("no headings: the document is one section")
-        topics = [Topic("document", title or "Document", 1, "", tuple(parsed.blocks))]
+        topics = [Topic("document", title or "Document", 1, "", tuple(blocks))]
     return Extraction(title, tuple(t for t in topics if t.blocks), tuple(warnings))
 
 
