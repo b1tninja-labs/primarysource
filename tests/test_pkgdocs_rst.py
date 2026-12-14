@@ -127,3 +127,8 @@ def test_a_million_character_line_and_a_hostile_table_border_are_linear() -> Non
     start = time.perf_counter()
     read_rst(text.encode(), "d")
     assert time.perf_counter() - start < 3
+
+
+def test_backslash_escapes_leave_a_heading_but_not_an_inline_literal() -> None:
+    text = "Gizmo\\ :sup:`R` and ``a\\b`` \\*\n====================================\n\ntext\n"
+    assert shape(text)[0][1] == "GizmoR and a\\b *"

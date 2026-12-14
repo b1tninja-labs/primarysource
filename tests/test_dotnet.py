@@ -71,3 +71,15 @@ def test_files_that_are_not_the_pin_are_refused(tmp_path: Path) -> None:
 
 def test_the_collection_is_registered() -> None:
     assert registry.BUILTIN["dotnet"] == "primarysource.dotnet:COLLECTION"
+
+
+def test_asking_for_help_with_import_fetches_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from primarysource.dotnet import cli
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError("fetched")
+
+    monkeypatch.setattr(cli, "import_specs", fail)
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["import", "--help"])
+    assert stopped.value.code == 0

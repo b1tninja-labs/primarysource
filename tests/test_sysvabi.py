@@ -124,6 +124,13 @@ def test_each_tree_builds_one_document_per_source_and_records_its_licence() -> N
     assert [d.id for d in arm.docs] == ["aaelf32", "aapcs64"] and arm.docs[0].meta["licence"] == "CC-BY-SA-4.0"
 
 
+def test_an_arm_heading_after_a_notice_is_still_the_document_title() -> None:
+    page = b".. image:: logo.png\n\nA notice.\n\nInvented ABI\\ :sup:`R`\n*************************\n\ntext\n"
+    doc = catalogue.build_arm({"invented64/invented64.rst": page}, catalogue.ARM_PIN).docs[0]
+    assert doc.title == "Invented ABIR"
+    assert [s.title for s in doc.sections if s.id == "0"] in ([], ["Invented ABIR"])
+
+
 def test_the_arm_include_takes_one_document_per_directory_and_not_the_morello_or_semihosting_ones() -> None:
     include = catalogue.SPEC.trees[4].include
     assert include("aapcs64/aapcs64.rst") and include("sysvabi64/sysvabi64.rst")
@@ -160,3 +167,15 @@ def test_no_file_in_the_new_packages_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".tex", ".txt", ".html", ".pdf", ".ms", ".tar", ".gz"}
     found = [p.name for n in ("sysvabi", "plan9") for p in (root / n).rglob("*") if p.suffix in suspicious]
     assert found == []
+
+
+def test_asking_for_help_with_import_fetches_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from primarysource.sysvabi import cli
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError("fetched")
+
+    monkeypatch.setattr(cli, "import_gabi", fail)
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["import", "--help"])
+    assert stopped.value.code == 0

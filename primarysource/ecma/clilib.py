@@ -88,6 +88,31 @@ class CliLibrary:
             f"no CLI type {name!r}", f"did you mean: {', '.join(close)}" if close else "ecma_cli_types lists"
         )
 
+    def resolve(self, name: str) -> tuple[CliType, str]:
+        """(type, member name) for what `name` means: a type as `type` reads it, with no member, or the
+        `Type.Member` form `search` lists, or a bare type name followed by a member."""
+        try:
+            return self.type(name), ""
+        except LibError as error:
+            want = name.strip().casefold()
+            for t in self.types:
+                for m in t.members:
+                    if f"{t.full_name}.{m.name}".casefold() == want:
+                        return t, m.name
+            # split at each dot from the right; `.ctor` keeps its own dot
+            for at in range(len(want) - 1, 0, -1):
+                if want[at] != "." or want[at - 1] == ".":
+                    continue
+                try:
+                    found = self.type(name.strip()[:at])
+                except LibError:
+                    continue
+                tail = want[at + 1 :]
+                for m in found.members:
+                    if m.name.casefold() == tail:
+                        return found, m.name
+            raise error
+
     def search(self, query: str = "", library: str = "") -> Iterator[tuple[CliType, CliMember | None]]:
         """Types, then members, whose name contains every word of `query` (case ignored); no words lists the
         types. `library` keeps one library (`BCL`, `Reflection`, ...)."""

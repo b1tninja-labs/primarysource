@@ -54,9 +54,10 @@ as the standards are. Search them together with `sysvabi_search`, or narrow with
   tables become Markdown tables, `<pre>` blocks become fences. The old pages' `<a name>` anchors are not kept: an
   anchor is the heading's slug.
 - x86-64 and i386: `pkgdocs/readers/latex.py` follows `\input` from `abi.tex`. Chapters are numbered as the typeset
-  document is; appendix chapters are letters (`A.2.1`). Custom macros from `macros.tex` are dropped with their
-  arguments kept, so a sentence such as "rounded up to \eightbyte" loses the word (the document's `warning:` line
-  lists the dropped commands). Check the PDF for such a sentence before relying on it.
+  document is; appendix chapters are letters (`A.2.1`). The sources' own macros
+  (`macros.tex`: register names, `\eightbyte`, `\xARCH`) are expanded, and tables read as one line per row with
+  cells separated by ` | `. Math and the column layout are not interpreted, and `\ref` to a figure is left as its
+  label; the document's `warning:` line lists the commands that were dropped.
 - riscv: AsciiDoc; `include::` is not expanded (it reads `[include] prelude.adoc`) and `ifeval` content is kept
   unconditionally, so the "document state" boxes appear once each.
 - arm: reStructuredText.
