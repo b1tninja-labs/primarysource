@@ -124,6 +124,49 @@ def test_unbalanced_braces_a_long_command_run_and_nesting_are_linear() -> None:
     assert time.perf_counter() - start < 3
 
 
+def test_the_sources_own_macros_are_expanded_and_typesetting_ones_print_nothing() -> None:
+    root = rb"""\newcommand{\size}{\fontsize{9}{10}\selectfont}
+\newcommand{\reg}[1]{{\texttt{\size{\%#1}}}\xspace}
+\newcommand{\SP}{\reg{sp}}
+\newcommand\word{gizmo\xspace}
+\begin{document}
+\chapter{The \word}
+Keep \SP aligned (\SP) for one \word.
+\begin{figure}
+\begin{center}
+A caption.
+\end{center}
+\end{figure}
+\end{document}
+"""
+    doc = read_latex({"r.tex": root}, "r.tex", "d", "D")
+    assert doc.sections[0].title == "The gizmo"
+    assert doc.sections[0].units == ("Keep %sp aligned (%sp) for one gizmo. A caption.",)
+    assert not doc.warnings
+
+
+def test_a_table_reads_as_rows_of_cells_with_its_macros_expanded() -> None:
+    root = rb"""\newcommand{\SP}{sp}
+\begin{document}
+\chapter{C}
+\begin{tabular}{r|c}
+  \multicolumn{1}{l}{Where} & \multicolumn{1}{c}{What} \\
+  \hline
+  \SP+8 & a \& b \\ \cline{1-2}
+\end{tabular}
+\end{document}
+"""
+    doc = read_latex({"r.tex": root}, "r.tex", "d", "D")
+    assert doc.sections[0].units == ("[tabular]\nWhere | What\nsp+8 | a & b",)
+
+
+def test_a_macro_that_expands_to_itself_stops() -> None:
+    root = b"\\newcommand{\\a}{\\a\\a\\a}\n\\begin{document}\n\\chapter{C}\n" + b"\\a " * 2000 + b"\n"
+    start = time.perf_counter()
+    read_latex({"r.tex": root}, "r.tex", "d", "D")
+    assert time.perf_counter() - start < 3
+
+
 @pytest.mark.parametrize("payload", [b"\\begin{document}\n\x00\n", b"\\begin{document}\n\xff\n"])
 def test_nul_bytes_and_invalid_utf8_raise_liberror(payload: bytes) -> None:
     with pytest.raises(LibError):

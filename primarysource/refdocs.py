@@ -75,6 +75,8 @@ class Source:
     restricted: bool = False
     """The host's `robots.txt` disallows this address to automated clients: it is requested only when the user has
     set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` variable."""
+    by_page: bool = False
+    """The PDF is one table laid over its pages, so numbered headings mislead: one section per page, `p<n>`."""
     cite_url: str = ""
     """The address a citation gives, when it is not the first page (the gABI's contents page)."""
 
@@ -146,6 +148,7 @@ def parse_sources(text: str) -> SourceList:
                 sha256=str(entry.get("sha256", "")),
                 note=str(entry.get("note", "")),
                 margin_numbers=bool(entry.get("margin_numbers", False)),
+                by_page=bool(entry.get("by_page", False)),
                 manual=bool(entry.get("manual", False)),
                 cite_url=str(entry.get("cite_url", "")),
                 restricted=bool(entry.get("restricted", False)),
@@ -241,10 +244,13 @@ def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Sect
 _MARGIN = re.compile(r"^(\f?)\s*\d{1,3}(?:\s+|$)")
 
 
-def pdf_to_text(path: Path, margin_numbers: bool = False) -> tuple[list[str], list[Section], int, str]:
+def pdf_to_text(
+    path: Path, margin_numbers: bool = False, by_page: bool = False
+) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
-    With `margin_numbers` the line number printed at the start of every line is removed (the line count stays)."""
+    With `margin_numbers` the line number printed at the start of every line is removed (the line count stays).
+    With `by_page` the headings are ignored."""
     from primarysource.pdfcorpus.pages import read_pages
     from primarysource.pdfcorpus.split import split_sections
 
@@ -255,7 +261,7 @@ def pdf_to_text(path: Path, margin_numbers: bool = False) -> tuple[list[str], li
     lines = text.split("\n")
     seen: set[str] = set()
     sections: list[Section] = []
-    for section in split_sections(text):
+    for section in () if by_page else split_sections(text):
         if section.id not in seen and section.end_line <= len(lines):
             seen.add(section.id)
             sections.append(section)
@@ -455,7 +461,7 @@ def fetch_sources(
             if source.format == "pdf":
                 pdf_path = home / "raw" / f"{source.doc_id}.pdf"
                 atomic_write(pdf_path, bodies[0])
-                lines, sections, pages, extractor = pdf_to_text(pdf_path, source.margin_numbers)
+                lines, sections, pages, extractor = pdf_to_text(pdf_path, source.margin_numbers, source.by_page)
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
                 lines, sections = html_to_text(list(zip(source.urls, texts, strict=True)))

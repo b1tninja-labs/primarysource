@@ -30,11 +30,16 @@ def decode(data: bytes, what: str) -> str:
 
 
 _ROLE = re.compile(r":[A-Za-z][\w:+.-]*:`([^`]*)`")
+_LITERAL = re.compile(r"(``.*?``)")
+_ESCAPED = re.compile(r"\\(?:\s|(.)|$)")
 
 
 def clean_title(title: str) -> str:
-    """A heading as plain text: RST roles and inline-literal backticks removed, whitespace collapsed."""
-    return " ".join(_ROLE.sub(chr(92) + "1", title).replace("`", "").split())
+    """A heading as plain text: RST roles, inline-literal backticks and backslash escapes removed, whitespace
+    collapsed."""
+    parts = _LITERAL.split(title)
+    parts[::2] = [_ESCAPED.sub(lambda m: m.group(1) or "", part) for part in parts[::2]]
+    return " ".join(_ROLE.sub(chr(92) + "1", "".join(parts)).replace("`", "").split())
 
 
 def slugify(title: str) -> str:

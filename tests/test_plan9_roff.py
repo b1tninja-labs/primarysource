@@ -200,3 +200,27 @@ def test_the_pin_is_a_full_commit_and_a_digest_and_the_licence_is_read_from_the_
     )
     assert all(pin.commit in s.url and s.url.startswith("https://") for s in pin.sources)
     assert catalogue.LICENCE.spdx == "MIT" and "LICENSE" in catalogue.LICENCE.evidence
+
+
+def test_a_title_over_several_lines_uses_the_defined_strings_and_the_first_one_wins() -> None:
+    text = b""".ds N \\\\s-1WIDGET\\\\s0
+.ds L "\\*N Language
+.TL
+Using \\*N*
+.br
+and the \\*L
+.AU
+Ann Author
+.PP
+About \\*(zz\\*N.
+.TL
+A Later Part
+"""
+    doc = read_roff(text, "doc/x", kind="ms")
+    assert doc.title == "Using WIDGET* and the WIDGET Language"
+    assert "About WIDGET." in doc.sections[0].units
+
+
+def test_a_paper_with_no_title_block_takes_its_html_title() -> None:
+    doc = read_roff(b'.HTML "The Invented Volume\n.PP\ntext\n', "doc/x", kind="ms")
+    assert doc.title == "The Invented Volume"
