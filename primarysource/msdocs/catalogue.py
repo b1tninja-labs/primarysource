@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from primarysource.msdocs import platform_pages, wmi_pages
+from primarysource.msdocs import pdbrs_pages, platform_pages, wmi_pages
 
 LEARN = "learn"
 DOCX = "docx"
-HOSTS = ("learn.microsoft.com", "download.microsoft.com")
+GITHUB = "github"
+"""A markdown file of a GitHub repository, asked for at a fixed commit."""
+HOSTS = ("learn.microsoft.com", "download.microsoft.com", "raw.githubusercontent.com")
 LEARN_BASE = "https://learn.microsoft.com/en-us/"
 
 LEARN_TERMS = (
@@ -28,6 +30,10 @@ DOCX_TERMS = (
     "reasonable and non-discriminatory terms for software tools that generate digital signatures and for EFI "
     "firmware that verifies them, in PE/COFF images only. Local index only; never committed or redistributed."
 )
+PDBRS_TERMS = (
+    "MIT License, Copyright (c) Microsoft Corporation (https://github.com/microsoft/pdb-rs, LICENSE, read "
+    "2026-12-13). The repository calls its documents non-authoritative. Kept in the user's own home."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,12 +47,13 @@ class Entry:
     kind: str
     family: str
     status: str
-    """`current` (the live Learn page as retrieved) or `historical` (a dated document that points elsewhere)."""
+    """`current` (the live Learn page as retrieved), `historical` (a dated document that points elsewhere) or
+    `non-authoritative` (its own authors say it is not a specification)."""
     note: str = ""
 
     @property
     def terms(self) -> str:
-        return DOCX_TERMS if self.kind == DOCX else LEARN_TERMS
+        return {DOCX: DOCX_TERMS, GITHUB: PDBRS_TERMS}.get(self.kind, LEARN_TERMS)
 
 
 def _learn(doc: str, title: str, path: str, family: str, note: str = "") -> Entry:
@@ -353,6 +360,24 @@ class Missing:
     finding: str
 
 
+def _pdbrs() -> tuple[Entry, ...]:
+    """The `pdbrs_pages` documents. `pdb/msf` is `pdb-msf`, `codeview/types/lf_pointer` is `codeview-lf_pointer`,
+    and a page at the top of `docs/` is `pdbrs-<name>`."""
+    base = f"https://raw.githubusercontent.com/microsoft/pdb-rs/{pdbrs_pages.COMMIT}/docs/"
+    found = []
+    for path, title in pdbrs_pages.PAGES:
+        parts = path.split("/")
+        area, stem = (parts[0], parts[-1]) if len(parts) > 1 else ("pdbrs", parts[0])
+        doc = area if stem == area else f"{area}-{stem}"
+        family = "codeview" if area == "codeview" else "pdb"
+        note = "from microsoft/pdb-rs, which calls its documents non-authoritative"
+        found.append(Entry(doc, title, f"{base}{path}.md", GITHUB, family, "non-authoritative", note))
+    return tuple(found)
+
+
+ENTRIES += _pdbrs()
+
+
 NOT_FOUND: tuple[Missing, ...] = (
     Missing(
         "CHPE / x86-on-Arm hybrid binary layout",
@@ -382,18 +407,6 @@ NOT_FOUND: tuple[Missing, ...] = (
         "not found: Learn searches for Hyper-V PXE and network boot on 2026-12-05 returned no such page. The "
         "relevant facts are in hyperv-generation (Generation 1 legacy adapter, Generation 2 network boot), "
         "hyperv-set-vmfirmware (boot order) and hyperv-add-vmnetworkadapter (-IsLegacy).",
-    ),
-    Missing(
-        "PDB / MSF file format",
-        "found, not fetched: https://github.com/microsoft/pdb-rs, docs/ (docs/pdb/msf.md and others; MIT licence), "
-        "which calls itself non-authoritative. The older https://github.com/microsoft/microsoft-pdb is archived "
-        "source code (MIT).",
-    ),
-    Missing(
-        "CodeView debug information (symbol and type records)",
-        "found, not fetched: https://github.com/microsoft/pdb-rs, docs/codeview/ (MIT, non-authoritative, not every "
-        "symbol kind). The PE format page covers the debug directory and debug types; no Learn page found describes "
-        "the records.",
     ),
 )
 

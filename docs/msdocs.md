@@ -77,7 +77,8 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
   a royalty-free patent license on reasonable and non-discriminatory terms for "software tools to generate digital
   signatures and in EFI firmware to verify the signatures, each exclusively in Portable Executable and Common Object
   File Format images". It is indexed locally only. The copyright is 2008 Microsoft Corporation.
-- **microsoft-pdb** (GitHub): MIT licence (its `LICENSE`), archived (last push 2023-04-27). See §4.
+- **microsoft/pdb-rs** (GitHub): MIT licence (its `LICENSE`, read 2026-12-13). Fetched at a commit; see §8.
+- **microsoft-pdb** (GitHub): MIT licence (its `LICENSE`), archived (last push 2023-04-27). Source code, not fetched.
 - **The Learn pages' sources** on GitHub carry their own licence: `MicrosoftDocs/windows-dev-docs` (the Arm pages) has a
   CC BY 4.0 `LICENSE` (read 2026-12-13). The collection fetches from the website, so the Terms of Use above are what it
   follows; the GitHub text was not compared with the live pages.
@@ -93,8 +94,6 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
 | `IMAGE_ARM64EC_METADATA` | **no document**; declared in the same `ntimage.h`, field names only; not in `winnt.h` of SDK 10.0.26100.0 |
 | Dynamic value relocation table records (and Arm64X) | **no document**; declarations in the SDK's `winnt.h` and in `ntimage.h` |
 | A page called "Common Arm64EC porting issues" | **not found** under that name; closest `arm64ec-abi`, `arm64ec-abi-conventions`, `arm-migration-issues` |
-| PDB / MSF file format | **found, not fetched**: `microsoft/pdb-rs` `docs/` (MIT, calls itself non-authoritative) |
-| CodeView symbol and type records | **found, not fetched**: `microsoft/pdb-rs` `docs/codeview/`; not every symbol kind |
 
 What Microsoft documents for Windows on Arm: the Arm64EC concept, interoperability and how to identify Arm64EC binaries
 (`arm64ec`), the register mapping and thunk and helper conventions (`arm64ec-abi`, `arm64ec-abi-conventions`), Arm64X as a
@@ -107,7 +106,7 @@ values `0xA641` and `0xA64E` (`pe-format`, Machine Types), the load-configuratio
   and both Program Files): 52 ARM64X-type and 6 Arm64EC images with a non-zero CHPE metadata pointer, for example
   `Windows Kits\10\Redist\D3D\arm64\d3dcompiler_47.dll` (ARM64X), and ARM64EC members in the SDK's `arm64` import
   libraries. No x86 CHPE image was found.
-- `ntimage.h`, `winnt.h`, `pdb-rs` and `microsoft-pdb` are not fetched.
+- `ntimage.h`, `winnt.h` and `microsoft-pdb` are not fetched.
 - Figure 1 of the Authenticode document is a picture and is not kept.
 
 ## 6. Management Infrastructure and Hyper-V WMI pages (added 2026-12-06)
@@ -152,3 +151,20 @@ What they say about the Windows ROOT store (quote the ref, not this summary):
   machine's. Read both before choosing `CertOpenSystemStoreW` or `CertOpenStore` with a system store location.
 - OpenSSL's `truststore:OSSL_STORE-winstore` (its provider for the ROOT store) says certificates cannot all be
   enumerated through it (only searched by name) and that the store's added constraining properties are not honoured.
+
+## 8. PDB, MSF and CodeView (added 2026-12-13)
+
+The `docs/` directory of <https://github.com/microsoft/pdb-rs> at commit `2081a0dd` (2026-08-24): 79 markdown pages,
+families `pdb` (the MSF container and the PDB streams) and `codeview` (symbol, type and item records, line data). The
+repository calls them **non-authoritative**, a synthesis of public sources, so every citation and search hit says
+`[non-authoritative]`. It also leaves out compiler PDBs, Portable PDBs and old-toolset CodeView, and does not cover
+every symbol kind: an absent record is not evidence that it does not exist.
+
+```
+primarysource msdocs fetch --family pdb --family codeview
+```
+
+Ids come from the path: `docs/pdb/msf.md` is `msdocs:pdb-msf`, `docs/codeview/types/lf_pointer.md` is
+`msdocs:codeview-lf_pointer`, and a page at the top of `docs/` is `msdocs:pdbrs-<name>`. A citation gives the commit and
+the page's address at that commit. The pages are in `primarysource/msdocs/pdbrs_pages.py`; to move to a newer commit,
+change it there and fetch with `--repin`.

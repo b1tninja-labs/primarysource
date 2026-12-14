@@ -156,16 +156,7 @@ def front_matter(text: str) -> dict[str, str]:
     return meta
 
 
-def convert_learn(data: bytes) -> Extraction:
-    """A Learn page served as `text/markdown`."""
-    text = markdown.decode(data)
-    meta = front_matter(text)
-    if not meta.get("title"):
-        raise LibError(
-            "the answer is not a Learn page in markdown (no front matter title)",
-            "an error or sign-in page may have been served; nothing was written",
-        )
-    parsed = markdown.parse(text, indented_fences=True)
+def _sections(parsed: markdown.MarkdownDocument) -> tuple[Topic, ...]:
     topics: list[Topic] = []
     used: dict[str, int] = {}
     if parsed.preamble:
@@ -181,12 +172,38 @@ def convert_learn(data: bytes) -> Extraction:
             Topic(_slug(title, used), title, heading.level, (f"{'#' * heading.level} {title}", *decode_blocks(own)))
         )
     if not topics:
+        raise LibError("the page holds no headings or text", "the page may have changed; nothing was written")
+    return tuple(topics)
+
+
+def convert_learn(data: bytes) -> Extraction:
+    """A Learn page served as `text/markdown`."""
+    text = markdown.decode(data)
+    meta = front_matter(text)
+    if not meta.get("title"):
         raise LibError(
-            "the page holds no headings or text", "Microsoft may have changed the page; nothing was written"
+            "the answer is not a Learn page in markdown (no front matter title)",
+            "an error or sign-in page may have been served; nothing was written",
         )
+    parsed = markdown.parse(text, indented_fences=True)
+    topics = _sections(parsed)
     title = _SUFFIX.sub("", html.unescape(meta["title"])) or parsed.title
     out = {k: meta[k] for k in ("title", "ms.date", "updated_at", "canonicalUrl") if k in meta}
-    return Extraction(title, tuple(topics), out)
+    return Extraction(title, topics, out)
+
+
+def convert_github(data: bytes, url: str, date: str) -> Extraction:
+    """A markdown file of a GitHub repository at a fixed commit. It has no front matter: the title is its first
+    heading, and the date is the commit's, given by the caller."""
+    text = markdown.decode(data)
+    parsed = markdown.parse(text, indented_fences=True)
+    if text.lstrip().startswith("<") or not parsed.headings:
+        raise LibError(
+            "the answer is not a markdown document (no heading, or it is HTML)",
+            "an error page may have been served; nothing was written",
+        )
+    title = heading_title(parsed.headings[0].raw or parsed.headings[0].title)
+    return Extraction(title, _sections(parsed), {"title": title, "date": date, "canonicalUrl": url})
 
 
 def _text(node: Element) -> str:

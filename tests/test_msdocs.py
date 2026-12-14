@@ -13,7 +13,7 @@ import pytest
 from primarysource import registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
-from primarysource.msdocs import catalogue, extract, importer, library, store
+from primarysource.msdocs import catalogue, extract, importer, library, pdbrs_pages, store
 from primarysource.msdocs.cli import main
 
 PAGE = """---
@@ -275,7 +275,13 @@ def test_the_shipped_catalogue_is_what_the_task_names() -> None:
     ids = {e.id for e in catalogue.ENTRIES}
     assert {"pe-format", "authenticode-pe", "arm64ec", "arm64ec-abi", "arm64x-pe", "arm64x-build"} <= ids
     assert all(
-        e.url.startswith(("https://learn.microsoft.com/", "https://download.microsoft.com/"))
+        e.url.startswith(
+            (
+                "https://learn.microsoft.com/",
+                "https://download.microsoft.com/",
+                "https://raw.githubusercontent.com/microsoft/",
+            )
+        )
         for e in catalogue.ENTRIES
     )
     assert len(ids) == len(catalogue.ENTRIES)
@@ -530,3 +536,33 @@ def test_an_indented_paragraph_of_a_list_item_is_prose_and_code_under_it_is_not(
     page = PAGE + "\n## Steps\n\n1. Open it.\n\n    Pick A &gt; B.\n\n        x &gt; y\n\nDone.\n"
     blocks = extract.convert_learn(page.encode()).topics[-1].blocks
     assert blocks[2:4] == ("    Pick A > B.", "        x &gt; y")
+
+
+def test_a_github_page_is_titled_by_its_heading_dated_by_the_commit_and_marked(home: Path) -> None:
+    entry = catalogue.find("pdb-msf")
+    assert entry is not None and entry.kind == catalogue.GITHUB and pdbrs_pages.COMMIT in entry.url
+    page = b"# Zebra Container\n\nInvented.\n\n## `ZEBRA_HEADER`\n\nSeven stripes.\n"
+    assert _fetch(home, [entry], Site({entry.url: page}))[0].status == "imported"
+    assert [t.id for t in store.load_topics(home, "pdb-msf")] == ["zebra-container", "zebra_header"]
+    cited = library.cite("msdocs:pdb-msf§zebra_header", home=home)
+    assert f"commit {pdbrs_pages.COMMIT[:8]}, {pdbrs_pages.COMMIT_DATE}" in cited and "[non-authoritative]" in cited
+    assert f"https://github.com/microsoft/pdb-rs/blob/{pdbrs_pages.COMMIT}/docs/pdb/msf.md" in cited
+    assert "MIT License" in library.info("pdb-msf", home=home)
+
+
+def test_a_github_answer_without_a_heading_is_refused(home: Path) -> None:
+    entry = catalogue.find("codeview")
+    assert entry is not None
+    outcome = _fetch(home, [entry], Site({entry.url: b"<html><body>rate limited</body></html>"}))[0]
+    assert outcome.status == "failed" and "not a markdown document" in outcome.note
+    assert not store.read_record(home)["documents"]
+
+
+def test_the_pdb_and_codeview_pages_are_catalogued_at_one_commit() -> None:
+    held = [e for e in catalogue.ENTRIES if e.kind == catalogue.GITHUB]
+    assert len(held) == len(pdbrs_pages.PAGES) >= 79
+    assert all(f"/{pdbrs_pages.COMMIT}/docs/" in e.url for e in held)
+    assert {"pdb", "pdb-msf", "pdb-dbi_stream", "codeview", "codeview-s_procs", "codeview-lf_pointer"} <= {
+        e.id for e in held
+    }
+    assert {e.family for e in held} == {"pdb", "codeview"}
