@@ -305,6 +305,56 @@ def test_a_local_copy_is_imported_instead_of_the_network(tmp_path: Path) -> None
     assert refused.outcomes[0].status == "failed" and "takes one" in refused.outcomes[0].note
 
 
+def _sections_of(tmp_path: Path, pages: list[list[str]]) -> tuple[list[str], dict[str, Section]]:
+    path = tmp_path / "t.pdf"
+    path.write_bytes(make_pdf(pages, []))
+    lines, sections, _, _ = refdocs.pdf_to_text(path)
+    assert [s.end_line for s in sections[:-1]] == [s.start_line - 1 for s in sections[1:]]  # no gap, no overlap
+    assert sections[-1].end_line == len(lines)
+    return lines, {s.id: s for s in sections}
+
+
+def test_numbered_appendices_and_the_contents_after_them_are_sections(tmp_path: Path) -> None:
+    lines, found = _sections_of(
+        tmp_path,
+        [
+            ["1 Numbat", "Appendix 1 -- A cross reference inside a page.", "Invented numbat text."],
+            ["2 Quokka", "Invented quokka text."],
+            ["Appendix 1 -- Invented Tags", "Invented tag rows."],
+            ["Appendix 1 (cont'd) -- Invented Tags", "More rows."],
+            ["Appendix 2 -- Invented Example", "Invented example."],
+            ["Table of Contents", "1 Numbat . . . . . . 1", "Appendix 1 -- Invented Tags . . . . . . 3"],
+        ],
+    )
+    assert list(found) == ["1", "2", "app1", "app2", "contents"]
+    assert found["app1"].heading == "Appendix 1 -- Invented Tags"
+    assert lines[found["app2"].start_line - 1].strip() == "Appendix 2 -- Invented Example"
+    assert lines[found["contents"].start_line - 1].strip() == "Table of Contents"
+
+
+def test_a_licence_and_an_index_are_not_part_of_the_last_section(tmp_path: Path) -> None:
+    lines, found = _sections_of(
+        tmp_path,
+        [
+            ["1 Numbat", "Invented numbat text."],
+            ["1.1 Terms", "Invented text.", "More text.", "Index"],  # not at the top of a page
+            ["GNU Free Documentation License", "Invented terms."],
+            ["GNU Free Documentation License", "More terms."],
+            ["Index", "numbat, 1"],
+            ["Index", "quokka, 2"],
+        ],
+    )
+    assert list(found) == ["1", "1.1", "gfdl", "index"]
+    body = " ".join(lines[found["1.1"].start_line - 1 : found["1.1"].end_line])
+    assert "More text." in body and "Invented terms." not in body
+    assert "quokka, 2" in " ".join(lines[found["index"].start_line - 1 : found["index"].end_line])
+
+
+def test_an_index_page_before_the_last_heading_is_left_where_it_is(tmp_path: Path) -> None:
+    _, found = _sections_of(tmp_path, [["1 Numbat", "Invented text."], ["Index", "of invented things"], ["2 Quokka"]])
+    assert list(found) == ["1", "2"]
+
+
 # ---- registration and the command line ------------------------------------------------------------------------
 
 

@@ -436,6 +436,64 @@ def recover_sections(lines: Sequence[str], sections: Sequence[Section]) -> list[
     return [Section(i, heading[i], start[i], max(start[i], end)) for i, end in zip(order, ends, strict=True)]
 
 
+# "Appendix 2 -- Title" (DWARF 1 and 2). A contents row of the same shape has a dot leader; "(cont'd)" does not match.
+_NUMBERED_APPENDIX = re.compile(r"Appendix (\d{1,2}) (?:--|\u2013|\u2014) (?!.*(?:\. ?){4})\S.*")
+# What a document prints after its last appendix, under an unnumbered heading at the top of a page.
+_BACK_MATTER = {"gnu free documentation license": "gfdl", "index": "index", "table of contents": "contents"}
+_PAGE_TOP = 2
+"""How many non-blank lines from the top of a page a heading can be: the first, or the one under a running title."""
+
+
+def _page_tops(pages: Sequence[str]) -> list[tuple[int, str]]:
+    """(line number, words) of the first non-blank lines of every page."""
+    tops: list[tuple[int, str]] = []
+    first = 1
+    for page in pages:
+        printed = [(first + offset, _words(line)) for offset, line in enumerate(page.split("\n")) if line.strip()]
+        tops.extend(printed[:_PAGE_TOP])
+        first += page.count("\n") + 1
+    return tops
+
+
+def split_tail(pages: Sequence[str], sections: Sequence[Section]) -> list[Section]:
+    """Add the sections a numbered splitter cannot see: `Appendix N -- Title` (ids `app1`, ...) and, after the
+    last heading, the index, licence or contents that would otherwise be read as part of it.
+
+    Only a line at the top of a page counts, so a cross-reference or a contents row is not taken for a heading,
+    and back matter is looked for only after the last section starts, so front matter is not. A running header
+    repeats the title on later pages: the first is taken. A section ends where an added one starts."""
+    if not sections:
+        return list(sections)
+    tops = _page_tops(pages)
+    added: list[tuple[str, str, int]] = []
+    appendix = 1
+    for number, text in tops:
+        match = _NUMBERED_APPENDIX.fullmatch(text)
+        if match and int(match[1]) == appendix and number > sections[0].start_line:
+            added.append((f"app{appendix}", text, number))
+            appendix += 1
+    last = max([*(s.start_line for s in sections), *(start for _, _, start in added)])
+    used = {s.id for s in sections}
+    for number, text in tops:
+        sec_id = _BACK_MATTER.get(text.casefold())
+        if sec_id and number > last and sec_id not in used:
+            used.add(sec_id)
+            added.append((sec_id, text, number))
+    if not added:
+        return list(sections)
+    starts = sorted(start for _, _, start in added)
+    cut = [
+        Section(
+            s.id, s.heading, s.start_line, next((n - 1 for n in starts if s.start_line < n <= s.end_line), s.end_line)
+        )
+        for s in sections
+    ]
+    end_of_text = sum(page.count("\n") + 1 for page in pages)
+    every = sorted([*(s.start_line for s in sections), *starts, end_of_text + 1])
+    new = [Section(i, heading, start, next(n for n in every if n > start) - 1) for i, heading, start in added]
+    return sorted([*cut, *new], key=lambda s: s.start_line)
+
+
 def _page_sections(pages: Sequence[str]) -> list[Section]:
     """One section a page, headed by its first line (the running title, where the document prints one)."""
     sections: list[Section] = []
@@ -469,7 +527,7 @@ def pdf_to_text(
         if section.id not in seen and section.end_line <= len(lines):
             seen.add(section.id)
             sections.append(section)
-    sections = recover_sections(lines, sections) if sections else _page_sections(pages)
+    sections = split_tail(pages, recover_sections(lines, sections)) if sections else _page_sections(pages)
     return lines, sections, len(pages), extractor
 
 
