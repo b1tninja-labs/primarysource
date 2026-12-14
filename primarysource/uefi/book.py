@@ -14,10 +14,12 @@ from html.parser import HTMLParser
 from urllib.parse import unquote, urljoin, urlsplit
 
 from primarysource.readers.html import Profile, convert
+from primarysource.refdocs import keep_marks_plain
 
-_PROFILE = Profile(chrome_classes=frozenset({"headerlink", "wy-nav-side", "rst-versions", "toctree-wrapper"}))
+_PROFILE = Profile(
+    chrome_classes=frozenset({"headerlink", "wy-nav-side", "rst-versions", "toctree-wrapper"}), scripts=True
+)
 _NUMBERED = re.compile(r"^((?:\d+|[A-Z])(?:\.\d+)*)\.\s+(\S.*)$")
-_HEADING = re.compile(r"^#{1,6}\s")
 _CAPTION = re.compile(
     r'<table\b[^>]*?\bid="([^"]+)"[^>]*>\s*<caption><span class="caption-number">((?:Table|Figure)[^<]*?)\s*</span>'
     r'\s*<span class="caption-text">(.*?)</span>',
@@ -110,7 +112,8 @@ def build(files: list[tuple[Page, str]]) -> Built:
         else:
             anchors[anchor] = {"section": section, "unit": unit}
 
-    for page, html in files:
+    for page, published in files:
+        html = keep_marks_plain(published)
         document = convert(html, page.path, _PROFILE)
         if document.truncated:
             notes.append(f"{page.path}: the converter stopped at its output ceiling")
@@ -128,8 +131,8 @@ def build(files: list[tuple[Page, str]]) -> Built:
             ident = _unique(ident, used)
             units = [
                 block.strip()
-                for block in document.blocks[heading.block : end]
-                if block.strip() and _HEADING.match(block) is None
+                for block in document.blocks[heading.block + 1 : end]  # the first is the heading itself
+                if block.strip()
             ]
             units = _captions_first(units, set(captions.values()))
             remember(heading.anchor, ident, 0)
@@ -155,7 +158,10 @@ def _captions(html: str) -> dict[str, str]:
     """`table id -> 'Table 3.2 UEFI Image Types'`, the caption as the converter spells it."""
     found: dict[str, str] = {}
     for anchor, number, text in _CAPTION.findall(html):
-        plain = " ".join(_TAGS.sub("", text).split())
+        if "<su" in text:  # a power or an index: spell it as the converter does
+            plain = " ".join(convert(f"<p>{text}</p>", "caption.html", _PROFILE).blocks)
+        else:
+            plain = " ".join(_TAGS.sub("", text).split())
         found[anchor] = f"{' '.join(number.split())} {plain}".strip()
     return found
 
