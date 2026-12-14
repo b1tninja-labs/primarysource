@@ -141,7 +141,7 @@ def cut_document(pinned: Edition, pages: list[str], entries: list[dict[str, Any]
 
 
 def _cut_numbered(pinned: Edition, pages: list[str]) -> Standard:
-    cut_sections, found = bookmarks.cut_numbered(pages)
+    cut_sections, found = bookmarks.cut_numbered(pages, edge=6)
     entries = []
     for s in cut_sections:
         number = "" if s["id"] == "front-matter" else s["id"].partition("-")[0]  # `5-1` is a second clause 5
@@ -281,10 +281,14 @@ OUTLINE_LINES = 150
 _YEAR = re.compile(r"(?P<base>.+)-(?P<year>[0-9]{4})")
 
 
+_COVER = re.compile(r"\b(?:front cover|back cover|title page)$", re.IGNORECASE)
+
+
 def _missed(standard: Standard) -> str:
     if standard.numbered:
         return "this PDF has no bookmarks: clauses were found at numbered headings, so some may be missing or merged"
-    missing = len(standard.entries) - standard.located
+    covers = sum(1 for entry in standard.entries if _COVER.search(entry["title"]))  # no heading is printed there
+    missing = len(standard.entries) - standard.located - covers
     if missing <= 0:
         return ""
     return (
@@ -344,7 +348,8 @@ def _successor(designation: str, home: Path | None) -> str | None:
     )
     if later:
         return later[-1][1]
-    item = next((i for i in listed if i.designation.casefold() == designation.casefold()), None)
+    rows = [i for i in listed if i.designation.casefold() == designation.casefold()]
+    item = min(rows, key=lambda i: i.status != "Active") if rows else None
     return "" if item is not None and item.status != "Active" else None
 
 

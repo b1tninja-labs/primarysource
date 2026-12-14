@@ -1,5 +1,8 @@
 """`primarysource posix ...` and `primarysource ieee802 ...`: the collections' own commands.
 
+Nothing here signs in to IEEE or sends it a request: `fetch` opens a page in your browser and imports what you
+download. Real IEEE PDFs have not been tried.
+
 primarysource posix import <susv5.tgz>
 primarysource posix pages [volume]
 primarysource posix info <name>
@@ -12,7 +15,7 @@ primarysource ieee802 import <file.pdf> <designation>
 primarysource ieee802 sweep [--downloads DIR]
 primarysource ieee802 catalog [<file.har>] [--family F] [--superseded]
 primarysource ieee802 fetch <designation> | --family F [--superseded] [--downloads DIR] [--timeout S] [--no-open]
-primarysource ieee802 outline <designation>
+primarysource ieee802 outline <designation>[§<clause>] [--start N]
 primarysource ieee802 read <ref> [--max-tokens N]
 primarysource ieee802 cite <ref> [--style S]
 primarysource ieee802 docs
@@ -61,21 +64,21 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     imp = commands.add_parser("import", help="import a PDF you obtained yourself")
     imp.add_argument("pdf")
     imp.add_argument("designation")
-    fetch_ = commands.add_parser("fetch", help="open the page, wait for your download, import it")
-    fetch_.add_argument("designation", nargs="?")
-    fetch_.add_argument("--family", help="every catalogued document of a family, such as 802.3")
+    fetch_ = commands.add_parser("fetch", help="open the page in your browser, wait for your download, import it")
+    fetch_.add_argument("designation", nargs="?", help="such as 802.3-2022; or use --family")
+    fetch_.add_argument("--family", help="a family such as 802.3: its Active documents not yet imported")
     fetch_.add_argument("--superseded", action="store_true", help="with --family: superseded and inactive too")
     fetch_.add_argument("--downloads", type=Path, help="where your browser saves files (default: ~/Downloads)")
     fetch_.add_argument("--timeout", type=float, default=600.0, help="seconds to wait for the file")
     fetch_.add_argument("--no-open", action="store_true", help="do not open a browser")
-    sweep = commands.add_parser("sweep", help="import every 802 PDF you have saved; opens no browser")
+    sweep = commands.add_parser("sweep", help="import the saved 802 PDFs not yet imported; opens no browser")
     sweep.add_argument("--downloads", type=Path, help="where your browser saves files (default: ~/Downloads)")
-    catalog = commands.add_parser("catalog", help="the GET Program listing, read from your browser capture")
-    catalog.add_argument("har", nargs="?", type=Path, help="a HAR file to read the listing from")
+    catalog = commands.add_parser("catalog", help="read the GET Program listing from a browser capture, or list it")
+    catalog.add_argument("har", nargs="?", type=Path, help="a HAR file to read; without one, list what is stored")
     catalog.add_argument("--family", help="list one family, such as 802.3")
     catalog.add_argument("--superseded", action="store_true", help="list superseded and inactive documents too")
-    out = commands.add_parser("outline", help="clauses from the PDF's bookmarks")
-    out.add_argument("designation")
+    out = commands.add_parser("outline", help="clauses from the PDF's bookmarks, or its numbered headings")
+    out.add_argument("designation", help="such as 802.1Q-2022, or 802.1Q-2022§5 for one clause and below")
     out.add_argument("--start", type=int, default=0, help="what a next: line names")
     read = commands.add_parser("read", help="a clause's sentences by ref")
     read.add_argument("ref")
@@ -87,7 +90,7 @@ def _ieee802_parser() -> argparse.ArgumentParser:
     commands.add_parser("index", help="rebuild the search index from the imported standards")
     search = commands.add_parser("search", help="ranked clauses for a question")
     search.add_argument("query")
-    search.add_argument("--standard")
+    search.add_argument("--standard", help="one imported edition (802.1Q-2022) or a family (802.3)")
     search.add_argument("--limit", type=int, default=8)
     search.add_argument("--start", type=int, default=0)
     return parser

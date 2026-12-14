@@ -123,7 +123,7 @@ def clean_pages(
     ]
 
 
-def cut_numbered(pages: list[str]) -> tuple[list[dict[str, Any]], int]:
+def cut_numbered(pages: list[str], *, edge: int | None = None) -> tuple[list[dict[str, Any]], int]:
     """Cut page texts into sections at numbered headings, for a PDF without bookmarks (older ISO editions, for
     one). Furniture is dropped as in `cut`, then the shared numbered-heading splitter
     (`primarysource.pdfcorpus.split.split_sections`, `cl.segment_numbered`) finds the headings. Text before the
@@ -133,7 +133,7 @@ def cut_numbered(pages: list[str]) -> tuple[list[dict[str, Any]], int]:
 
     lines: list[str] = []
     page_of: list[int] = []
-    for number, page_lines in enumerate(clean_pages(pages, keep_spacing=True)):
+    for number, page_lines in enumerate(clean_pages(pages, keep_spacing=True, edge=edge)):
         lines.extend(page_lines)
         page_of.extend([number] * len(page_lines))
     found = split_sections("\n".join(lines))

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from primarysource import index
 from primarysource.errors import LibError
-from primarysource.ieee import IEEE802, getprogram
+from primarysource.ieee import IEEE802, getprogram, ieee802
 from primarysource.ieee.ieee802 import _successor, installed, installed_designations, load, record_digest, ref_text
 from primarysource.ieee.importer import canonical_802, collection_home, normalise_designation
 from primarysource.model import Document, Section
@@ -56,7 +56,7 @@ def index_path(home: Path | None = None) -> Path:
 def _source(home: Path | None) -> str:
     base = collection_home("ieee802", home)
     parts = [f"{name}:{record_digest(base / name)}" for name in installed_designations(home)]
-    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+    return hashlib.sha256("\n".join([str(ieee802._CODE), *parts]).encode("utf-8")).hexdigest()
 
 
 def _documents(home: Path | None) -> Iterator[Document]:
@@ -179,7 +179,10 @@ def _ranking(replaced: frozenset[str]) -> index.Ranking:
 def _marks(designation: str, home: Path | None) -> str:
     """What a hit line says about its document: `[amendment to 802.3]`, `[older edition; later: 802.1Q-2022]`."""
     marks = []
-    item = getprogram.find(designation, home)
+    try:
+        item = getprogram.find(designation, home)
+    except LibError:  # a damaged listing must not stop a search
+        item = None
     named = _AMENDMENT.fullmatch(designation)
     if named is not None or (item is not None and re.search(r"\bamendment\b", item.title, re.IGNORECASE)):
         # 802.1ad and its like amend a lettered standard that their own name does not say.
