@@ -217,6 +217,57 @@ def test_a_margin_line_number_is_dropped_so_the_heading_is_found(tmp_path: Path)
     assert len(_lines) == len(refdocs.pdf_to_text(path)[0])  # no line is added or lost
 
 
+def test_only_the_count_in_the_first_column_is_a_margin_number() -> None:
+    page = "\n".join(
+        [
+            "1 4.2 Invented codes",
+            "",
+            "2   The quokka table follows.",
+            "          127      127      1",
+            "    3  an indented figure index",
+            "3   More numbat text.",
+            "6   Two numbers before this one ran together.",
+            "0       a zero is not in the count",
+            "40 0x1f a table row that starts at the margin",
+        ]
+    )
+    assert refdocs.strip_margin_numbers(page).split("\n") == [
+        "4.2 Invented codes",
+        "",
+        "The quokka table follows.",
+        "          127      127      1",
+        "    3  an indented figure index",
+        "More numbat text.",
+        "Two numbers before this one ran together.",
+        "0       a zero is not in the count",
+        "40 0x1f a table row that starts at the margin",
+    ]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "1 Invented Introduction     1\n1.1 Purpose . . . 1\n2 Invented Description     15",  # a contents page
+        "14 0x2f 1321\n15 0x79 1488",  # a table at the margin: the count does not start at 1
+    ],
+)
+def test_a_page_without_a_line_count_keeps_its_numbers(page: str) -> None:
+    assert refdocs.strip_margin_numbers(page) == page
+
+
+def test_a_power_and_an_index_in_html_are_marked_and_other_raised_text_is_not() -> None:
+    page = (
+        "<html><body><h1>1. Invented units</h1>"
+        "<p>A gasket holds 10<sup>3</sup> or 2<sup>10</sup> widgets; T<sub>n</sub> is its heat.</p>"
+        "<p>Gadget<sup>\u00ae</sup> and Sprocket<sup>&trade;</sup> use I<sup>2</sup>C, I <sub>2</sub> O and "
+        "field <sup>b</sup> or field<sup>(a)</sup>.</p></body></html>"
+    )
+    lines, _sections = refdocs.html_to_text([(BASE + "abi.html", page)])
+    text = " ".join(lines)
+    assert "10^3 or 2^10 widgets; T_n is its heat" in text
+    assert "Gadget\u00ae and Sprocket\u2122 use I2C, I 2 O and field b or field(a)." in text
+
+
 # ---- the pinned fetch -----------------------------------------------------------------------------------------
 
 
