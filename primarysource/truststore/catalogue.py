@@ -37,7 +37,8 @@ LICENCE = Licence(
     attribution=(
         "per document: Apple Security headers (c) Apple Inc. (APSL-2.0); p11-kit (BSD-3-Clause); "
         "Debian ca-certificates (GPL-2.0-or-later); FreeBSD (BSD-2-Clause); NetBSD (BSD-2-Clause); "
-        "OpenBSD (ISC); OpenSSL (Apache-2.0)"
+        "OpenBSD (ISC and the OpenSSL-style licence in each page); OpenSSL (Apache-2.0); "
+        "openSUSE ca-certificates (GPL-2.0-or-later)"
     ),
     evidence="the licence header of each file, or the repository's COPYING, LICENSE.txt or debian/copyright",
 )
@@ -50,6 +51,7 @@ _LICENCES = {
     "netbsd": "BSD-2-Clause",
     "openbsd": "ISC",
     "openssl": "Apache-2.0",
+    "opensuse": "GPL-2.0-or-later",
 }
 
 
@@ -94,6 +96,10 @@ def _document(tree: str, path: str, data: bytes) -> Doc:
         return read_pod(data, stem)
     if tree == "debian" and name.endswith(".8"):
         return read_roff(data, name.removesuffix(".8"))
+    if tree == "opensuse":
+        if name.endswith(".8"):  # a man(7) page; Debian's has the same name
+            return read_roff(data, f"opensuse-{name.removesuffix('.8')}")
+        return _plain(data, "readme-opensuse", f"{path} ({tree})")
     if name.endswith((".8", ".3")):
         stem = name.rsplit(".", 1)[0]
         return read_mdoc(data, f"{tree}-{stem}")
@@ -120,7 +126,8 @@ _TITLES = {
     "debian": "Debian ca-certificates: update-ca-certificates and README.Debian",
     "freebsd": "FreeBSD: certctl(8) and the CA root store README",
     "netbsd": "NetBSD: certctl(8)",
-    "openbsd": "OpenBSD: libtls CA file loading",
+    "openbsd": "OpenBSD: CA file and directory loading in libtls, libssl and libcrypto",
+    "opensuse": "openSUSE and SUSE: update-ca-certificates and its README",
     "openssl": "OpenSSL: default certificate locations, trust settings and the Windows ROOT store provider",
 }
 
@@ -160,7 +167,13 @@ _PINS: dict[str, tuple[str, str, str, str | None]] = {
         sources.OPENBSD_COMMIT,
         "master-2026-12-12",
         "2026-12-12",
-        "5ce78a80ecae3571d3e1b58487631efc7c6a223f1c55ec00637fc6cc9c4fed04",
+        "4f6d8503a8a86076ba2a6751c9a030e3310fb17431e791887a3218a92c342890",
+    ),
+    "opensuse": (
+        sources.OPENSUSE_COMMIT,
+        "master-241e0ff",
+        "2026-07-27",
+        "70bd48b31c95e059f29a416f7e35b527c2a62366f2802fd72bbd2affecaaeabc",
     ),
     "openssl": (
         sources.OPENSSL_COMMIT,
@@ -193,8 +206,9 @@ SPEC = Spec(
         "How trust stores work outside Windows, from the publishers' own source files, imported by the user: Apple's "
         "Security headers (SecTrustCopyAnchorCertificates in SecTrust, SecTrustSettingsCopyCertificates and the "
         "trust and deny results in SecTrustSettings), p11-kit's trust module and `trust` command, Debian's "
-        "update-ca-certificates, certctl on FreeBSD and NetBSD, OpenBSD's libtls, and OpenSSL's default locations, "
-        "trust settings and Windows store provider. Win32 and Schannel pages are in the msdocs collection. Loop: "
+        "update-ca-certificates and openSUSE's, certctl on FreeBSD and NetBSD, OpenBSD's libraries, and OpenSSL's "
+        "default locations, trust settings and Windows store provider. Win32 and Schannel pages are in the msdocs "
+        "collection. Loop: "
         "truststore_search('<words>') -> truststore_outline('<doc>') -> truststore_read('<ref>'). Every result names "
         "the edition read. Licences differ by document. If nothing is imported the error says how."
     ),

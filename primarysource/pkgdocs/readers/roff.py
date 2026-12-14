@@ -30,6 +30,8 @@ def _words(text: str) -> frozenset[str]:
 
 
 _SPECIAL = {
+    "/o": "ø",
+    "/O": "Ø",
     "em": "—",
     "en": "–",
     "hy": "-",

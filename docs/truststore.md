@@ -4,7 +4,7 @@ Added 2026-12-12 for tlskit's optional platform backends (load the system certif
 macOS and the BSDs). The Win32, CNG and Schannel pages are Microsoft Learn's and are in `msdocs` (`docs/msdocs.md` §7).
 
 ```
-primarysource truststore import                  # seven trees, one request a second
+primarysource truststore import                  # eight trees, one request a second
 primarysource truststore import --tree apple
 primarysource truststore search "explicitly distrusted"
 primarysource truststore read "truststore:SecTrustSettings§SecTrustSettingsCopyCertificates"
@@ -23,7 +23,8 @@ unpacked in memory from the release tarball, and pinned by the manifest digest o
 | `debian` | deb.debian.org pool, `ca-certificates_20250419.tar.xz` | 20250419 | GPL-2.0-or-later (`debian/copyright`) | `update-ca-certificates(8)`, `README.Debian` |
 | `freebsd` | github.com/freebsd/freebsd-src | release/15.2.0 | BSD-2-Clause (`certctl.8`); the CA store README states none | `certctl(8)`, the trusted and untrusted directories |
 | `netbsd` | github.com/NetBSD/src | trunk 2026-12-12 | BSD-2-Clause | `certctl(8)` |
-| `openbsd` | github.com/openbsd/src | master 2026-12-12 | ISC | `tls_load_file(3)`: `tls_default_ca_cert_file` |
+| `openbsd` | github.com/openbsd/src | master 2026-12-12 | ISC; the `SSL_CTX` page carries the OpenSSL Project's redistribution licence | `tls_default_ca_cert_file`; the default CA file and directory in libcrypto and libssl; per-certificate reject purposes |
+| `opensuse` | github.com/openSUSE/ca-certificates | master 241e0ff | GPL-2.0-or-later (`COPYING`) | `update-ca-certificates(8)`, the generated bundle paths, the blocklist directory |
 | `openssl` | github.com/openssl/openssl, `doc/` | 4.1.1 | Apache-2.0 | default file and directory, trust and reject settings, the Windows ROOT store provider |
 
 Debian's pool drops a version once it is replaced; the `debian` pin then needs moving to the new one.
@@ -43,16 +44,21 @@ copy. p11-kit's `trust-module` is a DocBook `chapter`, which `catalogue.py` read
 |---|---|
 | developer.apple.com and support.apple.com pages | Apple's Website Terms of Use (<https://www.apple.com/legal/internet-services/terms/site.html>) forbid any robot, spider or other automatic device, "or any similar or equivalent manual process", to access or copy them. The open-source headers are used instead |
 | `apple-oss-distributions/security_certificates` (Apple's root list, with its `removed` and `distrusted` material) | the repository states no licence |
-| Fedora `update-ca-trust(8)` | src.fedoraproject.org's `robots.txt` disallows ClaudeBot and asks for a 5 s crawl delay; gitlab.com's (CentOS Stream's copy) disallows raw files. p11-kit's trust module documents the mechanism underneath, not Fedora's paths or command |
+| Fedora `update-ca-trust(8)` | src.fedoraproject.org's `robots.txt` disallows ClaudeBot, so it is not used. CentOS Stream ships the same page on gitlab.com, which refuses raw files but not the blob view; that needs another fetch form, not yet written |
+| Arch `update-ca-trust(8)` | authoritative at gitlab.archlinux.org and man.archlinux.org, GPL-2.0-or-later; the first refuses raw files and the second serves only the latest version, so it needs another fetch form |
+| Alpine `update-ca-certificates(8)` | the upstream repository states no licence for the page |
+| Gentoo's wiki and ebuild site | `robots.txt` refuses; Gentoo's ebuild builds Debian's tool |
 | Debian's copy on salsa.debian.org | `robots.txt` disallows raw files and archives; the release tarball from the Debian archive is used |
 
 ## 4. What has no authoritative source here
 
 - **One file or directory that is "the Linux trust store".** Each distribution and each TLS library has its own.
-  Only Debian's (and OpenSSL's defaults) is documented by a source above; nothing covers SUSE, Arch or Alpine.
+  Debian, openSUSE and OpenSSL's defaults are documented by a source above; Fedora, Arch and Alpine are not yet.
+  The openSUSE page itself names two different anchor directories; its README gives `/usr/share/pki/trust/`.
 - **Partial distrust** (a root trusted only for certificates issued before a date, as Mozilla's store has it): none of
   these documents says how a PEM bundle would carry it. `trust(1)` says none of its extract formats can store a
   blocklist entry that has no full certificate.
-- **OpenBSD** documents where libtls takes its default roots from; no tool or distrust list was found.
+- **OpenBSD** documents its default CA file and per-certificate reject purposes; no page presents a system distrust
+  list or tool.
 - **Apple's evaluation rules** (how `trustd` applies its constraints and the system blocklist): the public headers give
   the contract of the trust settings API, not the built-in store's behaviour.

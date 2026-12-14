@@ -25,6 +25,7 @@ FREEBSD_COMMIT = "188a89823921121b43c933fdee8060a1775d8dab"
 NETBSD_COMMIT = "80bd16a1b449afc5d51feb8c69048992a8319cca"
 OPENBSD_COMMIT = "0e4e76f4286b2de326e4dc72a32013bfe8d76064"
 OPENSSL_COMMIT = "e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39"
+OPENSUSE_COMMIT = "241e0ffff707c452bfe3b95fad91823796a8d4a1"
 DEBIAN_VERSION = "20250419"
 DEBIAN_URL = f"https://deb.debian.org/debian/pool/main/c/ca-certificates/ca-certificates_{DEBIAN_VERSION}.tar.xz"
 
@@ -51,7 +52,17 @@ FILES: dict[str, tuple[str, str, tuple[str, ...]]] = {
         ("usr.sbin/certctl/certctl.8", "secure/caroot/README"),
     ),
     "netbsd": ("NetBSD/src", NETBSD_COMMIT, ("usr.sbin/certctl/certctl.8",)),
-    "openbsd": ("openbsd/src", OPENBSD_COMMIT, ("lib/libtls/man/tls_load_file.3",)),
+    "openbsd": (
+        "openbsd/src",
+        OPENBSD_COMMIT,
+        (
+            "lib/libtls/man/tls_load_file.3",
+            "lib/libcrypto/man/X509_STORE_load_locations.3",
+            "lib/libcrypto/man/X509_add1_trust_object.3",
+            "lib/libssl/man/SSL_CTX_load_verify_locations.3",
+        ),
+    ),
+    "opensuse": ("openSUSE/ca-certificates", OPENSUSE_COMMIT, ("README", "update-ca-certificates.8")),
     "openssl": (
         "openssl/openssl",
         OPENSSL_COMMIT,

@@ -201,7 +201,7 @@ def _mi_api() -> tuple[Entry, ...]:
     )
 
 
-_KINDS = {"nf": "function", "ns": "structure"}
+_KINDS = {"nf": "function", "ns": "structure", "ne": "enumeration"}
 
 
 def _platform() -> tuple[Entry, ...]:
@@ -234,9 +234,19 @@ def _platform() -> tuple[Entry, ...]:
         "trust",
         "historical",
         "Windows Server 2008 R2: the page that says a root missing from the local list is looked for on Windows "
-        "Update when a certificate that needs it is presented. No current page found says it in those terms.",
+        "Update when a certificate that needs it is presented. `policy-csp-admx-icm` says it now.",
     )
-    return (*api, *pages, on_demand)
+    requirements = Entry(
+        "trusted-root-program-requirements",
+        "Program Requirements - Microsoft Trusted Root Program",
+        LEARN_BASE + "security/trusted-root/program-requirements",
+        LEARN,
+        "trust",
+        "historical",
+        "The page says it is superseded: the requirements are now kept at "
+        "https://github.com/TrustedRootProgram/Program-Requirements.",
+    )
+    return (*api, *pages, on_demand, requirements)
 
 
 _MI_GUIDE = "previous-versions/windows/desktop/wmi_v2/"

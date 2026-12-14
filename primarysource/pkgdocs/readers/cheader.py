@@ -2,8 +2,10 @@
 
 A section is one such comment and the declarations that follow it up to the next, titled by the comment's HeaderDoc
 tag (`@function NAME`, `@typedef`, `@enum`, ...) or else by the first name declared. A comment with no declaration
-under it (a header's overview) joins the first section. The comment's paragraphs are blocks and the code is one
-fenced block. A licence comment (it names a licence and declares nothing) is left out. Nothing is preprocessed.
+under it joins the first section if none came before it (a header's overview), else the section
+that follows it. The comment's paragraphs are blocks and the code is one fenced block. A licence
+comment (it names a licence and declares nothing) is left out. Nothing is preprocessed: guards are
+dropped, except in code with an `#else`, whose branches would contradict each other without them.
 """
 
 from __future__ import annotations
@@ -20,7 +22,10 @@ _LICENCE = re.compile(r"LICENSE_HEADER|Public Source License|Copyright \(c\)")
 _DEFINE = re.compile(r"^#define\s+(k\w+)", re.MULTILINE)
 _TYPE = re.compile(r"^typedef\s.*?\b(\w+)\s*(?:\)\s*)?[{;]", re.MULTILINE)
 _CALL = re.compile(r"\b([A-Z]\w+|sec_\w+)\s*\(")
-_NOISE = re.compile(r"^(#\s*(include|if|ifdef|ifndef|endif|else|elif)\b.*|__BEGIN_DECLS|__END_DECLS|CF_\w+)$")
+_NOISE = re.compile(r"^(#\s*include\b.*|__BEGIN_DECLS|__END_DECLS|CF_\w+)$")
+_GUARD = re.compile(r"^#\s*(if|ifdef|ifndef|endif|else|elif)\b")
+_BRANCH = re.compile(r"^#\s*(else|elif)\b", re.MULTILINE)
+_ENUM = re.compile(r"@enum[ \t]+([^@\n]+)")
 
 
 def _paragraphs(comment: str) -> list[str]:
@@ -38,7 +43,12 @@ def _paragraphs(comment: str) -> list[str]:
 
 def _declarations(code: str) -> str:
     """`code` without guards and includes; empty when nothing is declared."""
-    kept = [line.rstrip() for line in code.split("\n") if not _NOISE.match(line.strip())]
+    branched = _BRANCH.search(code) is not None
+    kept = [
+        line.rstrip()
+        for line in code.split("\n")
+        if not _NOISE.match(line.strip()) and (branched or not _GUARD.match(line.strip()))
+    ]
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip("\n")
     if all(line.strip().startswith("#define _") or not line.strip() for line in kept):
         return ""
@@ -47,10 +57,13 @@ def _declarations(code: str) -> str:
 
 def _title(comment: str, code: str) -> str:
     tag = _TAG.search(comment)
+    if tag and tag[1] == "enum" and (named := _ENUM.search(comment)):
+        return " ".join(named[1].split()).removesuffix("*/").strip()  # `@enum Policy Value Constants`
     if tag:
         return tag[2]
     for pattern in (_TYPE, _DEFINE, _CALL):
-        found = pattern.search(code)
+        # a call is looked for in declarations only, never in a macro's own definition
+        found = pattern.search(re.sub(r"(?m)^#.*$", "", code) if pattern is _CALL else code)
         if found:
             return found[1]
     return "Declarations"
@@ -64,16 +77,20 @@ def read_cheader(data: bytes, doc_id: str) -> Doc:
         raise LibError(f"{doc_id}: no comment starts at column 0", "check that the source is the expected header")
     overview: list[str] = []
     sections: list[tuple[str, list[str]]] = []
+    pending: list[str] = []  # a group comment waiting for the declarations it introduces
     for index, match in enumerate(found):
         end = found[index + 1].start() if index + 1 < len(found) else len(text)
         code = _declarations(text[match.end() : end])
         comment = match[1]
         if not code:
             if not _LICENCE.search(comment):
-                overview.extend(_paragraphs(comment))
+                (pending if sections else overview).extend(_paragraphs(comment))
             continue
         blocks = [] if _LICENCE.search(comment) else _paragraphs(comment)
-        sections.append((_title(comment, code), [*blocks, f"```\n{code}\n```"]))
+        sections.append((_title(comment, code), [*pending, *blocks, f"```\n{code}\n```"]))
+        pending = []
+    if pending:
+        sections[-1][1].extend(pending)
     builder = Builder()
     builder.set_preamble_title(doc_id)
     if overview:
