@@ -31,6 +31,7 @@ import json
 import pathlib
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -415,8 +416,8 @@ def links(edition: Edition, number: str) -> Links | None:
     body = next((row[1] for row in rows if row[0] == number), None)
     if body is None:
         return None
-    found = text.refs(body)
-    back = tuple(n for n, b in rows if n != number and _points_at(b, number))
+    found = text.refs(body, edition.rec)
+    back = tuple(n for n, b in rows if n != number and _points_at(b, number, edition.rec))
     return Links(
         number=number,
         clauses=tuple(c for c in (*found.clauses, *found.bare) if c in known and c != number),
@@ -469,8 +470,8 @@ def grep(
     return tuple(hits), None, scan.partial
 
 
-def _points_at(body: str, number: str) -> bool:
-    found = text.refs(body)
+def _points_at(body: str, number: str, own: str) -> bool:
+    found = text.refs(body, own)
     return number in found.clauses or number in found.bare
 
 
@@ -500,6 +501,8 @@ class Comparison:
     same: bool
     removed: tuple[tuple[int, str], ...]  # (¶ in edition a, sentence) present only in a
     added: tuple[tuple[int, str], ...]  # (¶ in edition b, sentence) present only in b
+    # (¶ in a, sentence in a, ¶ in b, sentence in b): matched sentences whose symbols differ
+    symbols: tuple[tuple[int, str, int, str], ...] = ()
 
 
 def _sentence_key(sentence: str) -> str:
@@ -507,10 +510,16 @@ def _sentence_key(sentence: str) -> str:
 
     The extractor splits words differently in different editions ("a ppear"), drops mathematical symbols from some
     ("M ≠ M'" loses its sign) and the editions cite each other in a different order ("ITU-T Rec. X.680" became
-    "Rec. ITU-T X.680"). So matching ignores case, whitespace, punctuation and symbols. The cost is stated in the
-    docstring of `compare`: a change that consists only of a symbol or punctuation mark is invisible.
+    "Rec. ITU-T X.680"). So matching ignores case, whitespace, punctuation and symbols; `_symbols` then looks at
+    the symbols of the matched sentences separately.
     """
     return re.sub(r"[\W_]+", "", sentence.replace("ITU-T Rec.", "Rec. ITU-T")).casefold()
+
+
+def _symbols(sentence: str) -> str:
+    """The mathematical, currency and other symbols of a sentence, in order: what `_sentence_key` throws away and
+    can change a rule. Punctuation and modifier marks (quotes, dashes, accents) are left out."""
+    return "".join(char for char in sentence if unicodedata.category(char) in {"Sm", "Sc", "So"})
 
 
 def compare(a: Edition, b: Edition, number: str) -> Comparison:
@@ -519,7 +528,8 @@ def compare(a: Edition, b: Edition, number: str) -> Comparison:
     Numbering can differ between editions, so a clause that exists in only one is reported as such rather than
     as a deletion: the rule may simply have moved. Matching is by sentence, so a reworded sentence appears as one
     removed and one added. Matching ignores punctuation and symbols (see `_sentence_key`), so a change consisting
-    only of a symbol, such as a sign or a comparison operator, is NOT reported: check the PDF when that matters.
+    only of punctuation is NOT reported. Matched sentences whose symbols differ (a sign, a comparison operator)
+    are reported in `symbols`; the extractor drops symbols from some editions, so check the PDF for each.
     """
     import difflib
 
@@ -530,7 +540,14 @@ def compare(a: Edition, b: Edition, number: str) -> Comparison:
     matcher = difflib.SequenceMatcher(a=keys_a, b=keys_b, autojunk=False)
     removed: list[tuple[int, str]] = []
     added: list[tuple[int, str]] = []
+    symbols: list[tuple[int, str, int, str]] = []
     for op, a0, a1, b0, b1 in matcher.get_opcodes():
+        if op == "equal":
+            symbols += [
+                (x + 1, sa[x], y + 1, sb[y])
+                for x, y in zip(range(a0, a1), range(b0, b1), strict=True)
+                if _symbols(sa[x]) != _symbols(sb[y])
+            ]
         if op in {"delete", "replace"}:
             removed += [(n + 1, sa[n]) for n in range(a0, a1)]
         if op in {"insert", "replace"}:
@@ -539,9 +556,10 @@ def compare(a: Edition, b: Edition, number: str) -> Comparison:
         number,
         clause_a is not None,
         clause_b is not None,
-        clause_a is not None and clause_b is not None and not removed and not added,
+        clause_a is not None and clause_b is not None and not removed and not added and not symbols,
         tuple(removed),
         tuple(added),
+        tuple(symbols),
     )
 
 
