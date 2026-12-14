@@ -32,12 +32,13 @@ twice on 2026-11-13 and there is no GitHub mirror (`gentoo/glep` and `projg2/gle
 single document `pms`: 172 sections, 993 blocks. Reader: `pkgdocs/readers/latex.py`, a structure reader and not a
 TeX engine. Sections are numbered as the typeset text is: chapters 1 to 14, the starred Glossary (unnumbered, id `u1`), then A to F after `\appendix`. A
 `\label{...}` after a heading is the anchor, and `\ref{...}` in the text is replaced by the number it names.
-Description and list items are blocks (`TERM: text`), `verbatim`, `listing`, `algorithm` and table environments are
-one block each written `[environment]` and the raw text. The text between the preamble and the first chapter (the
+Description and list items are blocks (`TERM: text`), `verbatim`, `listing` and `algorithm` environments are
+one block each written `[environment]` and the raw text; a table is one block, one line per row with cells separated
+by ` | `. The text between the preamble and the first chapter (the
 copyright and licence notice) is section `0`.
 
 The reader reduces markup (`\t{x}` to `x`, `\cite{k}` to `[k]`, dashes) and does not interpret math or the class
-file's macros. The document carries one warning listing the commands whose arguments were kept and the command
+file's macros (macros the `.tex` files define themselves are expanded). The document carries one warning listing the commands whose arguments were kept and the command
 dropped (for example `featureref`, `href`, `ifthenelse`), so a reader knows the text is a reduction, not a typeset
 copy: for the exact table layout, use the PDF.
 
@@ -60,4 +61,4 @@ the pin.
 - GLEPs (above).
 - `\ref` to tables, algorithms and listings is left as its label key; only section labels are numbered.
 - The EAPI differences table (`eapi-differences.tex`, `eapi-cheatsheet.tex`) is read as text; its layout is lost.
-- A section whose text is a table has the table as raw LaTeX.
+- A table keeps its rows and cells, not its column layout.

@@ -121,6 +121,10 @@ file: `zim_available`, and a `zim_resolve`/`zim_search` miss carries `obtainable
 tell the user what to install instead of concluding a topic is undocumented. Without a snapshot the answer is an
 error naming `zimlore catalog --refresh`; a damaged snapshot is an error too, never an empty list.
 
+The commands that use the network (`catalog QUERY`, `catalog --refresh`, `get`, `sync`, `outdated`) obey
+`ZIMLORE_NETWORK`, `PRIMARYSOURCE_ZIM_NETWORK` and `PRIMARYSOURCE_NETWORK` and the `..._READONLY` forms: `offline`
+or read-only refuses them before a request is made, and the snapshot stays readable.
+
 ## Against Context7
 
 | | Context7 | zimlore |

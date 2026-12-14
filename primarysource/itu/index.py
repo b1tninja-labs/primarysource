@@ -447,7 +447,7 @@ def grep(
     Returns (hits, next start, partial): matching clauses from the 0-based `start`; the `start` of the rest when the
     token budget stopped the listing, or None when it is complete; and, when `seconds` ran out first, a sentence
     saying so ("" otherwise). The scan runs in a child process, so a pattern that backtracks without end costs the
-    time budget and no more. At least one hit is returned when any remain.
+    time budget (plus starting that process) and no more. At least one hit is returned when any remain.
     """
     compile_pattern(pattern)
     if start < 0:

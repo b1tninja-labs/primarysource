@@ -30,7 +30,8 @@ def import_specs(
 
 def main(argv: Sequence[str]) -> int:
     args = list(argv)
-    if not args or args[0] != "import" or any(a == "--archive" or a.startswith("--archive=") for a in args):
+    local = any(a in ("-h", "--help", "--archive") or a.startswith("--archive=") for a in args)
+    if not args or args[0] != "import" or local:
         return run(SPEC, args)
     try:
         for report in import_specs(allow_unpinned="--allow-unpinned" in args):

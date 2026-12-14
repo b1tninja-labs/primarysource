@@ -156,17 +156,16 @@ def fetch_version(
                 ) from exc
             raise
     text, decode_note = _decode(raw)
-    found = extract.extract(text, LIVING_MAX_CHARS if shortname in LIVING else None)
+    found = extract.extract(text, LIVING_MAX_CHARS if shortname in LIVING else None, base=uri)
     if not found.parts:
         raise LibError(f"{uri} has no headings to cut into sections", "the page may not be a specification")
     pages = extract.chapter_pages(text)
     if shortname not in LIVING and extract.looks_multipage(found, pages):
         chapters = []
         for name in pages:
+            address = uri.rsplit("/", 1)[0] + "/" + name if not uri.endswith("/") else uri + name
             try:
-                chapter_raw = fetcher.get(
-                    uri.rsplit("/", 1)[0] + "/" + name if not uri.endswith("/") else uri + name, MAX_PAGE
-                )
+                chapter_raw = fetcher.get(address, MAX_PAGE)
             except LibError as exc:
                 found = extract.Extraction(
                     found.title, found.parts, (*found.warnings, f"{name} not fetched: {exc.message}"), found.ids
@@ -174,7 +173,7 @@ def fetch_version(
                 continue
             if chapter_raw == raw:
                 continue  # `cover.html` is often the dated address itself
-            chapters.append((name, extract.extract(_decode(chapter_raw)[0])))
+            chapters.append((name, extract.extract(_decode(chapter_raw)[0], base=address)))
         found = extract.merge(found, chapters)
     digest = sha256(raw)
     warnings = [*found.warnings, *([decode_note] if decode_note else [])]

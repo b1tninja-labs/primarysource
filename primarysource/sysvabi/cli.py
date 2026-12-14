@@ -40,7 +40,7 @@ def import_gabi(
 
 def main(argv: Sequence[str]) -> int:
     args = list(argv)
-    if not args or args[0] != "import" or _option(args, "--archive") is not None:
+    if not args or args[0] != "import" or {"-h", "--help"} & set(args) or _option(args, "--archive") is not None:
         return run(SPEC, args)
     tree = _option(args, "--tree")
     allow = "--allow-unpinned" in args
