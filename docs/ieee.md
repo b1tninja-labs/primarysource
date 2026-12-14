@@ -242,13 +242,18 @@ This work changes no core module. Two things live privately in `primarysource/ie
    - `tests/test_ieee_html_regions.py`: zimlore's `test_regions.py`.
 
    It uses the standard library only (`html.parser`). The one change from zimlore is a `Profile`. The default,
-   `GENERIC`, reproduces zimlore's output, which the copied tests pin. `POSIX` adds five rules:
+   `GENERIC`, reproduces zimlore's output, which the copied tests pin. `POSIX` adds its own rules:
    - two chrome classes, `NAVHEADER` and `topOfPage`;
    - `inner_anchor`: an `<a name id>` that opens a heading names the heading. Without it, every POSIX heading
      loses its anchor;
    - `small_print_centre`: a `<center><font size="2">` banner is furniture;
    - `plain_blockquote`: a blockquote is indentation, not a quotation;
-   - `rules`: `<hr>` emits nothing.
+   - `rules`: `<hr>` emits nothing;
+   - `scripts`, `scripts_in_code`, `margin_codes`: a superscript is written `^` (`2^31`), in a `<pre>` too; a
+     bracketed margin code or a trade mark is left as it is;
+   - `listing_classes`: a `synopsis` blockquote is fenced, one line per `<br>`;
+   - `emphasis` off: italic and bold add no asterisks to C's own;
+   - `image_text`: the option shading icons read as `[Option Start]` and `[Option End]`.
 
    Proposed: lift `_html.py` into the core with zimlore's tests and keep `Profile` as the per-site hook. Then
    zimlore and this collection both import it. zimlore's ROADMAP §10 currently says the converter stays in
