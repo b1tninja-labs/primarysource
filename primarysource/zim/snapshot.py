@@ -1,7 +1,8 @@
 """The offline catalogue snapshot: what could be installed, answerable with no network.
 
-`refresh()` is the only function here that touches the network (through `catalog`'s own `_get`, so the https-only
-rule and the size limit apply). It pages through the English OPDS feed and writes `$ZIMLORE_HOME/catalog.json`
+`refresh()` is the only function here that touches the network (through `catalog.get_feed`, so the https-only
+rule, the size limit and the network and read-only settings apply). It pages through the English OPDS feed and
+writes `$ZIMLORE_HOME/catalog.json`
 atomically. Everything else reads that file. A missing snapshot is an error naming
 `primarysource zim catalog --refresh`; a
 corrupt or wrong-schema one is also an error, never an empty snapshot, because "the catalogue has nothing called
@@ -69,7 +70,7 @@ def refresh(*, language: str = "eng", base: str = "", opener: catalog.Opener | N
         params = {"count": str(PAGE_SIZE), "start": str(start)}
         if language:
             params["lang"] = language
-        page, total = catalog.parse_feed(catalog._get(f"{base}?{urllib.parse.urlencode(params)}", opener))
+        page, total = catalog.parse_feed(catalog.get_feed(f"{base}?{urllib.parse.urlencode(params)}", opener))
         pages += 1
         entries.extend(e for e in page if _SAFE_NAME.fullmatch(e.name))
         start += PAGE_SIZE

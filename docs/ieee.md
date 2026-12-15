@@ -7,7 +7,7 @@ dependency; `ieee802` needs `[ieee]` (`pypdf`, to import PDFs), the umbrella for
 pip install "primarysource[posix]"             # or "primarysource[ieee]" for posix and ieee802
 primarysource posix import susv5.tgz          # your own download, see section 4 (also builds the search index)
 primarysource posix search "sprocket gasket"   # ranked sections; `primarysource posix index` rebuilds the index
-primarysource mcp --collection posix            # tools posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info
+primarysource mcp --collection posix            # tools posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info, posix_cite
 primarysource ieee802 import file.pdf 802.1Q-2022   # a PDF you downloaded yourself (sections 4 and 9b)
 primarysource ieee802 download --family 802.3        # or download 802.1Q-2022: your account fetches (section 9e)
 primarysource mcp --collection ieee802          # tools ieee802_read, ieee802_outline, ieee802_search, ieee802_cite, ieee802_docs
@@ -212,6 +212,8 @@ The HTML has real paragraphs, but it also has lists, tables and code, so block i
     literal and case-insensitive. It is bounded by the hit limit (at most 200), a 10-second scan budget and a
     200-character needle, and it resumes with `start`.
   - `posix_pages(volume)`: page ids.
+  - `posix_info(name)` resolves a function, utility or header name to the page that documents it; `posix_cite(ref)`
+    gives the citation for any ref, with the sha256 span of the text it names.
   - A citation reads `IEEE Std 1003.1-2024 (The Open Group Base Specifications Issue 8), XSH open, DESCRIPTION ¶2`.
 - **ieee802**, from the stored extraction (no `pypdf` needed; page furniture is dropped, the text is cut at the
   bookmarks and split into sentences):

@@ -381,3 +381,7 @@ def test_an_anchor_that_is_not_certain_is_left_empty() -> None:
         "linked-part",
         "ends-with-",
     ]
+
+
+def test_outline_takes_the_prefixed_id(home: Path) -> None:
+    assert library.outline("c2sp:invented-note", home=home) == library.outline("invented-note", home=home)
