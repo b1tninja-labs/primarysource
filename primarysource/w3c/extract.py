@@ -82,7 +82,7 @@ def prepare_furniture(page: str) -> str:
 # HTML 5.2. The match takes one level of nested `<div>` (ReSpec's permalink) and never crosses a heading, so a panel
 # that is not closed takes nothing with it.
 _DFN_PANEL = re.compile(
-    r"""<(aside|div)\b[^>]*\bclass\s*=\s*["'][^"']*\bdfn-panel\b[^"']*["'][^>]*>"""
+    r"""<(aside|div)\b[^>]*\bclass\s*=\s*["'][^"']*(?<![\w-])dfn-panel(?![\w-])[^"']*["'][^>]*>"""
     r"""(?:<div\b[^>]*>(?:(?!<div\b|</div>|<h[1-6]\b).)*+</div>|(?!<aside\b|<div\b|</\1>|<h[1-6]\b).)*+</\1>""",
     re.IGNORECASE | re.DOTALL,
 )
