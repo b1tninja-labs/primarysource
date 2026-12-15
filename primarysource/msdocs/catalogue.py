@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from primarysource.msdocs import pdbrs_pages, platform_pages, wmi_pages
+from primarysource.msdocs import pdbrs_pages, platform_pages, tbs_pages, wmi_pages
 
 LEARN = "learn"
 DOCX = "docx"
@@ -246,6 +246,22 @@ def _platform() -> tuple[Entry, ...]:
     return (*api, *pages, on_demand)
 
 
+def _tbs() -> tuple[Entry, ...]:
+    """The TPM Base Services (tbs.h) reference and overview pages of `tbs_pages`; ids as for `_platform`."""
+    api = [
+        _learn(
+            f"{kind}-tbs-{name.lower()}",
+            f"{name} {_KINDS[kind]} (tbs.h)",
+            f"windows/win32/api/tbs/{kind}-tbs-{name.lower()}",
+            "tbs",
+        )
+        for kind, names in tbs_pages.API
+        for name in names
+    ]
+    pages = [_learn(doc, title, path, "tbs") for doc, title, path in tbs_pages.PAGES]
+    return (*api, *pages)
+
+
 _MI_GUIDE = "previous-versions/windows/desktop/wmi_v2/"
 _MI_GUIDE_PAGES = (
     ("mi-guide", "Windows Management Infrastructure (MI)", "windows-management-infrastructure"),
@@ -347,6 +363,7 @@ ENTRIES = (
     *ENTRIES,
     *_mi_api(),
     *_platform(),
+    *_tbs(),
     *(_learn(doc, title, _MI_GUIDE + tail, "mi-guide") for doc, title, tail in _MI_GUIDE_PAGES),
     *(_learn(doc, title, _HYPERV_V2 + tail, "hyperv-wmi") for doc, title, tail in _HYPERV_V2_PAGES),
 )

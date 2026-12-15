@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -188,3 +188,14 @@ documents carries the line as a `warning:` on `read`, `outline`, `cite` and `inf
 
 The table is not a full audit. A scan of the same day reported more differences in the CodeView, PDB and PE pages that
 were not checked a second time and are not listed, so a layout from these pages wants checking against a real file.
+
+## TPM Base Services (`tbs`, added 2026-12-15)
+
+Asked for by `tpmkit` (a TPM 2.0 library), whose Windows route is TBS: 19 Learn pages, fetched with
+`primarysource msdocs fetch --family tbs`. The `tbs.h` functions `Tbsi_Context_Create`, `Tbsip_Submit_Command`,
+`Tbsip_Context_Close`, `Tbsip_Cancel_Commands`, `Tbsi_Get_TCG_Log`, `Tbsi_Get_TCG_Log_Ex`, `Tbsi_GetDeviceInfo`,
+`Tbsi_Physical_Presence_Command`, `Tbsi_Get_OwnerAuth` and `Tbsi_Revoke_Attestation`; the structures `TBS_CONTEXT_PARAMS`,
+`TBS_CONTEXT_PARAMS2` and `TPM_DEVICE_INFO`; and the header index, portal, about, functions, structures and return-code
+pages. Ids are the Learn address tails (`nf-tbs-tbsip_submit_command`, `tbs-return-codes`). `Tbsi_Create_Windows_Key`,
+`Tbsi_Is_Tpm_Present` and `Tbsi_Trigger_Ctrl` and the `tbs-architecture` and `tbs-using-tbs` addresses are 404 on that
+date and are not catalogued. Terms are the Learn terms above.

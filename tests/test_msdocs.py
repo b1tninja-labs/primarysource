@@ -429,6 +429,16 @@ def test_the_hyperv_v2_provider_pages_are_catalogued_from_learn() -> None:
     assert found["hyperv-v2-querying-networking"].url.endswith("/hyperv_v2/querying-networking-objects")
 
 
+def test_the_tpm_base_services_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in catalogue.ENTRIES if e.family == "tbs"}
+    assert {"nf-tbs-tbsi_context_create", "nf-tbs-tbsip_submit_command", "ns-tbs-tbs_context_params2"} <= set(found)
+    assert {"tbs-portal", "tbs-return-codes", "tbs-header"} <= set(found)
+    assert found["nf-tbs-tbsip_submit_command"].url == (
+        catalogue.LEARN_BASE + "windows/win32/api/tbs/nf-tbs-tbsip_submit_command"
+    )
+    assert all(e.url.startswith(catalogue.LEARN_BASE + "windows/win32/") for e in found.values())
+
+
 def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document() -> None:
     from primarysource.msdocs import refs
 
