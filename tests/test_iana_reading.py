@@ -72,8 +72,8 @@ def test_reading_a_registry_gives_its_procedure_notes_ranges_and_records(home: P
     assert "range 0-9 (hex 0x00-0x09): Standards Action; core types" in text
     assert "note: Values above 200 follow [RFC9902, Section 3.1]" in text
     assert (
-        "¶2 value: 1 | name: HELLO | description: says hello to a gadget | refs: RFC9901, Section 4.2, Ada Example"
-        in text
+        "¶2 value: 1 | name: HELLO | description: says hello to a gadget"
+        " | contact: Ada Example | refs: RFC9901, Section 4.2" in text
     )
     assert f"source: https://www.iana.org/assignments/{NAME}#{NAME}-1" in text
     assert "span: sha256:" in text and "unit: record" in text
@@ -128,7 +128,8 @@ def test_a_registry_that_is_not_imported_says_how_to_import_it(home: Path) -> No
 def test_lookup_by_number_range_hex_and_text(home: Path) -> None:
     out = reader.lookup(f"{NAME}§{NAME}-1", "1")
     expected = (
-        "value: 1 | name: HELLO | description: says hello to a gadget | refs: RFC9901, Section 4.2, Ada Example"
+        "value: 1 | name: HELLO | description: says hello to a gadget"
+        " | contact: Ada Example | refs: RFC9901, Section 4.2"
     )
     assert out.splitlines()[0] == f"{NAME}§{NAME}-1¶2  Widget Message Types: {expected}"
     assert "name: Unassigned" in reader.lookup(f"{NAME}§{NAME}-1", "0x64")
@@ -282,3 +283,9 @@ def test_a_lookup_of_part_of_a_name_shows_the_records_that_contain_it(home: Path
 
 def test_a_lookup_of_a_missing_number_shows_no_mentions(home: Path) -> None:
     assert "records that contain it" not in reader.lookup(f"{NAME}§{NAME}-1", "987654")
+
+
+def test_a_contact_is_searchable_and_not_listed_under_refs(home: Path) -> None:
+    found = reader.search("Ada Example", file=NAME)
+    assert f"{NAME}§{NAME}-1¶2" in found and "contact: Ada Example" in found
+    assert "refs: RFC9901, Section 4.2, Ada" not in found
