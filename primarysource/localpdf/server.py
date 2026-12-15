@@ -12,41 +12,55 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 
-from primarysource import __version__
+from primarysource import __version__, terms
 from primarysource.localpdf import library
 from primarysource.localpdf.spec import LocalPdfSpec
-from primarysource.scaffold import add_tools
+from primarysource.scaffold import accept_loose, add_tools
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
 
 
-def _named(fn: Callable[..., str], name: str, doc: str) -> Callable[..., str]:
+def _named(fn: Callable[..., Any], name: str, doc: str) -> Callable[..., Any]:
     fn.__name__ = fn.__qualname__ = name
     fn.__doc__ = doc
     return fn
 
 
-def tools(spec: LocalPdfSpec) -> list[Callable[..., str]]:
+def tools(spec: LocalPdfSpec) -> list[Callable[..., Any]]:
     """The five tools of `spec`, named `<prefix>read`, `search`, `outline`, `cite` and `docs`."""
     p, unit = spec.prefix, spec.unit.value
 
-    def read(ref: str, max_tokens: int = 2000) -> str:
+    def sync_read(ref: str, max_tokens: int = 2000) -> str:
         return library.read(spec, ref, max_tokens=max_tokens)
 
-    def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0) -> str:
-        return library.search(spec, query, doc=doc, limit=limit, start=start)
+    sync_read.__name__ = "read"
+    loose_read = accept_loose(sync_read)  # a loose spelling of a ref is still accepted, as for a sync tool
 
-    def outline(doc: str, start: int = 0, limit: int = 200) -> str:
-        return library.outline(spec, doc, start=start, limit=limit)
+    async def read(ctx: Context, ref: str, max_tokens: int = 2000) -> str:
+        return await terms.with_elicitation(ctx, lambda: loose_read(ref, max_tokens))
 
-    def cite(ref: str) -> str:
+    async def search(ctx: Context, query: str, doc: str | None = None, limit: int = 10, start: int = 0) -> str:
+        return await terms.with_elicitation(
+            ctx, lambda: library.search(spec, query, doc=doc, limit=limit, start=start)
+        )
+
+    async def outline(ctx: Context, doc: str, start: int = 0, limit: int = 200) -> str:
+        return await terms.with_elicitation(ctx, lambda: library.outline(spec, doc, start=start, limit=limit))
+
+    def sync_cite(ref: str) -> str:
         return library.cite(spec, ref)
 
-    def docs() -> str:
-        return library.docs(spec)
+    sync_cite.__name__ = "cite"
+    loose_cite = accept_loose(sync_cite)
+
+    async def cite(ctx: Context, ref: str) -> str:
+        return await terms.with_elicitation(ctx, lambda: loose_cite(ref))
+
+    async def docs(ctx: Context) -> str:
+        return await terms.with_elicitation(ctx, lambda: library.docs(spec))
 
     return [
         _named(

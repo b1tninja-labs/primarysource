@@ -6,6 +6,7 @@ sets a real collection's variable outside `monkeypatch`.
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -108,3 +109,83 @@ def test_serving_needs_both_the_variable_and_a_record_for_the_document() -> None
     # the variable alone is not enough: an index built outside the gate has no record
     with pytest.raises(LibError, match="no terms acknowledgement is recorded for a"):
         terms.require_served(T, {"documents": {}}, ["a"], HOME, "a read", "primarysource widgets import", YES)
+
+
+# ---- optional elicitation: an MCP client may be asked; the variable still works without it ------------------
+
+
+class _Answer:
+    def __init__(self, action: str, accept: bool = False) -> None:
+        self.action = action
+        self.data = type("Data", (), {"accept": accept})()
+
+
+class _Ctx:
+    """What `Context.elicit` looks like to `terms.ask`: records the question, answers as told or raises."""
+
+    def __init__(self, answer: _Answer | Exception) -> None:
+        self.answer, self.asked = answer, []
+
+    async def elicit(self, message: str, schema: object) -> _Answer:
+        self.asked.append(message)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def _gated(gate: terms.Terms, tmp_path: Path):  # noqa: ANN202
+    def call() -> str:
+        terms.require_accepted(gate, tmp_path, "a read")
+        return "served"
+
+    return call
+
+
+@pytest.fixture
+def _no_grants(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(terms, "_GRANTED", set())
+
+
+@pytest.mark.usefixtures("_no_grants")
+def test_a_yes_to_the_elicitation_accepts_for_this_process_and_the_read_is_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    gate = terms.Terms("zzz", "Nobody Inc")
+    monkeypatch.delenv(gate.variable, raising=False)
+    ctx = _Ctx(_Answer("accept", True))
+    assert asyncio.run(terms.with_elicitation(ctx, _gated(gate, tmp_path))) == "served"
+    assert len(ctx.asked) == 1 and "Nobody Inc" in ctx.asked[0] and gate.variable in ctx.asked[0]
+    assert terms.accepted(gate)  # remembered for the process: the next read is not asked again
+    asyncio.run(terms.with_elicitation(_Ctx(RuntimeError("must not be asked")), _gated(gate, tmp_path)))
+    assert gate.variable not in os.environ  # nothing was written anywhere
+
+
+@pytest.mark.usefixtures("_no_grants")
+@pytest.mark.parametrize(
+    "answer",
+    [_Answer("decline"), _Answer("cancel"), _Answer("accept", False), RuntimeError("client has no elicitation")],
+)
+def test_a_no_or_a_client_without_elicitation_leaves_the_refusal_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: _Answer | Exception
+) -> None:
+    import asyncio
+
+    gate = terms.Terms("zzz", "Nobody Inc")
+    monkeypatch.delenv(gate.variable, raising=False)
+    with pytest.raises(terms.TermsRefused) as raised:
+        asyncio.run(terms.with_elicitation(_Ctx(answer), _gated(gate, tmp_path)))
+    assert gate.variable in raised.value.message
+    assert not terms.accepted(gate)
+
+
+@pytest.mark.usefixtures("_no_grants")
+def test_the_variable_needs_no_prompt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    gate = terms.Terms("zzz", "Nobody Inc")
+    monkeypatch.setenv(gate.variable, "1")
+    ctx = _Ctx(RuntimeError("must not be asked"))
+    assert asyncio.run(terms.with_elicitation(ctx, _gated(gate, tmp_path))) == "served"
+    assert ctx.asked == []

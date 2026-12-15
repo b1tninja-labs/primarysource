@@ -78,3 +78,20 @@ autosar.org. AUTOSAR's own copyright and licence terms were not read for this wo
 they allow, and no code exists. If an `autosar` collection is built it would use this gate
 (`PRIMARYSOURCE_AUTOSAR_ACCEPT_TERMS`) and, if the owner fetches the files themselves, the local-PDF volume's import.
 `ROADMAP.md` carries it as `col.autosar`, status `[ ]`.
+
+## 6. Optional elicitation (2026-12-15)
+
+The variable stays the way to accept, and it needs no prompt. Where the MCP client supports elicitation, a gated read tool
+that is refused for the owner's terms asks once, through the client, whether the owner accepts the publisher's terms;
+a yes (`terms.ask`) accepts them for the rest of that server process (`terms.grant`) and the read is retried. It is
+never written to `install.json`, the environment or a file, and a no, a cancel, a client without elicitation or any
+error leaves the refusal exactly as it was. So it is optional twice over: nothing needs it, and nothing breaks without it.
+
+- **Where.** The five tools of the local-PDF volume (`can`, `gm`: `localpdf/server.py`), through `terms.with_elicitation`.
+  Other gated collections (`sae`, `ieee802`, `dmtf`, `sysvabi`, `datasets`) and the fetch gate of `tcg` (a CLI command, with
+  no MCP client to ask) are not wired to it yet.
+- **What it does not replace.** Serving still needs a recorded acknowledgement for each document (section 3), written by the
+  gated import, which is a CLI command. A prompt in a read tool does not record anything, so a collection whose import was
+  never run with the variable set still refuses.
+- Tests: `tests/test_terms.py` (a yes, a no, a client without elicitation, and the variable needing no prompt), on a fake
+  context, since the test client does not elicit.

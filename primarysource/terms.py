@@ -22,7 +22,7 @@ existing `iso` collection is not behind it. No publisher's terms text is held he
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,6 +31,9 @@ from typing import Any
 from primarysource.errors import LibError
 
 RECORD_KEY = "terms_acknowledgement"
+_GRANTED: set[str] = set()
+"""Variables whose terms the owner accepted in this process by answering an MCP elicitation (`ask`); a grant lasts
+until the process ends and is never written anywhere."""
 ACCEPT = ("1", "true", "yes")
 DECLINE = ("0", "false", "no", "off")
 
@@ -49,8 +52,24 @@ class Terms:
         return f"PRIMARYSOURCE_{self.collection.upper()}_ACCEPT_TERMS"
 
 
+class TermsRefused(LibError):
+    """`refusal`'s error, carrying the `terms` so a server can offer the owner a chance to accept them (`ask`)."""
+
+    def __init__(self, message: str, hint: str, terms: Terms) -> None:
+        super().__init__(message, hint)
+        self.terms = terms
+
+
+def grant(terms: Terms) -> None:
+    """Accept `terms` for this process only: what the owner's answer to an elicitation does."""
+    _GRANTED.add(terms.variable)
+
+
 def accepted(terms: Terms, environ: Mapping[str, str] | None = None) -> bool:
-    """True when the owner's variable says yes. A value that is neither a yes nor a no is a `LibError`."""
+    """True when the owner's variable says yes, or the owner accepted in this process (`grant`). A value that is
+    neither a yes nor a no is a `LibError`."""
+    if terms.variable in _GRANTED:
+        return True
     env = os.environ if environ is None else environ
     value = (env.get(terms.variable) or "").strip()
     if not value or value.lower() in DECLINE:
@@ -63,14 +82,15 @@ def accepted(terms: Terms, environ: Mapping[str, str] | None = None) -> bool:
     )
 
 
-def refusal(terms: Terms, home: Path, what: str) -> LibError:
+def refusal(terms: Terms, home: Path, what: str) -> TermsRefused:
     """The error for `what` being refused because the variable is not set to a yes."""
     where = f" (the publisher's terms are at {terms.url})" if terms.url else ""
-    return LibError(
+    return TermsRefused(
         f"{what} is refused: {terms.variable} is not set to 1, true or yes. The {terms.collection} collection holds "
         f"{terms.publisher}'s files in {home}, and its owner must first accept the publisher's terms for them",
         f"read {terms.publisher}'s terms for those files{where}; if you accept them, set {terms.variable}=1. "
         "The variable is your assertion, it is not checked against anything",
+        terms,
     )
 
 
@@ -129,3 +149,41 @@ def require_served(
             f"the index was not built by the gated import; import the document again with {terms.variable} set",
             import_command,
         )
+
+
+async def ask(ctx: Any, terms: Terms) -> bool:
+    """Ask the owner, through the MCP client's elicitation, whether they accept the publisher's terms; `grant` them
+    for this process on a yes. Optional by design: a client that does not support elicitation, a decline, a cancel
+    or an error all answer False, so the variable stays the way to accept and nothing breaks without a prompt."""
+    from pydantic import BaseModel, Field
+
+    class Accept(BaseModel):
+        accept: bool = Field(
+            default=False,
+            description=f"Yes: I have read {terms.publisher}'s terms and accept them for this session",
+        )
+
+    where = f" (the terms are at {terms.url})" if terms.url else ""
+    message = (
+        f"The {terms.collection} collection holds {terms.publisher}'s files. Do you accept {terms.publisher}'s "
+        f"terms for them{where}? Your answer is an assertion that is not checked, and lasts until the server stops; "
+        f"set {terms.variable}=1 to accept for good."
+    )
+    try:
+        result = await ctx.elicit(message, Accept)
+    except Exception:  # noqa: BLE001 - a client without elicitation raises many types; none may break the tool
+        return False
+    if result.action == "accept" and getattr(result.data, "accept", False):
+        grant(terms)
+        return True
+    return False
+
+
+async def with_elicitation[T](ctx: Any, call: Callable[[], T]) -> T:
+    """Run `call`; if it is refused for the owner's terms, ask once (`ask`) and run it again on a yes."""
+    try:
+        return call()
+    except TermsRefused as refused:
+        if ctx is None or not await ask(ctx, refused.terms):
+            raise
+        return call()
