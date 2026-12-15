@@ -7,7 +7,6 @@ sets a real collection's variable outside `monkeypatch`.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -135,33 +134,26 @@ class _Ctx:
         return self.answer
 
 
-def _gated(gate: terms.Terms, tmp_path: Path) -> Callable[[], str]:
-    def call() -> str:
-        terms.require_accepted(gate, tmp_path, "a read")
-        return "served"
-
-    return call
-
-
 @pytest.fixture
 def _no_grants(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(terms, "_GRANTED", set())
 
 
 @pytest.mark.usefixtures("_no_grants")
-def test_a_yes_to_the_elicitation_accepts_for_this_process_and_the_read_is_retried(
+def test_a_yes_to_the_elicitation_accepts_for_this_process_and_nothing_is_written(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import asyncio
 
     gate = terms.Terms("zzz", "Nobody Inc")
     monkeypatch.delenv(gate.variable, raising=False)
+    with pytest.raises(terms.TermsRefused):
+        terms.require_accepted(gate, tmp_path, "a read")
     ctx = _Ctx(_Answer("accept", True))
-    assert asyncio.run(terms.with_elicitation(ctx, _gated(gate, tmp_path))) == "served"
+    assert asyncio.run(terms.ask(ctx, gate)) is True
     assert len(ctx.asked) == 1 and "Nobody Inc" in ctx.asked[0] and gate.variable in ctx.asked[0]
-    assert terms.accepted(gate)  # remembered for the process: the next read is not asked again
-    asyncio.run(terms.with_elicitation(_Ctx(RuntimeError("must not be asked")), _gated(gate, tmp_path)))
-    assert gate.variable not in os.environ  # nothing was written anywhere
+    terms.require_accepted(gate, tmp_path, "a read")  # accepted now, for the process
+    assert gate.variable not in os.environ and not list(tmp_path.iterdir())
 
 
 @pytest.mark.usefixtures("_no_grants")
@@ -176,18 +168,16 @@ def test_a_no_or_a_client_without_elicitation_leaves_the_refusal_as_it_was(
 
     gate = terms.Terms("zzz", "Nobody Inc")
     monkeypatch.delenv(gate.variable, raising=False)
-    with pytest.raises(terms.TermsRefused) as raised:
-        asyncio.run(terms.with_elicitation(_Ctx(answer), _gated(gate, tmp_path)))
-    assert gate.variable in raised.value.message
-    assert not terms.accepted(gate)
+    assert asyncio.run(terms.ask(_Ctx(answer), gate)) is False
+    with pytest.raises(terms.TermsRefused, match=gate.variable):
+        terms.require_accepted(gate, tmp_path, "a read")
 
 
-@pytest.mark.usefixtures("_no_grants")
-def test_the_variable_needs_no_prompt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_accept_terms_tool_is_served_beside_the_five_and_is_read_only() -> None:
+    pytest.importorskip("mcp")
     import asyncio
 
-    gate = terms.Terms("zzz", "Nobody Inc")
-    monkeypatch.setenv(gate.variable, "1")
-    ctx = _Ctx(RuntimeError("must not be asked"))
-    assert asyncio.run(terms.with_elicitation(ctx, _gated(gate, tmp_path))) == "served"
-    assert ctx.asked == []
+    from primarysource.can.server import server
+
+    tools = {t.name: t for t in asyncio.run(server.list_tools())}
+    assert {"can_read", "can_search", "can_outline", "can_cite", "can_docs", "can_accept_terms"} <= set(tools)

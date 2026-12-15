@@ -18,7 +18,7 @@ from mcp.types import ToolAnnotations
 from primarysource import __version__, terms
 from primarysource.localpdf import library
 from primarysource.localpdf.spec import LocalPdfSpec
-from primarysource.scaffold import accept_loose, add_tools
+from primarysource.scaffold import add_tools
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
 
@@ -29,38 +29,24 @@ def _named(fn: Callable[..., Any], name: str, doc: str) -> Callable[..., Any]:
     return fn
 
 
-def tools(spec: LocalPdfSpec) -> list[Callable[..., Any]]:
+def tools(spec: LocalPdfSpec) -> list[Callable[..., str]]:
     """The five tools of `spec`, named `<prefix>read`, `search`, `outline`, `cite` and `docs`."""
     p, unit = spec.prefix, spec.unit.value
 
-    def sync_read(ref: str, max_tokens: int = 2000) -> str:
+    def read(ref: str, max_tokens: int = 2000) -> str:
         return library.read(spec, ref, max_tokens=max_tokens)
 
-    sync_read.__name__ = "read"
-    loose_read = accept_loose(sync_read)  # a loose spelling of a ref is still accepted, as for a sync tool
+    def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0) -> str:
+        return library.search(spec, query, doc=doc, limit=limit, start=start)
 
-    async def read(ctx: Context, ref: str, max_tokens: int = 2000) -> str:
-        return await terms.with_elicitation(ctx, lambda: loose_read(ref, max_tokens))
+    def outline(doc: str, start: int = 0, limit: int = 200) -> str:
+        return library.outline(spec, doc, start=start, limit=limit)
 
-    async def search(ctx: Context, query: str, doc: str | None = None, limit: int = 10, start: int = 0) -> str:
-        return await terms.with_elicitation(
-            ctx, lambda: library.search(spec, query, doc=doc, limit=limit, start=start)
-        )
-
-    async def outline(ctx: Context, doc: str, start: int = 0, limit: int = 200) -> str:
-        return await terms.with_elicitation(ctx, lambda: library.outline(spec, doc, start=start, limit=limit))
-
-    def sync_cite(ref: str) -> str:
+    def cite(ref: str) -> str:
         return library.cite(spec, ref)
 
-    sync_cite.__name__ = "cite"
-    loose_cite = accept_loose(sync_cite)
-
-    async def cite(ctx: Context, ref: str) -> str:
-        return await terms.with_elicitation(ctx, lambda: loose_cite(ref))
-
-    async def docs(ctx: Context) -> str:
-        return await terms.with_elicitation(ctx, lambda: library.docs(spec))
+    def docs() -> str:
+        return library.docs(spec)
 
     return [
         _named(
@@ -98,8 +84,32 @@ def tools(spec: LocalPdfSpec) -> list[Callable[..., Any]]:
     ]
 
 
+def accept_terms_tool(spec: LocalPdfSpec) -> Callable[..., Any]:
+    """`<prefix>accept_terms`: asks the owner, through the client's elicitation, whether they accept the publisher's
+    terms for this server's lifetime. Optional: the variable works without it, and a client that cannot elicit is
+    told so. It only reads the answer; it writes nothing."""
+
+    async def accept_terms(ctx: Context) -> str:
+        if terms.accepted(spec.terms):
+            return f"{spec.terms.variable} is already set to a yes; nothing to ask."
+        if await terms.ask(ctx, spec.terms):
+            return f"Accepted for this session: {spec.name} tools are served until the server stops."
+        return (
+            "Not accepted: the owner said no, or the client does not support elicitation. "
+            f"Set {spec.terms.variable}=1 to accept {spec.terms.publisher}'s terms for good."
+        )
+
+    return _named(
+        accept_terms,
+        f"{spec.prefix}accept_terms",
+        f"Ask the owner (MCP elicitation) whether they accept {spec.terms.publisher}'s terms for the {spec.title} "
+        f"files, for this session. Optional: setting {spec.terms.variable}=1 does the same without a prompt.",
+    )
+
+
 def build_server(spec: LocalPdfSpec) -> Any:
     """The `MCPServer` for `spec`."""
     built = MCPServer(f"primarysource-{spec.name}", version=__version__, instructions=spec.instructions)
     add_tools(built, tools(spec), prefix=spec.prefix, annotations=READ_ONLY)
+    add_tools(built, [accept_terms_tool(spec)], prefix=spec.prefix, annotations=READ_ONLY)
     return built

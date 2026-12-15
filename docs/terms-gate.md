@@ -81,17 +81,17 @@ they allow, and no code exists. If an `autosar` collection is built it would use
 
 ## 6. Optional elicitation (2026-12-15)
 
-The variable stays the way to accept, and it needs no prompt. Where the MCP client supports elicitation, a gated read tool
-that is refused for the owner's terms asks once, through the client, whether the owner accepts the publisher's terms;
-a yes (`terms.ask`) accepts them for the rest of that server process (`terms.grant`) and the read is retried. It is
-never written to `install.json`, the environment or a file, and a no, a cancel, a client without elicitation or any
-error leaves the refusal exactly as it was. So it is optional twice over: nothing needs it, and nothing breaks without it.
+The variable stays the way to accept, and it needs no prompt. Where the MCP client supports elicitation, the local-PDF
+collections (`can`, `gm`) also serve `<prefix>accept_terms` (`can_accept_terms`): it asks the owner once, through the
+client, whether they accept the publisher's terms, and a yes (`terms.ask`) accepts them for the rest of that server process
+(`terms.grant`). It is never written to `install.json`, the environment or a file, and a no, a cancel, a client without
+elicitation or any error answers "not accepted" and leaves the refusal as it was. So it is optional twice over: nothing needs
+it, and nothing breaks without it. It is a separate tool, not a prompt inside `read`, because every collection's `read` and
+`cite` tool is a plain synchronous function that takes a loose ref (`tests/test_refs_loose_tools.py`).
 
-- **Where.** The five tools of the local-PDF volume (`can`, `gm`: `localpdf/server.py`), through `terms.with_elicitation`.
-  Other gated collections (`sae`, `ieee802`, `dmtf`, `sysvabi`, `datasets`) and the fetch gate of `tcg` (a CLI command, with
-  no MCP client to ask) are not wired to it yet.
+- **Not wired yet.** `sae`, `ieee802`, `dmtf`, `sysvabi`, `datasets`, and the fetch gate of `tcg` (a CLI command with no MCP client to ask).
 - **What it does not replace.** Serving still needs a recorded acknowledgement for each document (section 3), written by the
-  gated import, which is a CLI command. A prompt in a read tool does not record anything, so a collection whose import was
-  never run with the variable set still refuses.
-- Tests: `tests/test_terms.py` (a yes, a no, a client without elicitation, and the variable needing no prompt), on a fake
-  context, since the test client does not elicit.
+  gated import, which is a CLI command. A yes records nothing, so a collection whose import was never run with the variable
+  set still refuses.
+- Tests: `tests/test_terms.py` (a yes, a no, a client without elicitation, and the tool being served), on a fake context, since
+  the test client does not elicit.

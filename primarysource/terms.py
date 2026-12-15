@@ -22,7 +22,7 @@ existing `iso` collection is not behind it. No publisher's terms text is held he
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -177,13 +177,3 @@ async def ask(ctx: Any, terms: Terms) -> bool:
         grant(terms)
         return True
     return False
-
-
-async def with_elicitation[T](ctx: Any, call: Callable[[], T]) -> T:
-    """Run `call`; if it is refused for the owner's terms, ask once (`ask`) and run it again on a yes."""
-    try:
-        return call()
-    except TermsRefused as refused:
-        if ctx is None or not await ask(ctx, refused.terms):
-            raise
-        return call()
