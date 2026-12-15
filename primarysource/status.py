@@ -142,6 +142,7 @@ INDEXED: dict[str, Probe] = {
     ),
     "elf": Probe("primarysource elf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "dwarf": Probe("primarysource dwarf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "tcg": Probe("primarysource tcg index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
 }
 

@@ -93,12 +93,16 @@ class Source:
     note: str = ""
     margin_numbers: bool = False
     by_page: bool = False
+    tables: bool = False
+    """Keep the `pdftotext -raw` text and the table list beside the layout text (`pdfcorpus.tables`), so `read` can
+    return a table from the raw text (`<doc>§table-<n>`), which keeps a cell with its row."""
     """The PDF prints a line number in the left margin of every line (DWARF 5): it is dropped before splitting."""
     manual: bool = False
     """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch."""
     restricted: bool = False
-    """The host's `robots.txt` disallows this address to automated clients: it is requested only when the user has
-    set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` variable."""
+    """The host's `robots.txt` disallows this address to automated clients, or the publisher's terms must be accepted
+    first (`tcg`): it is requested only when the user has set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`
+    variable."""
     cite_url: str = ""
     """The address a citation gives, when it is not the first page (the gABI's contents page)."""
     topics: tuple[Topic, ...] = ()
@@ -204,6 +208,7 @@ def parse_sources(text: str) -> SourceList:
                 note=str(entry.get("note", "")),
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 by_page=bool(entry.get("by_page", False)),
+                tables=bool(entry.get("tables", False)),
                 manual=bool(entry.get("manual", False)),
                 cite_url=str(entry.get("cite_url", "")),
                 restricted=bool(entry.get("restricted", False)),
@@ -559,6 +564,20 @@ def pdf_to_text(
     return lines, sections, len(pages), extractor
 
 
+def _write_tables(root: Path, doc_id: str, pdf: Path, lines: Sequence[str]) -> None:
+    """The raw-mode sidecars of `pdf` in `root/tables`. A form feed is put at the start of each page's first line
+    so the table regions' line numbers are the stored text's (`pdfcorpus.tables`). A page is found by the pages
+    `pdftotext` gives, which `read_pages` also uses."""
+    from primarysource.pdfcorpus import tables
+    from primarysource.pdfcorpus.pages import read_pages
+
+    pages, _extractor, _created = read_pages(pdf)
+    layout = "\n\f".join(pages)
+    folder = root / "tables"
+    folder.mkdir(parents=True, exist_ok=True)
+    tables.write_sidecars(folder, doc_id, pdf, layout)
+
+
 # --- the import -------------------------------------------------------------------------------------------------
 
 
@@ -774,7 +793,8 @@ def fetch_sources(
                 gate = terms.Terms(spec.name, source.publisher)
                 if not terms.accepted(gate):
                     note = (
-                        f"not requested: the host's robots.txt disallows {source.url} to automated clients. Set "
+                        f"not requested: {source.url} is behind the terms gate (the host disallows automated "
+                        f"clients, or the publisher's terms need accepting). Set "
                         f"{gate.variable}=1 to accept {source.publisher}'s terms and fetch it, or save it from a "
                         f"browser as {drop_name(source)} in {home / DROP}"
                     )
@@ -818,6 +838,8 @@ def fetch_sources(
                 part = home / "raw" / f"{source.doc_id}.pdf.part"
                 atomic_write(part, bodies[0])
                 lines, sections, pages, extractor = pdf_to_text(part, source.margin_numbers, source.by_page)
+                if source.tables:
+                    _write_tables(root, source.doc_id, part, lines)
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
                 pairs = list(zip(source.urls, texts, strict=True))

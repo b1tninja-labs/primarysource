@@ -1,0 +1,405 @@
+# TCG specifications: documents the `tcg` collection fetches, from trustedcomputinggroup.org's own download host only.
+# Every document is behind the terms gate (`restricted = true`: a fetch is refused until PRIMARYSOURCE_TCG_ACCEPT_TERMS
+# says yes), and each is pinned by sha256 (computed from the file as downloaded 2026-12-15). `tables = true` keeps the
+# pdftotext -raw text so a table can be read from it. See primarysource/elf/data/sources.toml for the field meanings.
+# No document text is kept in this repository.
+interval = 1
+
+[[source]]
+doc_id = "tpm2-r138-part1"
+number = "TPM 2.0 Rev 01.38 Part 1"
+title = "Trusted Platform Module Library, Part 1: Architecture"
+version = "Family 2.0, Level 00 Revision 01.38 (2016-09-29)"
+date = "2016-09"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_Rev_2_0_Part_1_Architecture_01_38_425d4a82aa.pdf"]
+sha256 = "93a94957b207217f1450242f4d908f9741dea42ed342ab8cbb62d6964063d025"
+note = "the revision w3c:webauthn-3 cites (TPMv2-Part1/2/3)"
+
+[[source]]
+doc_id = "tpm2-r138-part2"
+number = "TPM 2.0 Rev 01.38 Part 2"
+title = "Trusted Platform Module Library, Part 2: Structures"
+version = "Family 2.0, Level 00 Revision 01.38 (2016-09-29)"
+date = "2016-09"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_Rev_2_0_Part_2_Structures_01_38_213d66fde1.pdf"]
+sha256 = "d3b495d2cb03aa3957bfa52498556c7d176249aa8c87ca18501fad879a790f5f"
+note = "the revision w3c:webauthn-3 cites (TPMv2-Part1/2/3)"
+
+[[source]]
+doc_id = "tpm2-r138-part3"
+number = "TPM 2.0 Rev 01.38 Part 3"
+title = "Trusted Platform Module Library, Part 3: Commands"
+version = "Family 2.0, Level 00 Revision 01.38 (2016-09-29)"
+date = "2016-09"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_Rev_2_0_Part_3_Commands_01_38_f1ed38ee7e.pdf"]
+sha256 = "fe3c6e3bd62d6aa08cb476bd83880eed7d1bb3ffbabaf7be5a11c41ebf0fec30"
+note = "the revision w3c:webauthn-3 cites (TPMv2-Part1/2/3)"
+
+[[source]]
+doc_id = "tpm2-r138-part3-code"
+number = "TPM 2.0 Rev 01.38 Part 3 code"
+title = "Trusted Platform Module Library, Part 3: Commands, code listings"
+version = "Family 2.0, Level 00 Revision 01.38 (2016-09-29)"
+date = "2016-09"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_Rev_2_0_Part_3_Commands_01_38_code_3c455ca95c.pdf"]
+sha256 = "9e3c53edd515fdc293191830e28eb6816c519e3cc7a95fda390a7a684e9e181d"
+note = "the revision w3c:webauthn-3 cites (TPMv2-Part1/2/3)"
+
+[[source]]
+doc_id = "tpm2-r138-part4"
+number = "TPM 2.0 Rev 01.38 Part 4"
+title = "Trusted Platform Module Library, Part 4: Supporting Routines"
+version = "Family 2.0, Level 00 Revision 01.38 (2016-09-29)"
+date = "2016-09"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_Rev_2_0_Part_4_Supporting_Routines_01_38_0c194ffa90.pdf"]
+sha256 = "dbde3eab6d8996706d691699be8bea6f00b3dcbb26445190025221e900aed3c8"
+note = "the revision w3c:webauthn-3 cites (TPMv2-Part1/2/3)"
+
+[[source]]
+doc_id = "tpm2-r138-part4-code"
+number = "TPM 2.0 Rev 01.38 Part 4 code"
+title = "Trusted Platform Module Library, Part 4: Supporting Routines, code listings"
+version = "Family 2.0, Level 00 Revision 01.38 (2016-09-29)"
+date = "2016-09"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_Rev_2_0_Part_4_Supporting_Routines_01_38_code_a02149da90.pdf"]
+sha256 = "e7b7ae647e21f22200a4774cd29c867ffb29a9c31b8caf5fa126ef95b01e26a7"
+note = "the revision w3c:webauthn-3 cites (TPMv2-Part1/2/3)"
+
+[[source]]
+doc_id = "tpm2-r138-errata116"
+number = "TPM 2.0 Rev 01.38 Errata 1.16"
+title = "Errata Version 1.16 for TCG Trusted Platform Module Library, Family 2.0, Level 00 Revision 1.38"
+version = "Errata Version 1.16 (2026-08-11) for Revision 01.38"
+date = "2026-08"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_2_0_Library_Spec_1_38_Errata_1_16_PUBLISH_fb27bc10a4.pdf"]
+sha256 = "b00e68fd8c188cb786cb455df665bc7a1b08bc01e56ffeb18337f410a9aef75b"
+note = "cumulative errata: read with the Rev 01.38 parts"
+
+[[source]]
+doc_id = "tpm2-r183-part1"
+number = "TPM 2.0 Rev 01.83 Part 1"
+title = "Trusted Platform Module Library, Part 1: Architecture"
+version = "Family 2.0, Level 00 Revision 01.83 (2024-01-25)"
+date = "2024-01"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_2_0_1_83_Part_1_Architecture_02a468b5a3.pdf"]
+sha256 = "37e30627e513d8e4f804bc669c9a8df0fbb7fa44ba29a00266dc95eaa8281e2d"
+note = "the last revision published with Part 4; Version 185 ships Parts 0-3 only"
+
+[[source]]
+doc_id = "tpm2-r183-part2"
+number = "TPM 2.0 Rev 01.83 Part 2"
+title = "Trusted Platform Module Library, Part 2: Structures"
+version = "Family 2.0, Level 00 Revision 01.83 (2024-01-25)"
+date = "2024-01"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_2_0_1_83_Part_2_Structures_8a60a99d40.pdf"]
+sha256 = "a7ce0c0fce7337e861fc04c071af3a2b19013a5c539d89e0f5df66abf3aa6686"
+note = "the last revision published with Part 4; Version 185 ships Parts 0-3 only"
+
+[[source]]
+doc_id = "tpm2-r183-part3"
+number = "TPM 2.0 Rev 01.83 Part 3"
+title = "Trusted Platform Module Library, Part 3: Commands"
+version = "Family 2.0, Level 00 Revision 01.83 (2024-01-25)"
+date = "2024-01"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_2_0_1_83_Part_3_Commands_cabd333ad3.pdf"]
+sha256 = "419848d94056566287ac9a936dbb7c6902fb17fa272c4ddfcac54891fcfe21a0"
+note = "the last revision published with Part 4; Version 185 ships Parts 0-3 only"
+
+[[source]]
+doc_id = "tpm2-r183-part3-code"
+number = "TPM 2.0 Rev 01.83 Part 3 code"
+title = "Trusted Platform Module Library, Part 3: Commands, code listings"
+version = "Family 2.0, Level 00 Revision 01.83 (2024-01-25)"
+date = "2024-01"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_2_0_1_83_Part_3_Commands_Code_6ea7ea038f.pdf"]
+sha256 = "45ccf1800ff3a5cecebe47fd5fc86b2906b2099212482c3090320d54a6e85384"
+note = "the last revision published with Part 4; Version 185 ships Parts 0-3 only"
+
+[[source]]
+doc_id = "tpm2-r183-part4"
+number = "TPM 2.0 Rev 01.83 Part 4"
+title = "Trusted Platform Module Library, Part 4: Supporting Routines"
+version = "Family 2.0, Level 00 Revision 01.83 (2024-01-25)"
+date = "2024-01"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_2_0_1_83_Part_4_Supporting_Routines_2e3b196ffa.pdf"]
+sha256 = "6b5ca1b6879fbe645a846729055f631ac3cfe99dcce99f1e4d7fdbd9e29ae636"
+note = "the last revision published with Part 4; Version 185 ships Parts 0-3 only"
+
+[[source]]
+doc_id = "tpm2-r183-part4-code"
+number = "TPM 2.0 Rev 01.83 Part 4 code"
+title = "Trusted Platform Module Library, Part 4: Supporting Routines, code listings"
+version = "Family 2.0, Level 00 Revision 01.83 (2024-01-25)"
+date = "2024-01"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_2_0_1_83_Part_4_Supporting_Routines_Code_d183a4f8ff.pdf"]
+sha256 = "f8c089b3b7b3202c39f28ced64aad7ba45159475f9481a40d1f16dc9d48ba4fe"
+note = "the last revision published with Part 4; Version 185 ships Parts 0-3 only"
+
+[[source]]
+doc_id = "tpm2-r183-errata3"
+number = "TPM 2.0 Rev 01.83 Errata v3"
+title = "Errata for TCG Trusted Platform Module Library, Family 2.0, Level 00 Revision 01.83"
+version = "Errata Version 3 (2026-08-11) for Revision 01.83"
+date = "2026-08"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TPM_2_0_Library_Spec_1_83_Errata_v3_PUBLISH_7018efe082.pdf"]
+sha256 = "1462efa462244c79991c24cef47ddd8172a26fbb7cea42434008750f6b026fbe"
+note = "cumulative errata: read with the Rev 01.83 parts"
+
+[[source]]
+doc_id = "tpm2-v185-part0"
+number = "TPM 2.0 Version 185 Part 0"
+title = "Trusted Platform Module 2.0 Library, Part 0: Introduction"
+version = "Version 185 (2026-03-12)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/Trusted_Platform_Module_2_0_Library_Part_0_Introduction_Version_185_pub_7b38bc08cb.pdf"]
+sha256 = "d8b43afb50e5c17e307c7fd1b69cb16d2e2cfa6adb4df574bbb652db3c30e9f1"
+note = "the newest library on TCG's page; Parts 0-3 only, no Part 4 is listed for it"
+
+[[source]]
+doc_id = "tpm2-v185-part1"
+number = "TPM 2.0 Version 185 Part 1"
+title = "Trusted Platform Module 2.0 Library, Part 1: Architecture"
+version = "Version 185 (2026-03-12)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/Trusted_Platform_Module_2_0_Library_Part_1_Architecture_Version_185_pub_2a3392dc49.pdf"]
+sha256 = "c2604f79a833b7bfa557c0ab2f880458e6af0993826ed48f22c41c34a6c0daad"
+note = "the newest library on TCG's page; Parts 0-3 only, no Part 4 is listed for it"
+
+[[source]]
+doc_id = "tpm2-v185-part2"
+number = "TPM 2.0 Version 185 Part 2"
+title = "Trusted Platform Module 2.0 Library, Part 2: Structures"
+version = "Version 185 (2026-03-12)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/Trusted_Platform_Module_2_0_Library_Part_2_Structures_Version_185_pub_c0a962a931.pdf"]
+sha256 = "67a6786816d6ef36952e910750652c0fb4668926369be81954dcf0f63c012b77"
+note = "the newest library on TCG's page; Parts 0-3 only, no Part 4 is listed for it"
+
+[[source]]
+doc_id = "tpm2-v185-part3"
+number = "TPM 2.0 Version 185 Part 3"
+title = "Trusted Platform Module 2.0 Library, Part 3: Commands"
+version = "Version 185 (2026-03-12)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/Trusted_Platform_Module_2_0_Library_Part_3_Commands_Version_185_pub_87a5c10230.pdf"]
+sha256 = "e7f6e1ec3d801f42e2da9d1a416922cab5695a21940bd80b5f7090a6cddf7551"
+note = "the newest library on TCG's page; Parts 0-3 only, no Part 4 is listed for it"
+
+[[source]]
+doc_id = "tpm2-v185-errata1"
+number = "TPM 2.0 Version 185 Errata 1"
+title = "Errata for TCG Trusted Platform Module Library v185, Version 1"
+version = "Errata Version 1 (2026-03-12) for Version 185"
+date = "2026-03"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/Eratta_Trusted_Platform_Module_2_0_Library_Version_185_pub_17260f83c0.pdf"]
+sha256 = "3ca362bc3a99c31f8e13a3773f643d78e9f4aec811582dfef4b2a0a8fc7529f4"
+note = "cumulative errata: read with the Version 185 parts"
+
+[[source]]
+doc_id = "ptp-1.07"
+number = "TCG PTP 1.07"
+title = "TCG PC Client Platform TPM Profile Specification for TPM 2.0"
+version = "Version 1.07 (2026-03-23)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, PC Client Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/PC_Client_Specific_Platform_TPM_Profile_for_TPM_2p0_v1p07_Pub_5643562943.pdf"]
+sha256 = "e6a031c5811b28bf7993d4b93de845f12da5f3e61c86131187b09ae186836cb5"
+note = "the PTP; read for whether FIFO/TIS and CRB are in it"
+
+[[source]]
+doc_id = "ptp-1.07-errata1.1"
+number = "TCG PTP 1.07 Errata 1.1"
+title = "Errata for TCG PC Client Platform TPM Profile for TPM 2.0 Version 1.07"
+version = "Errata Version 1.1 (2026-08-27) for Version 1.07"
+date = "2026-08"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, PC Client Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TCG_Errata_v1_1_for_PTP_1_07_pub_f1aca71996.pdf"]
+sha256 = "2c2e90470d0afd68fe3dc52a99b88039cae03d7f7ba9fa2e8615929bb6056e4e"
+note = "cumulative errata: read with PTP 1.07"
+
+[[source]]
+doc_id = "ptp-1.06"
+number = "TCG PTP 1.06"
+title = "TCG PC Client Platform TPM Profile Specification for TPM 2.0"
+version = "Version 1.06 (2025-04-30)"
+date = "2025-04"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, PC Client Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/PC_Client_Specific_Platform_TPM_Profile_for_TPM_2p0_Version_1p06_pub_dfe1482304.pdf"]
+sha256 = "6cbb30e7f2527321fcfe5e6c93f187771762b9cac095d690e60ff70a0b1dc2de"
+note = "superseded by 1.07"
+
+[[source]]
+doc_id = "algreg-2.0"
+number = "TCG Algorithm Registry 2.0"
+title = "TCG Algorithm Registry"
+version = "Version 2.0 (2025-07-28)"
+date = "2025-07"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, TPM Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TCG_Algorithm_Registry_Version_2_0_pub_09d18de8dd.pdf"]
+sha256 = "633ba6025a021aebdd2d2a0f5df27d048fb3921db7367b9b262ff8851461cbbb"
+
+[[source]]
+doc_id = "ek-profile-2.5r2"
+number = "TCG EK Credential Profile 2.5 R2"
+title = "TCG EK Credential Profile for TPM Family 2.0; Level 0"
+version = "Version 2.5 Revision 2 (2022-01-26)"
+date = "2022-01"
+status = "superseded"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, Infrastructure Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TCG_EK_Credential_Profile_V_2_5_R2_published_a3a0f12763.pdf"]
+sha256 = "200c08c07119a6c048f47c2dc57a62cf76d3fe857d61eb4421e7656fbf031713"
+note = "the version w3c:webauthn-3 cites (TPMv2-EK-Profile)"
+
+[[source]]
+doc_id = "ek-profile-2.7"
+number = "TCG EK Credential Profile 2.7"
+title = "TCG EK Credential Profile for TPM Family 2.0; Level 0"
+version = "Version 2.7 (2026-03-16)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "Trusted Computing Group, Infrastructure Work Group"
+licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
+urls = ["https://cdn.trustedcomputinggroup.org/production/TCG_EK_Credential_Profile_for_TPM_Family_2_0_Level_0_Version_2_7_Pub_cafa3d55b0.pdf"]
+sha256 = "b021106be50d5f391064ef702ca5f98249b614a90f2672931f45b79b2f441c2f"
+note = "the newest on TCG's page"
