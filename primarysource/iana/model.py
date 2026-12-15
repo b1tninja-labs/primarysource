@@ -49,6 +49,7 @@ class Xref:
     fragment: str = ""
     section: str = ""
     text: str = ""
+    as_ref: str = ""
 
     @property
     def rfc(self) -> str:
@@ -65,7 +66,10 @@ class Xref:
 
     @property
     def label(self) -> str:
-        """How the citation reads in running text: `RFC4271, Section 3`, `draft-ietf-x-00`, `RFC errata 123`."""
+        """How the citation reads in running text: `RFC4271, Section 3`, `draft-ietf-x-00`, `RFC errata 123`.
+        `as_ref`, when set (curated rows), is shown as is: a ref the `rfc` collection reads."""
+        if self.as_ref:
+            return self.as_ref
         if self.kind == "rfc" and self.rfc:
             base = self.rfc
         elif self.kind == "rfc-errata":
