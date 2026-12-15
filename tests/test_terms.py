@@ -7,6 +7,7 @@ sets a real collection's variable outside `monkeypatch`.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -124,7 +125,8 @@ class _Ctx:
     """What `Context.elicit` looks like to `terms.ask`: records the question, answers as told or raises."""
 
     def __init__(self, answer: _Answer | Exception) -> None:
-        self.answer, self.asked = answer, []
+        self.answer = answer
+        self.asked: list[str] = []
 
     async def elicit(self, message: str, schema: object) -> _Answer:
         self.asked.append(message)
@@ -133,7 +135,7 @@ class _Ctx:
         return self.answer
 
 
-def _gated(gate: terms.Terms, tmp_path: Path):  # noqa: ANN202
+def _gated(gate: terms.Terms, tmp_path: Path) -> Callable[[], str]:
     def call() -> str:
         terms.require_accepted(gate, tmp_path, "a read")
         return "served"
