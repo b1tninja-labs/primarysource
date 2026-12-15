@@ -118,9 +118,13 @@ def _casefold(value: str | None) -> str:
 
 def search_rows(
     names: tuple[str, ...], words: tuple[str, ...], start: int, limit: int, base: Path | None = None
-) -> tuple[list[tuple[str, str, str, str]], bool]:
-    """(file, section id, registry title, record text) of the records of `names`, in file order, that contain every
-    word, from `start`; and whether more follow. Words are already casefolded."""
+) -> tuple[list[tuple[str, str, str, str]], bool, bool]:
+    """(file, section id, registry title, record text) of the records of `names` that contain every word, in file
+    order, from `start`; whether more follow; and whether the result is relaxed. Words are already casefolded.
+
+    When no record at all contains every word (and there is more than one word), the records containing any word
+    are returned instead, those with the most words first, and the third item is True. A strict search that found
+    something, even if `start` is past its end, is never relaxed."""
     digests = {name: file_digest(name, base) for name in names}
     conn = index.open_read(path(base), rebuild_command=REBUILD)
     try:
@@ -134,19 +138,35 @@ def search_rows(
                 )
         conn.create_function("casefold", 1, _casefold, deterministic=True)
         marks = ",".join("?" * len(names))
-        each = " AND ".join("(instr(casefold(title), ?) > 0 OR instr(casefold(body), ?) > 0)" for _ in words)
-        params: list[object] = [*names]
+        hits = ["(instr(casefold(title), ?) > 0 OR instr(casefold(body), ?) > 0)" for _ in words]
+        pairs: list[object] = []
         for word in words:
-            params += [word, word]
-        params += [limit + 1, start]
+            pairs += [word, word]
+        select = "SELECT doc_id, section_id, title, body FROM sections WHERE doc_id IN ({marks}) AND ({cond}) "
         try:
+            strict = select.format(marks=marks, cond=" AND ".join(hits))
             rows = conn.execute(
-                f"SELECT doc_id, section_id, title, body FROM sections WHERE doc_id IN ({marks}) AND {each} "  # noqa: S608
-                "ORDER BY doc_id, ord LIMIT ? OFFSET ?",
-                params,
+                strict + "ORDER BY doc_id, ord LIMIT ? OFFSET ?",  # noqa: S608
+                [*names, *pairs, limit + 1, start],
             ).fetchall()
+            relaxed = False
+            if not rows and len(words) > 1:
+                found = start > 0 and conn.execute(strict + "LIMIT 1", [*names, *pairs]).fetchone()  # noqa: S608
+                if not found:
+                    score = " + ".join(f"CASE WHEN {hit} THEN 1 ELSE 0 END" for hit in hits)
+                    loose = select.format(marks=marks, cond=" OR ".join(hits))
+                    rows = conn.execute(
+                        loose.replace(
+                            "SELECT doc_id, section_id, title, body",
+                            f"SELECT doc_id, section_id, title, body, {score} AS hits",
+                            1,
+                        )  # noqa: S608
+                        + "ORDER BY hits DESC, doc_id, ord LIMIT ? OFFSET ?",
+                        [*pairs, *names, *pairs, limit + 1, start],
+                    ).fetchall()
+                    relaxed = bool(rows)
         except sqlite3.DatabaseError as error:
             raise LibError(f"the iana search index is unreadable: {error}", "", REBUILD) from error
     finally:
         conn.close()
-    return [(r[0], r[1], r[2], r[3]) for r in rows[:limit]], len(rows) > limit
+    return [(r[0], r[1], r[2], r[3]) for r in rows[:limit]], len(rows) > limit, relaxed
