@@ -153,7 +153,7 @@ def test_lookup_with_no_match_is_text_and_bad_input_is_an_error(home: Path) -> N
 def test_search_matches_every_word_across_title_and_columns_and_pages(home: Path) -> None:
     out = reader.search("gizmo quiesce")
     assert out.splitlines()[0].startswith(f"{NAME}§{NAME}-2¶1  Widget Flags: bit: bit 3 | flag: QZ")
-    assert "no record matches" in reader.search("quiesce frob")
+    assert "no record matches" in reader.search("zzqx yyqx")
     many = reader.search("widget", limit=2)
     assert len([ln for ln in many.splitlines() if "§" in ln]) == 2 and "next: start=2" in many
     rest = reader.search("widget", limit=2, start=2)
@@ -282,3 +282,25 @@ def test_a_lookup_of_part_of_a_name_shows_the_records_that_contain_it(home: Path
 
 def test_a_lookup_of_a_missing_number_shows_no_mentions(home: Path) -> None:
     assert "records that contain it" not in reader.lookup(f"{NAME}§{NAME}-1", "987654")
+
+
+def test_search_relaxes_to_any_word_only_when_no_record_has_them_all(home: Path) -> None:
+    out = reader.search("gizmo quiesce zzqx")  # no record has the invented third word
+    assert "relaxed: " in out and "QZ" in out
+    lines = [ln for ln in out.split("\n\n")[0].splitlines()]
+    assert lines[0].startswith(f"{NAME}§{NAME}-2¶1  ")  # both words: ahead of the records with one
+    strict = reader.search("gizmo quiesce")
+    assert "relaxed:" not in strict  # the strict search found something: never relaxed
+    assert "relaxed:" not in reader.search("zzqx")  # one word has nothing to relax to
+    assert "no record matches" in reader.search("zzqx yyqx") and "relaxed:" not in reader.search("zzqx yyqx")
+
+
+def test_a_relaxed_search_pages_and_a_strict_page_past_its_end_is_not_relaxed(home: Path) -> None:
+    every = reader.search("widget zzqx", limit=500).split("\n\n")[0].split("\n")
+    assert len(every) > 2
+    assert "relaxed:" in reader.search("widget zzqx", limit=2) and "next: start=2" in reader.search(
+        "widget zzqx", limit=2
+    )
+    assert [r for r in follow_list(lambda s: reader.search("widget zzqx", limit=2, start=s)) if "§" in r] == every
+    past = reader.search("gizmo quiesce", start=50)  # strict has hits, just not at this offset
+    assert "relaxed:" not in past and "no record matches" in past
