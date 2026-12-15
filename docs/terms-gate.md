@@ -95,3 +95,6 @@ it, and nothing breaks without it. It is a separate tool, not a prompt inside `r
   set still refuses.
 - Tests: `tests/test_terms.py` (a yes, a no, a client without elicitation, and the tool being served), on a fake context, since
   the test client does not elicit.
+- **Protocol mode.** Elicitation is a request the server sends to the client, so it needs a stateful session: it works over
+  stdio and the SDK's `legacy` mode (what `tests/test_terms.py::test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session`
+  runs). In the SDK's stateless `2026-07-28` mode there is no back-channel, the ask fails, and the tool answers "not accepted".

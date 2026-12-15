@@ -7,6 +7,7 @@ sets a real collection's variable outside `monkeypatch`.
 from __future__ import annotations
 
 import os
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -181,3 +182,41 @@ def test_the_accept_terms_tool_is_served_beside_the_five_and_is_read_only() -> N
 
     tools = {t.name: t for t in asyncio.run(server.list_tools())}
     assert {"can_read", "can_search", "can_outline", "can_cite", "can_docs", "can_accept_terms"} <= set(tools)
+
+
+@pytest.mark.usefixtures("_no_grants")
+def test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """End to end over the SDK's in-memory transport in `legacy` mode (the stateful protocol stdio speaks): a client
+    that declines or cannot elicit gets 'not accepted'; one that says yes is told it is accepted for the session."""
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from mcp.client import Client
+    from mcp.types import ElicitResult
+
+    from primarysource.can.server import server
+
+    monkeypatch.delenv("PRIMARYSOURCE_CAN_ACCEPT_TERMS", raising=False)
+    asked: list[str] = []
+
+    def answer(action: str) -> Callable[[object, object], Awaitable[ElicitResult]]:
+        async def callback(_ctx: object, params: object) -> ElicitResult:
+            asked.append(getattr(params, "message", ""))
+            return ElicitResult(action=action, content={"accept": True} if action == "accept" else None)
+
+        return callback
+
+    async def call(**client_options: object) -> str:
+        async with Client(server, mode="legacy", **client_options) as client:
+            result = await client.call_tool("can_accept_terms", {})
+            return str(result.content[0].text)
+
+    assert "Not accepted" in asyncio.run(call())  # a client that cannot elicit
+    assert "Not accepted" in asyncio.run(call(elicitation_callback=answer("decline")))
+    assert len(asked) == 1  # a decline was asked and refused
+    asked.clear()
+    assert "Accepted for this session" in asyncio.run(call(elicitation_callback=answer("accept")))
+    assert len(asked) == 1 and "Robert Bosch GmbH" in asked[0]
+    assert "already set" in asyncio.run(call())  # remembered for the process: no second prompt
