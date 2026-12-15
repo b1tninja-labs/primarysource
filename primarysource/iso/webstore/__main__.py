@@ -42,7 +42,7 @@ from primarysource.iso.webstore import (
     sign_in,
     sync_catalog,
 )
-from primarysource.iso.webstore.auth import OBP_LOGIN, login
+from primarysource.iso.webstore.auth import OBP_LOGIN, login, terms_accepted
 from primarysource.iso.webstore.models import entries_from_summary
 
 
@@ -80,7 +80,13 @@ def _parser() -> argparse.ArgumentParser:
     sync.add_argument("queries", nargs="+")
     sync.add_argument("--category")
     sync.add_argument("--max-pages", type=int, default=2)
-    sync.add_argument("--i-accept-the-terms", action="store_true", dest="opt_in")
+    sync.add_argument(
+        "--i-accept-the-terms",
+        action="store_true",
+        dest="opt_in",
+        default=terms_accepted(),
+        help="or set PRIMARYSOURCE_ISO_ACCEPT_TERMS=1 once",
+    )
     for name in ("whoami", "basket", "owned", "plan-free-order"):
         sub.add_parser(name)
     free = sub.add_parser("free-order")
