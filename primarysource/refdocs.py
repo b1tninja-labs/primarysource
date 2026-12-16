@@ -178,6 +178,12 @@ def new_fetcher(
 _LEADING_NUMBER = re.compile(
     r"(?:(?:Chapter|Appendix|Annex)\s+(?P<word>[0-9A-Z]+(?:\.\d+)*)|(?P<plain>\d+(?:\.\d+)*))(?=[:.\s]|$)"
 )
+_STRICT_NUMBER = re.compile(
+    r"(?:(?:Chapter|Appendix|Annex)\s+(?P<word>[0-9A-Z]+(?:\.\d+)*)|"
+    r"(?P<plain>\d{1,3}(?:\.\d{1,3}){0,2}))(?=[:\s]|\.(?:\s|$)|$)"
+)
+"""A section number read strictly (`strict` imports): up to three components of one to three digits, then a space,
+a colon or a final dot, so `2020 Updates` and `4.1.2.3 Foo` are slugs, not the refs `2020` and `4.1.2`."""
 _CHAPTER_PAGE = re.compile(r"ch(\d+)\.(.+)")
 
 
@@ -193,16 +199,19 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48].strip("-") or "section"
 
 
-def local_id(heading: str) -> str:
+def local_id(heading: str, strict: bool = False) -> str:
     """A heading's own number if it starts with one, else a slug of its text."""
-    found = _LEADING_NUMBER.match(heading.strip())
+    found = (_STRICT_NUMBER if strict else _LEADING_NUMBER).match(heading.strip())
     if found:
         return str(found["word"] or found["plain"])
     return slug(heading)
 
 
-def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Section]]:
-    """`(url, html)` pages -> the document's lines and its sections. Raises `LibError` when nothing is readable."""
+def html_to_text(pages: Sequence[tuple[str, str]], strict: bool = False) -> tuple[list[str], list[Section]]:
+    """`(url, html)` pages -> the document's lines and its sections. Raises `LibError` when nothing is readable.
+
+    `strict` reads section numbers with `_STRICT_NUMBER` and refuses a page that has text but no heading (a bot-check
+    or error page, a file that is not HTML), so nothing is stored for it."""
     lines: list[str] = []
     sections: list[Section] = []
     used: set[str] = set()
@@ -224,7 +233,7 @@ def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Sect
             if head.level == 1 and key:
                 sid = key
             else:
-                local = local_id(head.text)
+                local = local_id(head.text, strict)
                 sid = f"{key}.{local}" if key else local
             base, count = sid, 1
             while sid in used:
@@ -235,6 +244,12 @@ def html_to_text(pages: Sequence[tuple[str, str]]) -> tuple[list[str], list[Sect
             sections.append(Section(sid, heading, first[start_block], max(first[start_block], end_line)))
     if not lines:
         raise LibError("the pages held no readable text", "the page layout may have changed; nothing was written")
+    if strict and not sections:
+        raise LibError(
+            "the page has text but no headings, so it is not the document (a bot check, an error page or a file that "
+            "is not HTML)",
+            "check what was fetched or saved; nothing was written",
+        )
     return lines, sections
 
 
@@ -390,9 +405,11 @@ def fetch_sources(
     repin: bool = False,
     files: dict[str, Path] | None = None,
     progress: Callable[[Outcome], None] | None = None,
+    strict: bool = False,
 ) -> Report:
     """Fetch and import `sources`, then rebuild the search index. `files` maps a doc_id to a local copy to use
-    instead of the network (a document with one url only)."""
+    instead of the network (a document with one url only). `strict` is for an HTML document whose junk would be
+    pinned and acknowledged otherwise: see `html_to_text`; it is checked before anything is written."""
     root = spec.corpus_dir() if root is None else root
     if spec.terms is not None:
         terms.require_accepted(spec.terms, home, f"importing into the {spec.name} collection")
@@ -417,7 +434,14 @@ def fetch_sources(
 
     for source in sources:
         known = documents.get(source.doc_id)
-        if known is not None and not force and source.doc_id not in files and (root / known.text_file).is_file():
+        acknowledged = spec.terms is None or source.doc_id in terms.recorded(record)
+        if (
+            known is not None
+            and acknowledged
+            and not force
+            and source.doc_id not in files
+            and (root / known.text_file).is_file()
+        ):
             done(Outcome(source.doc_id, "unchanged", len(known.sections)))
             continue
         try:
@@ -466,7 +490,7 @@ def fetch_sources(
                 lines, sections, pages, extractor = pdf_to_text(pdf_path, source.margin_numbers, source.by_page)
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
-                lines, sections = html_to_text(list(zip(source.urls, texts, strict=True)))
+                lines, sections = html_to_text(list(zip(source.urls, texts, strict=True)), strict=strict)
                 pages = len(bodies)
             text_file = f"text/{source.doc_id}.txt"
             atomic_write(root / text_file, ("\n".join(lines) + "\n").encode("utf-8"))
@@ -504,8 +528,10 @@ def fetch_sources(
             changed = True
             # Written as it goes, so an interrupted run keeps what it fetched.
             atomic_write(home / PINS, (json.dumps(pins, indent=1) + "\n").encode("utf-8"))
-            write_index(root / "index.json", sorted(documents.values(), key=lambda d: d.doc_id))
+            # The record (with the terms acknowledgement) goes before the index: a run cut off between the two
+            # leaves a document that is not indexed, so it is fetched again, never one indexed and unreadable.
             atomic_write(root / INSTALL_RECORD, (json.dumps(record, indent=1) + "\n").encode("utf-8"))
+            write_index(root / "index.json", sorted(documents.values(), key=lambda d: d.doc_id))
             done(Outcome(source.doc_id, "imported", len(sections), f"{extractor}, sha256 {digest[:12]}"))
         except LibError as exc:
             done(Outcome(source.doc_id, "failed", note=f"{exc.message} ({exc.hint})" if exc.hint else exc.message))

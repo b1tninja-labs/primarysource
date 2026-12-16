@@ -22,18 +22,34 @@ from primarysource.errors import LibError
 from primarysource.refdocs import MAX_PAGE, Outcome, Source
 
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+_TAG = re.compile(r"<(?:script|style)\b.*?</(?:script|style)>|<[^>]+>", re.IGNORECASE | re.DOTALL)
+_FULL_NAMES = (("UTS #", "Unicode Technical Standard #"), ("UTR #", "Unicode Technical Report #"))
+BODY_WINDOW = 262144
 
 
-def identify(markup: str, sources: Sequence[Source]) -> Source:
-    """The document a saved page is: the one whose number (`UTS #46`) the page's `<title>` holds."""
+def full_name(source: Source) -> str:
+    """`UTS #46` -> `Unicode Technical Standard #46`: the words a page's own heading carries."""
+    for short, long in _FULL_NAMES:
+        if source.number.startswith(short):
+            return long + source.number[len(short) :]
+    return source.number
+
+
+def identify(markup: str, sources: Sequence[Source]) -> tuple[Source, str]:
+    """The document a saved page is, and the title it was matched by: the one whose number (`UTS #46`) the page's
+    `<title>` holds and whose full name (`Unicode Technical Standard #46`) the page's text also holds."""
     found = _TITLE.search(markup[:65536])
     title = " ".join(found[1].split()) if found else ""
-    matches = [s for s in sources if s.number.casefold() in title.casefold()]
+    body = " ".join(_TAG.sub(" ", markup[:BODY_WINDOW]).split())
+    matches = [s for s in sources if s.number.casefold() in title.casefold() and full_name(s) in body]
     if len(matches) == 1:
-        return matches[0]
+        return matches[0], title
     ids = ", ".join(s.doc_id for s in sources)
     shown = f"its title is {title!r}" if title else "it has no <title>"
-    raise LibError(f"cannot tell which document this page is ({shown})", f"name it with --doc DOC_ID (one of: {ids})")
+    raise LibError(
+        f"cannot tell which document this page is ({shown}, and its text must name the document in full)",
+        f"name it with --doc DOC_ID (one of: {ids})",
+    )
 
 
 def main(argv: Sequence[str]) -> int:
@@ -75,7 +91,12 @@ def main(argv: Sequence[str]) -> int:
             if args.file.stat().st_size > MAX_PAGE:
                 raise LibError(f"{args.file} is over {MAX_PAGE} bytes", "this is not a Technical Report page")
             markup = args.file.read_bytes().decode("utf-8", errors="replace")
-            chosen = refdocs.select(listed.sources, [args.doc]) if args.doc else [identify(markup, listed.sources)]
+            if args.doc:
+                chosen = refdocs.select(listed.sources, [args.doc])
+            else:
+                matched, title = identify(markup, listed.sources)
+                chosen = [matched]
+                print(f"matched {matched.doc_id} by the page title {title!r}")
             files = {chosen[0].doc_id: args.file}
             force, repin = True, True
         else:
@@ -89,7 +110,7 @@ def main(argv: Sequence[str]) -> int:
             )
 
         report = refdocs.fetch_sources(
-            SPEC, chosen, fetcher, home=home, force=force, repin=repin, files=files, progress=show
+            SPEC, chosen, fetcher, home=home, force=force, repin=repin, files=files, progress=show, strict=True
         )
         if report.indexed_sections:
             print(f"indexed {report.indexed_sections} section(s) into {SPEC.corpus_dir()}")

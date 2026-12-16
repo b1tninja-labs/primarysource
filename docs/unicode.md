@@ -42,7 +42,15 @@ retried after 30, 60 and 120 s if the host answers 429 or 503), pins the page by
 later page whose bytes differ until `--repin` (a revision replaces the page in place). `import FILE` is the manual
 route when a fetch is not wanted: save the page from a browser (HTML), then import it. It makes no request; the
 document is the one whose number (`UTS #46`) is in the page's `<title>`, else name it with `--doc`. An import is a
-deliberate act, so it replaces what is stored and re-pins.
+deliberate act, so it replaces what is stored and re-pins. The page is matched only if its `<title>` holds the number
+and its text holds the full name (`Unicode Technical Standard #46`); the command prints the title it matched, and
+refuses otherwise with the `--doc` hint.
+
+A page with text but no headings (a bot-check or "Just a moment" page, an error page, a PDF saved under an HTML name)
+is refused by both `fetch` and `import`, before anything is pinned, written, indexed or acknowledged, so it never
+replaces good text already imported. The record with the terms acknowledgement is written before the index, and a
+document with no recorded acknowledgement is fetched again rather than called unchanged, so an interrupted run
+cannot leave an index that every read refuses.
 
 ## 3. Refs and tools
 
@@ -51,11 +59,20 @@ unnumbered heading has a slug of its text (`acknowledgments`; `unicode_outline t
 `tr46:120-160`. `¶n` is not used; the unit is a block, as in `elf`. `unicode_info` gives the version and status and
 `unicode_cite` the number, section and address with the hash of the cited text.
 
+**A ref is stable only within one revision.** A section number is read strictly: one to three digits, up to three
+components, then a space, colon or final dot (`4.1 Validity Criteria` is `4.1`; `2020 Updates` and `4.1.2.3 Foo` get
+slugs). A heading that repeats gets `-2`, `-3` by document order, so such a ref moves when a revision adds an earlier
+one. When UTS #46 is revised the page is replaced in place; `cite` names the version and the cited text's hash.
+
 **Headings only.** The page's contents link to named fragments (`#Processing`, `#Validity_Criteria`) but only a text
 conversion of the page was read, not its source, so whether they are `id` or `name` attributes is not confirmed and
 `#anchor` refs are not offered. `ROADMAP.md` carries this as `unicode.anchors`.
 
 ## 4. Not done
+
+- **Redirect pacing.** The `Fetcher` paces requests the caller makes, one per 5 s; a redirect the host answers with is
+  followed inside that request and is not paced separately. With one document and one request this is harmless, but it
+  is a limit, not a guarantee, should a list ever name many pages.
 
 No real page has been fetched or imported, so nothing here is measured on UTS #46's real markup. The mapping table
 that UTS #46 points to (`IdnaMappingTable.txt`) is a data file, not part of the page, and is not fetched.
