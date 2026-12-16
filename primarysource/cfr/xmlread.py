@@ -30,6 +30,8 @@ from primarysource.readers import xml as hardened
 MAX_BYTES = 200 * 1024 * 1024
 TABLE_BLOCK = 3000
 """A table longer than this many characters is cut between rows: frequency tables run to 90,000 in one section."""
+IMAGED = 10
+"""A section with this many graphic-only blocks is a table the eCFR publishes as page images (2.106, 68 of them)."""
 TITLE = 47
 
 _DECLARED = re.compile(rb"^\s*<\?xml[^>]*?encoding\s*=\s*[\"']([A-Za-z0-9._-]+)[\"'][^>]*\?>")
@@ -41,6 +43,7 @@ _LEAD = re.compile(r"\(" + "(\x01?)" + r"(\d{1,3}|[a-z]{1,8}|[A-Z]{1,2})\)\s*")
 _RUN_IN = re.compile(
     "\x02[^\x03]*\x03[\\s.:\u2014-]*(?=\\(\x01?(?:1|i)\\))"
     "|(?:[^.()\x01-\x03]|\\.(?=\\S)){1,80}\\.\\s*(?=\\(\x01?(?:1|i)\\))"
+    "|(?:US|NG|G)\\d{1,3}[A-Z]?\\s+(?=\\(\x01?(?:1|i)\\))"
 )
 _SPLIT_OPEN = re.compile(r"\([A-Za-z0-9]{1,8}$")
 _RANGE = re.compile("(?:-|\u2013|\u2014|through )\\s*\\(\x01?([0-9a-zA-Z]{1,5})\\)\\s*")
@@ -54,6 +57,7 @@ _SKIP = frozenset({"HEAD", "FTREF", "AUTH", "SOURCE"})
 class _Counts:
     graphics: int = 0
     odd: int = 0
+    imaged: list[str] = field(default_factory=list)
 
 
 def _raw(element: ET.Element, counts: _Counts) -> str:
@@ -122,7 +126,9 @@ def _blocks(element: ET.Element, counts: _Counts) -> list[str]:
         return _table(element, counts)
     if element.tag in _GRAPHICS:
         counts.graphics += 1
-        return ["[graphic not shown]"]
+        image = element if element.tag == "img" else element.find(".//img")
+        source = image.get("src", "") if image is not None else ""
+        return [f"[graphic not shown{': ' + source if source else ''}]"]
     if element.tag not in _PARAGRAPHS and any(c.tag in _PARAGRAPHS or c.tag in ("TABLE", "DIV") for c in element):
         return [block for child in element for block in _blocks(child, counts)]
     text = _text(element, counts)
@@ -256,6 +262,9 @@ class _Part:
                 if until:
                     stack[-1] = (level, until)
             entries[-1][2].extend(_blocks(child, self.counts))
+        shown = [unit for _, _, units in entries for unit in units]
+        if sum(unit.startswith("[graphic not shown") for unit in shown) >= IMAGED:
+            self.counts.imaged.append(number)
         for index, (sid, level, units) in enumerate(entries):
             self.add(sid, title if index == 0 else "", level, units)
 
@@ -333,6 +342,11 @@ def documents(root: ET.Element, parts: Sequence[str] | None = None) -> tuple[lis
             )
         if part.counts.graphics:
             warnings.append(f"{part.counts.graphics} graphics (figures, masks, equations) are not shown")
+        if part.counts.imaged:
+            warnings.append(
+                f"sections {', '.join(part.counts.imaged)} are mostly page images (a table, chart or map the eCFR "
+                "does not publish as text): the images are named but cannot be searched or read here"
+            )
         docs[number] = Doc(
             f"{TITLE}-{number}",
             _text(head, part.counts) if head is not None else f"Part {number}",
