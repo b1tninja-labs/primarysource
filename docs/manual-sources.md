@@ -23,7 +23,10 @@ the publisher's page, the reason it is manual, and the exact next command.
    named for `primarysource-importer` beats `*`, and no robots.txt (a 4xx) leaves everything open. A 5xx or no
    answer is an error, not permission.
 3. Honours `Crawl-delay` when it is longer than the default one request per second, sends the importer's
-   User-Agent, fetches over https from the files' own host only, and stops at 256 MiB a file.
+   User-Agent, fetches over https from the files' own host only, follows no redirect (robots.txt was read for the
+   address you gave, so a redirect is an error that asks for the final address), refuses a dot segment in the path,
+   matches the path and query as percent-encoded octets, and stops at 64 MiB a file. Every file is checked against
+   robots.txt before the first is fetched. A `fetch` source takes `--url` addresses on its own hosts only.
 4. Writes `<home>/manual/<name>/<file>` through a temporary file, and records size, sha256, URL and time in
    `manifest.json` there. A second fetch that returns different bytes says so.
 

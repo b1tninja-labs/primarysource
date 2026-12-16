@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
-import shutil
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,9 +35,11 @@ from primarysource.errors import LibError
 from primarysource.fsutil import atomic_write, sha256, sha256_file
 from primarysource.home import collection_home
 
-__all__ = ["SOURCES", "File", "RobotRules", "Source", "add", "fetch_source", "main", "parse_robots"]
+__all__ = ["SOURCES", "File", "RobotRules", "Source", "add", "fetch_source", "main", "parse_robots", "safe_name"]
 
-MAX_FILE_BYTES = 256 * 1024 * 1024
+MAX_FILE_BYTES = 64 * 1024 * 1024
+MAX_CRAWL_DELAY = 60.0
+"""A longer `Crawl-delay` than this is read as this: a robots.txt cannot park the importer for a day."""
 ROBOTS_AGENT = "primarysource-importer"
 """The product token the User-Agent starts with, which is what a robots.txt group is matched against."""
 
@@ -143,24 +146,34 @@ SOURCES: dict[str, Source] = {
 
 @dataclass(frozen=True, slots=True)
 class RobotRules:
-    """The rules of the robots.txt group that applies to `ROBOTS_AGENT`: the most specific named group, else `*`."""
+    """The rules of the robots.txt group that applies to `ROBOTS_AGENT`: the groups that name it exactly, else `*`."""
 
     rules: tuple[tuple[bool, str], ...] = ()
     crawl_delay: float = 0.0
 
-    def allows(self, path: str) -> bool:
-        """RFC 9309: the longest matching rule wins, and Allow wins a tie. `*` and a final `$` are patterns."""
+    def allows(self, target: str) -> bool:
+        """RFC 9309: `target` is the path and query, the longest matching rule wins, and Allow wins a tie. `*` and
+        a final `$` are patterns. Both sides are compared as percent-encoded octets."""
+        wanted = _octets(target)
         best, allowed = -1, True
         for allow, pattern in self.rules:
-            if not pattern or not _pattern(pattern).match(path):
+            if not pattern or not _pattern(pattern).match(wanted):
                 continue
             if len(pattern) > best or (len(pattern) == best and allow):
                 best, allowed = len(pattern), allow
         return allowed
 
 
+_SAFE = "".join(chr(c) for c in range(33, 127))
+
+
+def _octets(text: str) -> str:
+    """Percent-encode what is not printable ASCII and upper-case the hex of what already is encoded."""
+    return urllib.parse.quote(re.sub(r"%[0-9a-fA-F]{2}", lambda m: m.group().upper(), text), safe=_SAFE)
+
+
 def _pattern(rule: str) -> re.Pattern[str]:
-    body = re.escape(rule).replace(r"\*", ".*")
+    body = re.escape(_octets(rule)).replace(r"\*", ".*")
     return re.compile(body[:-2] + "$" if body.endswith(r"\$") else body)
 
 
@@ -173,7 +186,7 @@ def parse_robots(text: str | None) -> RobotRules:
     rules: list[tuple[bool, str]] = []
     delay = 0.0
     open_group = False
-    for raw in text.splitlines():
+    for raw in text.lstrip("\ufeff").splitlines():
         line = raw.split("#", 1)[0].strip()
         key, _, value = line.partition(":")
         key, value = key.strip().lower(), value.strip()
@@ -191,30 +204,65 @@ def parse_robots(text: str | None) -> RobotRules:
                 delay = float(value)
             except ValueError:
                 delay = 0.0
+            if not math.isfinite(delay) or delay < 0:
+                delay = 0.0
+            delay = min(delay, MAX_CRAWL_DELAY)
     if agents:
         groups.append((agents, rules, delay))
-    named = [g for g in groups if any(a and a != "*" and a in ROBOTS_AGENT for a in g[0])]
+    named = [g for g in groups if ROBOTS_AGENT in g[0]]
     chosen = named or [g for g in groups if "*" in g[0]]
     if not chosen:
         return RobotRules()
     return RobotRules(tuple(r for g in chosen for r in g[1]), max(g[2] for g in chosen))
 
 
-def robots_text(url: str) -> str | None:
-    """The host's robots.txt, or None when it has none (a 4xx). A 5xx or no answer is an error: RFC 9309 treats an
-    unreachable robots.txt as a refusal."""
+def read_robots(fetcher: fetch.Fetcher, url: str) -> str | None:
+    """The host's robots.txt through `fetcher` (same host only, network switches and interval applied), or None
+    when it has none (a 4xx). A 5xx or no answer is an error: RFC 9309 treats an unreachable file as a refusal."""
     parts = urllib.parse.urlsplit(url)
     robots = f"https://{parts.hostname}/robots.txt"
-    request = urllib.request.Request(robots, headers={"User-Agent": fetch.USER_AGENT})  # noqa: S310 - https, host checked
     try:
-        with urllib.request.urlopen(request, timeout=fetch.TIMEOUT) as response:  # noqa: S310
-            return str(response.read(512 * 1024).decode("utf-8", "replace"))
-    except urllib.error.HTTPError as exc:
-        if 400 <= exc.code < 500:
+        return fetcher.get(robots, 512 * 1024).decode("utf-8", "replace")
+    except LibError as exc:
+        code = re.search(r"HTTP (\d{3})", exc.message)
+        if code and 400 <= int(code.group(1)) < 500:
             return None
-        raise LibError(f"{robots}: HTTP {exc.code}", "the host's robots.txt is unreachable; try again later") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise LibError(f"{robots}: {exc}", "check the network, then run the command again") from exc
+        raise LibError(
+            exc.message, "the host's robots.txt is unreachable, so nothing is fetched; try again later"
+        ) from exc
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is refused, not followed: robots.txt was read for the address you gave, not for where it points."""
+
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+def direct_transport(hosts: Sequence[str]) -> fetch.Transport:
+    """urllib over https to `hosts`, following no redirect."""
+    opener = urllib.request.build_opener(_NoRedirect)
+
+    def get(url: str, max_bytes: int) -> bytes:
+        fetch.check_url(url, hosts)
+        request = urllib.request.Request(url, headers={"User-Agent": fetch.USER_AGENT})  # noqa: S310 - checked above
+        try:
+            with opener.open(request, timeout=fetch.TIMEOUT) as response:
+                body: bytes = response.read(max_bytes + 1)
+        except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                raise LibError(
+                    f"{url} redirects (HTTP {exc.code}); redirects are not followed",
+                    "give the address it redirects to with --url, or save the file and run: primarysource manual add",
+                ) from exc
+            raise LibError(
+                f"{url}: HTTP {exc.code}", "retry later, or save the file and run: primarysource manual add"
+            ) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise LibError(f"{url}: {exc}", "check the network, then run the command again") from exc
+        return body
+
+    return get
 
 
 def manual_home(environ: Mapping[str, str] | None = None) -> Path:
@@ -255,22 +303,59 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+_RESERVED = re.compile(r"(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?")
+
+
+def safe_name(name: str) -> str:
+    """`name` if it can be a file in a source's folder on any system; else a `LibError`. The manifest, a dot file, a
+    partial download and a Windows device name are not usable."""
+    bad = (
+        not name
+        or name != name.strip()
+        or name.startswith(".")
+        or name.endswith(".")
+        or any(c in name for c in '<>:"/\\|?*\x00')
+        or name.lower() in ("manifest.json",)
+        or name.lower().endswith((".part", ".lock"))
+        or _RESERVED.fullmatch(name) is not None
+    )
+    if bad:
+        raise LibError(
+            f"{name!r} is not a usable file name",
+            "save the file under another name and use: primarysource manual add",
+        )
+    return name
+
+
+def _target(url: str) -> tuple[str, str, str]:
+    """The host, the file name and the path-and-query that robots.txt is matched against. A dot segment is refused:
+    the server would resolve it to a different path than the one robots.txt was checked for."""
+    parts = urllib.parse.urlsplit(url)
+    path = parts.path or "/"
+    if any(urllib.parse.unquote(segment) in (".", "..") for segment in path.split("/")):
+        raise LibError(f"{url} has a dot segment in its path", "give the address without . or .. in it")
+    name = safe_name(urllib.parse.unquote(path.rsplit("/", 1)[-1]))
+    return parts.hostname or "", name, path + (f"?{parts.query}" if parts.query else "")
+
+
 def fetch_source(
     name: str,
     *,
     environ: Mapping[str, str] | None = None,
     transport: fetch.Transport | None = None,
-    robots: Callable[[str], str | None] = robots_text,
+    robots: Callable[[str], str | None] | None = None,
     home: Path | None = None,
-    sleep: Callable[[float], None] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
     urls: Sequence[str] = (),
 ) -> list[str]:
-    """Fetch every file of a `fetch` source, politely. Returns report lines. Refuses a `by-hand` source, an
-    unaccepted one, a file robots.txt disallows, and a body larger than `MAX_FILE_BYTES`.
+    """Fetch every file of a `fetch` source, politely. Returns report lines. Refuses a `by-hand` source with no
+    address from the owner, an unaccepted one, a file robots.txt disallows (checked for every file before the first
+    is fetched), a redirect, and a body larger than `MAX_FILE_BYTES`.
 
     `urls` are file addresses the owner supplies: a `by-hand` source is fetched from them (never from addresses this
     module guesses), because fetching a file you could have saved from the page is the owner's call. robots.txt and
-    the terms variable still apply; the publisher's own terms are the owner's to weigh."""
+    the terms variable still apply; the publisher's own terms are the owner's to weigh. A `fetch` source takes
+    addresses on its own hosts only."""
     source = _source(name)
     base = home if home is not None else manual_home(environ)
     if source.mode != "fetch" and not urls:
@@ -281,33 +366,49 @@ def fetch_source(
         )
     _gate(source, base / name, f"fetching {name}", environ)
     folder = base / name
-    out: list[str] = []
-    delays: dict[str, RobotRules] = {}
-    files = tuple(File(u, Path(urllib.parse.urlsplit(u).path).name or "download") for u in urls) or source.files
-    hosts = tuple(sorted({urllib.parse.urlsplit(f.url).hostname or "" for f in files}))
+    files = tuple(File(u, "") for u in urls) or source.files
+    plan: list[tuple[File, str, str, str]] = []
     for item in files:
-        host = urllib.parse.urlsplit(item.url).hostname or ""
-        if host not in delays:
-            delays[host] = parse_robots(robots(item.url))
-        rules = delays[host]
-        path = urllib.parse.urlsplit(item.url).path
-        if not rules.allows(path):
+        host, file_name, target = _target(item.url)
+        if urls and source.files and host not in source.hosts:
             raise LibError(
-                f"{host}/robots.txt disallows {path} for {ROBOTS_AGENT}",
+                f"{host} is not a host of {name}", f"use an address on {', '.join(source.hosts)}, or: manual add"
+            )
+        plan.append((item, host, item.name or file_name, target))
+    names = [entry[2] for entry in plan]
+    if len(set(names)) != len(names):
+        raise LibError(
+            "two of the addresses end in the same file name",
+            "fetch them one at a time, or save them under other names",
+        )
+    hosts = tuple(sorted({entry[1] for entry in plan}))
+    transport = transport or direct_transport(hosts)
+    rules: dict[str, RobotRules] = {}
+    fetchers: dict[str, fetch.Fetcher] = {}
+    for item, host, _file_name, target in plan:
+        if host not in rules:
+            probe = fetch.Fetcher(hosts, transport, sleep=sleep, environ=environ)
+            text = robots(item.url) if robots is not None else read_robots(probe, item.url)
+            rules[host] = parse_robots(text)
+            interval = max(fetch.MIN_INTERVAL, rules[host].crawl_delay)
+            fetchers[host] = fetch.Fetcher(hosts, transport, sleep=sleep, min_interval=interval, environ=environ)
+            if robots is None:
+                sleep(interval)
+        if not rules[host].allows(target):
+            raise LibError(
+                f"{host}/robots.txt disallows {target} for {ROBOTS_AGENT}",
                 f"nothing was fetched; get it from {source.page}, then: primarysource manual add {name} <file>",
             )
-        kwargs: dict[str, object] = {"min_interval": max(fetch.MIN_INTERVAL, rules.crawl_delay)}
-        if sleep is not None:
-            kwargs["sleep"] = sleep
-        fetcher = fetch.Fetcher(hosts, transport, **kwargs)  # type: ignore[arg-type]
-        body = fetcher.get(item.url, MAX_FILE_BYTES)
+    out: list[str] = []
+    for item, host, file_name, _target_path in plan:
+        body = fetchers[host].get(item.url, MAX_FILE_BYTES)
         digest = sha256(body)
-        seen = _stored(folder).get(item.name)
-        atomic_write(folder / item.name, body)
-        _record(folder, item.name, {"url": item.url, "size": len(body), "sha256": digest, "fetched": _now()})
+        seen = _stored(folder).get(file_name)
+        atomic_write(folder / file_name, body)
+        _record(folder, file_name, {"url": item.url, "size": len(body), "sha256": digest, "fetched": _now()})
         changed = isinstance(seen, dict) and seen.get("sha256") not in (None, digest)
         out.append(
-            f"{item.name}: {len(body)} bytes, sha256 {digest}"
+            f"{file_name}: {len(body)} bytes, sha256 {digest}"
             + (" (differs from the copy fetched before)" if changed else "")
         )
     out.append(f"stored in {folder}")
@@ -328,17 +429,22 @@ def add(
     _gate(source, base / name, f"adding a file to {name}", environ)
     if not file.is_file():
         raise LibError(f"{file} is not a file", "give the path of the file you saved")
+    file_name = safe_name(file.name)
     if file.stat().st_size > MAX_FILE_BYTES:
         raise LibError(f"{file.name} is over {MAX_FILE_BYTES} bytes", "")
     folder = base / name
-    folder.mkdir(parents=True, exist_ok=True)
-    target = folder / file.name
-    shutil.copyfile(file, target)
-    digest = sha256_file(target)
-    _record(
-        folder, file.name, {"source": "by hand", "size": target.stat().st_size, "sha256": digest, "added": _now()}
-    )
-    return [f"{file.name}: {target.stat().st_size} bytes, sha256 {digest}", f"stored in {folder}", _next_step(source)]
+    target = folder / file_name
+    try:
+        if not (target.exists() and target.samefile(file)):
+            atomic_write(target, file.read_bytes())
+        digest = sha256_file(target)
+        size = target.stat().st_size
+        _record(folder, file_name, {"source": "by hand", "size": size, "sha256": digest, "added": _now()})
+    except OSError as exc:
+        raise LibError(
+            f"could not store {file_name}: {exc}", "check the folder is writable and the disk has room"
+        ) from exc
+    return [f"{file_name}: {size} bytes, sha256 {digest}", f"stored in {folder}", _next_step(source)]
 
 
 def _next_step(source: Source) -> str:
