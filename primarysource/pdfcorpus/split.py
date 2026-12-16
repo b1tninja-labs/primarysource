@@ -350,7 +350,9 @@ def _shallow_chapters(toc_ids: set[str]) -> set[str]:
     return chapters - deep if deep else set()
 
 
-def split_sections(text: str) -> tuple[Section, ...]:
+def split_sections(
+    text: str, keep_bare_chapters: bool = False, running_titles: frozenset[str] = frozenset()
+) -> tuple[Section, ...]:
     """Find numbered headings in ``text`` and return one Section per heading.
 
     Lines are numbered from 1 and split on newline only, so form feeds do not shift the numbering. Sections
@@ -358,6 +360,11 @@ def split_sections(text: str) -> tuple[Section, ...]:
     A heading is accepted only when it is the next child of a parent already seen (3.2.4 after 3.2.3 inside
     3.2; 2 after 1; B after A). That keeps numbered list items and cross-references that look like headings
     from being read as sections, and it also means one missed heading drops its later siblings.
+
+    With `keep_bare_chapters` a run of chapters with no subsection is kept: a short report whose first chapters
+    ("1 Introduction", "2 Scope", "3 Related documents") are one paragraph each reads like a numbered procedure
+    otherwise, and loses them (ITU-R Report M.2410). Off by default, so nist and usb are cut as before.
+    `running_titles` adds page-header titles found elsewhere in the document (`split_annexed` cuts a part at a time).
     """
     lines = [_RUNNING_HEADER.sub(r"\1", line) for line in text.split("\n")]
     toc = _contents_entries(lines)
@@ -373,7 +380,9 @@ def split_sections(text: str) -> tuple[Section, ...]:
         for number, line in enumerate(lines, start=1)
         if _CHAPTER.match(line) or _CHAPTER_COLON.match(line) or _CHAPTER_NUMBER_ONLY.match(line)
     }
-    running = _running_titles(hit for number, hit in hits if hit is not None and number not in chapter_lines)
+    running = running_titles | _running_titles(
+        hit for number, hit in hits if hit is not None and number not in chapter_lines
+    )
     found: list[tuple[str, str, int]] = []
     last_child: dict[str, int] = {}
     for number, hit in hits:
@@ -405,7 +414,8 @@ def split_sections(text: str) -> tuple[Section, ...]:
             last_child = _counters(found)
         _advance(last_child, sec_id)
         found.append((sec_id, heading, number))
-    found = _drop_childless_chapters(found, toc)
+    if not keep_bare_chapters:
+        found = _drop_childless_chapters(found, toc)
     sections: list[Section] = []
     for index, (sec_id, heading, start) in enumerate(found):
         end = found[index + 1][2] - 1 if index + 1 < len(found) else len(lines)
@@ -439,3 +449,52 @@ def sequence_errors(sections: Iterable[Section]) -> list[str]:
         elif sec_id.isdigit() and seen_appendix:
             errors.append(f"{sec_id}: a chapter after an appendix")
     return errors
+
+
+# A line that is only "Annex 3": ITU Recommendations number each annex's headings from 1 again.
+_ANNEX = re.compile(r"^\f?\s*Annex\s+(?P<number>\d+)\s*$")
+
+
+def split_annexed(text: str, keep_bare_chapters: bool = False) -> tuple[Section, ...]:
+    """`split_sections`, with every annex cut on its own and its ids prefixed: `Annex3`, `Annex3.2`, `Annex3.2.1`.
+
+    The numbered headings of an annex start again at 1, so one pass over the whole text reads them as stray
+    children of the body's chapters (or drops them as repeated ids). Each stretch from an `Annex N` line to the
+    next one is split separately; the annex itself is a section titled by the lines under its label. Text before
+    the first heading (the cover, the contents and the Recommendation's "considering" and "recommends" text) is
+    the section `front`, so it can be read and searched. A page header such as "2   Rec. ITU-R SM.853-2" is
+    recognised across the whole document, not only inside the stretch it falls in.
+    """
+    lines = text.split("\n")
+    starts = [(i, m.group("number")) for i, line in enumerate(lines) if (m := _ANNEX.match(line))]
+    if not starts:
+        return split_sections(text, keep_bare_chapters)
+    hits = (_heading_at(lines, n) for n in range(len(lines)))
+    running = frozenset(_running_titles(hit for hit in hits if hit is not None))
+    out = list(split_sections("\n".join(lines[: starts[0][0]]), keep_bare_chapters, running))
+    for index, (first, number) in enumerate(starts):
+        last = starts[index + 1][0] if index + 1 < len(starts) else len(lines)
+        body = lines[first:last]
+        while body and body[-1] == "":
+            body.pop()
+        title = _annex_title(body[1:6])
+        children = split_sections("\n".join(body), keep_bare_chapters, running)
+        end = first + (children[0].start_line - 1 if children else len(body))
+        out.append(Section(f"Annex{number}", title or f"Annex {number}", first + 1, max(first + 1, end)))
+        out.extend(
+            Section(f"Annex{number}.{c.id}", c.heading, c.start_line + first, c.end_line + first) for c in children
+        )
+    if out[0].start_line > 1:
+        out.insert(0, Section("front", "Front matter and Recommendation text", 1, out[0].start_line - 1))
+    return tuple(out)
+
+
+def _annex_title(lines: list[str]) -> str:
+    """The title under an `Annex N` label: its non-blank lines up to the first blank one after them."""
+    title: list[str] = []
+    for line in lines:
+        if line.strip():
+            title.append(line.strip())
+        elif title:
+            break
+    return " ".join(title)[:_MAX_HEADING]

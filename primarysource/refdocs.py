@@ -77,6 +77,10 @@ class Source:
     set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` variable."""
     by_page: bool = False
     """The PDF is one table laid over its pages, so numbered headings mislead: one section per page, `p<n>`."""
+    annexes: bool = False
+    """Each `Annex N` restarts the numbering of its headings: cut every annex on its own (`Annex2.3`)."""
+    keep_bare_chapters: bool = False
+    """Keep a run of chapters without subsections (a short report), which the splitter takes for list items."""
     cite_url: str = ""
     """The address a citation gives, when it is not the first page (the gABI's contents page)."""
 
@@ -149,6 +153,8 @@ def parse_sources(text: str) -> SourceList:
                 note=str(entry.get("note", "")),
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 by_page=bool(entry.get("by_page", False)),
+                annexes=bool(entry.get("annexes", False)),
+                keep_bare_chapters=bool(entry.get("keep_bare_chapters", False)),
                 manual=bool(entry.get("manual", False)),
                 cite_url=str(entry.get("cite_url", "")),
                 restricted=bool(entry.get("restricted", False)),
@@ -245,14 +251,18 @@ _MARGIN = re.compile(r"^(\f?)\s*\d{1,3}(?:\s+|$)")
 
 
 def pdf_to_text(
-    path: Path, margin_numbers: bool = False, by_page: bool = False
+    path: Path,
+    margin_numbers: bool = False,
+    by_page: bool = False,
+    annexes: bool = False,
+    keep_bare_chapters: bool = False,
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
     With `margin_numbers` the line number printed at the start of every line is removed (the line count stays).
-    With `by_page` the headings are ignored."""
+    With `by_page` the headings are ignored; `annexes` and `keep_bare_chapters` are `split_annexed`'s."""
     from primarysource.pdfcorpus.pages import read_pages
-    from primarysource.pdfcorpus.split import split_sections
+    from primarysource.pdfcorpus.split import split_annexed, split_sections
 
     pages, extractor, _created = read_pages(path)
     text = "\n".join(pages)
@@ -261,7 +271,8 @@ def pdf_to_text(
     lines = text.split("\n")
     seen: set[str] = set()
     sections: list[Section] = []
-    for section in () if by_page else split_sections(text):
+    cut = split_annexed if annexes else split_sections
+    for section in () if by_page else cut(text, keep_bare_chapters):
         if section.id not in seen and section.end_line <= len(lines):
             seen.add(section.id)
             sections.append(section)
@@ -461,7 +472,9 @@ def fetch_sources(
             if source.format == "pdf":
                 pdf_path = home / "raw" / f"{source.doc_id}.pdf"
                 atomic_write(pdf_path, bodies[0])
-                lines, sections, pages, extractor = pdf_to_text(pdf_path, source.margin_numbers, source.by_page)
+                lines, sections, pages, extractor = pdf_to_text(
+                    pdf_path, source.margin_numbers, source.by_page, source.annexes, source.keep_bare_chapters
+                )
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
                 lines, sections = html_to_text(list(zip(source.urls, texts, strict=True)))
