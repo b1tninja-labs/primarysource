@@ -281,6 +281,20 @@
       "url": "https://www.iana.org/assignments/snoop-datalink-types/snoop-datalink-types.xml",
       "likely_users": "pcapkit",
       "read": "2026-12-05"
+    },
+    {
+      "name": "acme",
+      "title": "Automated Certificate Management Environment (ACME) Protocol",
+      "url": "https://www.iana.org/assignments/acme/acme.xml",
+      "likely_users": "pkikit",
+      "read": "2026-12-16"
+    },
+    {
+      "name": "well-known-uris",
+      "title": "Well-Known URIs",
+      "url": "https://www.iana.org/assignments/well-known-uris/well-known-uris.xml",
+      "likely_users": "pkikit",
+      "read": "2026-12-16"
     }
   ]
 }

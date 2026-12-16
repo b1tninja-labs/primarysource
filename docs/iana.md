@@ -198,6 +198,10 @@ Imported 2026-12-05 (catalogue entries not in the table above; every URL answere
 | `ppp-numbers` | 2026-04-24 | 33 | 378 | 70,271 |
 | `radius-types` | 2026-10-09 | 31 | 573 | 106,292 |
 | `syslog-parameters` | 2016-04-26 | 10 | 117 | 19,811 |
+| `acme` | 2026-12-14 | 14 | 113 | 24,814 |
+| `well-known-uris` | 2026-12-10 | 2 | 108 | 42,571 |
+
+`acme` and `well-known-uris` were added on 2026-12-16 for pkikit (the ACME validation methods, including `device-attest-01`, and `est`, `cmp` and `acme-challenge`); both URLs answered 200 and the files parsed with the hardened reader.
 
 `primarysource iana import --stale` re-asks the server about only the catalogue registries already imported
 (conditional requests, so an unchanged file costs a 304); `primarysource iana list` shows each imported file's

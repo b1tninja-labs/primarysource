@@ -439,6 +439,22 @@ def test_the_tpm_base_services_pages_are_catalogued_from_learn() -> None:
     assert all(e.url.startswith(catalogue.LEARN_BASE + "windows/win32/") for e in found.values())
 
 
+def test_the_enrollment_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in catalogue.ENTRIES if e.family == "enroll"}
+    assert {
+        "adcs-ces",
+        "adcs-cep-overview",
+        "certreq",
+        "nn-certenroll-ix509enrollment",
+        "nn-certcli-icertrequest2",
+    } <= set(found)
+    assert found["certreq"].url.endswith("/windows-commands/certreq_1")
+    assert found["nn-certcli-icertrequest2"].url == (
+        catalogue.LEARN_BASE + "windows/win32/api/certcli/nn-certcli-icertrequest2"
+    )
+    assert len(found) == 29
+
+
 def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document() -> None:
     from primarysource.msdocs import refs
 

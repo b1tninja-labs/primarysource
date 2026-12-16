@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -199,3 +199,15 @@ Asked for by `tpmkit` (a TPM 2.0 library), whose Windows route is TBS: 19 Learn 
 pages. Ids are the Learn address tails (`nf-tbs-tbsip_submit_command`, `tbs-return-codes`). `Tbsi_Create_Windows_Key`,
 `Tbsi_Is_Tpm_Present` and `Tbsi_Trigger_Ctrl` and the `tbs-architecture` and `tbs-using-tbs` addresses are 404 on that
 date and are not catalogued. Terms are the Learn terms above.
+
+## Certificate enrollment (`enroll`, added 2026-12-16)
+
+Asked for by `pkikit` (a private PKI and CA plan): 29 Learn pages, fetched with `primarysource msdocs fetch --family enroll`.
+The AD CS pages (overview, CA role, CA Web Enrollment, CEP, CES, key-based renewal, NDES and its policy module and service
+account), the `certreq` and `certutil` commands, the Certificate Services overview and architecture, the `certenroll.h`
+header index, twelve `certenroll` interfaces (`IX509Enrollment`, the PKCS #10, PKCS #7 and CMC request interfaces,
+`IX509EnrollmentPolicyServer` and others) and `ICertRequest`, `ICertRequest2` and `ICertRequest3` of `certcli.h`. Ids are the
+Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces`, `certreq`). On that date
+`windows/win32/seccrypto/certificate-enrollment-api`, `.../certificate-enrollment`, `adcs/certificate-enrollment-web-services`
+and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
+behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.
