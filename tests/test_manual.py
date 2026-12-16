@@ -296,7 +296,7 @@ def test_a_fetch_source_takes_addresses_on_its_own_hosts_only(home: Path) -> Non
 
 def test_a_redirect_is_not_followed() -> None:
     handler = manual._NoRedirect()
-    assert getattr(handler, "redirect_request")() is None
+    assert handler.redirect_request() is None  # type: ignore[func-returns-value]
 
 
 def test_adding_a_file_named_for_the_manifest_or_already_stored_is_handled(home: Path, tmp_path: Path) -> None:
