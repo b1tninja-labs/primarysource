@@ -77,6 +77,9 @@ class Source:
     set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` variable."""
     by_page: bool = False
     """The PDF is one table laid over its pages, so numbered headings mislead: one section per page, `p<n>`."""
+    raw: bool = False
+    """Read `pdftotext -raw` (content-stream order) instead of `-layout`: for a PDF that is one big table, where the
+    layout text pairs a cell with the wrong row. Off by default."""
     annexes: bool = False
     """Each `Annex N` restarts the numbering of its headings: cut every annex on its own (`Annex2.3`)."""
     keep_bare_chapters: bool = False
@@ -153,6 +156,7 @@ def parse_sources(text: str) -> SourceList:
                 note=str(entry.get("note", "")),
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 by_page=bool(entry.get("by_page", False)),
+                raw=bool(entry.get("raw", False)),
                 annexes=bool(entry.get("annexes", False)),
                 keep_bare_chapters=bool(entry.get("keep_bare_chapters", False)),
                 manual=bool(entry.get("manual", False)),
@@ -256,15 +260,17 @@ def pdf_to_text(
     by_page: bool = False,
     annexes: bool = False,
     keep_bare_chapters: bool = False,
+    raw: bool = False,
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
     With `margin_numbers` the line number printed at the start of every line is removed (the line count stays).
-    With `by_page` the headings are ignored; `annexes` and `keep_bare_chapters` are `split_annexed`'s."""
+    With `by_page` the headings are ignored; `annexes` and `keep_bare_chapters` are `split_annexed`'s.
+    With `raw` the pages are read with `pdftotext -raw` rather than `-layout`."""
     from primarysource.pdfcorpus.pages import read_pages
     from primarysource.pdfcorpus.split import split_annexed, split_sections
 
-    pages, extractor, _created = read_pages(path)
+    pages, extractor, _created = read_pages(path, raw=raw)
     text = "\n".join(pages)
     if margin_numbers:
         text = "\n".join(_MARGIN.sub(r"\1", line) for line in text.split("\n"))
@@ -473,7 +479,12 @@ def fetch_sources(
                 pdf_path = home / "raw" / f"{source.doc_id}.pdf"
                 atomic_write(pdf_path, bodies[0])
                 lines, sections, pages, extractor = pdf_to_text(
-                    pdf_path, source.margin_numbers, source.by_page, source.annexes, source.keep_bare_chapters
+                    pdf_path,
+                    source.margin_numbers,
+                    source.by_page,
+                    source.annexes,
+                    source.keep_bare_chapters,
+                    source.raw,
                 )
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]

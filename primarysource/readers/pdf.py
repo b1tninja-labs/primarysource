@@ -104,14 +104,15 @@ def outline(reader: Any) -> Outline:
     return flat
 
 
-def pdftotext_pages(path: Path, count: int, *, layout: bool = False) -> list[str] | None:
+def pdftotext_pages(path: Path, count: int, *, layout: bool = False, raw: bool = False) -> list[str] | None:
     """The page texts from `pdftotext` if it is on PATH and returns `count` pages, else None. Its text keeps word
     spacing that `pypdf` loses on some fonts, and puts headings where they are read. `layout` keeps the page's
-    columns (`-layout`), which the numbered-heading splitter reads contents rows and table cells by."""
+    columns (`-layout`), which the numbered-heading splitter reads contents rows and table cells by. `raw` is
+    `-raw`, for a document that is one big table, where `-layout` pairs a cell with the wrong row."""
     exe = shutil.which("pdftotext")
     if exe is None:
         return None
-    argv = pdftotext.argv_for(exe, str(path), layout)
+    argv = pdftotext.argv_for(exe, str(path), layout, raw)
     try:
         done = subprocess.run(argv, capture_output=True, timeout=300, check=False)  # noqa: S603 - no shell
     except (OSError, subprocess.SubprocessError):

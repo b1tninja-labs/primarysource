@@ -125,3 +125,56 @@ def test_an_annex_straight_after_the_front_text_still_leaves_that_text_a_section
     assert [(s.id, s.start_line, s.end_line) for s in sections] == [
         ("front", 1, 3), ("Annex1", 4, 6), ("Annex1.1", 7, 7),
     ]  # fmt: skip
+
+
+def table_pdf() -> bytes:
+    """One page: each designator sits in its own column, half a line below its row."""
+    import io
+
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    writer = PdfWriter()
+    font = writer._add_object(
+        DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+    )
+    page = writer.add_blank_page(612, 792)
+    cells = [
+        (72, 700, "Quokka telegraphy"),
+        (400, 692, "7Q00A1AAN"),
+        (72, 686, "Numbat telephony"),
+        (400, 678, "3N00F3EJN"),
+        (72, 672, "Wombat broadcasting"),
+        (400, 664, "9W00R3EGN"),
+    ]
+    ops = ["BT /F1 11 Tf"] + [f"1 0 0 1 {x} {y} Tm ({text}) Tj" for x, y, text in cells] + ["ET"]
+    stream = DecodedStreamObject()
+    stream.set_data("\n".join(ops).encode("latin-1"))
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+    )
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def test_raw_reading_keeps_a_designator_with_its_own_row(tmp_path: Path) -> None:
+    path = tmp_path / "table.pdf"
+    path.write_bytes(table_pdf())
+    raw_lines, _sections, _pages, _extractor = refdocs.pdf_to_text(path, by_page=True, raw=True)
+    rows = [line for line in raw_lines if line.strip()]
+    assert rows == [
+        "Quokka telegraphy", "7Q00A1AAN", "Numbat telephony", "3N00F3EJN", "Wombat broadcasting", "9W00R3EGN",
+    ]  # fmt: skip
+
+
+def test_only_the_one_big_table_is_read_raw() -> None:
+    by_id = {s.doc_id: s for s in refdocs.load_sources(paths.sources_file()).sources}
+    assert {d for d, s in by_id.items() if s.raw} == {"sm.1138"}
