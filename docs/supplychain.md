@@ -8,7 +8,7 @@ sibling projects keep marking "not read". It is built on `pkgdocs` (`docs/pkgdoc
 
 Install: `pip install "primarysource[supplychain,mcp]"` (the extra adds nothing). Home:
 `$PRIMARYSOURCE_SUPPLYCHAIN_HOME`, else `$PRIMARYSOURCE_HOME/supplychain`. Import: `primarysource supplychain import`
-(144 requests and one archive, one per second; see section 6). Serve: `primarysource mcp --collection supplychain`.
+(143 requests and one archive, one per second; see section 6). Serve: `primarysource mcp --collection supplychain`.
 Tools: `supplychain_read`, `_outline`, `_search`, `_cite`, `_docs`, `_status`.
 
 **State: built, not imported.** The catalogue (every pin and file list) was read from the GitHub API on 2026-12-16;
@@ -18,13 +18,13 @@ holds specification text: the tests use invented Markdown.
 ## 1. Trees, pins and licences
 
 Each tree is one repository at one full commit. Every file is pinned by path, size and git blob sha1 in
-`primarysource/supplychain/data.py` (generated, 429 files, 1,469,439 bytes). Pins are release tags except the two
-trees whose repository has no suitable tag.
+`primarysource/supplychain/data.py` (generated, 428 files, 1,474,906 bytes). Pins are release tags except `sigstore`,
+whose repository has no tag.
 
 | Tree | Repository | Pin | Files | Bytes | Fetch | Licence (evidence) |
 |---|---|---|---|---|---|---|
 | `spdx3` | spdx/spdx-3-model | tag `3.0.1`, `a745f63e8643d5ae0f0851fcfa6836085308f80b` (2024-12-12) | 285 | 280,100 | one codeload archive | Community-Spec-1.0 (`License.md`) |
-| `spdx3-narr` | spdx/spdx-spec | branch `support/3.0`, `34217620f03dac43fbe00b717c13fc3f4505a6bb` (2026-11-14); the repository has no 3.0.1 tag | 17 | 114,849 | raw, per file | Community-Spec-1.0 and CC-BY-3.0 (`docs/front/copyright.md`) |
+| `spdx3-narr` | spdx/spdx-spec | tag `3.0.1` (annotated), `61a649da8ca27924ac1ca8d2a061cb228839b24c` (2024-12-17) | 16 | 120,316 | raw, per file | Community-Spec-1.0 and CC-BY-3.0 (`docs/front/copyright.md`) |
 | `spdx2` | spdx/spdx-spec | tag `v2.3.1`, `6f2cb47d13db19b12c23885573b22ef32ec1ada5` (2026-10-05) | 28 | 321,687 | raw | CC-BY-3.0 (`chapters/index.md`) |
 | `intoto` | in-toto/attestation | tag `v1.2.0`, `df02077bf97218a8860a5c534eff1f1381f56984` (2026-03-18) | 39 | 173,478 | raw | Apache-2.0 (`LICENSE`) |
 | `slsa` | slsa-framework/slsa | tag `v1.2`, `19e4e2f005f871270c4f555fc47afecfb37f3efe` (2025-11-24) | 27 | 298,425 | raw | Community-Spec-1.0 and Apache-2.0 (`README.md`, `LICENSE.md`) |
@@ -56,8 +56,12 @@ meets. Those conditions are the point of the per-tree credit:
 
 The proposal this was built from (`supplychain-proposal-2026-12-16.md`) was re-checked with `gh api` before pinning:
 every tag resolves to the commit it names, the dates match, and with the selection rules of section 1 the file counts
-and byte sums match its section 9 for `spdx3`, `spdx3-narr`, `spdx2`, `slsa`, `oci-image` and `sigstore` exactly. The
+and byte sums match its section 9 for `spdx3`, `spdx2`, `slsa`, `oci-image` and `sigstore` exactly. The
 differences:
+
+- **`spdx3-narr`'s pin.** The proposal pins the `support/3.0` branch (17 files, 114,849 bytes) on the ground that
+  spdx-spec has no 3.0.1 tag. It has one (annotated, tagged 2024-12-17), so the tree is pinned there: 16 files,
+  120,316 bytes, regenerated from the tag's git tree.
 
 - **`dsse`'s licence.** The proposal reads Community Specification License 1.0 from `governance/04-license.md`. That
   file does not exist at `v1.0.2` (the tag's tree has `LICENSE`, the Apache-2.0 text, and no `governance/`); it was
@@ -115,7 +119,7 @@ Nothing is requested until `primarysource supplychain import` is run. It makes:
 | # | What | URL | Size |
 |---|---|---|---|
 | D1 | `spdx3`: spdx-3-model 3.0.1 archive, 285 files kept | `https://codeload.github.com/spdx/spdx-3-model/tar.gz/a745f63e8643d5ae0f0851fcfa6836085308f80b` | one tarball, estimated 0.4 MB (the tree is 1,598,639 bytes; ceiling 8 MB) |
-| D2 | `spdx3-narr`: 17 files | `https://raw.githubusercontent.com/spdx/spdx-spec/34217620f03dac43fbe00b717c13fc3f4505a6bb/<path>` | 114,849 |
+| D2 | `spdx3-narr`: 16 files | `https://raw.githubusercontent.com/spdx/spdx-spec/61a649da8ca27924ac1ca8d2a061cb228839b24c/<path>` | 120,316 |
 | D3 | `spdx2`: 28 files | `https://raw.githubusercontent.com/spdx/spdx-spec/6f2cb47d13db19b12c23885573b22ef32ec1ada5/<path>` | 321,687 |
 | D4 | `intoto`: 39 files | `https://raw.githubusercontent.com/in-toto/attestation/df02077bf97218a8860a5c534eff1f1381f56984/<path>` | 173,478 |
 | D5 | `slsa`: 27 files | `https://raw.githubusercontent.com/slsa-framework/slsa/19e4e2f005f871270c4f555fc47afecfb37f3efe/<path>` | 298,425 |
@@ -123,7 +127,7 @@ Nothing is requested until `primarysource supplychain import` is run. It makes:
 | D7 | `oci-image`: 21 files | `https://raw.githubusercontent.com/opencontainers/image-spec/147f9c13cedb47a0c4d9a11a222961073d585877/<path>` | 131,266 |
 | D8 | `sigstore`: 6 files | `https://raw.githubusercontent.com/sigstore/architecture-docs/82f7d950a04ee4430ba536383efe957e806c0fd0/<path>` | 117,459 |
 
-D2 to D8 are 144 files, 1,189,339 bytes, at one request per second about 2.5 minutes; D1 is one request. In all 145
+D2 to D8 are 143 files, 1,194,806 bytes, at one request per second about 2.5 minutes; D1 is one request. In all 144
 requests and about 1.6 MB. `<path>` is each file's path in `data.py`. The exact list, without fetching:
 
     python -c "from primarysource.supplychain.catalogue import TREES; from primarysource.supplychain import fetcher as f; \

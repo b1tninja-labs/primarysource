@@ -164,7 +164,7 @@ def test_the_catalogue_pins_eight_trees_to_full_commits_and_every_file_to_a_blob
     counts = {name: len(info.files) for name, info in TREES.items()}
     assert counts == {
         "spdx3": 285,
-        "spdx3-narr": 17,
+        "spdx3-narr": 16,
         "spdx2": 28,
         "intoto": 39,
         "slsa": 27,
@@ -178,12 +178,12 @@ def test_the_catalogue_pins_eight_trees_to_full_commits_and_every_file_to_a_blob
         for entry in info.files:
             assert re.fullmatch(r"[0-9a-f]{40}", entry.blob) and entry.size >= 0
             assert not entry.path.startswith("/") and ".." not in entry.path.split("/") and "\\" not in entry.path
-    assert sum(i.total_bytes for i in TREES.values()) == 1_469_439
+    assert sum(i.total_bytes for i in TREES.values()) == 1_474_906
 
 
 def test_document_ids_are_unique_across_the_collection_and_drop_the_markdown_suffix() -> None:
     ids = [doc_id(i.name, f.path) for i in TREES.values() for f in i.files]
-    assert len(ids) == len(set(ids)) == 429
+    assert len(ids) == len(set(ids)) == 428
     assert doc_id("intoto", "spec/v1/statement.md") == "intoto/spec/v1/statement"
     assert doc_id("oci-image", "schema/defs.json") == "oci-image/schema/defs.json"
     assert doc_id("slsa", "LICENSE.md") == "slsa/LICENSE"
@@ -410,7 +410,12 @@ def test_import_arguments_are_checked_before_any_request(tmp_path: Path) -> None
         library.import_edition(archive=str(tmp_path / "x.tar"), fetcher=client)
     with pytest.raises(LibError, match="not the pinned edition"):
         library.import_edition("rawtree", commit="deadbeef", fetcher=client)
+    for loose in ("", "a", "aaaaaa", "V1.0", "v1"):
+        with pytest.raises(LibError, match="not the pinned edition"):
+            library.import_edition("rawtree", commit=loose, fetcher=client)
     assert transport.seen == []
+    [report] = library.import_edition("rawtree", commit=COMMIT_A[:7], fetcher=client)
+    assert report.label == "v1.0"
     [report] = library.import_edition("rawtree", commit="v1.0", fetcher=client)
     assert report.label == "v1.0"
 

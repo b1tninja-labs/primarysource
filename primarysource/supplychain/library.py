@@ -30,6 +30,18 @@ NO_WAIT = fetch.Throttle(interval=0, sleep=lambda _: None)
 """The shared importer's own throttle is not needed: the `Fetcher` already paced every request."""
 
 
+MIN_COMMIT_DIGITS = 7
+
+
+def _names(info: TreeInfo, token: str) -> bool:
+    """Whether `token` is the tree's label exactly or at least seven hex digits of its commit: an empty or
+    one-character prefix would match any pin."""
+    wanted = token.lower()
+    if token == info.label:
+        return True
+    return len(wanted) >= MIN_COMMIT_DIGITS and info.commit.startswith(wanted)
+
+
 class SupplyLibrary(Library):
     """The installed `supplychain` editions. `infos` is the catalogue (tests pass an invented one)."""
 
@@ -64,7 +76,7 @@ class SupplyLibrary(Library):
         client = fetcher
         for spec in chosen:
             info = self.infos[spec.name]
-            if commit is not None and not (info.commit.startswith(commit.lower()) or info.label == commit):
+            if commit is not None and not _names(info, commit):
                 raise LibError(
                     f"{commit!r} is not the pinned edition of {info.name} ({info.label}, {info.commit[:12]})", ""
                 )

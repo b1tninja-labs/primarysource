@@ -117,16 +117,15 @@ _META: dict[str, tuple[str, str, str, str, str, TreeLicence]] = {
     ),
     "spdx3-narr": (
         "SPDX 3.0 narrative: conformance, serializations and annexes",
-        "SPDX Specification 3.0 (narrative, branch support/3.0)",
+        "SPDX Specification 3.0.1 (narrative)",
         "The Linux Foundation and its Contributors",
-        "support/3.0",
+        "3.0.1",
         "raw",
         TreeLicence(
             "Community-Spec-1.0 AND CC-BY-3.0",
             "docs/front/copyright.md: licensed under the Community Specification License 1.0; pre-existing "
             "portions under CC-BY-3.0",
             True,
-            "no tag 3.0.1 exists in spdx/spdx-spec: the text is the support/3.0 branch at the pinned commit",
         ),
     ),
     "spdx2": (
@@ -318,7 +317,7 @@ INSTRUCTIONS = (
     "supplychain_search('<words>') or supplychain_docs('intoto/spec') -> supplychain_outline('<doc>') -> "
     "supplychain_read('<ref>'). A document id is '<tree>/<path in the repository, without .md>'. Every result "
     "names the commit read: these are pinned releases (SPDX 3.1 is a release candidate and not here; the "
-    "spdx3-narr and sigstore trees are branch snapshots). Each tree has its own licence; the Community "
+    "sigstore tree is a branch snapshot). Each tree has its own licence; the Community "
     "Specification License 1.0 and CC-BY-3.0 trees require attribution, which every cite: line carries. If "
     "nothing is imported the error says how."
 )
