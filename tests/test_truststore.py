@@ -298,3 +298,18 @@ def test_import_help_prints_help_and_fetches_nothing(
     with pytest.raises(SystemExit) as stop:
         cli.main(["import", "--help"])
     assert stop.value.code == 0 and "usage" in capsys.readouterr().out
+
+
+def test_single_page_trees_are_fetched_from_their_own_hosts_and_read() -> None:
+    for tree, doc_id in (("arch", "arch-update-ca-trust"), ("fedora", "fedora-shared-system-certificates")):
+        seen: list[str] = []
+        page = b'.TH "X" "8"\n.SH "NAME"\nname \\- words\n' if tree == "arch" else b"= Title\n\nOne.\n\nTwo.\n"
+        tar = sources.fetch_tar(tree, _opener({url: page for url in sources.urls(tree)}, seen), _no_wait())
+        assert seen == sources.urls(tree) and len(seen) == 1
+        with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+            (name,) = archive.getnames()
+        path = name.removeprefix("files/")
+        assert path in sources.OTHER[tree]
+        doc = catalogue._document(tree, path, page)
+        assert doc.id == doc_id and doc.sections
+        assert catalogue._include(tree)(path) and not catalogue._include(tree)("other")

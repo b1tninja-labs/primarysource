@@ -26,6 +26,7 @@ NETBSD_COMMIT = "80bd16a1b449afc5d51feb8c69048992a8319cca"
 OPENBSD_COMMIT = "0e4e76f4286b2de326e4dc72a32013bfe8d76064"
 OPENSSL_COMMIT = "e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39"
 OPENSUSE_COMMIT = "241e0ffff707c452bfe3b95fad91823796a8d4a1"
+FEDORA_COMMIT = "0e570aec31d623989e8da6465a108f355cb3a193"
 DEBIAN_VERSION = "20250419"
 DEBIAN_URL = f"https://deb.debian.org/debian/pool/main/c/ca-certificates/ca-certificates_{DEBIAN_VERSION}.tar.xz"
 
@@ -77,13 +78,24 @@ FILES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     ),
 }
 DEBIAN_FILES = ("debian/README.Debian", "sbin/update-ca-certificates.8")
-TREES = (*FILES, "debian")
+# Trees that are single files on hosts of their own: tree -> {path: address}. Arch's manual page is served as the
+# latest version only, so its pin is the digest of the page, and a new package version fails it until it is moved.
+OTHER: dict[str, dict[str, str]] = {
+    "arch": {"update-ca-trust.8": "https://man.archlinux.org/man/update-ca-trust.8.raw"},
+    "fedora": {
+        "using-shared-system-certificates.adoc": "https://forge.fedoraproject.org/Docs/quick-docs/raw/commit/"
+        f"{FEDORA_COMMIT}/modules/ROOT/pages/using-shared-system-certificates.adoc"
+    },
+}
+TREES = (*FILES, "debian", *OTHER)
 
 
 def urls(tree: str) -> list[str]:
     """The addresses a fetch of `tree` asks for."""
     if tree == "debian":
         return [DEBIAN_URL]
+    if tree in OTHER:
+        return list(OTHER[tree].values())
     repo, commit, paths = FILES[tree]
     return [f"{_RAW}{repo}/{commit}/{path}" for path in paths]
 
@@ -108,6 +120,6 @@ def fetch_tar(tree: str, opener: fetch.Opener | None = None, throttle: fetch.Thr
     opener = opener or fetch._default_opener(source)  # noqa: SLF001 - the same redirect-restricted opener the tars use
     if tree == "debian":
         return unpack_debian(fetch.get_file(addresses[0], opener, wait, MAX_TARBALL))
-    paths = FILES[tree][2]
+    paths = tuple(OTHER[tree]) if tree in OTHER else FILES[tree][2]
     files = {path: fetch.get_file(url, opener, wait, MAX_FILE) for path, url in zip(paths, addresses, strict=True)}
     return fetch.pack(files, TOP)

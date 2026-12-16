@@ -38,7 +38,8 @@ LICENCE = Licence(
         "per document: Apple Security headers (c) Apple Inc. (APSL-2.0); p11-kit (BSD-3-Clause); "
         "Debian ca-certificates (GPL-2.0-or-later); FreeBSD (BSD-2-Clause); NetBSD (BSD-2-Clause); "
         "OpenBSD (ISC and the OpenSSL-style licence in each page); OpenSSL (Apache-2.0); "
-        "openSUSE ca-certificates (GPL-2.0-or-later)"
+        "openSUSE ca-certificates (GPL-2.0-or-later); Arch ca-certificates (GPL-2.0-or-later); "
+        "Fedora Quick Docs (CC-BY-SA-3.0)"
     ),
     evidence="the licence header of each file, or the repository's COPYING, LICENSE.txt or debian/copyright",
 )
@@ -52,6 +53,8 @@ _LICENCES = {
     "openbsd": "ISC",
     "openssl": "Apache-2.0",
     "opensuse": "GPL-2.0-or-later",
+    "arch": "GPL-2.0-or-later",
+    "fedora": "CC-BY-SA-3.0",
 }
 
 
@@ -96,6 +99,10 @@ def _document(tree: str, path: str, data: bytes) -> Doc:
         return read_pod(data, stem)
     if tree == "debian" and name.endswith(".8"):
         return read_roff(data, name.removesuffix(".8"))
+    if tree == "arch":
+        return read_roff(data, "arch-update-ca-trust")
+    if tree == "fedora":
+        return _plain(data, "fedora-shared-system-certificates", "Using Shared System Certificates (Fedora)")
     if tree == "opensuse":
         if name.endswith(".8"):  # a man(7) page; Debian's has the same name
             return read_roff(data, f"opensuse-{name.removesuffix('.8')}")
@@ -128,6 +135,8 @@ _TITLES = {
     "netbsd": "NetBSD: certctl(8)",
     "openbsd": "OpenBSD: CA file and directory loading in libtls, libssl and libcrypto",
     "opensuse": "openSUSE and SUSE: update-ca-certificates and its README",
+    "arch": "Arch Linux: update-ca-trust(8)",
+    "fedora": "Fedora: using the shared system certificates (update-ca-trust)",
     "openssl": "OpenSSL: default certificate locations, trust settings and the Windows ROOT store provider",
 }
 
@@ -175,6 +184,18 @@ _PINS: dict[str, tuple[str, str, str, str | None]] = {
         "2026-07-27",
         "70bd48b31c95e059f29a416f7e35b527c2a62366f2802fd72bbd2affecaaeabc",
     ),
+    "arch": (
+        "621c416f41d7e5849bf77e0b0f9feeb5ec1f4cb6",
+        "ca-certificates-utils-20240618-1",
+        "2024-06-18",
+        "621c416f41d7e5849bf77e0b0f9feeb5ec1f4cb6c1c8c450050805a802fe3f9b",
+    ),
+    "fedora": (
+        sources.FEDORA_COMMIT,
+        "quick-docs-0e570ae",
+        "2026-06-22",
+        "72dd5c67d71575c990b468c61a15490c63d73b61c5b174e1a067ea4858f0fbbc",
+    ),
     "openssl": (
         sources.OPENSSL_COMMIT,
         "openssl-4.1.1",
@@ -191,7 +212,10 @@ def _tree(name: str) -> TreeSpec:
 
 
 def _include(tree: str) -> Callable[[str], bool]:
-    wanted = sources.DEBIAN_FILES if tree == "debian" else sources.FILES[tree][2]
+    if tree == "debian":
+        wanted: tuple[str, ...] = sources.DEBIAN_FILES
+    else:
+        wanted = tuple(sources.OTHER[tree]) if tree in sources.OTHER else sources.FILES[tree][2]
     return lambda path: path in wanted
 
 
@@ -206,9 +230,9 @@ SPEC = Spec(
         "How trust stores work outside Windows, from the publishers' own source files, imported by the user: Apple's "
         "Security headers (SecTrustCopyAnchorCertificates in SecTrust, SecTrustSettingsCopyCertificates and the "
         "trust and deny results in SecTrustSettings), p11-kit's trust module and `trust` command, Debian's "
-        "update-ca-certificates and openSUSE's, certctl on FreeBSD and NetBSD, OpenBSD's libraries, and OpenSSL's "
-        "default locations, trust settings and Windows store provider. Win32 and Schannel pages are in the msdocs "
-        "collection. Loop: "
+        "update-ca-certificates and the openSUSE, Arch and Fedora equivalents, certctl on FreeBSD and NetBSD, "
+        "OpenBSD's libraries, and OpenSSL's default locations, trust settings and Windows store provider. Win32 and "
+        "Schannel pages are in the msdocs collection. Loop: "
         "truststore_search('<words>') -> truststore_outline('<doc>') -> truststore_read('<ref>'). Every result names "
         "the edition read. Licences differ by document. If nothing is imported the error says how."
     ),

@@ -4,7 +4,7 @@ Added 2026-12-12 for tlskit's optional platform backends (load the system certif
 macOS and the BSDs). The Win32, CNG and Schannel pages are Microsoft Learn's and are in `msdocs` (`docs/msdocs.md` §7).
 
 ```
-primarysource truststore import                  # eight trees, one request a second
+primarysource truststore import                  # ten trees, one request a second per host
 primarysource truststore import --tree apple
 primarysource truststore search "explicitly distrusted"
 primarysource truststore read "truststore:SecTrustSettings§SecTrustSettingsCopyCertificates"
@@ -25,6 +25,8 @@ unpacked in memory from the release tarball, and pinned by the manifest digest o
 | `netbsd` | github.com/NetBSD/src | trunk 2026-12-12 | BSD-2-Clause | `certctl(8)` |
 | `openbsd` | github.com/openbsd/src | master 2026-12-12 | ISC; the `SSL_CTX` page carries the OpenSSL Project's redistribution licence | `tls_default_ca_cert_file`; the default CA file and directory in libcrypto and libssl; per-certificate reject purposes |
 | `opensuse` | github.com/openSUSE/ca-certificates | master 241e0ff | GPL-2.0-or-later (`COPYING`) | `update-ca-certificates(8)`, the generated bundle paths, the blocklist directory |
+| `arch` | man.archlinux.org, `update-ca-trust(8)` (the latest version only: the pin is the page's digest, so a new package version fails it until the pin is moved) | ca-certificates-utils 20240618-1 | GPL-2.0-or-later (the page's package metadata on man.archlinux.org) | the `/etc/ca-certificates/extracted` bundles, the classic file links, the blocklist directories |
+| `fedora` | forge.fedoraproject.org/Docs/quick-docs, `using-shared-system-certificates.adoc` | commit 0e570ae | CC-BY-SA-3.0 (the repository's `LICENSE`; docs.fedoraproject.org says 4.0 unless noted) | the Fedora trust store directories, anchors and blocklist; the page is dated 2020 (F31) |
 | `openssl` | github.com/openssl/openssl, `doc/` | 4.1.1 | Apache-2.0 | default file and directory, trust and reject settings, the Windows ROOT store provider |
 
 Debian's pool drops a version once it is replaced; the `debian` pin then needs moving to the new one.
@@ -44,8 +46,8 @@ copy. p11-kit's `trust-module` is a DocBook `chapter`, which `catalogue.py` read
 |---|---|
 | developer.apple.com and support.apple.com pages | Apple's Website Terms of Use (<https://www.apple.com/legal/internet-services/terms/site.html>) forbid any robot, spider or other automatic device, "or any similar or equivalent manual process", to access or copy them. The open-source headers are used instead |
 | `apple-oss-distributions/security_certificates` (Apple's root list, with its `removed` and `distrusted` material) | the repository states no licence |
-| Fedora `update-ca-trust(8)` | src.fedoraproject.org's `robots.txt` disallows ClaudeBot, so it is not used. CentOS Stream ships the same page on gitlab.com, which refuses raw files but not the blob view; that needs another fetch form, not yet written |
-| Arch `update-ca-trust(8)` | authoritative at gitlab.archlinux.org and man.archlinux.org, GPL-2.0-or-later; the first refuses raw files and the second serves only the latest version, so it needs another fetch form |
+| Fedora `update-ca-trust(8)` | src.fedoraproject.org's `robots.txt` disallows ClaudeBot, so it is not used; CentOS Stream's copy is on gitlab.com, which refuses raw files. Fedora's own Quick Docs page is imported instead and says where the directories are, not every option of the command |
+| Arch's package sources | gitlab.archlinux.org refuses raw files and archives; the manual page from man.archlinux.org is imported instead |
 | Alpine `update-ca-certificates(8)` | the upstream repository states no licence for the page |
 | Gentoo's wiki and ebuild site | `robots.txt` refuses; Gentoo's ebuild builds Debian's tool |
 | Debian's copy on salsa.debian.org | `robots.txt` disallows raw files and archives; the release tarball from the Debian archive is used |
@@ -53,7 +55,7 @@ copy. p11-kit's `trust-module` is a DocBook `chapter`, which `catalogue.py` read
 ## 4. What has no authoritative source here
 
 - **One file or directory that is "the Linux trust store".** Each distribution and each TLS library has its own.
-  Debian, openSUSE and OpenSSL's defaults are documented by a source above; Fedora, Arch and Alpine are not yet.
+  Debian, openSUSE, Arch, Fedora (as a how-to) and OpenSSL's defaults are documented by a source above; Alpine is not.
   The openSUSE page itself names two different anchor directories; its README gives `/usr/share/pki/trust/`.
 - **Partial distrust** (a root trusted only for certificates issued before a date, as Mozilla's store has it): none of
   these documents says how a PEM bundle would carry it. `trust(1)` says none of its extract formats can store a
