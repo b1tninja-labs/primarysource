@@ -263,21 +263,29 @@ def fetch_source(
     robots: Callable[[str], str | None] = robots_text,
     home: Path | None = None,
     sleep: Callable[[float], None] | None = None,
+    urls: Sequence[str] = (),
 ) -> list[str]:
     """Fetch every file of a `fetch` source, politely. Returns report lines. Refuses a `by-hand` source, an
-    unaccepted one, a file robots.txt disallows, and a body larger than `MAX_FILE_BYTES`."""
+    unaccepted one, a file robots.txt disallows, and a body larger than `MAX_FILE_BYTES`.
+
+    `urls` are file addresses the owner supplies: a `by-hand` source is fetched from them (never from addresses this
+    module guesses), because fetching a file you could have saved from the page is the owner's call. robots.txt and
+    the terms variable still apply; the publisher's own terms are the owner's to weigh."""
     source = _source(name)
     base = home if home is not None else manual_home(environ)
-    if source.mode != "fetch":
+    if source.mode != "fetch" and not urls:
         raise LibError(
-            f"{name} is not fetched by a script: {source.why}",
-            f"fetch it yourself from {source.page}, then run: primarysource manual add {name} <file>",
+            f"{name} is not fetched without an address from you: {source.why}",
+            "give the file's address with --url (your call; robots.txt is still checked), or save it from "
+            f"{source.page} and run: primarysource manual add {name} <file>",
         )
     _gate(source, base / name, f"fetching {name}", environ)
     folder = base / name
     out: list[str] = []
     delays: dict[str, RobotRules] = {}
-    for item in source.files:
+    files = tuple(File(u, Path(urllib.parse.urlsplit(u).path).name or "download") for u in urls) or source.files
+    hosts = tuple(sorted({urllib.parse.urlsplit(f.url).hostname or "" for f in files}))
+    for item in files:
         host = urllib.parse.urlsplit(item.url).hostname or ""
         if host not in delays:
             delays[host] = parse_robots(robots(item.url))
@@ -291,7 +299,7 @@ def fetch_source(
         kwargs: dict[str, object] = {"min_interval": max(fetch.MIN_INTERVAL, rules.crawl_delay)}
         if sleep is not None:
             kwargs["sleep"] = sleep
-        fetcher = fetch.Fetcher(source.hosts, transport, **kwargs)  # type: ignore[arg-type]
+        fetcher = fetch.Fetcher(hosts, transport, **kwargs)  # type: ignore[arg-type]
         body = fetcher.get(item.url, MAX_FILE_BYTES)
         digest = sha256(body)
         seen = _stored(folder).get(item.name)
@@ -349,8 +357,9 @@ def describe(source: Source, home: Path) -> list[str]:
     else:
         lines.append(f"  mode: by hand ({source.why})")
         lines.append(
-            f"  run: save the file from the page yourself, then primarysource manual add {source.name} <file>"
+            f"  run: primarysource manual fetch {source.name} --url <address> (your call; robots.txt is checked)"
         )
+        lines.append(f"  or:  save the file from the page, then primarysource manual add {source.name} <file>")
     lines.append(f"  before either: read the publisher's terms, then set {source.terms.variable}=1")
     lines.append(f"  stored: {len(stored)} file(s) in {home / source.name}" if stored else "  stored: nothing yet")
     lines.append(f"  then: {_next_step(source)}")
@@ -369,6 +378,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "fetch", help="fetch a source politely (robots.txt first); you run this, nothing else does"
     )
     get.add_argument("name")
+    get.add_argument("--url", action="append", default=[], help="a file's address (needed for a by-hand source)")
     put = commands.add_parser("add", help="record a file you saved by hand from the source's page")
     put.add_argument("name")
     put.add_argument("file", type=Path)
@@ -382,7 +392,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.verb == "show":
             print("\n".join(describe(_source(args.name), home)))
         elif args.verb == "fetch":
-            print("\n".join(fetch_source(args.name)))
+            print("\n".join(fetch_source(args.name, urls=args.url)))
         else:
             print("\n".join(add(args.name, args.file)))
     except LibError as exc:

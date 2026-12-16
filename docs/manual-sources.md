@@ -9,7 +9,7 @@ tool: you run it, after reading the publisher's terms, and it keeps the file bes
 | Mode | When | What you run |
 |---|---|---|
 | `fetch` | The host's robots.txt and the publisher's terms leave a plain fetch open | `primarysource manual fetch NAME` |
-| `by-hand` | A script is barred or the terms are unread, so you save the file in a browser | `primarysource manual add NAME FILE` |
+| `by-hand` | A script is barred or the terms are unread | `primarysource manual add NAME FILE` after saving it in a browser, or `primarysource manual fetch NAME --url ADDRESS` |
 
 `primarysource manual list` shows every source, its mode and whether anything is stored; `manual show NAME` gives
 the publisher's page, the reason it is manual, and the exact next command.
@@ -30,6 +30,11 @@ the publisher's page, the reason it is manual, and the exact next command.
 `<home>` is `$PRIMARYSOURCE_MANUAL_HOME`, else `$PRIMARYSOURCE_HOME/manual`, else the per-user data directory. The
 network switches (`PRIMARYSOURCE_NETWORK=offline`, `PRIMARYSOURCE_READONLY`) apply. The PDF is never put in the
 repository.
+
+A by-hand source is fetched only from an address you give with `--url`; this tool never guesses one. That is your
+call, since the fetch is the same request your browser would make: robots.txt is still checked and still refuses,
+and the terms variable is still required, but the publisher's own terms (UPnP's bar automatic devices, for one)
+are yours to weigh. The tool does not claim they allow it.
 
 ## 3. What `add` does
 

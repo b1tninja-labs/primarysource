@@ -103,12 +103,37 @@ def test_a_crawl_delay_lengthens_the_wait_between_requests() -> None:
     assert not rules.allows("/private/x")
 
 
-def test_a_by_hand_source_is_never_fetched_and_says_what_to_do_instead(home: Path) -> None:
+def test_a_by_hand_source_needs_an_address_from_the_owner_before_it_is_fetched(home: Path) -> None:
+    env = {"PRIMARYSOURCE_MANUAL_UPNP_ARCH_ACCEPT_TERMS": "1"}
     with pytest.raises(LibError) as raised:
-        manual.fetch_source("upnp_arch", environ={"PRIMARYSOURCE_MANUAL_UPNP_ARCH_ACCEPT_TERMS": "1"}, home=home)
-    assert "is not fetched by a script" in raised.value.message
+        manual.fetch_source("upnp_arch", environ=env, home=home)
+    assert "--url" in raised.value.hint
     assert "manual add upnp_arch" in raised.value.hint
     assert not home.exists()
+    seen: list[str] = []
+
+    def transport(url: str, limit: int) -> bytes:
+        seen.append(url)
+        return BODY
+
+    url = "https://files.example.org/a/spec.pdf"
+    manual.fetch_source("upnp_arch", environ=env, transport=transport, robots=lambda _u: None, home=home, urls=[url])
+    assert seen == [url]
+    assert (home / "upnp_arch" / "spec.pdf").read_bytes() == BODY
+
+
+def test_robots_txt_still_binds_a_file_the_owner_names(home: Path) -> None:
+    env = {"PRIMARYSOURCE_MANUAL_UPNP_ARCH_ACCEPT_TERMS": "1"}
+    with pytest.raises(LibError) as raised:
+        manual.fetch_source(
+            "upnp_arch",
+            environ=env,
+            robots=lambda _u: "User-agent: *\nDisallow: /a/\n",
+            home=home,
+            urls=["https://files.example.org/a/spec.pdf"],
+        )
+    assert "robots.txt disallows" in raised.value.message
+    assert not (home / "upnp_arch").exists()
 
 
 def test_a_file_saved_by_hand_is_recorded_with_its_digest(home: Path, tmp_path: Path) -> None:
