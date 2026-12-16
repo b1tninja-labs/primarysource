@@ -50,7 +50,7 @@ Where two collections share a format, the reader belongs in the core. Today:
 | `cl.reader_markdown` | `rpmdocs`, `debpolicy` | `readers/markdown.py` |
 | `cl.reader_asciidoc_scdoc` | `gitdocs` (AsciiDoc), `rpmdocs` (scdoc) | `readers/asciidoc.py`, `readers/scdoc.py` |
 | `cl.reader_pod` | `debpolicy` | `readers/pod.py` (one consumer so far; stays here until a second) |
-| `cl.reader_latex` | `pms` | `readers/latex.py` (one consumer; stays here) |
+| `cl.reader_latex` | `pms`, `m17` | `readers/latex.py` (one consumer; stays here) |
 | `cl.model_anchor` | all six | `pkgdocs/model.py::Sec.anchor`; becomes `Section.anchor` |
 | `cl.collection_manifest` | all six | `runtime.Licence` and `runtime.Pin`: licence id, placement, evidence, pin, mirrors |
 | `cl.fetch_git_tree_pinned` | all six | `fetch.py` |

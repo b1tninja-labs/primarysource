@@ -111,6 +111,7 @@ INDEXED: dict[str, Probe] = {
     "rpmdocs": _pkgdocs("rpmdocs"),
     "pms": _pkgdocs("pms"),
     "pep": _pkgdocs("pep"),
+    "m17": _pkgdocs("m17"),
     "kconfig": _pkgdocs("kconfig"),
     "sysvabi": _pkgdocs("sysvabi"),
     "truststore": _pkgdocs("truststore"),
