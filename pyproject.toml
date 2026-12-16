@@ -121,6 +121,9 @@ msdocs = []
 # at import; the HTML ones are read with the standard library.
 elf = ["pypdf>=5"]
 dwarf = ["pypdf>=5"]
+# Unicode Technical Standards and Reports (primarysource/unicode/): HTML read with the standard library, so the extra
+# names the collection.
+unicode = []
 
 [project.scripts]
 primarysource = "primarysource.cli:main"

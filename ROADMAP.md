@@ -397,6 +397,24 @@ recorded in `docs/msdocs.md` §2.
 | `dmtf.collection` | docs/dmtf.md | `[part]` | `dmtf` imports the owner's own DSP PDFs behind the terms gate, number and version in the id: `tests/test_dmtf.py::test_the_number_and_the_version_come_from_the_file_name`, `tests/test_dmtf.py::test_import_is_refused_without_the_variable`, `tests/test_dmtf.py::test_two_versions_stand_side_by_side_and_read_by_ref`, `tests/test_dmtf.py::test_the_collection_is_registered_and_its_server_has_five_tools`. Gap: no real DMTF PDF imported; the terms were read by the owner only |
 | `cimschema.collection` | docs/cimschema.md | `[ok]` | the DMTF CIM Schema classes fetched from schemas.dmtf.org, pinned by sha256, indexed; members read by ref with the declaring ancestor: `tests/test_cimschema.py::test_a_class_reads_with_its_ancestors_and_own_and_inherited_members`, `tests/test_cimschema.py::test_an_inherited_member_names_the_class_that_declares_it`, `tests/test_cimschema.py::test_search_docs_and_cite`, `tests/test_cimschema.py::test_changed_bytes_are_refused_until_repinned`, `tests/test_cimschema.py::test_the_collection_is_registered_and_serves_five_tools` |
 
+## 4d. Unicode Technical Standards and Reports (`primarysource/unicode/`, `docs/unicode.md`)
+
+UTS #46 (IDNA compatibility processing) first, as local HTML fetched or saved by the owner into
+`$PRIMARYSOURCE_UNICODE_HOME`, behind the terms gate. Tests use invented pages and pass with no corpus and no network;
+the terms and robots.txt facts behind the design were read on 2026-12-16 and are recorded in `docs/unicode.md` §1. No
+real fetch or import has been run.
+
+| Obligation | Spec | Status | Where |
+|---|---|---|---|
+| `unicode.collection` | docs/unicode.md | `[ok]` | registered as `unicode`, prefix `unicode_`, extra `[unicode]` (empty), shipped list of one page on www.unicode.org with a crawl delay of at least 5 s: `tests/test_unicode.py::test_the_collection_is_registered_with_its_prefix_and_gate`, `::test_the_shipped_list_names_one_unicode_org_page_and_a_slow_crawl_delay` |
+| `unicode.terms_gate` | docs/terms-gate.md | `[ok]` | `PRIMARYSOURCE_UNICODE_ACCEPT_TERMS` gates fetch and import (refused before anything is written), every read and the index rebuild, which also need an acknowledgement recorded by the import; `CorpusSpec.terms` is the shared hook: `tests/test_unicode.py::test_a_fetch_without_the_owners_variable_is_refused_before_anything_is_written`, `::test_an_import_without_the_variable_is_refused`, `::test_every_read_needs_the_variable_and_an_acknowledgement_recorded_by_the_import` |
+| `unicode.fetch` | docs/unicode.md §2 | `[ok]` | one request through the pinned `Fetcher` at a 5 s interval, sha256 pinned, a second fetch makes no request and a changed page is refused until `--repin`: `tests/test_unicode.py::test_a_fetch_is_one_request_at_the_crawl_delay_and_is_pinned_acknowledged_and_served`, `::test_what_is_imported_is_not_fetched_again_and_a_changed_page_is_refused_until_repinned` |
+| `unicode.import_file` | docs/unicode.md §2 | `[ok]` | `import FILE` takes a page saved from a browser, finds the document from its title or `--doc`, makes no request: `tests/test_unicode.py::test_a_page_saved_from_a_browser_is_found_by_its_title_and_imported_with_no_request`, `::test_a_saved_page_that_is_not_recognised_needs_the_document_named` |
+| `unicode.refs_tools` | docs/unicode.md §3 | `[ok]` | `unicode:tr46§4.1` by heading number; tools `unicode_search`, `_read`, `_outline`, `_info`, `_cite`: `tests/test_unicode.py::test_a_fetch_is_one_request_at_the_crawl_delay_and_is_pinned_acknowledged_and_served`. Headings only: no `#anchor` refs (see `unicode.anchors`) |
+| `unicode.status_probe` | docs/unicode.md | `[ok]` | `primarysource status` knows the index and names the owner's decision when the variable is unset: `tests/test_unicode.py::test_the_collection_is_registered_with_its_prefix_and_gate` |
+| `unicode.anchors` | docs/unicode.md §3 | `[ ]` | `#Processing`-style refs: the contents links use such fragments but the page source was not read, so whether they are `id` or `name` attributes is unconfirmed |
+| `unicode.real_corpus` | docs/unicode.md | `[ ]` | no real page was fetched or imported; the converter's handling of the real UTS #46 markup (numbering in headings, tables, the mapping-table pointer) is unmeasured |
+
 ## 5. Proposed collections, not started
 
 Licence and placement as group F recorded them (side-session notes, `roadmap-F-reference/SUMMARY.md`, 2026-11-13). (m) means the licence was given from memory and is **unverified**: read it before the collection is built.

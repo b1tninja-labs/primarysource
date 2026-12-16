@@ -142,6 +142,11 @@ INDEXED: dict[str, Probe] = {
     "elf": Probe("primarysource elf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "dwarf": Probe("primarysource dwarf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "unicode": Probe(
+        "primarysource unicode index",
+        orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
+        terms="primarysource.unicode.terms:TERMS",
+    ),
 }
 
 NO_INDEX: dict[str, str] = {

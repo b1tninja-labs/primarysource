@@ -394,6 +394,8 @@ def fetch_sources(
     """Fetch and import `sources`, then rebuild the search index. `files` maps a doc_id to a local copy to use
     instead of the network (a document with one url only)."""
     root = spec.corpus_dir() if root is None else root
+    if spec.terms is not None:
+        terms.require_accepted(spec.terms, home, f"importing into the {spec.name} collection")
     files = files or {}
     pins = _json(home / PINS, {})
     record = _json(root / INSTALL_RECORD, {"documents": {}})
@@ -497,6 +499,8 @@ def fetch_sources(
                 "extractor": extractor,
                 "sections": len(sections),
             }
+            if spec.terms is not None:
+                terms.record_acceptance(spec.terms, record, [source.doc_id])
             changed = True
             # Written as it goes, so an interrupted run keeps what it fetched.
             atomic_write(home / PINS, (json.dumps(pins, indent=1) + "\n").encode("utf-8"))
