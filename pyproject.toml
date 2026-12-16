@@ -50,6 +50,8 @@ pms = []
 pep = []
 kconfig = []
 sysvabi = []
+# Software supply-chain specifications (primarysource/supplychain/): pinned git trees, standard library only.
+supplychain = []
 truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
