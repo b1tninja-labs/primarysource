@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -142,3 +142,23 @@ What they say about the Windows ROOT store (quote the ref, not this summary):
   machine's. Read both before choosing `CertOpenSystemStoreW` or `CertOpenStore` with a system store location.
 - OpenSSL's `truststore:OSSL_STORE-winstore` (its provider for the ROOT store) says certificates cannot all be
   enumerated through it (only searched by name) and that the store's added constraining properties are not honoured.
+
+## 8. Hyper-V guest channel, enhanced session and exFAT pages (added 2026-12-16)
+
+Asked for by rdpkit (Hyper-V transport), pxekit (Hyper-V network boot) and fatkit. Addresses were read from Learn on
+2026-12-16, each loading with `Accept: text/markdown`:
+
+- `hyperv-guest` (new family): `hyperv-integration-service` (Hyper-V sockets, `AF_HYPERV`, registering a service GUID;
+  `windows-server/virtualization/hyper-v/make-integration-service`) and `hyperv-enhanced-session` (Enhanced Session
+  Mode; `.../enhanced-session-mode`).
+- `exfat` (new family): `exfat-specification` (`windows/win32/fileio/exfat-specification`).
+- `hyperv-wmi` gains `msvm-guestcommunicationservice` (now 21 pages); `hyperv` gains `hyperv-set-vmbios` (the
+  Generation 1 boot order, which pxekit's notes cite).
+
+The addresses under `virtualization/hyper-v-on-windows/user-guide/` that the notes had guessed redirect to the
+`windows-server/virtualization/hyper-v/` ones above, and `.../develop/` is a 404; `info` lists this under not found.
+`New-VMSwitch` and `New-NetFirewallRule` are not added because the notes do not cite them.
+
+```
+primarysource msdocs fetch --family hyperv-guest --family exfat
+```

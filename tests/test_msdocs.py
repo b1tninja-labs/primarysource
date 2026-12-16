@@ -393,6 +393,7 @@ HYPERV_V2 = {
     "msvm-processorsettingdata",
     "msvm-imagemanagementservice",
     "msvm-concretejob",
+    "msvm-guestcommunicationservice",
     "hyperv-v2-querying-networking",
     "hyperv-v2-portal",
 }
@@ -423,6 +424,24 @@ def test_the_hyperv_v2_provider_pages_are_catalogued_from_learn() -> None:
     assert found["hyperv-v2-querying-networking"].url.endswith("/hyperv_v2/querying-networking-objects")
 
 
+def test_the_hyperv_guest_channel_and_exfat_pages_are_catalogued_from_learn() -> None:
+    wanted = {
+        "hyperv-integration-service": (
+            "hyperv-guest",
+            "windows-server/virtualization/hyper-v/make-integration-service",
+        ),
+        "hyperv-enhanced-session": ("hyperv-guest", "windows-server/virtualization/hyper-v/enhanced-session-mode"),
+        "exfat-specification": ("exfat", "windows/win32/fileio/exfat-specification"),
+        "hyperv-set-vmbios": ("hyperv", "powershell/module/hyper-v/set-vmbios"),
+        "msvm-guestcommunicationservice": ("hyperv-wmi", "windows/win32/hyperv_v2/msvm-guestcommunicationservice"),
+    }
+    for doc, (family, tail) in wanted.items():
+        entry = catalogue.find(doc)
+        assert entry is not None and entry.kind == catalogue.LEARN and entry.family == family, doc
+        assert entry.url == catalogue.LEARN_BASE + tail, doc
+    assert any("user-guide/make-integration-service" in m.finding for m in catalogue.NOT_FOUND)
+
+
 def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document() -> None:
     from primarysource.msdocs import refs
 
@@ -438,6 +457,6 @@ def test_fetch_takes_a_whole_family_and_refuses_an_unknown_one(
 ) -> None:
     assert main(["fetch", "--family", "hyperv-wmi", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "would fetch 20 documents" in out and "msvm-securityservice-setkeyprotector" in out
+    assert "would fetch 21 documents" in out and "msvm-securityservice-setkeyprotector" in out
     assert main(["fetch", "--family", "nonesuch", "--dry-run"]) == 1
     assert "not a catalogued family" in capsys.readouterr().err
