@@ -139,6 +139,43 @@ def test_a_reserved_range_leaves_the_sequence_at_its_end() -> None:
     assert docs[0].warnings == ()
 
 
+def test_a_roman_numeral_sits_under_a_letter_when_no_number_comes_between() -> None:
+    assert _ids(_paragraphs("(d) x", "(e) Terms:", "(i) one;", "(ii) two;", "(f) x")) == [
+        "",
+        "(d)",
+        "(e)",
+        "(e)(i)",
+        "(e)(ii)",
+        "(f)",
+    ]
+
+
+def test_a_long_roman_numeral_and_a_plain_run_in_heading_are_read() -> None:
+    body = _paragraphs("(a) Scope. (1) Applies to quokkas. (i) Within burrows.", "(ii) Above ground.")
+    assert _ids(body) == ["", "(a)", "(a)(1)", "(a)(1)(i)", "(a)(1)(ii)"]
+    assert _ids(_paragraphs("(o) x", "(1) y", *(f"({xmlread._to_roman(n)}) z" for n in range(1, 40)))) == [
+        "",
+        "(o)",
+        "(o)(1)",
+        *(f"(o)(1)({xmlread._to_roman(n)})" for n in range(1, 40)),
+    ]
+
+
+def test_a_designation_split_by_italics_and_a_repeated_letter_are_read() -> None:
+    body = _paragraphs("(a<I>) General.</I> x", "(b) Tiers. (1) x", "(2) y", "(b)(3) z", "(i) w")
+    assert _ids(body) == ["", "(a)", "(b)", "(b)(1)", "(b)(2)", "(b)(3)", "(b)(3)(i)"]
+    docs, _ = xmlread.documents(xmlread.parse(_title(_part("15", _section("15.9", body)))))
+    assert docs[0].warnings == ()
+
+
+def test_a_subpart_is_named_by_its_heading_when_the_n_attribute_repeats_another() -> None:
+    parts = '<DIV6 N="W" TYPE="SUBPART"><HEAD>Subpart R—Invented</HEAD></DIV6>'
+    parts += '<DIV6 N="W" TYPE="SUBPART"><HEAD>Subpart W—Other</HEAD></DIV6>'
+    docs, _ = xmlread.documents(xmlread.parse(_title(_part("15", parts))))
+    assert [s.id for s in docs[0].sections] == ["subpart-R", "subpart-W"]
+    assert docs[0].warnings == ()
+
+
 def test_a_long_table_is_cut_between_rows_and_keeps_its_headings() -> None:
     rows = "".join(f"<TR><TD>channel {n}</TD><TD>{'quokka ' * 12}</TD></TR>" for n in range(100))
     table = f"<TABLE><TR><TH>Channel</TH><TH>Use</TH></TR>{rows}</TABLE>"

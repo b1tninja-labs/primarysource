@@ -7,6 +7,8 @@ designations, so a rule can be cited as `15.247(b)(1)`. Two things make that a r
 - `(i)`, `(v)` and `(x)` are both letters and roman numerals. The sequence decides, and where both would follow,
   the next designation does.
 - A designation that follows neither sequence is still filed, and counted in the document's warnings.
+- A run-in heading is taken whether or not the rule italicises it, a roman numeral may sit directly under a letter
+  with no number between, and a paragraph that repeats the letter it is under (`(b)(3)`) is read as `(3)`.
 
 A paragraph with no designation (a continuation, a note, a table) stays with the designated paragraph before it.
 Designations are read only from the section's own `<P>` elements, never from a note, extract or table, which quote
@@ -35,8 +37,12 @@ _ITALIC = "\x01"
 _HEAD_OPEN = "\x02"
 _HEAD_CLOSE = "\x03"
 _MARKS = re.compile("[\x01\x02\x03]")
-_LEAD = re.compile(r"\(" + "(\x01?)" + r"(\d{1,3}|[a-z]{1,5}|[A-Z]{1,2})\)\s*")
-_RUN_IN = re.compile("\x02[^\x03]*\x03[\\s.:\u2014-]*(?=\\(\x01?(?:1|i)\\))")
+_LEAD = re.compile(r"\(" + "(\x01?)" + r"(\d{1,3}|[a-z]{1,8}|[A-Z]{1,2})\)\s*")
+_RUN_IN = re.compile(
+    "\x02[^\x03]*\x03[\\s.:\u2014-]*(?=\\(\x01?(?:1|i)\\))"
+    "|(?:[^.()\x01-\x03]|\\.(?=\\S)){1,80}\\.\\s*(?=\\(\x01?(?:1|i)\\))"
+)
+_SPLIT_OPEN = re.compile(r"\([A-Za-z0-9]{1,8}$")
 _RANGE = re.compile("(?:-|\u2013|\u2014|through )\\s*\\(\x01?([0-9a-zA-Z]{1,5})\\)\\s*")
 _ROMAN = re.compile(r"(?:x{0,3})(?:ix|iv|v?i{0,3})")
 _PARAGRAPHS = frozenset({"P", "FP", "FP-1", "FP-2", "FP-3", "FP-DASH", "FP1-2", "FP2", "FP2-2", "FP2-3", "PSPACE"})
@@ -64,6 +70,8 @@ def _raw(element: ET.Element, counts: _Counts) -> str:
             italic = child.tag == "I" or (child.tag == "E" and child.get("T") in ("03", "04"))
             if italic and "".join(parts).rstrip().endswith("(") and (child.tail or "").lstrip().startswith(")"):
                 inner = _ITALIC + inner.strip()
+            elif italic and inner.startswith(")") and _SPLIT_OPEN.search("".join(parts)):
+                inner = ")" + _HEAD_OPEN + inner[1:] + _HEAD_CLOSE
             elif italic:
                 inner = _HEAD_OPEN + inner + _HEAD_CLOSE
             elif child.tag in _PARAGRAPHS or child.tag in ("HED", "TCAP", "BCAP"):
@@ -167,9 +175,9 @@ def _level(token: str, italic: bool, stack: Sequence[tuple[int, str]], upcoming:
     held = dict(stack)
     has_number = 2 in held
     follows_roman = _to_roman(_roman_value(held[3]) + 1) if 3 in held else "i"
-    roman = _is_roman(token) and has_number
-    can_roman = roman and token == follows_roman
+    roman = _is_roman(token)
     can_letter = _is_letter(token) and token == _next_letter(held.get(1, ""))
+    can_roman = roman and token == follows_roman and (has_number or not can_letter)
     if can_roman and can_letter:
         if upcoming == _to_roman(_roman_value(token) + 1):
             return 3
@@ -179,7 +187,7 @@ def _level(token: str, italic: bool, stack: Sequence[tuple[int, str]], upcoming:
     if can_letter:
         return 1
     counts.odd += 1
-    return 3 if roman else 1
+    return 3 if roman and has_number else 1
 
 
 def _leading(raw: str) -> list[tuple[str, bool, str]]:
@@ -235,6 +243,9 @@ class _Part:
         position = 0
         for child in element:
             lead = leads.get(id(child), [])
+            if len(lead) > 1 and lead[1][0].isdigit() and (1, lead[0][0]) in stack and not lead[0][1]:
+                position += 1
+                lead = lead[1:]
             for token, italic, until in lead:
                 position += 1
                 upcoming = order[position] if position < len(order) else ""
@@ -255,7 +266,8 @@ class _Part:
             title = _text(head, self.counts) if head is not None else ""
             if child.tag == "DIV6":
                 units = [b for c in child if not c.tag.startswith("DIV") for b in _blocks(c, self.counts)]
-                self.add(f"subpart-{child.get('N', '').strip()}", title, depth, units)
+                named = re.match(r"\s*Subpart\s+([A-Z]+)\b", title)
+                self.add(f"subpart-{named[1] if named else child.get('N', '').strip()}", title, depth, units)
                 self.walk(child, depth + 1)
             elif child.tag == "DIV7":
                 units = [b for c in child if not c.tag.startswith("DIV") for b in _blocks(c, self.counts)]
