@@ -138,3 +138,77 @@ def test_import_reads_searches_and_cites_through_an_injected_transport(tmp_path:
     cite = library.cite("m17:2.2").splitlines()[0]
     assert "GFDL 1.3 or later" in library.cite("m17:2.2") and cite.startswith("m17:m17-spec@")
     assert "GFDL-1.3-or-later" in library.status()
+
+
+GADGET_TEX = r"""\documentclass{article}
+\begin{document}
+\chapter{Gadget Layer}
+
+\begin{table}[H]
+	\centering
+	\begin{tblr}{
+		colspec={|c|c|},
+		rows={m},
+		hlines,
+	}
+		HEAD & TAIL \\
+		$\geq$ 4 bits & 8 bits \\
+		\hline[2px]
+	\end{tblr}
+	\caption{Gadget Structure}
+\end{table}
+
+\begin{longtblr}[caption={Long}]{colspec={ll}}
+	\toprule
+	Key & Value \\ \midrule
+	a\_b & 0x10 \\ \bottomrule
+\end{longtblr}
+
+\begin{NiceTabular}{|W{c}{4em}|c|c|c|}[hvlines]
+	\diagbox{Byte}{Bit} & 2 & 1 & 0 \\
+	\Hline[tikz=very thick]
+	0 & \Block{1-3}{three-bit chunk} \\
+	1 & \multicolumn{2}{c}{\textit{Spare}} & \parbox{3em}{\centering Flag} \\
+	\ldots & \\
+\end{NiceTabular}
+
+The polynomial is $x^{4} + x^{2} + 1$ and the price is \$5.
+
+\begin{align*}
+	G_{1}(D) =& 1 + D^{3} \\
+	G_{2}(D) =& 1 + D
+\end{align*}
+
+\begin{longtable}[]{@{}
+		>{\raggedleft}p{(\columnwidth - 2\tabcolsep) * \real{0.5}}
+		>{\raggedleft}p{(\columnwidth - 2\tabcolsep) * \real{0.5}}@{}}
+	\toprule
+	first & second \\
+	1 & 2 \\
+\end{longtable}
+\end{document}
+"""
+
+
+def test_tabularray_and_nicematrix_tables_are_rows_of_cells_without_their_options() -> None:
+    from primarysource.pkgdocs.readers.latex import read_latex
+
+    doc = read_latex({"g.tex": GADGET_TEX.encode()}, "g.tex", "g", "Gadget")
+    units = [u for s in doc.sections for u in s.units]
+    tables = [u for u in units if u.startswith("[")]
+    assert tables[0] == "[tblr]\nHEAD | TAIL\n$\\geq$ 4 bits | 8 bits"
+    assert tables[1] == "[longtblr]\nKey | Value\na_b | 0x10"
+    assert tables[2] == (
+        "[NiceTabular]\nByte/Bit | 2 | 1 | 0\n0 | three-bit chunk |  |\n1 | Spare |  | Flag\n... |"
+    ), "a spanning cell keeps its text and leaves the columns it covers empty"
+    assert tables[-1] == "[longtable]\nfirst | second\n1 | 2", "a column layout over several lines is dropped"
+    assert not any("colspec" in u or "hlines" in u or "real" in u for u in units)
+
+
+def test_math_keeps_its_braces_inline_and_displayed() -> None:
+    from primarysource.pkgdocs.readers.latex import read_latex
+
+    doc = read_latex({"g.tex": GADGET_TEX.encode()}, "g.tex", "g", "Gadget")
+    units = [u for s in doc.sections for u in s.units]
+    assert "The polynomial is $x^{4} + x^{2} + 1$ and the price is $5." in units
+    assert "[align*]\nG_{1}(D) =& 1 + D^{3} \\\\\nG_{2}(D) =& 1 + D" in units
