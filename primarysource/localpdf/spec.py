@@ -52,6 +52,9 @@ class LocalPdfSpec:
     unit: Unit = Unit.SENTENCE
     pages_per_section: int | None = None
     page_title: PageTitle | None = None
+    owner_download: str = ""
+    """Where the owner gets the PDFs by hand (`dmtf.org`), for a collection that cannot fetch them itself: the
+    not-imported error then says to download them there in a browser."""
     clean_text: Callable[[str], str] | None = None
     front_matter: bool = False
     """Keep the text before the first bookmark (a cover, a notice) as a `front-matter` section."""

@@ -9,7 +9,8 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
-from pkgdocs_fixture import make_tar, no_wait, opener_for
+import pytest
+from pkgdocs_fixture import make_tar, no_wait, online_without_network, opener_for
 
 from primarysource import registry
 from primarysource.pkgdocs import fetch
@@ -123,3 +124,8 @@ def test_a_book_imports_reads_searches_and_cites_end_to_end(tmp_path: Path) -> N
     assert "Revision 1.28 ef494512a222" in library.status()
     cite = library.cite("tianocore:dsc/3_format/39_invented§3.9").splitlines()[0]
     assert "dsc/3_format/39_invented" in cite
+
+
+@pytest.fixture(autouse=True)
+def _imports_may_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    online_without_network(monkeypatch)

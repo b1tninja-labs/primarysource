@@ -34,6 +34,8 @@ from typing import IO, Any
 from primarysource.cavp.model import MAX_SOURCE_BYTES, IndexEntry, Store, VectorSet, sha256_bytes
 from primarysource.cavp.parse import check_set_id, parse_acvp, parse_rsp, read_member
 from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock
+from primarysource.settings import NetworkDisabled, settings
 
 PACKAGE_DATA = Path(__file__).resolve().parent / "data"
 USER_AGENT = "primarysource-cavp/0.1 (pinned test-vector fetch)"
@@ -83,9 +85,12 @@ def load_sources(path: Path | None = None) -> tuple[Source, ...]:
 
 
 def download(url: str, opener: Opener | None = None) -> bytes:
-    """GET `url`, at most `MAX_SOURCE_BYTES`. https only (a test may pass its own opener)."""
+    """GET `url`, at most `MAX_SOURCE_BYTES`. https only (a test may pass its own opener). The real network is
+    used only when the settings allow it: `NetworkDisabled` under `PRIMARYSOURCE_NETWORK=offline` or read-only."""
     if opener is None and not url.startswith("https://"):
         raise LibError(f"refusing {url!r}: only https downloads", "")
+    if opener is None:  # a caller's own opener is a test or a mirror; the real network obeys the settings
+        settings("cavp").require_network(url)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
     try:
         if opener is None:
@@ -154,3 +159,48 @@ def fetch(store: Store, source: Source, opener: Opener | None = None) -> IndexEn
     artifact = download(source.url, opener)
     expected = download(source.expected_url, opener) if source.expected_url else None
     return store.write(build(source, artifact, expected))
+
+
+def ensure(store: Store, set_id: str | None = None, opener: Opener | None = None) -> bool:
+    """Fetch on first use: a set named by a ref that is not held, or, with no `set_id`, every pinned set when the
+    store is empty. True when something was fetched.
+
+    Does nothing when the set is already held, when `vectors.toml` does not list it, or when the network setting
+    forbids it (`offline`, which a read-only process implies). Takes the import lock and looks again, so two
+    processes do not both download. A failed download or pin is swallowed: the caller's "not imported" error
+    stands. Each set is written whole or not at all. NIST-authored, public in the US (17 USC 105): no terms gate.
+    """
+    try:
+        settings("cavp").require_network("NIST test vectors" if set_id is None else f"cavp {set_id}")
+    except NetworkDisabled:
+        return False
+    try:
+        sources = load_sources()
+        wanted = [s for s in sources if s.id == set_id] if set_id is not None else list(sources)
+        if not wanted:
+            return False
+        held = {e.id for e in store.entries()}
+        if (set_id is None and held) or (set_id is not None and set_id in held):
+            return False
+        fetched = False
+        cache: dict[str, bytes] = {}  # three RSA entries share one zip: download it once
+
+        def get(url: str) -> bytes:
+            if url not in cache:
+                cache[url] = download(url, opener)
+            return cache[url]
+
+        with bulk_lock(store.root, "import"):
+            held = {e.id for e in store.entries()}
+            for source in wanted:
+                if source.id in held:
+                    continue
+                try:
+                    expected = get(source.expected_url) if source.expected_url else None
+                    store.write(build(source, get(source.url), expected))
+                    fetched = True
+                except LibError:
+                    continue
+        return fetched
+    except (LibError, OSError):
+        return False

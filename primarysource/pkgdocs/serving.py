@@ -1,8 +1,10 @@
 """The MCP server and the command line for a pkgdocs collection, built from its `Spec`.
 
 Tools carry the collection's prefix (`gitdocs_read`, `pep_search`), answer in text with the fixed footer, and turn a
-`LibError` into an MCP tool error (`isError`) whose text names the remedy. Every tool reads installed files only;
-none fetches or writes (`primarysource <collection> import` is the one command that does, and it is not a tool).
+`LibError` into an MCP tool error (`isError`) whose text names the remedy. Every tool reads installed files; none
+writes, and `status` never fetches. A tool that reads data fetches the pinned edition first when nothing is
+installed (`Library._first_use`), unless the network setting is `offline` or the process is read-only;
+`primarysource <collection> import` is the explicit command, and it is not a tool.
 `mcp` is imported only when a server is built, so the readers and the importer need nothing but the standard
 library.
 """

@@ -7,7 +7,7 @@ questions from memory or from a scanner's merged view. You sync the data; none s
 
 ```
 pip install "primarysource[cve,mcp]"            # cve needs nothing of its own; mcp to serve
-primarysource cve sync                           # first run: about 650 MB download, about 1.3 GB on disk after
+primarysource cve sync                           # the CVE List and kernel CNA: about 650 MB download, about 1.3 GB on disk
 primarysource cve search use after free nfsd --kernel --limit 5
 primarysource cve read CVE-2024-14027            # also §references, §affected, §kernel, §cvss, §sources
 primarysource cve kev CVE-2021-44228             # or: primarysource cve kev --vendor linux
@@ -27,6 +27,18 @@ It merges, per CVE, with each field attributed:
 
 NVD, OSV and GitHub Advisories are not ingested yet. [cve-sources.md](cve-sources.md) records how each source is
 obtained, what its terms are, and why Grype's database is a cross-check rather than a source.
+
+## First use
+
+With no index yet, the first `read`, `search`, `kev`, `kernel` or `kernel-list` fetches the two small sources, `kev`
+(about 1.8 MB) and `epss` (about 2.8 MB, measured in cve-sources.md), and then answers. It does not fetch the CVE
+List (about 650 MB, 1.3 GB on disk) or the kernel CNA (a git clone): those stay an explicit `primarysource cve sync`,
+so until then `partial:` lists `cvelist` and `kernel` as not synced on every answer, and `search` says that no CVE
+records have been synced. `info` and `path` never fetch. Nothing is fetched when `PRIMARYSOURCE_NETWORK=offline`
+(or `PRIMARYSOURCE_CVE_NETWORK=offline`, `CVELIB_NETWORK=offline`) or the process is read-only, when an index already
+exists, or when the fetch fails (the "no cve index" error stands and no half-made index is left). Two processes take
+the `import` lock, and the second finds the index. Terms: KEV is CC0 and EPSS is free with a request for
+attribution; no acceptance is asked (cve-sources.md).
 
 ## 0. What a result looks like
 
