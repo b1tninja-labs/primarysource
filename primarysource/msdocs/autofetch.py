@@ -9,7 +9,8 @@ owner's home (`docs/msdocs.md` §3), and `pdb-rs` is MIT, so no acceptance varia
 needs one, the Authenticode file, is not in an automatic family.
 
 A search with no `doc` covers only what is imported: fetching 193 pages would take about seven minutes, so that is
-`primarysource msdocs fetch --family tlfs --family whp --family hyperv-sockets` (and `--family pdb --family codeview`).
+`primarysource msdocs fetch --family tlfs --family whp --family hyperv-sockets`, and likewise `--family pdb
+--family codeview`.
 
 `PRIMARYSOURCE_MSDOCS_NETWORK=offline` (or `PRIMARYSOURCE_NETWORK=offline`, or a read-only process) switches this
 off and the "not imported, run `primarysource msdocs fetch`" error comes back.
