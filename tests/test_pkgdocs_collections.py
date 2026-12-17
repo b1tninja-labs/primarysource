@@ -13,13 +13,14 @@ from primarysource.debpolicy import catalogue as deb
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
 from primarysource.kconfig import catalogue as kconfig
+from primarysource.linuxhv import catalogue as linuxhv
 from primarysource.pep import catalogue as pep
 from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
 
-SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC]
+SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, linuxhv.SPEC]
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -54,7 +55,7 @@ def test_share_alike_attribution_travels_in_every_citation_of_pms() -> None:
 
 def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".pod", ".scd", ".tex", ".txt", ".html", ".pdf"}
-    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig")
+    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "linuxhv")
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
     largest = max(p.stat().st_size for n in names for p in (ROOT / "primarysource" / n).rglob("*.py"))
@@ -276,6 +277,17 @@ def test_kconfig_records_a_file_spdx_tag_or_the_default() -> None:
     assert docs["kbuild"].meta["licence"] == "GPL-2.0-only (COPYING, no file tag)"
     assert docs["kconfig-language"].meta["path"] == "Documentation/kbuild/kconfig-language.rst"
     assert dict(build.skipped) == {"not UTF-8 text": 1}
+
+
+def test_linuxhv_names_the_hyperv_folder_and_records_the_default_licence() -> None:
+    files = {"vmbus.rst": b"VMBus\n=====\n\nIntro\n-----\n\nx\n"}
+    build = linuxhv.build(files, linuxhv.PIN)
+    (doc,) = build.docs
+    assert doc.id == "vmbus"
+    assert doc.meta["path"] == "Documentation/virt/hyperv/vmbus.rst"
+    assert doc.meta["licence"] == "GPL-2.0-only (COPYING, no file tag)"
+    assert linuxhv.PIN.commit == kconfig.PIN.commit  # the same kernel release as the Kconfig documents
+    assert "virt/hyperv.tar.gz" in linuxhv.PIN.sources[0].url
 
 
 SCD = "RPM-THING(7)\n\n# NAME\n*rpm-thing* - A thing\n\n# DESCRIPTION\nWords.\n"
