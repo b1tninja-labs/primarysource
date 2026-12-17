@@ -1,9 +1,9 @@
 """`primarysource msdocs ...`.
 
 primarysource msdocs fetch [ID ...] [--family F] [--force] [--repin] [--dry-run]
-                                                                      fetch, pin, convert and index (default: all
-                                                                      that may be fetched: Microsoft's own pages
-                                                                      need PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1)
+                                                                      fetch, pin, convert and index (default: all that
+                                                                      may be fetched; the Authenticode document
+                                                                      needs PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1)
 primarysource msdocs reparse                                          convert the stored files again, no request
 primarysource msdocs index                                            rebuild the search index
 primarysource msdocs info [DOC]                                       documents with date and status; not-found topics
@@ -122,13 +122,12 @@ def main(argv: Sequence[str]) -> int:
 
 
 def _held_line(held: Sequence[catalogue.Entry]) -> str:
-    """One line for the documents left unfetched until the owner accepts Microsoft's terms."""
+    """One line for the documents left unfetched until the owner accepts their licence."""
     if not held:
         return ""
-    families = ", ".join(sorted({e.family for e in held}))
     return (
-        f"\nheld {len(held)} documents (families {families}): Microsoft's terms allow personal, non-commercial use; "
-        f"set {catalogue.TERMS.variable}=1 to accept them and fetch these ({catalogue.TERMS.url})"
+        f"\nheld: {', '.join(e.id for e in held)}: the document's own licence needs Microsoft's permission for "
+        f"reproduction; set {catalogue.TERMS.variable}=1 to accept it and fetch it"
     )
 
 

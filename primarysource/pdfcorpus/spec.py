@@ -38,6 +38,9 @@ class CorpusSpec:
     standing: Callable[[Document, Mapping[str, str]], str] | None = None
     index_command: str = ""
     provenance: Callable[[Document], str] | None = None
+    autofetch: Callable[[], None] | None = None
+    """Called when the corpus index is missing, before the error: a collection whose documents need no acceptance
+    fetches them here (`refdocs.autofetch`). It does nothing when the network is off, so the error still comes."""
     ref_prefix: str = ""
     """A prefix a ref may carry and the tools drop (`gm:` in `gm:mode6-can§01-02`); empty for none."""
 

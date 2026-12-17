@@ -49,6 +49,7 @@ rpmdocs = []
 pms = []
 pep = []
 kconfig = []
+linuxhv = []
 sysvabi = []
 truststore = []
 plan9 = []
@@ -117,8 +118,8 @@ cfr = []
 itur = ["pypdf>=5"]
 # Microsoft PE/COFF, Authenticode and Windows on Arm documents (primarysource/msdocs/): Learn markdown and one .docx,
 # read with the core readers, plus the MIT-licensed PDB and CodeView pages of microsoft/pdb-rs. Standard library only, so
-# the extra names the collection; `primarysource msdocs fetch` downloads the documents (Microsoft's own pages once
-# PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1).
+# the extra names the collection; `primarysource msdocs fetch` downloads the documents, and the Hypervisor, PDB and
+# CodeView families download on first use (the Authenticode document waits for PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1).
 msdocs = []
 
 # ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
@@ -127,6 +128,7 @@ elf = ["pypdf>=5"]
 dwarf = ["pypdf>=5"]
 tcg = ["pypdf>=5"]
 card = ["pypdf>=5"]
+hvspec = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []

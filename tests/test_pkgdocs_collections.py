@@ -13,13 +13,14 @@ from primarysource.debpolicy import catalogue as deb
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
 from primarysource.kconfig import catalogue as kconfig
+from primarysource.linuxhv import catalogue as linuxhv
 from primarysource.pep import catalogue as pep
 from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
 
-SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC]
+SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, linuxhv.SPEC]
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -54,7 +55,7 @@ def test_share_alike_attribution_travels_in_every_citation_of_pms() -> None:
 
 def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".pod", ".scd", ".tex", ".txt", ".html", ".pdf"}
-    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig")
+    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "linuxhv")
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
     largest = max(p.stat().st_size for n in names for p in (ROOT / "primarysource" / n).rglob("*.py"))
@@ -278,6 +279,17 @@ def test_kconfig_records_a_file_spdx_tag_or_the_default() -> None:
     assert dict(build.skipped) == {"not UTF-8 text": 1}
 
 
+def test_linuxhv_names_the_hyperv_folder_and_records_the_default_licence() -> None:
+    files = {"vmbus.rst": b"VMBus\n=====\n\nIntro\n-----\n\nx\n"}
+    build = linuxhv.build(files, linuxhv.PIN)
+    (doc,) = build.docs
+    assert doc.id == "vmbus"
+    assert doc.meta["path"] == "Documentation/virt/hyperv/vmbus.rst"
+    assert doc.meta["licence"] == "GPL-2.0-only (COPYING, no file tag)"
+    assert linuxhv.PIN.commit == kconfig.PIN.commit  # the same kernel release as the Kconfig documents
+    assert "virt/hyperv.tar.gz" in linuxhv.PIN.sources[0].url
+
+
 SCD = "RPM-THING(7)\n\n# NAME\n*rpm-thing* - A thing\n\n# DESCRIPTION\nWords.\n"
 
 
@@ -410,3 +422,35 @@ def test_pms_and_kconfig_and_rpmdocs_import_from_their_own_layouts(tmp_path: Pat
     library = Library(spec, tmp_path / "git")
     library.import_edition(opener=opener_for(served), throttle=no_wait())
     assert "Does things." in library.read("git-x§DESCRIPTION")
+
+
+def test_linuxhv_is_imported_on_first_use_and_not_when_the_network_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from primarysource.pkgdocs import runtime
+
+    spec, served = rebuilt(linuxhv.SPEC, {"hyperv": {"vmbus.rst": b"VMBus\n=====\n\nChannels\n--------\n\nring x\n"}})
+    assert spec.auto_import
+    original = runtime.Library.import_edition
+    calls: list[int] = []
+
+    def with_site(self: Library, **kw: object) -> object:
+        calls.append(1)
+        return original(self, opener=opener_for(served), throttle=no_wait(), **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(runtime.Library, "import_edition", with_site)
+    monkeypatch.setenv("PRIMARYSOURCE_LINUXHV_NETWORK", "offline")
+    with pytest.raises(LibError, match="not imported"):
+        Library(spec, tmp_path / "off").docs()
+    assert calls == []
+    monkeypatch.setenv("PRIMARYSOURCE_LINUXHV_NETWORK", "auto")
+    library = Library(spec, tmp_path / "on")
+    assert "ring x" in library.read("vmbus§Channels")
+    library.docs()
+    assert calls == [1]  # imported once, then read from the home
+    # a collection that did not opt in still says "not imported"
+    other, _ = rebuilt(kconfig.SPEC, {"kbuild": {"kbuild.rst": b"K\n=\n\nx\n"}})
+    assert not other.auto_import
+    with pytest.raises(LibError, match="not imported"):
+        Library(other, tmp_path / "other").docs()
+    assert calls == [1]

@@ -103,6 +103,9 @@ class Spec:
     trees: tuple[TreeSpec, ...]
     instructions: str
     example_refs: tuple[str, ...] = ()
+    auto_import: bool = False
+    """Import the pinned edition on first use when nothing is installed and the network settings allow it. For a
+    collection whose licence asks nothing of the owner (`linuxhv`); the others are imported by `<name> import`."""
     doc_pattern: str = DOC_PATTERN
     """The spelling of a document id in a ref, for a collection whose ids hold more than `DOC_PATTERN` allows
     (`elf(5)`). It must end before the optional `@<commit>`, which this module adds."""
@@ -159,13 +162,19 @@ class Library:
     def _import(self) -> str:
         return f"primarysource {self.spec.name} import"
 
-    def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
-        """The newest installed edition of each tree that has one."""
+    def _installed(self) -> list[tuple[TreeSpec, store.Edition]]:
         found: list[tuple[TreeSpec, store.Edition]] = []
         for tree in self.spec.trees:
             editions = store.installed(self.base(tree.name))
             if editions:
                 found.append((tree, editions[0]))
+        return found
+
+    def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
+        """The newest installed edition of each tree that has one."""
+        found = self._installed()
+        if not found and self.spec.auto_import and self._first_use():
+            found = self._installed()
         if not found:
             raise LibError(
                 f"{self.spec.title} is not imported (nothing under {self.base('')})",
@@ -173,6 +182,17 @@ class Library:
                 self._import(),
             )
         return found
+
+    def _first_use(self) -> bool:
+        """Import the pinned edition now (the first use of an `auto_import` collection). False when the network
+        settings forbid it, so the "not imported" error comes back; a failed fetch is that import's own error."""
+        from primarysource import settings
+
+        config = settings.settings(self.spec.name)
+        if config.read_only or config.network == "offline":
+            return False
+        self.import_edition()
+        return True
 
     def _by_commit(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
         want = token.lower()

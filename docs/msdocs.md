@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp, hyperv-sockets
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -212,24 +212,61 @@ Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces
 and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
 behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.
 
-## 10. Fetching: sets of documents and the terms gate (added 2026-12-16)
+## Hypervisor TLFS, Windows Hypervisor Platform and Hyper-V sockets (`tlfs`, `whp`, `hyperv-sockets`, added 2026-12-17)
 
-`primarysource msdocs fetch` takes every document the owner may fetch, in one command. The catalogue is a set of
-families (`pe`, `arm`, `mi-api`, `schannel`, `pdb`, `codeview`, ...; `msdocs info` lists them), and `--family F` or
-document ids fetch part of it. Two kinds of source:
+Asked for by `hvworker` (a user-mode VM monitor on the Windows Hypervisor Platform). Three families, 193 pages, all
+answered on 2026-12-17:
 
-| Source | Terms | `fetch` |
-|---|---|---|
-| Microsoft Learn pages, the Authenticode document | personal, non-commercial use, no copying without consent (§3) | needs `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1` |
-| `microsoft/pdb-rs` (families `pdb`, `codeview`) | MIT (§3) | nothing: fetched like any other open document |
+```
+primarysource msdocs fetch --family tlfs --family whp --family hyperv-sockets     # about 7 minutes at 2 s a page
+primarysource msdocs search "WHvRunVirtualProcessor exit reason"
+```
 
-The variable is the owner's assertion that they have read Microsoft's terms and accept them (`docs/terms-gate.md`: the
-package does not check it, and no agent or test sets it for the owner's own home). It gates fetching only, as for `msos`,
-`elf` and `dwarf`: reading, searching and citing what is already in the home need nothing.
+- **`tlfs`** (88 pages): `virtualization/hyper-v-on-windows/tlfs/`, the Hypervisor Top Level Functional Specification as
+  Learn now hosts it. Its landing page says no new TLFS PDFs will be published and "consider this document as the main
+  reference"; the last PDFs are in the `hvspec` collection (`docs/hvspec.md`). Ids: `tlfs` (landing page),
+  `tlfs-<path>` with `/` as `-` (`tlfs-feature-discovery`, `tlfs-datatypes-overview`, `tlfs-hypercalls-overview`,
+  `tlfs-hypercalls-hvcallpostmessage`, one page per hypercall). The list is the table of contents plus every page those
+  link to under the same folder (`primarysource/msdocs/hyperv_pages.py`). The landing page says the specification is
+  "provided under the Microsoft Open Specification Promise"; the fetch still follows the Learn terms in section 3.
+- **`whp`** (104 pages): `virtualization/api/hypervisor-platform/` (overview, headers, samples, the data-type pages
+  and one page per function, with the exit-context pages) and `virtualization/api/hypervisor-instruction-emulator/`,
+  from `virtualization/api/toc.json`. Ids `whp-<last path part>`: `whp-whvcreatepartition`, `whp-whvrunvirtualprocessor`,
+  `whp-whvpartitionpropertydatatypes`, `whp-whvexitcontextdatatypes`, `whp-whvcreatenotificationport`,
+  `whp-whvpostvirtualprocessorsynicmessage`, `whp-whvsignalvirtualprocessorsynicevent`, `whp-memoryaccess`,
+  `whp-whvemulatorcreateemulator`. The emulator pages `WHvEmulatorTryIoEmulation` and `WHvEmulatorTryMmioEmulation`
+  share one Learn page, `whp-whvemulatortryemulation`.
+- **`hyperv-sockets`** (1 page): `windows-server/virtualization/hyper-v/make-integration-service`. The older address
+  `virtualization/hyper-v-on-windows/user-guide/make-integration-service` answers with the same page and names the
+  windows-server address as canonical.
 
-- A plain `fetch` fetches what it may. Without the variable the Microsoft documents are **held**, not failed: the run
-  ends with one line saying how many, which families, and the variable to set, and exits 0.
-- Naming a document or a family that is held is a refusal (exit 1) that names the variable and Microsoft's terms address.
-- `fetch --dry-run` shows what would be fetched and what is held. `info <doc>` says whether fetching it needs the variable.
-- Put the variable in the checkout's `.env` (`docs/terms-gate.md` §3b). `primarysource mcp --collection auto` serves the
-  collection once the home holds data.
+**First use fetches.** These three families are fetched automatically (`primarysource/msdocs/autofetch.py`): a read,
+outline, cite or info of a page that is not imported yet, or a search with `doc=<page>`, downloads that one page (2 s)
+through the same fetcher. No acceptance variable is needed (the Learn terms allow a private copy). A search with no
+`doc` covers only what is imported; run the `fetch --family` command above to load all 193 pages.
+`PRIMARYSOURCE_MSDOCS_NETWORK=offline` turns the first-use fetch off. Tests:
+`tests/test_msdocs.py::test_a_page_of_an_automatic_family_is_fetched_the_first_time_it_is_read` and three more.
+
+A background note to this work said msdocs had no WHP, VMBus, TLFS or Hyper-V sockets page. The WHP, TLFS and sockets
+pages do exist on Learn and are now catalogued; **no Learn page on VMBus was found** (the table of contents of
+`virtualization/` and `virtualization/api/` names none). `tests/test_msdocs.py::test_the_hypervisor_tlfs_whp_and_sockets_pages_are_catalogued_from_learn`
+pins the ids and addresses (no network).
+
+## 10. Fetching: first use, the full command and the terms gate (added 2026-12-16)
+
+The catalogue is a set of families (`pe`, `arm`, `mi-api`, `schannel`, `tlfs`, `pdb`, `codeview`, ...; `msdocs info` lists
+them). Three ways to get documents:
+
+- **First use.** The families in `autofetch.FAMILIES` (`tlfs`, `whp`, `hyperv-sockets`, and `pdb`, `codeview` from
+  `microsoft/pdb-rs`) download a page the first time it is read, outlined, cited or named in a search. No variable is
+  needed: the Learn terms allow a private copy (§3) and `pdb-rs` is MIT. `PRIMARYSOURCE_MSDOCS_NETWORK=offline` turns it off.
+- **`primarysource msdocs fetch`** takes everything the owner may fetch, in one command; `--family F` or document ids take
+  part of it, and `--dry-run` says what would be fetched.
+- **A licence that asks for permission.** The Authenticode document's own LICENSE AGREEMENT requires permission for
+  reproduction (§3), so fetching it needs `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1`, the owner's assertion that they have read
+  it and accept it (`docs/terms-gate.md`: the package does not check it, and no agent or test sets it for the owner's own
+  home). It gates fetching only: reading what is already in the home needs nothing.
+
+Without the variable a plain `fetch` fetches the rest and reports the Authenticode document as **held**: one line naming
+it and the variable, exit 0. Naming it (or its family `pe`) is a refusal, exit 1. `info authenticode-pe` says its fetch
+needs the variable. Put it in the checkout's `.env` (`docs/terms-gate.md` §3b).
