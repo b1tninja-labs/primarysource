@@ -1,6 +1,7 @@
 # The terms-acknowledgement gate
 
-Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802` and `sdkheaders` collections, and the variable
+Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802`, `sdkheaders` and `unicode` collections (`unicode`
+through `CorpusSpec.terms`, which gates its import, every read and the index rebuild; `docs/unicode.md`), and the variable
 also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import, `datasets`' terms and the
 unlicensed trees of `sysvabi` (section 7) and the downloads of `uefi`, `bluetooth`, `itur`, `msdocs` and
 `openspecs` (section 8).

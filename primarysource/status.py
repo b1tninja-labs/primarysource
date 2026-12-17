@@ -113,6 +113,7 @@ INDEXED: dict[str, Probe] = {
     "pep": _pkgdocs("pep"),
     "kconfig": _pkgdocs("kconfig"),
     "sysvabi": _pkgdocs("sysvabi"),
+    "supplychain": _pkgdocs("supplychain"),
     "truststore": _pkgdocs("truststore"),
     "plan9": _pkgdocs("plan9"),
     "dotnet": _pkgdocs("dotnet"),
@@ -150,6 +151,11 @@ INDEXED: dict[str, Probe] = {
     "globalplatform": Probe("primarysource globalplatform index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "unicode": Probe(
+        "primarysource unicode index",
+        orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
+        terms="primarysource.unicode.terms:TERMS",
+    ),
 }
 
 NO_INDEX: dict[str, str] = {

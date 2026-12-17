@@ -1,0 +1,19 @@
+# Unicode Technical Standards and Reports: documents the `unicode` collection fetches, from unicode.org only.
+# The unversioned current page is requested (unicode.org/robots.txt disallows only obsolete revision files and
+# dynamic areas); named bots get a 60 s crawl delay, so `interval` is 5 s, though one document is one request.
+# No document text is kept in this repository: `primarysource unicode fetch` (or `import FILE` for a page saved from
+# a browser) brings it to the owner's own volume, behind PRIMARYSOURCE_UNICODE_ACCEPT_TERMS.
+# The first fetch is pinned in pins.json; a later page that differs is refused (`changed`) until --repin.
+interval = 5.0
+
+[[source]]
+doc_id = "tr46"
+number = "UTS #46"
+title = "Unicode IDNA Compatibility Processing"
+version = "Unicode 18.0.0, Revision 36 (2026-08-31, as last read; the page names its own revision)"
+date = "2026-08"
+status = "final"
+format = "html"
+publisher = "The Unicode Consortium, www.unicode.org/reports/tr46/"
+licence = "(c) Unicode, Inc.; copies of Technical Reports are allowed for personal or internal business purposes only, not for public distribution (unicode.org/copyright.html section 3.4), and no licence is granted to mirror the site (section 3.1)"
+urls = ["https://www.unicode.org/reports/tr46/"]
