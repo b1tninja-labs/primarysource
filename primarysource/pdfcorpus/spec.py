@@ -42,8 +42,9 @@ class CorpusSpec:
     ref_prefix: str = ""
     """A prefix a ref may carry and the tools drop (`gm:` in `gm:mode6-can§01-02`); empty for none."""
     terms: Terms | None = None
-    """The publisher's terms the owner must accept (`primarysource.terms`): with it, a fetch, an index rebuild and
-    every read refuse until `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` says yes, and a fetch records the acknowledgement."""
+    """The terms-acknowledgement gate (`primarysource.terms`) when the publisher's terms are the owner's to accept:
+    an import refuses without the owner's variable and records the acknowledgement in `install.json`, and loading the
+    corpus (so every read and the index rebuild) needs the variable and a record for each document."""
     network: bool = False
     """A fetch honours the network settings (`PRIMARYSOURCE_<NAME>_NETWORK`, `..._READONLY`): offline or read-only
     never downloads, whatever the command line says. Off for the collections that predate the setting."""

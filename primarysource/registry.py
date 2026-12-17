@@ -85,6 +85,7 @@ BUILTIN: dict[str, str] = {
     "virtio": "primarysource.virtio:COLLECTION",
     "cfr": "primarysource.cfr:COLLECTION",
     "itur": "primarysource.itur:COLLECTION [itur]",
+    "unicode": "primarysource.unicode:COLLECTION [unicode]",
     "sdkheaders": "primarysource.sdkheaders:COLLECTION",
 }
 

@@ -164,6 +164,11 @@ INDEXED: dict[str, Probe] = {
         terms="primarysource.itur:TERMS",
         orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
     ),
+    "unicode": Probe(
+        "primarysource unicode index",
+        orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
+        terms="primarysource.unicode.terms:TERMS",
+    ),
 }
 
 NO_INDEX: dict[str, str] = {
