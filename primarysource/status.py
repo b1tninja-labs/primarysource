@@ -120,6 +120,8 @@ INDEXED: dict[str, Probe] = {
     "tianocore": _pkgdocs("tianocore"),
     "cfr": _pkgdocs("cfr"),
     "uefi": Probe("primarysource uefi index"),
+    "man": _pkgdocs("man"),
+    "info": _pkgdocs("info"),
     "iso": Probe("primarysource iso index"),
     "iec": Probe(
         "primarysource iec index",
@@ -131,6 +133,7 @@ INDEXED: dict[str, Probe] = {
     "dmtf": Probe("primarysource dmtf index", terms="primarysource.dmtf:TERMS"),
     "cimschema": Probe("primarysource cimschema index"),
     "sae": Probe("primarysource sae index"),
+    "sdkheaders": Probe("primarysource sdkheaders index", terms="primarysource.sdkheaders:TERMS"),
     "cve": Probe("primarysource cve sync --full", home="primarysource.cve.config:home", legacy="cvelib"),
     "chm": Probe("primarysource chm index"),
     "fido": Probe("primarysource fido index"),
@@ -142,6 +145,8 @@ INDEXED: dict[str, Probe] = {
     ),
     "elf": Probe("primarysource elf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "dwarf": Probe("primarysource dwarf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "tcg": Probe("primarysource tcg index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "virtio": Probe("primarysource virtio index"),
     "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }
 

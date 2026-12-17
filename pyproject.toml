@@ -56,6 +56,8 @@ truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
 dotnet = []
+man = []
+info = []
 # Microsoft Open Specifications (primarysource/openspecs/): the Learn HTML is fetched with the standard library.
 openspecs = []
 
@@ -118,11 +120,17 @@ itur = ["pypdf>=5"]
 # Microsoft PE/COFF, Authenticode and Windows on Arm documents (primarysource/msdocs/): Learn markdown and one .docx,
 # read with the core readers. Standard library only, so the extra names the collection.
 msdocs = []
+# C headers of the owner's installed Windows SDK/WDK (primarysource/sdkheaders/). Standard library only.
+sdkheaders = []
 
 # ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
 # at import; the HTML ones are read with the standard library.
 elf = ["pypdf>=5"]
 dwarf = ["pypdf>=5"]
+tcg = ["pypdf>=5"]
+# OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
+# collection.
+virtio = []
 
 [project.scripts]
 primarysource = "primarysource.cli:main"

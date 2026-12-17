@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -37,6 +37,9 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
   `--repin`, because Learn pages are edited in place. Learn publishes no status: a live page is `current` as of its
   retrieval date, and the 2008 document is `historical`. The date of a page is its `ms.date`, else `updated_at`
   (`date_source` says which); the retrieval date is UTC.
+- A heading keeps what is part of a name (underscores, code spans), so `§__vectorcall` resolves; a fence nested in a
+  list stays one block; an answer without Learn's front matter is refused and not pinned; `reparse` refuses a stored
+  file that no longer matches its pin.
 - Refs and results follow the other collections (`¶n` counts blocks; `cite:`, `span:`, `next:` footer lines).
 
 ## 2. Documents (retrieved 2026-12-05 UTC; sha256 is of the bytes fetched)
@@ -74,20 +77,23 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
   a royalty-free patent license on reasonable and non-discriminatory terms for "software tools to generate digital
   signatures and in EFI firmware to verify the signatures, each exclusively in Portable Executable and Common Object
   File Format images". It is indexed locally only. The copyright is 2008 Microsoft Corporation.
-- **microsoft-pdb** (GitHub): MIT licence (its `LICENSE`), archived (last push 2023-04-27). See §4.
+- **microsoft/pdb-rs** (GitHub): MIT licence (its `LICENSE`, read 2026-12-13). Fetched at a commit; see §8.
+- **microsoft-pdb** (GitHub): MIT licence (its `LICENSE`), archived (last push 2023-04-27). Source code, not fetched.
+- **The Learn pages' sources** on GitHub carry their own licence: `MicrosoftDocs/windows-dev-docs` (the Arm pages) has a
+  CC BY 4.0 `LICENSE` (read 2026-12-13). The collection fetches from the website, so the Terms of Use above are what it
+  follows; the GitHub text was not compared with the live pages.
 
-## 4. Searched for and not found
+## 4. Searched for and not held here
 
-`msdocs info` prints this list. In short:
+`msdocs info` prints this list. Rechecked 2026-12-13 (the first version called the PDB and CodeView documents and the
+`ntimage.h` declarations missing):
 
 | Topic | Result |
 |---|---|
-| CHPE / x86-on-Arm hybrid binary layout | **not found**: no Microsoft page; `arm-x86-emulation` does not name CHPE |
-| CHPE / Arm64EC metadata structure (`IMAGE_ARM64EC_METADATA`) | **not found**: `load-config-64` names the field `CHPEMetadataPointer` and nothing defines what it points to |
-| Dynamic value relocation table records (and the Arm64X relocations) | **not found**: only the field names `DynamicValueRelocTable*` in `load-config-64` |
+| CHPE / x86-on-Arm hybrid binary layout | **no document**; `IMAGE_CHPE_METADATA_X86` is declared in `ntimage.h` (`microsoft/wdkmetadata`) |
+| `IMAGE_ARM64EC_METADATA` | **no document**; declared in the same `ntimage.h`, field names only; not in `winnt.h` of SDK 10.0.26100.0 |
+| Dynamic value relocation table records (and Arm64X) | **no document**; declarations in the SDK's `winnt.h` and in `ntimage.h` |
 | A page called "Common Arm64EC porting issues" | **not found** under that name; closest `arm64ec-abi`, `arm64ec-abi-conventions`, `arm-migration-issues` |
-| PDB / MSF file format | **not found as a document**: only the archived `microsoft-pdb` source repository (MIT), not fetched |
-| CodeView symbol and type records | **partly**: the PE page's debug directory and debug types; records are in `microsoft-pdb`'s `cvinfo.h` (source), not fetched |
 
 What Microsoft documents for Windows on Arm: the Arm64EC concept, interoperability and how to identify Arm64EC binaries
 (`arm64ec`), the register mapping and thunk and helper conventions (`arm64ec-abi`, `arm64ec-abi-conventions`), Arm64X as a
@@ -96,8 +102,11 @@ values `0xA641` and `0xA64E` (`pe-format`, Machine Types), the load-configuratio
 
 ## 5. Not done
 
-- No real Arm64EC, Arm64X or CHPE binary was available (this machine is x64): nothing here has been checked against one.
-- `microsoft-pdb` and the Windows SDK's `winnt.h` are not fetched (source and a licensed SDK, not documents).
+- Nothing here has been checked against a binary. This machine does hold some (scan of 2026-12-13 over `C:\Windows`
+  and both Program Files): 52 ARM64X-type and 6 Arm64EC images with a non-zero CHPE metadata pointer, for example
+  `Windows Kits\10\Redist\D3D\arm64\d3dcompiler_47.dll` (ARM64X), and ARM64EC members in the SDK's `arm64` import
+  libraries. No x86 CHPE image was found.
+- `ntimage.h`, `winnt.h` and `microsoft-pdb` are not fetched.
 - Figure 1 of the Authenticode document is a picture and is not kept.
 
 ## 6. Management Infrastructure and Hyper-V WMI pages (added 2026-12-06)
@@ -142,3 +151,83 @@ What they say about the Windows ROOT store (quote the ref, not this summary):
   machine's. Read both before choosing `CertOpenSystemStoreW` or `CertOpenStore` with a system store location.
 - OpenSSL's `truststore:OSSL_STORE-winstore` (its provider for the ROOT store) says certificates cannot all be
   enumerated through it (only searched by name) and that the store's added constraining properties are not honoured.
+
+## 8. PDB, MSF and CodeView (added 2026-12-13)
+
+The `docs/` directory of <https://github.com/microsoft/pdb-rs> at commit `2081a0dd` (2026-08-24): 79 markdown pages,
+families `pdb` (the MSF container and the PDB streams) and `codeview` (symbol, type and item records, line data). The
+repository calls them **non-authoritative**, a synthesis of public sources, so every citation and search hit says
+`[non-authoritative]`. It also leaves out compiler PDBs, Portable PDBs and old-toolset CodeView, and does not cover
+every symbol kind: an absent record is not evidence that it does not exist.
+
+```
+primarysource msdocs fetch --family pdb --family codeview
+```
+
+Ids come from the path: `docs/pdb/msf.md` is `msdocs:pdb-msf`, `docs/codeview/types/lf_pointer.md` is
+`msdocs:codeview-lf_pointer`, and a page at the top of `docs/` is `msdocs:pdbrs-<name>`. A citation gives the commit and
+the page's address at that commit. The pages are in `primarysource/msdocs/pdbrs_pages.py`; to move to a newer commit,
+change it there and fetch with `--repin`.
+
+
+## 9. Where the documents disagree with files (checked 2026-12-14)
+
+Read against images, PDBs from Visual Studio 18 (MSVC 14.50.35717) and `winnt.h` of SDK 10.0.26100.0. Each of these
+documents carries the line as a `warning:` on `read`, `outline`, `cite` and `info` (`catalogue.DISAGREES`).
+
+| Document | What the files show |
+|---|---|
+| `pe-format` | the load configuration table calls offset 0 Characteristics; it holds Size |
+| `codeview-symbols` | S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D |
+| `codeview-s_end` | scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END |
+| `codeview-s_local` | flags is declared uint32_t; in files it is 16 bits and the name follows at once |
+| `codeview-types` | the summary lists LF_ARRAY as 0x1502; it is 0x1503, as the LF_ARRAY page says |
+| `codeview-lf_udt_src_line` | in compiler PDBs file_name is an IPI LF_STRING_ID index, not a /names offset |
+| `codeview-lf_buildinfo` | a 16-bit count comes before the item ids; the declared structure leaves it out |
+| `pdb-msf` | the worked example puts big_stream_pages_map at 0x3C; it is at 0x34, as the structure says |
+
+The table is not a full audit. A scan of the same day reported more differences in the CodeView, PDB and PE pages that
+were not checked a second time and are not listed, so a layout from these pages wants checking against a real file.
+
+## TPM Base Services (`tbs`, added 2026-12-15)
+
+Asked for by `tpmkit` (a TPM 2.0 library), whose Windows route is TBS: 19 Learn pages, fetched with
+`primarysource msdocs fetch --family tbs`. The `tbs.h` functions `Tbsi_Context_Create`, `Tbsip_Submit_Command`,
+`Tbsip_Context_Close`, `Tbsip_Cancel_Commands`, `Tbsi_Get_TCG_Log`, `Tbsi_Get_TCG_Log_Ex`, `Tbsi_GetDeviceInfo`,
+`Tbsi_Physical_Presence_Command`, `Tbsi_Get_OwnerAuth` and `Tbsi_Revoke_Attestation`; the structures `TBS_CONTEXT_PARAMS`,
+`TBS_CONTEXT_PARAMS2` and `TPM_DEVICE_INFO`; and the header index, portal, about, functions, structures and return-code
+pages. Ids are the Learn address tails (`nf-tbs-tbsip_submit_command`, `tbs-return-codes`). `Tbsi_Create_Windows_Key`,
+`Tbsi_Is_Tpm_Present` and `Tbsi_Trigger_Ctrl` and the `tbs-architecture` and `tbs-using-tbs` addresses are 404 on that
+date and are not catalogued. Terms are the Learn terms above.
+
+## Certificate enrollment (`enroll`, added 2026-12-16)
+
+Asked for by `pkikit` (a private PKI and CA plan): 29 Learn pages, fetched with `primarysource msdocs fetch --family enroll`.
+The AD CS pages (overview, CA role, CA Web Enrollment, CEP, CES, key-based renewal, NDES and its policy module and service
+account), the `certreq` and `certutil` commands, the Certificate Services overview and architecture, the `certenroll.h`
+header index, twelve `certenroll` interfaces (`IX509Enrollment`, the PKCS #10, PKCS #7 and CMC request interfaces,
+`IX509EnrollmentPolicyServer` and others) and `ICertRequest`, `ICertRequest2` and `ICertRequest3` of `certcli.h`. Ids are the
+Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces`, `certreq`). On that date
+`windows/win32/seccrypto/certificate-enrollment-api`, `.../certificate-enrollment`, `adcs/certificate-enrollment-web-services`
+and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
+behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.
+
+## 10. Hyper-V guest channel, enhanced session and exFAT pages (added 2026-12-16)
+
+Asked for by rdpkit (Hyper-V transport), pxekit (Hyper-V network boot) and fatkit. Addresses were read from Learn on
+2026-12-16, each loading with `Accept: text/markdown`:
+
+- `hyperv-guest` (new family): `hyperv-integration-service` (Hyper-V sockets, `AF_HYPERV`, registering a service GUID;
+  `windows-server/virtualization/hyper-v/make-integration-service`) and `hyperv-enhanced-session` (Enhanced Session
+  Mode; `.../enhanced-session-mode`).
+- `exfat` (new family): `exfat-specification` (`windows/win32/fileio/exfat-specification`).
+- `hyperv-wmi` gains `msvm-guestcommunicationservice` (now 21 pages); `hyperv` gains `hyperv-set-vmbios` (the
+  Generation 1 boot order, which pxekit's notes cite).
+
+The addresses under `virtualization/hyper-v-on-windows/user-guide/` that the notes had guessed redirect to the
+`windows-server/virtualization/hyper-v/` ones above, and `.../develop/` is a 404; `info` lists this under not found.
+`New-VMSwitch` and `New-NetFirewallRule` are not added because the notes do not cite them.
+
+```
+primarysource msdocs fetch --family hyperv-guest --family exfat
+```

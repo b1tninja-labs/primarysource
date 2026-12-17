@@ -64,6 +64,7 @@ def _parser() -> argparse.ArgumentParser:
         help="openspecs: also fetch Learn's tables of contents (network, 1 request a second) and diff the catalogue",
     )
     commands.add_parser("validate", help="rerun a collection's validation scripts and report agreement")
+    commands.add_parser("manual", help="sources you fetch yourself: list, show, fetch (politely) or add a saved file")
     for verb, what in (("search", "query"), ("read", "ref"), ("cite", "ref")):
         tool = commands.add_parser(verb, help=f"run a collection's own {verb} tool and print its result")
         tool.add_argument("collection", help="a collection name, as `primarysource collections` lists them")
@@ -328,6 +329,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _run_ref_command(entry, rest[0], rest[1], rest[2:])
             result = entry(rest)
             return int(result or 0)
+        if args_in and args_in[0] == "manual":
+            from primarysource import manual
+
+            return manual.main(args_in[1:])
         if args_in and args_in[0] == "validate":
             from primarysource import validate
 
