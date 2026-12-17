@@ -1,6 +1,6 @@
 # The terms-acknowledgement gate
 
-Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae` and `ieee802` collections, and the variable
+Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802` and `sdkheaders` collections, and the variable
 also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import, `datasets`' terms and the
 unlicensed trees of `sysvabi` (section 7).
 It is meant for `autosar` later. The code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the

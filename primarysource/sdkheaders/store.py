@@ -1,0 +1,268 @@
+"""Import a folder of headers into the collection's home: `headers.sqlite` (each file's text and declarations) and
+the core FTS5 index over the declarations.
+
+Headers are read where the owner's SDK or WDK installed them and nothing is fetched. A version is one import of one
+folder, labelled with the version number in its path (`...\\Include\\10.0.26100.0`); importing that label again
+replaces it and leaves the others. Every entry point passes the terms gate first: the SDK's licence is the owner's to
+read, and a copy of its headers never leaves their machine.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import tempfile
+from collections import Counter
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from primarysource import index, terms
+from primarysource.errors import LibError
+from primarysource.fsutil import atomic_write, replace
+from primarysource.home import collection_home
+from primarysource.model import Document, Section, Unit
+from primarysource.sdkheaders.parse import Declaration, parse
+
+TERMS = terms.Terms("sdkheaders", "Microsoft", None)
+DATABASE = "headers.sqlite"
+INDEX_FILE = "index.sqlite"
+INSTALL_RECORD = "install.json"
+IMPORT_COMMAND = 'primarysource sdkheaders import "<SDK Include folder, e.g. ...\\Include\\10.0.26100.0>"'
+REBUILD_COMMAND = "primarysource sdkheaders index"
+SKIPPED_FOLDERS = ("cppwinrt", "winrt")
+"""The C++/WinRT projections and the WinRT ABI headers: generated, very large, and not where constants live."""
+MAX_FILE_BYTES = 20 * 1024 * 1024
+UNIT_LINES = 40
+
+_VERSION = re.compile(r"\d+(?:\.\d+){2,3}")
+_LABEL = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*")
+
+_SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS files(version TEXT, doc TEXT, path TEXT, sha256 TEXT, text TEXT, "
+    "PRIMARY KEY(version, doc))",
+    "CREATE TABLE IF NOT EXISTS decls(version TEXT, doc TEXT, section TEXT, ord INTEGER, name TEXT, kind TEXT, "
+    "first INTEGER, last INTEGER, conditions TEXT, PRIMARY KEY(version, doc, section))",
+    # every name a declaration answers to; `body` and `params` are set for what can be evaluated
+    "CREATE TABLE IF NOT EXISTS names(version TEXT, name TEXT, doc TEXT, section TEXT, role TEXT, line INTEGER, "
+    "body TEXT, params TEXT)",
+    "CREATE INDEX IF NOT EXISTS names_name ON names(version, name)",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ImportResult:
+    version: str
+    files: int
+    declarations: int
+    skipped: tuple[str, ...]
+
+
+def default_home() -> Path:
+    return collection_home("sdkheaders")
+
+
+def read_record(home: Path) -> dict[str, Any]:
+    try:
+        loaded = json.loads((home / INSTALL_RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"versions": {}}
+    if isinstance(loaded, dict) and isinstance(loaded.get("versions"), dict):
+        return loaded
+    return {"versions": {}}
+
+
+def version_key(version: str) -> tuple[tuple[int, ...], str]:
+    return tuple(int(n) for n in re.findall(r"\d+", version)), version
+
+
+def version_of(folder: Path) -> str:
+    """The version number in the folder's own name or the nearest parent's, else empty."""
+    for part in reversed(folder.resolve().parts):
+        if _VERSION.fullmatch(part):
+            return part
+    return ""
+
+
+def decode(data: bytes) -> str:
+    """Headers are UTF-8, UTF-16 with a mark, or the Windows code page."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", "replace")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", "replace")
+
+
+def header_files(folder: Path, only: Sequence[str] = (), everything: bool = False) -> list[tuple[str, Path]]:
+    """(document id, path) for each header under `folder`. The id is the lower-cased file name, or the path below
+    the folder when two folders hold the same name."""
+    found = []
+    for path in sorted(folder.rglob("*")):
+        if path.suffix.lower() != ".h" or not path.is_file():
+            continue
+        relative = path.relative_to(folder)
+        if not everything and any(p.lower() in SKIPPED_FOLDERS for p in relative.parts[:-1]):
+            continue
+        if only and not any(fnmatch.fnmatch(path.name.lower(), pattern.lower()) for pattern in only):
+            continue
+        found.append((relative.as_posix().lower(), path))
+    names = [doc.rsplit("/", 1)[-1] for doc, _ in found]
+    repeated = {name for name, count in Counter(names).items() if count > 1}
+    return [(doc if name in repeated else name, path) for (doc, path), name in zip(found, names, strict=True)]
+
+
+def section_ids(declarations: Sequence[Declaration]) -> list[str]:
+    """Each declaration's name, with `~2`, `~3` for the later ones of a name a header declares more than once."""
+    seen: dict[str, int] = {}
+    ids = []
+    for declaration in declarations:
+        count = seen.get(declaration.name, 0) + 1
+        seen[declaration.name] = count
+        ids.append(declaration.name if count == 1 else f"{declaration.name}~{count}")
+    return ids
+
+
+def _name_rows(version: str, doc: str, section: str, d: Declaration) -> Iterator[tuple[object, ...]]:
+    params = None if d.params is None else json.dumps(d.params)
+    body = d.body if d.kind == "macro" else None
+    yield (version, d.name, doc, section, "name", d.first, body, params)
+    for alias in d.aliases:
+        yield (version, alias, doc, section, "alias", d.first, None, None)
+    base, steps = "0", 0
+    for member in d.members:
+        # an enumerator without a value counts on from the last one written
+        if member.expression:
+            base, steps = member.expression, 0
+        expression = f"({base}) + {steps}"
+        steps += 1
+        yield (version, member.name, doc, section, "member", member.line, expression, None)
+
+
+def _store_file(conn: sqlite3.Connection, version: str, doc: str, path: Path, data: bytes) -> int:
+    text = decode(data)
+    declarations = parse(text)
+    ids = section_ids(declarations)
+    conn.execute(
+        "INSERT INTO files VALUES (?, ?, ?, ?, ?)",
+        (version, doc, str(path), hashlib.sha256(data).hexdigest(), "\n".join(text.splitlines())),
+    )
+    conn.executemany(
+        "INSERT INTO decls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (version, doc, section, ord_, d.name, d.kind, d.first, d.last, "\n".join(d.conditions))
+            for ord_, (section, d) in enumerate(zip(ids, declarations, strict=True))
+        ],
+    )
+    for section, d in zip(ids, declarations, strict=True):
+        conn.executemany("INSERT INTO names VALUES (?, ?, ?, ?, ?, ?, ?, ?)", _name_rows(version, doc, section, d))
+    return len(declarations)
+
+
+def units(lines: Sequence[str]) -> tuple[str, ...]:
+    """A declaration's lines in blocks of at most `UNIT_LINES`, cut at a blank line where one is near."""
+    blocks: list[str] = []
+    start = 0
+    while start < len(lines):
+        end = min(start + UNIT_LINES, len(lines))
+        if end < len(lines):
+            blank = next((i for i in range(end - 1, start + UNIT_LINES // 2, -1) if not lines[i].strip()), None)
+            if blank is not None:
+                end = blank + 1
+        blocks.append("\n".join(lines[start:end]).rstrip())
+        start = end
+    return tuple(b for b in blocks if b)
+
+
+def _documents(conn: sqlite3.Connection) -> Iterator[Document]:
+    for version, doc, text in conn.execute("SELECT version, doc, text FROM files ORDER BY version, doc").fetchall():
+        lines = text.split("\n")
+        sections = tuple(
+            Section(section, name, units(lines[first - 1 : last]))
+            for section, name, first, last in conn.execute(
+                "SELECT section, name, first, last FROM decls WHERE version = ? AND doc = ? ORDER BY ord",
+                (version, doc),
+            )
+        )
+        yield Document(f"{doc}@{version}", doc, Unit.BLOCK, sections)
+
+
+def rebuild_index(home: Path, environ: Mapping[str, str] | None = None) -> int:
+    terms.require_accepted(TERMS, home, "the sdkheaders index", environ)
+    database = home / DATABASE
+    if not database.is_file():
+        raise LibError("no headers are imported", action=IMPORT_COMMAND)
+    with closing(sqlite3.connect(database)) as conn:
+        return index.rebuild(home / INDEX_FILE, _documents(conn), rebuild_command=REBUILD_COMMAND)
+
+
+def import_folder(
+    home: Path,
+    folder: Path,
+    *,
+    version: str = "",
+    only: Sequence[str] = (),
+    everything: bool = False,
+    environ: Mapping[str, str] | None = None,
+) -> ImportResult:
+    """Read every header under `folder` as `version` (by default the number in the folder's path)."""
+    terms.require_accepted(TERMS, home, "the sdkheaders import", environ)
+    if not folder.is_dir():
+        raise LibError(f"{folder} is not a folder", "pass the SDK's or WDK's Include folder", IMPORT_COMMAND)
+    version = version or version_of(folder)
+    if not _LABEL.fullmatch(version):
+        raise LibError(
+            f"{folder} has no version number in its path" if not version else f"{version!r} is not a version label",
+            "name it with --label, e.g. --label 10.0.26100.0",
+        )
+    files = header_files(folder, only, everything)
+    if not files:
+        raise LibError(f"no .h files under {folder}", "check the folder and any --only pattern")
+    home.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=home, prefix=f".{DATABASE}.", suffix=".part")
+    os.close(handle)
+    temporary = Path(name)
+    skipped: list[str] = []
+    stored = declared = 0
+    manifest = hashlib.sha256()
+    try:
+        with closing(sqlite3.connect(temporary)) as conn:
+            if (home / DATABASE).is_file():
+                with closing(sqlite3.connect(home / DATABASE)) as old:
+                    old.backup(conn)
+            with conn:
+                for statement in _SCHEMA:
+                    conn.execute(statement)
+                for table in ("files", "decls", "names"):
+                    conn.execute(f"DELETE FROM {table} WHERE version = ?", (version,))  # noqa: S608 - fixed names
+                for doc, path in files:
+                    if path.stat().st_size > MAX_FILE_BYTES:
+                        skipped.append(f"{doc}: over {MAX_FILE_BYTES} bytes")
+                        continue
+                    data = path.read_bytes()
+                    declared += _store_file(conn, version, doc, path, data)
+                    manifest.update(f"{hashlib.sha256(data).hexdigest()}  {doc}\n".encode())
+                    stored += 1
+        replace(temporary, home / DATABASE)
+    finally:
+        temporary.unlink(missing_ok=True)
+    record = read_record(home)
+    record["collection"] = "sdkheaders"
+    record["versions"][version] = {
+        "folder": str(folder.resolve()),
+        "files": stored,
+        "declarations": declared,
+        "manifest_sha256": manifest.hexdigest(),
+        "imported": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    terms.record_acceptance(TERMS, record, [version], environ)
+    atomic_write(home / INSTALL_RECORD, (json.dumps(record, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+    rebuild_index(home, environ)
+    return ImportResult(version, stored, declared, tuple(skipped))
