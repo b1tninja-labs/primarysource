@@ -241,6 +241,11 @@ SPEC = Spec(
     name="sysvabi",
     title="System V ABI",
     licence=LICENCE,
+    # the gABI is all rights reserved (SCO), and the x86-64 and i386 repositories state no licence for their text
+    # beyond Intel's CC-BY-4.0 additions: fetching them is the owner's decision. RISC-V (CC-BY-4.0) and Arm
+    # (CC-BY-SA-4.0) say what they allow and are fetched without it.
+    gated_trees=frozenset({GABI_TREE, "x86-64", "i386"}),
+    publisher="the System V ABI authors",
     trees=(
         TreeSpec(
             name=GABI_TREE,

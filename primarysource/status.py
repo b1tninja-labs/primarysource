@@ -144,6 +144,9 @@ INDEXED: dict[str, Probe] = {
         "`primarysource msdocs info` says which documents are stored",
     ),
     "tcg": Probe("primarysource tcg index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "pcsc": Probe("primarysource pcsc index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "pkcs11": Probe("primarysource pkcs11 index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "globalplatform": Probe("primarysource globalplatform index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "elf": Probe(
         "primarysource elf index",
