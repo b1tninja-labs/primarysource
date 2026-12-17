@@ -33,6 +33,10 @@ from primarysource.iso.webstore.session import BASE, WebstoreSession
 
 ENV_USERNAME = "PRIMARYSOURCE_ISO_USERNAME"
 ENV_PASSWORD = "PRIMARYSOURCE_ISO_PASSWORD"  # noqa: S105 - the name of a variable, not a password
+ENV_ACCEPT_TERMS = "PRIMARYSOURCE_ISO_ACCEPT_TERMS"
+# The names a plain .env file for the ISO account usually carries; read when the prefixed ones are not set.
+LEGACY_ENV_USERNAME = "ISO_EMAIL"
+LEGACY_ENV_PASSWORD = "ISO_PASSWORD"  # noqa: S105 - the name of a variable, not a password
 ENV_TOKEN_FILE = "PRIMARYSOURCE_ISO_TOKEN_FILE"  # noqa: S105 - the name of a variable, not a token
 WEBSTORE_LOGIN = f"{BASE}/webstore/oauth2/authorization/iso"
 OBP_LOGIN = f"{BASE}/obp/oauth2/authorization/iso"
@@ -49,14 +53,20 @@ class Credentials:
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Credentials:
         env = os.environ if environ is None else environ
-        missing = [name for name in (ENV_USERNAME, ENV_PASSWORD) if not (env.get(name) or "").strip()]
+        user_name = ENV_USERNAME if (env.get(ENV_USERNAME) or "").strip() else LEGACY_ENV_USERNAME
+        password_name = ENV_PASSWORD if (env.get(ENV_PASSWORD) or "").strip() else LEGACY_ENV_PASSWORD
+        missing = [
+            wanted
+            for wanted, found in ((ENV_USERNAME, user_name), (ENV_PASSWORD, password_name))
+            if not (env.get(found) or "").strip()
+        ]
         if missing:
             raise LibError(
                 f"no ISO credentials: {', '.join(missing)} not set",
                 f"set {ENV_USERNAME} and {ENV_PASSWORD} in the environment of the process that runs this "
                 "(never in a file in the repository)",
             )
-        return cls(Secret(env[ENV_USERNAME].strip()), Secret(env[ENV_PASSWORD]))
+        return cls(Secret(env[user_name].strip()), Secret(env[password_name]))
 
 
 # --- the session cache ------------------------------------------------------------------------------------------
@@ -233,3 +243,9 @@ def sign_in(
     if cache is not None:
         cache.save(session.transport.cookies())
     return state
+
+
+def terms_accepted(environ: Mapping[str, str] | None = None) -> bool:
+    """True when the owner has recorded acceptance of the catalog-sync terms in `PRIMARYSOURCE_ISO_ACCEPT_TERMS`."""
+    env = os.environ if environ is None else environ
+    return (env.get(ENV_ACCEPT_TERMS) or "").strip().lower() in {"1", "true", "yes"}
