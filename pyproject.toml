@@ -118,6 +118,8 @@ itur = ["pypdf>=5"]
 # Microsoft PE/COFF, Authenticode and Windows on Arm documents (primarysource/msdocs/): Learn markdown and one .docx,
 # read with the core readers. Standard library only, so the extra names the collection.
 msdocs = []
+# C headers of the owner's installed Windows SDK/WDK (primarysource/sdkheaders/). Standard library only.
+sdkheaders = []
 
 # ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
 # at import; the HTML ones are read with the standard library.
