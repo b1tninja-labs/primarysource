@@ -131,6 +131,7 @@ def _fetch(home: Path, entries: list[catalogue.Entry], site: Site, **kw: object)
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     h = tmp_path / "msdocs"
     monkeypatch.setenv("PRIMARYSOURCE_MSDOCS_HOME", str(h))
+    monkeypatch.setenv(catalogue.TERMS.variable, "1")  # the tests fetch invented pages; no real owner's assertion
     return h
 
 
@@ -466,8 +467,9 @@ def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document
 
 
 def test_fetch_takes_a_whole_family_and_refuses_an_unknown_one(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv(catalogue.TERMS.variable, "1")  # a dry run asks nothing of Microsoft; the gate still checks
     assert main(["fetch", "--family", "hyperv-wmi", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "would fetch 20 documents" in out and "msvm-securityservice-setkeyprotector" in out
@@ -632,12 +634,13 @@ def test_a_failed_write_keeps_the_pinned_bytes_and_the_run(home: Path, monkeypat
     def refuse(*args: object) -> None:
         raise PermissionError("locked")
 
-    monkeypatch.setattr(store, "write_topics", refuse)
-    assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
+    with monkeypatch.context() as first:
+        first.setattr(store, "write_topics", refuse)
+        assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
     assert (home / "raw" / "invented.md").read_bytes() == pinned
-    monkeypatch.undo()
-    monkeypatch.setattr(store, "write_record", refuse)
-    assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
+    with monkeypatch.context() as again:
+        again.setattr(store, "write_record", refuse)
+        assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
 
 
 def test_a_tab_stays_inside_the_section_that_holds_it() -> None:
@@ -653,3 +656,30 @@ def test_a_document_that_disagrees_with_files_says_so_wherever_it_is_quoted(home
     said = "disagrees with files: " + catalogue.DISAGREES["codeview-s_local"][:20]
     for call in (library.read, library.cite, library.outline, library.info):
         assert said in call("codeview-s_local", home=home)
+
+
+def test_microsofts_own_pages_are_held_without_the_terms_variable_and_pdb_rs_is_not(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(catalogue.TERMS.variable)
+    learn, free = _entry(), catalogue.find("pdb-msf")
+    assert free is not None and not free.restricted and learn.restricted
+    site = Site({learn.url: PAGE.encode(), free.url: b"# Zebra\n\nStripes.\n"})
+    done = {o.doc: o for o in _fetch(home, [learn, free], site)}
+    assert (done["invented"].status, done["pdb-msf"].status) == ("held", "imported")
+    assert catalogue.TERMS.variable in done["invented"].note and site.asked == [free.url]
+    monkeypatch.setenv(catalogue.TERMS.variable, "maybe")
+    with pytest.raises(LibError, match="not a yes or a no"):
+        _fetch(home, [learn], site)
+
+
+def test_naming_a_held_document_is_refused_and_a_plain_fetch_fetches_what_it_may(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(catalogue.TERMS.variable)
+    assert main(["fetch", "pe-format"]) == 1
+    assert catalogue.TERMS.variable in capsys.readouterr().err
+    assert main(["fetch", "--dry-run"]) == 0
+    said = capsys.readouterr().out
+    assert "would fetch" in said and "pdb-msf" in said and "pe-format" not in said.split("held")[0]
+    assert "held" in said and catalogue.TERMS.variable in said and "personal, non-commercial" in said

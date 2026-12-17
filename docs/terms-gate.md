@@ -1,7 +1,7 @@
 # The terms-acknowledgement gate
 
 Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae` and `ieee802` collections, and the variable
-also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import and `datasets`' terms.
+also gates `elf`, `dwarf`, `msos` and `msdocs` fetches (`msdocs` only for Microsoft's own pages: its `pdb-rs` pages are MIT) (those collections' docs), `dmtf`'s import and `datasets`' terms.
 It is meant for `autosar` later. The code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the
 gate tests in `tests/test_gm.py` and `tests/test_can.py`.
 

@@ -211,3 +211,25 @@ Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces
 `windows/win32/seccrypto/certificate-enrollment-api`, `.../certificate-enrollment`, `adcs/certificate-enrollment-web-services`
 and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
 behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.
+
+## 10. Fetching: sets of documents and the terms gate (added 2026-12-16)
+
+`primarysource msdocs fetch` takes every document the owner may fetch, in one command. The catalogue is a set of
+families (`pe`, `arm`, `mi-api`, `schannel`, `pdb`, `codeview`, ...; `msdocs info` lists them), and `--family F` or
+document ids fetch part of it. Two kinds of source:
+
+| Source | Terms | `fetch` |
+|---|---|---|
+| Microsoft Learn pages, the Authenticode document | personal, non-commercial use, no copying without consent (§3) | needs `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1` |
+| `microsoft/pdb-rs` (families `pdb`, `codeview`) | MIT (§3) | nothing: fetched like any other open document |
+
+The variable is the owner's assertion that they have read Microsoft's terms and accept them (`docs/terms-gate.md`: the
+package does not check it, and no agent or test sets it for the owner's own home). It gates fetching only, as for `msos`,
+`elf` and `dwarf`: reading, searching and citing what is already in the home need nothing.
+
+- A plain `fetch` fetches what it may. Without the variable the Microsoft documents are **held**, not failed: the run
+  ends with one line saying how many, which families, and the variable to set, and exits 0.
+- Naming a document or a family that is held is a refusal (exit 1) that names the variable and Microsoft's terms address.
+- `fetch --dry-run` shows what would be fetched and what is held. `info <doc>` says whether fetching it needs the variable.
+- Put the variable in the checkout's `.env` (`docs/terms-gate.md` §3b). `primarysource mcp --collection auto` serves the
+  collection once the home holds data.

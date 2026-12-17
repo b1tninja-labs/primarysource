@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from primarysource import terms
 from primarysource.msdocs import enroll_pages, pdbrs_pages, platform_pages, tbs_pages, wmi_pages
 
 LEARN = "learn"
@@ -30,6 +31,10 @@ DOCX_TERMS = (
     "reasonable and non-discriminatory terms for software tools that generate digital signatures and for EFI "
     "firmware that verifies them, in PE/COFF images only. Local index only; never committed or redistributed."
 )
+TERMS = terms.Terms("msdocs", "Microsoft", "https://learn.microsoft.com/en-us/legal/termsofuse")
+"""The gate for fetching what Microsoft's own terms restrict (Learn pages, the Authenticode document): the owner's
+assertion, `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1`. The MIT-licensed `pdb-rs` pages need none."""
+
 PDBRS_TERMS = (
     "MIT License, Copyright (c) Microsoft Corporation (https://github.com/microsoft/pdb-rs, LICENSE, read "
     "2026-12-13). The repository calls its documents non-authoritative. Kept in the user's own home."
@@ -50,6 +55,12 @@ class Entry:
     """`current` (the live Learn page as retrieved), `historical` (a dated document that points elsewhere) or
     `non-authoritative` (its own authors say it is not a specification)."""
     note: str = ""
+
+    @property
+    def restricted(self) -> bool:
+        """Whether fetching it needs the owner's `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS`: Microsoft's own pages and file,
+        whose terms allow personal, non-commercial use only. A document under an open licence needs none."""
+        return self.kind != GITHUB
 
     @property
     def terms(self) -> str:
