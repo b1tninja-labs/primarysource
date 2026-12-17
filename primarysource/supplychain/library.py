@@ -49,6 +49,10 @@ class SupplyLibrary(Library):
         super().__init__(spec, home)
         self.infos = dict(TREES if infos is None else infos)
 
+    def _first_use(self, token: str | None = None) -> None:
+        """Nothing is fetched on first use here: each tree is verified against this catalogue's per-file digests by
+        `import_edition`, which the owner runs on purpose, and a read makes no request."""
+
     # -- import ----------------------------------------------------------------------------------------------
 
     def import_edition(

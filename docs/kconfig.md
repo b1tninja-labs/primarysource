@@ -51,3 +51,14 @@ matches the pin, under a second.
   the rst documents quote them.
 - `Documentation/kbuild/` only. Kconfig-adjacent text elsewhere in the tree (`Documentation/kernel-hacking`,
   `scripts/kconfig/` comments) is out of scope here.
+
+## First use
+
+With nothing imported, the first command or tool that reads data (`docs`, `outline`, `read`, `search`, `cite`)
+fetches the pinned edition itself (about 57 KB) and then answers, so a fresh machine needs only
+`pip install "primarysource[kconfig,mcp]"`. `status` and `--help` never fetch. The fetch is the same pinned,
+digest-checked import as `primarysource kconfig import`, made under the library's import lock so two processes do
+not both download; the pinned edition is the only one fetched, so a ref naming a commit the pin does not cover
+(`@<commit>`) fetches nothing. If the fetch fails or is refused, the "not imported" error is given as it was.
+`PRIMARYSOURCE_NETWORK=offline` or `PRIMARYSOURCE_KCONFIG_NETWORK=offline` (a read-only process implies it)
+turns it off, and `primarysource kconfig import` stays the explicit command. 

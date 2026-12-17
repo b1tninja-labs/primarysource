@@ -26,6 +26,7 @@ from pathlib import Path
 from primarysource import cursor, settings, terms
 from primarysource.budget import page
 from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock
 from primarysource.home import collection_home
 from primarysource.model import Unit, span_hash
 from primarysource.pkgdocs import fetch, index, store
@@ -155,9 +156,19 @@ def _now() -> str:
 class Library:
     """A collection's installed editions, read through a `Spec`. `home` replaces `$PRIMARYSOURCE_HOME` (tests)."""
 
-    def __init__(self, spec: Spec, home: Path | None = None) -> None:
+    def __init__(
+        self,
+        spec: Spec,
+        home: Path | None = None,
+        *,
+        opener: fetch.Opener | None = None,
+        throttle: fetch.Throttle | None = None,
+    ) -> None:
         self.spec = spec
         self._home = home
+        self._opener = opener
+        """The transport the first-use fetch goes through (a test's fake; None is the real network)."""
+        self._throttle = throttle
         self.declined: list[str] = []
         """The gated trees the last `import_edition` left out because the owner's variable was not set."""
 
@@ -182,13 +193,51 @@ class Library:
     def _import(self) -> str:
         return f"primarysource {self.spec.name} import"
 
-    def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
-        """The newest installed edition of each tree that has one."""
+    def _any_installed(self) -> bool:
+        return any(store.installed(self.base(t.name)) for t in self.spec.trees)
+
+    def _first_use(self, token: str | None = None) -> None:
+        """Fetch the pinned edition when nothing is installed and the network setting allows it, so that asking for
+        something is enough to read it. `token` is the `@commit` of a ref: one no pin covers fetches nothing, since
+        the pinned edition would not answer it. Offline or read-only, an unpinned digest, a failed or refused fetch
+        and a lost race all leave the "not imported" error to the caller. A gated tree is not fetched until its
+        terms variable is set; when only gated trees exist, that refusal is the error."""
+        if self._any_installed():
+            return
+        if not all(tree.pins for tree in self.spec.trees):
+            return  # a tree with no pin is fetched by its own import (cfr), which this does not know how to run
+        try:
+            settings.settings(self.spec.name).require_network(f"the {self.spec.name} source")
+        except settings.NetworkDisabled:
+            return
+        if token is not None:
+            want = token.lower()
+            if not any(p.commit.startswith(want) or p.label.lower() == want for t in self.spec.trees for p in t.pins):
+                return
+        withheld = self.withheld(None)
+        if len(withheld) == len(self.spec.trees):
+            raise terms.refusal(self.spec.terms, self.base(withheld[0]), f"fetching {self.spec.name} {withheld[0]}")
+        try:
+            with bulk_lock(self.base(""), "import"):
+                if not self._any_installed():  # another process may have fetched while the lock was held
+                    self.import_edition(opener=self._opener, throttle=self._throttle)
+        except LibError:
+            return
+
+    def _newest(self) -> list[tuple[TreeSpec, store.Edition]]:
         found: list[tuple[TreeSpec, store.Edition]] = []
         for tree in self.spec.trees:
             editions = store.installed(self.base(tree.name))
             if editions:
                 found.append((tree, editions[0]))
+        return found
+
+    def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
+        """The newest installed edition of each tree that has one."""
+        found = self._newest()
+        if not found:
+            self._first_use()
+            found = self._newest()
         if not found:
             raise LibError(
                 f"{self.spec.title} is not imported (nothing under {self.base('')})",
@@ -199,12 +248,16 @@ class Library:
 
     def _by_commit(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
         want = token.lower()
-        matches: list[tuple[TreeSpec, store.Edition]] = []
-        for tree in self.spec.trees:
-            labels = {p.label.lower(): p.commit for p in tree.pins}
-            for edition in store.installed(self.base(tree.name)):
-                if edition.commit.startswith(want) or labels.get(want) == edition.commit:
-                    matches.append((tree, edition))
+        for attempt in (0, 1):
+            matches: list[tuple[TreeSpec, store.Edition]] = []
+            for tree in self.spec.trees:
+                labels = {p.label.lower(): p.commit for p in tree.pins}
+                for edition in store.installed(self.base(tree.name)):
+                    if edition.commit.startswith(want) or labels.get(want) == edition.commit:
+                        matches.append((tree, edition))
+            if matches or attempt:
+                break
+            self._first_use(token)  # does nothing unless no edition at all is installed
         return matches
 
     # -- import ----------------------------------------------------------------------------------------------

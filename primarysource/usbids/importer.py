@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import sys
 import time
 import urllib.error
@@ -30,6 +29,7 @@ from pathlib import Path
 
 from primarysource.errors import LibError
 from primarysource.home import atomic_write
+from primarysource.settings import settings
 from primarysource.usbids import store
 from primarysource.usbids.parse import Limits, parse
 
@@ -131,8 +131,11 @@ def import_usbids(
     `latest` accepts a snapshot other than the pinned one; `sha256` accepts exactly the named one; `force` skips
     the conditional request and replaces a file whose digest disagrees with its manifest.
     """
-    if os.environ.get("PRIMARYSOURCE_READONLY"):
-        raise LibError("the library is read-only (PRIMARYSOURCE_READONLY is set), so nothing is fetched", "unset it")
+    mode = settings("usbids")
+    if mode.read_only:
+        raise LibError(
+            f"the library is read-only ({mode.read_only_variable} is set), so nothing is fetched", "unset it"
+        )
     if interval < MIN_INTERVAL:
         raise LibError(f"an interval under {MIN_INTERVAL:g} second is refused", "the sources are fetched politely")
     expected = sha256.lower() if sha256 else None

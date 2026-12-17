@@ -225,7 +225,11 @@ class Store:
         """The entries, or an error that names the import command when there are none."""
         found = self.entries()
         if not found:
-            raise LibError(f"no vector sets imported under {self.root}", "", "primarysource cavp fetch")
+            raise LibError(
+                f"no vector sets imported under {self.root}",
+                "fetch one by id, for example `primarysource cavp fetch cavp/ecdsa/SigVer.rsp`",
+                "primarysource cavp fetch",
+            )
         return found
 
     def load(self, set_id: str) -> VectorSet:

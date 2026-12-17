@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from pkgdocs_fixture import make_tar, no_wait, opener_for
+from pkgdocs_fixture import make_tar, no_wait, online_without_network, opener_for
 
 from primarysource.errors import LibError
 from primarysource.m17 import catalogue as m17
@@ -212,3 +212,8 @@ def test_math_keeps_its_braces_inline_and_displayed() -> None:
     units = [u for s in doc.sections for u in s.units]
     assert "The polynomial is $x^{4} + x^{2} + 1$ and the price is $5." in units
     assert "[align*]\nG_{1}(D) =& 1 + D^{3} \\\\\nG_{2}(D) =& 1 + D" in units
+
+
+@pytest.fixture(autouse=True)
+def _imports_may_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    online_without_network(monkeypatch)

@@ -15,14 +15,14 @@ from pathlib import Path
 
 import pytest
 
-from primarysource.cve import config, store, sync
+from primarysource.cve import config, service, store, sync
 from primarysource.cve.errors import CvelibError
 from primarysource.cve.parse import Record
 from primarysource.cve.sync import Response
 from primarysource.errors import LibError
 from primarysource.settings import NetworkDisabled
 
-from .conftest import KERNEL_BACKPORT_ID, KERNEL_ID, WEB_ID, cve_doc, cvelist_zip, kernel_tree
+from .conftest import KERNEL_BACKPORT_ID, KERNEL_ID, WEB_ID, cve_doc, cvelist_zip, fake_fetch, kernel_tree
 
 BASELINE_URL = "https://example.invalid/all_CVEs_at_midnight.zip"
 DELTA_URL = "https://example.invalid/delta_CVEs_at_now.zip"
@@ -326,3 +326,90 @@ def _stale_record() -> Record:
     record = parse_cve_record(cve_doc("CVE-2026-9999", text="Left over from a full reload."))
     assert record is not None
     return record
+
+
+# ---- first use ----------------------------------------------------------------------------------------------
+
+
+class Recorder:
+    """`fake_fetch` that remembers every URL asked for, and can be made to fail."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.urls: list[str] = []
+        self.fail = fail
+
+    def __call__(self, url: str, headers: dict[str, str]) -> Response:
+        self.urls.append(url)
+        if self.fail:
+            raise CvelibError("network error fetching " + url, "Check connectivity and retry.")
+        return fake_fetch(url, headers)
+
+
+@pytest.fixture
+def online(home: Path, monkeypatch: pytest.MonkeyPatch) -> Recorder:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    recorder = Recorder()
+    monkeypatch.setattr(sync, "http_fetch", recorder)
+    return recorder
+
+
+def test_first_use_fetches_only_kev_and_epss_and_then_answers(online: Recorder, home: Path) -> None:
+    answer = service.kev(WEB_ID)
+    assert answer["ref"] == WEB_ID
+    assert sorted(online.urls) == sorted([config.KEV_URL, config.EPSS_URL])
+    gaps = " | ".join(answer["partial"])
+    assert "cvelist: not synced" in gaps and "kernel: not synced" in gaps
+    assert not (home / "repos").exists() and not (home / "raw").exists()
+
+
+def test_first_use_says_the_cve_list_is_not_synced_when_a_record_is_asked_for(online: Recorder) -> None:
+    with pytest.raises(CvelibError) as caught:
+        service.search("widget login")
+    assert "no CVE records have been synced" in caught.value.message
+    assert "cvelist" in caught.value.action
+    assert config.CVELIST_RELEASE_API not in online.urls
+
+
+def test_a_second_call_does_not_fetch_again(online: Recorder) -> None:
+    service.kev(WEB_ID)
+    asked = len(online.urls)
+    service.kev(WEB_ID)
+    service.kev(WEB_ID)
+    assert len(online.urls) == asked == 2
+
+
+def test_offline_first_use_leaves_the_no_index_error(
+    online: Recorder, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "offline")
+    with pytest.raises(CvelibError) as caught:
+        service.kev(WEB_ID)
+    assert "no cve index" in caught.value.message and caught.value.hint and caught.value.action
+    assert online.urls == [] and not (home / "index.sqlite").exists()
+
+
+def test_read_only_first_use_leaves_the_no_index_error(
+    online: Recorder, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_CVE_READONLY", "1")
+    with pytest.raises(CvelibError) as caught:
+        service.read(WEB_ID)
+    assert "no cve index" in caught.value.message
+    assert online.urls == [] and not (home / "index.sqlite").exists()
+
+
+def test_a_failing_first_use_fetch_leaves_the_original_error_and_no_index(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    failing = Recorder(fail=True)
+    monkeypatch.setattr(sync, "http_fetch", failing)
+    with pytest.raises(CvelibError) as caught:
+        service.kev(WEB_ID)
+    assert "no cve index" in caught.value.message
+    assert failing.urls and not list(home.glob("index.sqlite*"))
+
+
+def test_info_never_fetches(online: Recorder, home: Path) -> None:
+    assert service.info()["status"] == "not_synced"
+    assert online.urls == [] and not (home / "index.sqlite").exists()

@@ -9,6 +9,7 @@ single files, the kernel CNA is a shallow sparse git fetch, and EPSS is one 3 MB
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import shutil
@@ -25,8 +26,9 @@ from email.message import Message
 from pathlib import Path
 from typing import Any
 
-from primarysource.fsutil import replace
-from primarysource.settings import Settings, settings
+from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock, replace
+from primarysource.settings import NetworkDisabled, Settings, settings
 
 from . import config, store
 from .errors import CvelibError
@@ -439,6 +441,7 @@ def sync(
     cvelist_zip: Path | None = None,
     force: bool = False,
     full: bool = False,
+    fetch: Fetch | None = None,
 ) -> dict[str, str]:
     """Sync each named source. Returns `{source: outcome}`; a failed source is recorded and does not stop the rest."""
     unknown = sorted(set(sources) - set(config.SOURCES))
@@ -462,9 +465,9 @@ def sync(
             _log(f"syncing {name}")
             try:
                 if name == "kev":
-                    outcome = sync_kev(conn, force=force)
+                    outcome = sync_kev(conn, fetch or http_fetch, force=force)
                 elif name == "epss":
-                    outcome = sync_epss(conn)
+                    outcome = sync_epss(conn, fetch or http_fetch)
                 elif name == "kernel":
                     outcome = sync_kernel(conn, kernel_tree, force)
                 else:
@@ -478,3 +481,36 @@ def sync(
     finally:
         conn.close()
     return results
+
+
+# ---- First use -----------------------------------------------------------------------------------------------
+
+FIRST_USE_SOURCES = ["kev", "epss"]
+"""What a first use fetches: the two small files (about 2 MB and 3 MB). The CVE List (about 650 MB to download, 1.3 GB
+on disk) and the kernel CNA clone stay an explicit `primarysource cve sync`."""
+
+
+def ensure_synced(fetch: Fetch | None = None) -> None:
+    """On a first use, with no index yet, sync only `kev` and `epss`, unless the network setting is `offline` or the
+    process is read-only. A refused or failed fetch changes nothing: when no source arrived the half-made index is
+    removed, so the caller meets the same "no cve index" error as before. An index that exists is never refreshed
+    here, so a second call does not fetch again, and `info` does not call this."""
+    try:
+        cve_settings().require_network("cve:first use")
+    except NetworkDisabled:
+        return
+    index = config.index_path()
+    if index.is_file():
+        return
+    try:
+        with bulk_lock(config.home(), "import"):
+            if index.is_file():  # another process fetched while this one waited for the lock
+                return
+            results = sync(FIRST_USE_SOURCES, fetch=fetch)
+            if not any(outcome.startswith("ok") for outcome in results.values()):
+                for suffix in ("", "-wal", "-shm"):
+                    index.with_name(index.name + suffix).unlink(missing_ok=True)
+    except (LibError, OSError):
+        for suffix in ("", "-wal", "-shm"):
+            with contextlib.suppress(OSError):
+                index.with_name(index.name + suffix).unlink(missing_ok=True)

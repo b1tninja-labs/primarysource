@@ -53,3 +53,14 @@ the index, digest matches the pin, 1.9 s.
 - Sphinx labels outside headings are not collected.
 - PEP 0 is read like any other file; its generated tables are not in the source tree.
 - The tree is `main`, not a release: a new import needs a new pin.
+
+## First use
+
+With nothing imported, the first command or tool that reads data (`docs`, `outline`, `read`, `search`, `cite`)
+fetches the pinned edition itself (about 7 MB: `python/peps` at the pinned commit, 7,141,479 bytes) and then answers, so a fresh machine needs only
+`pip install "primarysource[pep,mcp]"`. `status` and `--help` never fetch. The fetch is the same pinned,
+digest-checked import as `primarysource pep import`, made under the library's import lock so two processes do
+not both download; the pinned edition is the only one fetched, so a ref naming a commit the pin does not cover
+(`@<commit>`) fetches nothing. If the fetch fails or is refused, the "not imported" error is given as it was.
+`PRIMARYSOURCE_NETWORK=offline` or `PRIMARYSOURCE_PEP_NETWORK=offline` (a read-only process implies it)
+turns it off, and `primarysource pep import` stays the explicit command. 

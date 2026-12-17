@@ -18,10 +18,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from primarysource import budget
+from primarysource import budget, settings
+from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock
 from primarysource.model import span_hash
 
-from . import _libzim, docsplan, library, manage, sbom, snapshot
+from . import _libzim, docsplan, library, manage, sbom, snapshot, sync
 from .errors import LibraryNotFound, ZimloreError
 from .library import Book
 from .markdown import MAX_OUTPUT_CHARS, Document, Heading, convert, join_blocks, to_plain
@@ -69,10 +71,53 @@ def _bounded(name: str, value: int, low: int, high: int, clamped: dict[str, int]
 # --- locating things -----------------------------------------------------------------------------------------
 
 
+UNASKED_FETCH_BYTES = 2 * 1024**3
+"""A manifest without a `budget` is fetched on first use only when the plan downloads no more than this."""
+
+
+def _size(count: int) -> str:
+    return f"{count / 1e6:.0f} MB" if count < 10**9 else f"{count / 1e9:.1f} GB"
+
+
+def _first_use(scanned: library.Scan) -> tuple[library.Scan, str]:
+    """An empty library with a manifest in reach is filled from the manifest, once. There is no default ZIM, so
+    with no manifest nothing happens. Returns the scan to use and, when the plan was too big to run unasked, a
+    sentence for the error's hint. Never raises: a failed fetch leaves the empty-library error as it was."""
+    try:
+        settings.settings("zim", "zimlore").require_network("the library named by the manifest")
+        manifest_path = sync.find_manifest()
+        if manifest_path is None or not _libzim.available():
+            return scanned, ""
+        manifest = sync.load_manifest(manifest_path)
+        with bulk_lock(library.home(), "import"):
+            again = library.scan()
+            if again.books:
+                return again, ""
+            plan = sync.make_plan(manifest)
+            if not plan.to_fetch:
+                return again, ""
+            if plan.over_budget or (plan.budget is None and plan.download_bytes > UNASKED_FETCH_BYTES):
+                limit = "the manifest's budget" if plan.budget is not None else _size(UNASKED_FETCH_BYTES)
+                return again, (
+                    f"the manifest {manifest_path} would download about {_size(plan.download_bytes)} "
+                    f"({', '.join(i.name for i in plan.to_fetch)}), over {limit}, so nothing was fetched; "
+                    "run `primarysource zim sync --dry-run`, then `primarysource zim sync` to fetch it"
+                )
+            sync.execute(plan)
+            return library.scan(), ""
+    except (LibError, OSError):
+        return scanned, ""
+
+
 def _scan() -> library.Scan:
     scanned = library.scan()
+    note = ""
+    if not scanned.books:
+        scanned, note = _first_use(scanned)
     if not scanned.books:
         error = library.empty_library_error(scanned)
+        if note:
+            error.cli_hint = f"{note}; {error.cli_hint}"
         error.extra.update(
             tool_hint="no ZIM files are installed, so nothing can be read; zim_available lists what could be fetched",
             user_action="ask the user to download a library and put it in the directory named in `searched`",
