@@ -301,6 +301,8 @@ def test_status_names_the_edition_and_all_parts_keeps_everything(tmp_path: Path)
     with pytest.raises(LibError) as refused:
         library.read("15.901")
     assert refused.value.action == "primarysource cfr import"
+    assert "fetched by the user is not imported" not in refused.value.message
+    assert refused.value.message.startswith("47 CFR (") and " is not imported" in refused.value.message
     source = tmp_path / "t.xml"
     source.write_bytes(XML)
     report, missing = library.import_title(str(source), None)

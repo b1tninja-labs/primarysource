@@ -5,6 +5,7 @@ Radiocommunication documents, fetched by the user from www.itu.int. ITU-T is the
 ```
 pip install "primarysource[itur,mcp]"
 primarysource itur list
+primarysource itur status                   # what is imported and pinned (also the `itur_status` tool)
 primarysource itur fetch                    # about 20 MB
 primarysource itur search "necessary bandwidth"
 primarysource mcp --collection itur

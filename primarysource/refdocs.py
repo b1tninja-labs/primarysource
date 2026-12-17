@@ -538,12 +538,54 @@ def fetch_sources(
 # --- the command line -------------------------------------------------------------------------------------------
 
 
-def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: Path, home: Path) -> int:
-    """`primarysource <collection> {list,fetch,index}`: what `elf` and `dwarf` share."""
+def status_text(spec: CorpusSpec, sources: Sequence[Source], home: Path) -> str:
+    """What the list names, what is imported and pinned, and each licence. Reads local files only."""
+    root = spec.corpus_dir()
+    pins = _json(home / PINS, {})
+    record = _json(root / INSTALL_RECORD, {"documents": {}}).get("documents", {})
+    imported = _json(root / "index.json", {}).get("documents", [])
+    present = {d.get("doc_id") for d in imported if isinstance(d, dict)}
+    lines = [f"{spec.name}: {len(sources)} documents listed, {len(present & {s.doc_id for s in sources})} imported"]
+    lines.append(f"home: {home}")
+    lines.append(
+        f"corpus: {root}" + ("" if (root / "index.json").is_file() else f" (empty: run `{spec.fetch_command}`)")
+    )
+    for s in sources:
+        got = record.get(s.doc_id, {}) if isinstance(record, dict) else {}
+        if s.doc_id in present:
+            state = f"imported {str(got.get('retrieved', ''))[:10]}".rstrip()
+            if s.doc_id in pins:
+                state += f", pinned {str(pins[s.doc_id].get('sha256', ''))[:12]}"
+        else:
+            state = "not imported"
+        lines.append(f"{s.doc_id:<12} {s.number}  {s.version}  [{s.status}]  {state}")
+        lines.append(f"{'':<12} licence: {s.licence}")
+    return "\n".join(lines) + "\n"
+
+
+def run_cli(
+    prog: str,
+    argv: Sequence[str],
+    *,
+    spec: CorpusSpec,
+    sources_file: Path,
+    home: Path,
+    description: str | None = None,
+    with_status: bool = False,
+) -> int:
+    """`primarysource <collection> {list,fetch,index,verify}`: what `elf`, `dwarf` and `itur` share.
+
+    `description` replaces this module's docstring as the help text, and `with_status` adds a `status` command; both
+    default to what `elf` and `dwarf` always had."""
     import argparse
     import sys
 
-    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
+    if description is None:
+        parser = argparse.ArgumentParser(prog=prog, description=__doc__)
+    else:
+        parser = argparse.ArgumentParser(
+            prog=prog, description=description, formatter_class=argparse.RawDescriptionHelpFormatter
+        )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="show the documents this collection fetches, with version, status and licence")
     fetch = commands.add_parser("fetch", help="download, pin, extract and index the documents")
@@ -553,9 +595,14 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
     fetch.add_argument("--file", action="append", default=[], metavar="DOC_ID=PATH", help="use a copy you have")
     commands.add_parser("index", help="rebuild the search index from the imported text")
     commands.add_parser("verify", help="recheck the stored PDFs against their pins and the source list")
+    if with_status:
+        commands.add_parser("status", help="what is listed, imported and pinned, and each licence")
     args = parser.parse_args(list(argv))
     try:
         listed = load_sources(sources_file)
+        if args.command == "status":
+            print(status_text(spec, listed.sources, home), end="")
+            return 0
         if args.command == "index":
             return fts.main(spec, [])
         if args.command == "verify":

@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
+import pytest
 from pdffixture import make_pdf
 
 from primarysource import refdocs, registry
@@ -178,3 +179,44 @@ def test_raw_reading_keeps_a_designator_with_its_own_row(tmp_path: Path) -> None
 def test_only_the_one_big_table_is_read_raw() -> None:
     by_id = {s.doc_id: s for s in refdocs.load_sources(paths.sources_file()).sources}
     assert {d for d, s in by_id.items() if s.raw} == {"sm.1138"}
+
+
+def _fake_index(folder: Path) -> None:
+    import sqlite3
+
+    folder.mkdir(parents=True)
+    with sqlite3.connect(folder / "sections.sqlite") as db:
+        db.execute("create table t (x)")
+        db.execute("insert into t values (1)")
+    db.close()
+
+
+def test_the_probe_follows_the_corpus_override_the_collection_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from primarysource import autoserve
+
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("PRIMARYSOURCE_ITUR_HOME", raising=False)
+    monkeypatch.delenv("PRIMARYSOURCE_ITUR_CORPUS", raising=False)
+    assert "no data in" in (autoserve._why_not("itur") or "")
+    _fake_index(tmp_path / "elsewhere")
+    monkeypatch.setenv("PRIMARYSOURCE_ITUR_CORPUS", str(tmp_path / "elsewhere"))
+    assert autoserve._why_not("itur") is None
+    assert paths.probe_home() == tmp_path / "elsewhere"
+
+
+def test_the_cli_help_is_about_itu_r_and_status_lists_each_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource.itur import cli
+
+    monkeypatch.setenv("PRIMARYSOURCE_ITUR_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("PRIMARYSOURCE_ITUR_CORPUS", raising=False)
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    help_text = capsys.readouterr().out
+    assert "ITU-R" in help_text and "dwarf" not in help_text.lower() and "status" in help_text
+    assert cli.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "9 documents listed, 0 imported" in out and "sm.1138" in out and "not imported" in out
