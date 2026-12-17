@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from ieee_posixfixture import FROB, archive
+from pdffixture import make_pdf
 
 from primarysource import cli
 from primarysource.errors import LibError
@@ -102,13 +103,11 @@ def test_a_file_that_is_not_a_tarball_is_a_liberror(tmp_path: Path) -> None:
 
 def _pdf(tmp_path: Path, *, encrypt: bool = False) -> Path:
     pypdf = pytest.importorskip("pypdf")
-    writer = pypdf.PdfWriter()
-    for _ in range(3):
-        writer.add_blank_page(width=200, height=200)
-    parent = writer.add_outline_item("5 Invented clause", 0)
-    writer.add_outline_item("5.4 Invented subclause", 1, parent=parent)
-    writer.add_outline_item("Annex A (informative) Invented annex", 2)
-    writer.add_outline_item("Contents", 0)
+    pages = [["5 Invented clause", "Invented words."], ["5.4 Invented subclause", "More words."]]
+    pages.append(["Annex A (informative) Invented annex", "Last words."])
+    outline = [("5 Invented clause", 0, 0), ("5.4 Invented subclause", 1, 1)]
+    outline += [("Annex A (informative) Invented annex", 2, 0), ("Contents", 0, 0)]
+    writer = pypdf.PdfWriter(clone_from=io.BytesIO(make_pdf(pages, outline)))
     if encrypt:
         writer.encrypt("user-pw", algorithm="RC4-128")
     buffer = io.BytesIO()

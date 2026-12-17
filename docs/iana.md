@@ -131,8 +131,11 @@ Grammar, on the core's `RefGrammar`: `<file>[§<registry-id>][#<value>][¶<n>]`,
 - A registry id is unique within its file, so `<file>§<id>` is unambiguous. Registry ids are not globally unique.
 
 A result's `cite:` footer reads `IANA, "<title>", value <v>, <iana.org URL>#<registry-id>, file updated <date>`. Each
-row lists its citations as `refs: RFC4271, Section 4.3`; the `rfc` collection reads `RFC4271§4.3`. Inline citations in notes
-appear as `[RFC9108]`.
+row lists its citations as `refs: RFC4271, Section 4.3`; the `rfc` collection reads `RFC4271§4.3`. `refs:` holds
+documents (rfc, rfc-errata, draft, uri, registry, note); a `person` citation is a contact, not something to look up, and
+is listed apart as `contact: Ada Example`. A person a column already names inline (`assignee: [IESG]`, a `contact`
+column) is not repeated. The search index stores the same row text, so a person's name is found by search. Inline
+citations in notes appear as `[RFC9108]`.
 
 ## Aliases
 

@@ -9,13 +9,15 @@ tarball (`tarfile` mode `r|gz`, no seeking) and writes only the HTML pages, unde
 that replaces the installed edition in one rename. This is an installation step: the readers in `posix.py` then
 read one page file at a time.
 
-`import_pdf` reads an 802 PDF with `pypdf` (the `[ieee]` extra) and stores its bookmarks and page text.
+`import_pdf` reads an 802 PDF with `pypdf` (the `[ieee]` extra) and stores its bookmarks, its page text and the
+clauses cut from them (`ieee802.cut_document`). A PDF that would give nothing to search is refused.
 
 Run as `python -m primarysource.ieee.importer posix <susv5.tgz>` or `... ieee802 <file.pdf> <designation>`.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -217,7 +219,8 @@ def clause_of(title: str) -> str | None:
 
 def normalise_designation(text: str) -> str:
     """`IEEE Std 802.1Q-2022` and `IEEE 802.1Q-2022` -> `802.1Q-2022`."""
-    return re.sub(r"^\s*IEEE\s+(?:Std\.?\s+)?", "", text).strip()
+    name = re.sub(r"^\s*IEEE\s+(?:Std\.?\s+)?", "", text).strip()
+    return re.sub(r"^802e(?=[-.])", "802E", name)
 
 
 def installed_802(home: Path | None = None) -> list[str]:
@@ -233,8 +236,14 @@ def canonical_802(text: str, home: Path | None = None) -> str:
     """The designation as the catalogue, else an import, already spells it: `802.1q-2022` is `802.1Q-2022`. Two
     spellings are one directory on a case-insensitive file system, so they must be one edition."""
     name = normalise_designation(text)
+    from primarysource.ieee import getprogram  # it imports this module
+
     catalogued = [e.id for e in EDITIONS.values() if e.collection == "ieee802"]
-    for known in (*catalogued, *installed_802(home)):
+    try:
+        listed = [item.designation for item in getprogram.load(home) if item.importable]
+    except LibError:  # a damaged listing does not stop an import
+        listed = []
+    for known in (*catalogued, *installed_802(home), *listed):
         if known.casefold() == name.casefold():
             return known
     return name
@@ -248,7 +257,8 @@ def import_pdf(
     limits: Limits | None = None,
 ) -> Report:
     """Store the bookmarks and page text of a user-supplied 802 PDF. Refuses a malformed designation, a file that
-    is not a PDF, a digest that differs from a pin, and an encrypted PDF (never decrypted)."""
+    is not a PDF, a digest that differs from a pin, an encrypted PDF (never decrypted), a PDF with no text (a scan)
+    and one with neither bookmarks nor numbered headings. A refusal writes nothing and keeps an earlier import."""
     limits = limits or Limits()
     pinned = edition802(canonical_802(designation, home))
     require_accepted(TERMS, collection_home("ieee802", home), f"importing {pinned.id}")
@@ -271,6 +281,10 @@ def import_pdf(
         pages = [page.extract_text() or "" for page in reader.pages]
     except pypdf.errors.PyPdfError as exc:
         raise LibError(f"{path.name} could not be read as a PDF ({exc})", "") from exc
+    from primarysource.ieee import ieee802  # it imports this module
+
+    standard = ieee802.cut_document(pinned, pages, outline)
+    _require_searchable(path, pinned, standard)
     target = collection_home("ieee802", home) / pinned.id
     record: dict[str, Any] = {
         "edition": pinned.id,
@@ -289,10 +303,32 @@ def import_pdf(
     if isinstance(earlier, dict) and isinstance(earlier.get(RECORD_KEY), dict):
         record[RECORD_KEY] = earlier[RECORD_KEY]  # a re-import keeps the first acknowledgement time
     record_acceptance(TERMS, record, [pinned.id])
+    with contextlib.suppress(OSError):
+        (target / ieee802.CUT_FILE).unlink()  # an import that stops half way must not leave the old cut
     atomic_write(target / "outline.json", (json.dumps(outline, indent=1) + "\n").encode("utf-8"))
     atomic_write(target / "pages.json", json.dumps(pages).encode("utf-8"))
     atomic_write(target / INSTALL_RECORD, (json.dumps(record, indent=2) + "\n").encode("utf-8"))
+    ieee802.store_cut(target, standard)
     return Report(pinned.id, target, len(pages), sum(len(p) for p in pages), {})
+
+
+def _require_searchable(path: Path, pinned: Edition, standard: Any) -> None:
+    """A LibError for a PDF whose cut (`ieee802.Standard`) holds nothing to search or to address."""
+    if not any(section.units for section in standard.sections):
+        problem = (
+            "no text could be read under any heading, apart from repeated headers and footers (a scanned PDF has no "
+            "text layer)"
+        )
+    elif standard.numbered and not standard.located:
+        problem = "it has no bookmarks and no numbered clause headings were found in its text"
+    else:
+        return
+    raise LibError(
+        f"{path.name} is not imported: {problem}",
+        f"download the text PDF of {pinned.id} from {pinned.page_url}, or add a text layer and bookmarks to your "
+        "copy with a tool of your own",
+        f"primarysource ieee802 import <file.pdf> {pinned.id}",
+    )
 
 
 def _outline(reader: Any, items: Sequence[Any], depth: int) -> list[dict[str, Any]]:
