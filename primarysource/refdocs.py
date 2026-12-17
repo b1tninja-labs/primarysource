@@ -795,7 +795,8 @@ def fetch_sources(
                     note = (
                         f"not requested: {source.url} is behind the terms gate (the host disallows automated "
                         f"clients, or the publisher's terms need accepting). Set "
-                        f"{gate.variable}=1 to accept {source.publisher}'s terms and fetch it, or save it from a "
+                        f"{gate.variable}=1 (or add {terms.ACCEPT_FLAG} to this command) to accept "
+                        f"{source.publisher}'s terms and fetch it, or save it from a "
                         f"browser as {drop_name(source)} in {home / DROP}"
                     )
                     done(Outcome(source.doc_id, "skipped", note=note))

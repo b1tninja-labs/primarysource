@@ -23,6 +23,13 @@ Per collection: `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` (`PRIMARYSOURCE_GM_ACCEPT_TE
 `PRIMARYSOURCE_CAN_ACCEPT_TERMS`). The general `PRIMARYSOURCE_ACCEPT_TERMS` is not read: an assertion about one
 publisher's files must not cover another's.
 
+The same assertion can be made for one run on the command line: `primarysource <collection> <command> ...
+--accept-terms` (`primarysource can import --accept-terms`, `primarysource elf fetch --accept-terms`). It is
+what the variable would say for that collection and no other, it lasts until the command ends, and it writes
+nothing, so a later read, or the MCP server, still needs the variable (or the owner's answer to the server's
+question). Without a collection named first there is nothing for the flag to apply to; the variable remains the
+way to accept for good.
+
 | Value | Meaning |
 |---|---|
 | `1`, `true`, `yes` (any case) | The owner has read the publisher's terms for the files in this collection's home and accepts them |
