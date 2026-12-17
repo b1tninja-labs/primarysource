@@ -397,7 +397,8 @@ def _mentions(file: RegistryFile, scope: list[Registry], value: str, limit: int 
 
 def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, base: Path | None = None) -> str:
     """Records whose registry title and columns contain every word of `text` (case-insensitive, literal, at most
-    200 characters), across every imported file or one. One line per hit: `<ref>  <registry>: <record>`."""
+    200 characters), across every imported file or one. If no record holds every word, the records holding some of
+    them, most words first, flagged `relaxed:`. One line per hit: `<ref>  <registry>: <record>`."""
     words = text.casefold().split()
     if not words or len(text) > MAX_QUERY:
         raise LibError(f"not a search: {text!r}", f"give 1 to {MAX_QUERY} characters")
@@ -428,7 +429,7 @@ def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, 
         recorded = manifest.get(name, {}).get("sha256")
         if recorded is not None and recorded != iana_index.file_digest(name, base):
             warnings.append(name)
-    rows, more = iana_index.search_rows(names, tuple(words), start, limit, base)
+    rows, more, relaxed = iana_index.search_rows(names, tuple(words), start, limit, base)
     shown = []
     for name, section, title, row in rows:
         registry, _, ordinal = section.rpartition("¶")
@@ -439,6 +440,7 @@ def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, 
     footer = {
         "unit": UNIT,
         "next": nxt,
+        "relaxed": "no record holds every word; these hold some of them, most words first" if relaxed else "",
         "warning": ("files differ from their recorded sha256: " + ", ".join(warnings)) if warnings else "",
     }
     return render(body, footer)

@@ -28,6 +28,8 @@ MAX_SECTIONS = 20_000
 
 _ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_INDENTED_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
+_LIST_MARK = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]")
 _SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
 _LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _REFLINK = re.compile(r"\[([^\]]+)\]\[[^\]]*\]")
@@ -87,11 +89,14 @@ def slugify(title: str) -> str:
     return _SLUG_DROP.sub("", folded).strip().replace(" ", "-")
 
 
+MAX_FRONT_MATTER = 200
+
+
 def _front_matter(lines: list[str]) -> tuple[dict[str, str], int]:
     """Parse a leading `---` block of `key: value` lines; return it and the index of the first body line."""
     if not lines or lines[0].strip() != "---":
         return {}, 0
-    for end in range(1, min(len(lines), 60)):
+    for end in range(1, min(len(lines), MAX_FRONT_MATTER)):
         if lines[end].strip() == "---":
             front: dict[str, str] = {}
             for line in lines[1:end]:
@@ -115,8 +120,11 @@ def decode(data: bytes) -> str:
     return text
 
 
-def parse(data: bytes | str) -> MarkdownDocument:
-    """Parse one document. Raises `LibError` for a document that is not UTF-8 text or exceeds a bound."""
+def parse(data: bytes | str, *, indented_fences: bool = False) -> MarkdownDocument:
+    """Parse one document. Raises `LibError` for a document that is not UTF-8 text or exceeds a bound.
+
+    `indented_fences` also reads a fence indented four or more spaces as a fence while a list is open, for
+    sources that nest code in lists; otherwise such a line is ordinary text, as in CommonMark."""
     text = decode(data) if isinstance(data, bytes) else data
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if any(len(line) > MAX_LINE for line in lines):
@@ -130,6 +138,17 @@ def parse(data: bytes | str) -> MarkdownDocument:
     fence: tuple[str, int] | None = None
     fenced: list[str] = []
 
+    in_list = False
+    indent = 0  # of the open fence, which only a line indented at most three spaces further can close
+
+    def opens(line: str) -> re.Match[str] | None:
+        found = _FENCE.match(line)
+        if found or not (indented_fences and in_list):
+            return found
+        found = _INDENTED_FENCE.match(line)
+        # as in CommonMark, what follows an opening backtick fence holds no backtick: ```x``` is a code span
+        return None if found and found[1][0] == "`" and "`" in line[found.end() :] else found
+
     def flush() -> None:
         if paragraph:
             items.append(("block", 0, "\n".join(paragraph)))
@@ -138,15 +157,21 @@ def parse(data: bytes | str) -> MarkdownDocument:
     for line in lines[first:]:
         if fence is not None:
             fenced.append(line)
-            close = _FENCE.match(line)
-            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= fence[1] and not line.strip(" `~"):
+            close = _INDENTED_FENCE.match(line) if indented_fences else _FENCE.match(line)
+            deep = len(line) - len(line.lstrip(" \t")) > indent + 3
+            if close and not deep and close[1][0] == fence[0] and len(close[1]) >= fence[1] and not line.strip(" `~"):
                 items.append(("block", 0, "\n".join(fenced)))
                 fence, fenced = None, []
             continue
-        opening = _FENCE.match(line)
+        if _LIST_MARK.match(line):
+            in_list = True
+        elif line.strip() and not line.startswith((" ", "\t")) and not paragraph:
+            in_list = False  # a new block at the margin ends the list; a lazy continuation line does not
+        opening = opens(line)
         if opening:
             flush()
             fence, fenced = (opening.group(1)[0], len(opening.group(1))), [line]
+            indent = len(line) - len(line.lstrip(" \t"))
             continue
         if not line.strip():
             flush()

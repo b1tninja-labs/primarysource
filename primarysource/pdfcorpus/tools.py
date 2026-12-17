@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from primarysource import budget, index
 from primarysource.errors import LibError
-from primarysource.pdfcorpus import fts
+from primarysource.pdfcorpus import fts, tables
 from primarysource.pdfcorpus.corpus import Corpus
 from primarysource.pdfcorpus.models import Document, Section
 from primarysource.refs import RefGrammar
@@ -171,6 +172,63 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
     return render("\n".join(out), footer)
 
 
+TABLE_SECTION = re.compile(r"table-([A-Za-z]?\d+(?:[-.]\d+)*)", re.IGNORECASE)
+"""`§table-12` names the table captioned `Table 12`; it is read from the raw-mode page text, not the layout text."""
+
+
+def _table_dir(corpus: Corpus) -> Path:
+    return corpus.root / "tables"
+
+
+def _read_table(corpus: Corpus, doc: str, number: str, max_tokens: int) -> str | None:
+    """The raw-mode lines of the page holding `Table <number>`, or None when the document has no such table."""
+    try:
+        d = resolve_doc(corpus, doc.split("§", 1)[0])
+    except ToolError:
+        return None
+    found = [r for r in tables.load_tables(_table_dir(corpus), d.doc_id) if r.number == number]
+    if not found:
+        return None
+    region = found[0]
+    rows = tables.raw_lines(_table_dir(corpus), d.doc_id, region)
+    taken: list[str] = []
+    used = 0
+    for row in rows:
+        cost = budget.tokens(row + "\n")
+        if taken and used + cost > max_tokens:
+            break
+        taken.append(row)
+        used += cost
+    cut = f" (first {len(taken)} of {len(rows)} lines)" if len(taken) < len(rows) else ""
+    head = (
+        f"{d.doc_id} Table {region.number} {region.title} (page {region.page}, raw-mode text of the whole page{cut}; "
+        f"layout lines {region.layout_start}-{region.layout_end})"
+    )
+    footer = {
+        "cite": _cited(corpus, d, f"{d.number}, Table {region.number}"),
+        "warning": join_warning(
+            "raw-mode text keeps a cell with its row but is the whole page, and a table that continues on the next "
+            "page continues there",
+            _warning(corpus, d),
+        ),
+    }
+    return render(head + "\n" + "\n".join(taken), footer)
+
+
+def _layout_table_warning(corpus: Corpus, d: Document, start: int, end: int) -> str:
+    """Names the tables whose layout lines this read overlaps, and how to read them from the raw text."""
+    hits = [
+        r for r in tables.load_tables(_table_dir(corpus), d.doc_id) if r.layout_start <= end and start <= r.layout_end
+    ]
+    if not hits:
+        return ""
+    names = ", ".join(f"Table {r.number}" for r in hits[:6]) + (", ..." if len(hits) > 6 else "")
+    return (
+        f"{names} below is layout text, which can detach a cell from its row; read the raw text with "
+        f"{corpus.tool('read')}('{d.doc_id}§table-{hits[0].number}') before relying on a value"
+    )
+
+
 def read(
     corpus: Corpus,
     doc: str,
@@ -181,6 +239,12 @@ def read(
     """Numbered lines of a section or a line range, cut at whole lines within `max_tokens`."""
     if max_tokens < 1:
         raise ToolError("max_tokens must be at least 1", "")
+    wanted = section if section is not None else (doc.split("§", 1)[1] if "§" in doc else "")
+    match = TABLE_SECTION.fullmatch(wanted.strip().lstrip("§").strip()) if wanted else None
+    if match is not None:
+        raw = _read_table(corpus, doc if section is not None else doc.split("§", 1)[0], match.group(1), max_tokens)
+        if raw is not None:
+            return raw
     target = resolve(corpus, doc, section, lines)
     d = target.document
     if target.section is not None:
@@ -214,7 +278,7 @@ def read(
     footer = {
         "cite": _cited(corpus, d, cite),
         "next": f"{d.doc_id}:{last + 1}-{end}" if last < end else "",
-        "warning": _warning(corpus, d),
+        "warning": join_warning(_warning(corpus, d), _layout_table_warning(corpus, d, start, last)),
     }
     return render(f"{label} ({shown})\n" + "\n".join(taken), footer)
 

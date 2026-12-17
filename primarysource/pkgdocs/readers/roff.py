@@ -11,12 +11,15 @@ Blocks (the unit): a paragraph (`.P`, `.PP`, `.LP`, or the text after a heading)
 `.TQ`: the tag, then its body indented under it), an indented paragraph (`.IP`), a code or no-fill run (`.EX` to
 `.EE`, `.nf` to `.fi`) as one fenced block, a `tbl` table as one block, and a synopsis (`.SY`) as one block. Font
 changes, size changes and special characters are rendered as plain text: bold and italic are not kept, which
-loses nothing a citation needs.
+loses nothing a citation needs. `.ds` strings are expanded; a special character or string the reader cannot
+resolve is left as written (`\\(xx`, `\\*[name]`) and warned about, never dropped.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections.abc import Mapping
 
 from primarysource.errors import LibError
 from primarysource.model import Unit
@@ -100,8 +103,26 @@ _SPECIAL = {
     "es": "∅",
     "mc": "µ",
     "u2192": "→",
+    "12": "½",
+    "14": "¼",
+    "34": "¾",
+    "fm": "′",
+    "sd": "″",
+    "la": "⟨",
+    "ra": "⟩",
+    "AE": "Æ",
+    "ae": "æ",
+    "OE": "Œ",
+    "oe": "œ",
+    "/o": "ø",
+    "/O": "Ø",
+    "/l": "ł",
+    "/L": "Ł",
+    "r!": "¡",
+    "r?": "¿",
 }
-_STRINGS = {"lq": "“", "rq": "”", "Aq": "'", "q": '"', "R": "®", "S": "", "(lq": "“", "(rq": "”"}
+_ACCENTS = {"'": "\u0301", "`": "\u0300", "^": "\u0302", ":": "\u0308", "~": "\u0303", ",": "\u0327", "o": "\u030a"}
+_STRINGS = {"lq": "“", "rq": "”", "Aq": "'", "q": '"', "R": "®", "S": "", "Tm": "™"}
 _BREAKING = {"br", "sp", "bp", "ne", "ti"}
 _IGNORED = _words(
     "nh na ad hy ft ta ps vs fam cs bd ul cu in ll lt po pl pc ce fc cc c2 ec eo ev hc hw lf mc mk rt "
@@ -112,8 +133,19 @@ _TS_OPTION_END = re.compile(r".*;\s*$")
 _FORMAT_END = re.compile(r".*\.\s*$")
 
 
-def unescape(text: str, warnings: set[str] | None = None) -> str:
-    """The plain text of a roff line: escapes resolved, fonts and sizes dropped."""
+def uncomment(line: str) -> str:
+    """The line without its `\\"` or `\\#` comment and the blanks before it."""
+    i = line.find("\\")
+    while 0 <= i < len(line) - 1:
+        if line[i + 1] in '"#':
+            return line[:i].rstrip(" \t")
+        i = line.find("\\", i + 2)
+    return line
+
+
+def unescape(text: str, warnings: set[str] | None = None, strings: Mapping[str, str] | None = None) -> str:
+    """The plain text of a roff line: escapes resolved, fonts and sizes dropped. `strings` are the page's `.ds`
+    definitions, already in plain text."""
     out: list[str] = []
     i, n = 0, len(text)
     while i < n:
@@ -137,16 +169,17 @@ def unescape(text: str, warnings: set[str] | None = None) -> str:
             continue
         elif nxt == "(":
             name, i = text[i : i + 2], i + 2
-            out.append(_SPECIAL[name] if name in _SPECIAL else _unknown(name, warnings))
+            out.append(_glyph(name) or _unknown(f"\\({name}", "special character", warnings))
         elif nxt == "[":
             end = text.find("]", i)
             if end < 0:
+                out.append("\\[")
                 continue
             name, i = text[i:end], end + 1
             if name.startswith("u") and re.fullmatch(r"u[0-9A-Fa-f]{4,6}", name):
                 out.append(chr(int(name[1:], 16)))
             else:
-                out.append(_SPECIAL[name] if name in _SPECIAL else _unknown(name, warnings))
+                out.append(_glyph(name) or _unknown(f"\\[{name}]", "special character", warnings))
         elif nxt == "f":
             if text[i : i + 1] == "(":
                 i += 3
@@ -166,7 +199,10 @@ def unescape(text: str, warnings: set[str] | None = None) -> str:
                 name, i = (text[i + 1 : end], end + 1) if end >= 0 else ("", n)
             else:
                 name, i = text[i : i + 1], i + 1
-            out.append(_STRINGS.get(name, ""))
+            value = strings.get(name) if strings else None
+            if value is None:
+                value = _STRINGS.get(name)
+            out.append(value if value is not None else _unknown(f"\\*[{name}]", "string", warnings))
         elif nxt == "n":
             if text[i : i + 1] == "(":
                 i += 3
@@ -180,11 +216,15 @@ def unescape(text: str, warnings: set[str] | None = None) -> str:
             if match:
                 out.append(chr(int(match[1])))
                 i += match.end()
+        elif nxt == "z":
+            continue  # the next character is printed without advancing: keep it
         elif nxt in "wkoZbBhvLlHSXdu" and i < n:
             if nxt in "du":
                 continue
             delim = text[i]
             end = text.find(delim, i + 1)
+            if nxt == "o":  # overstruck characters: show them all rather than none
+                out.append(unescape(text[i + 1 : end if end >= 0 else n], warnings, strings))
             i = end + 1 if end >= 0 else n
         elif nxt == "\n":
             continue
@@ -193,10 +233,22 @@ def unescape(text: str, warnings: set[str] | None = None) -> str:
     return "".join(out)
 
 
-def _unknown(name: str, warnings: set[str] | None) -> str:
+def _glyph(name: str) -> str | None:
+    """The character a special-character name stands for, accented letters composed; None if it is not known."""
+    if name in _SPECIAL:
+        return _SPECIAL[name]
+    if len(name) == 2 and name[0] in _ACCENTS and name[1].isascii() and name[1].isalpha():
+        composed = unicodedata.normalize("NFC", name[1] + _ACCENTS[name[0]])
+        if len(composed) == 1:
+            return composed
+    return None
+
+
+def _unknown(source: str, what: str, warnings: set[str] | None) -> str:
+    """An escape nothing resolves: warned about, and returned as written so the gap shows in the text."""
     if warnings is not None:
-        warnings.add(f"unknown special character \\({name}")
-    return ""
+        warnings.add(f"unknown {what} {source}")
+    return source
 
 
 def split_args(line: str) -> list[str]:
@@ -242,6 +294,21 @@ def _alternate(args: list[str]) -> str:
     return "".join(args)
 
 
+def _request(line: str) -> tuple[str, str]:
+    """A request line as its name and the rest of it; the name is empty for a lone control character."""
+    body = line[1:].lstrip()
+    name, _, rest = body.partition(" ")
+    name = name.rstrip("\t")
+    if "\t" in name:
+        name, _, extra = name.partition("\t")
+        rest = extra + " " + rest
+    return name, rest
+
+
+_LAYOUT = _IGNORED | _BREAKING | _words("RS RE in PD ta UC DT P PP LP HP TP TQ nf fi EX EE")
+"""Requests that carry no text of their own."""
+
+
 def _join(words: list[str]) -> str:
     return " ".join(w for w in words if w)
 
@@ -263,6 +330,8 @@ class _Reader:
         self.tag_prefix = ""
         self.url = ""
         self.mail = ""
+        self.fill = True
+        self.strings: dict[str, str] = {}
 
     @staticmethod
     def _logical(text: str) -> list[str]:
@@ -292,15 +361,32 @@ class _Reader:
         elif body:
             self.builder.unit(body)
 
+    def plain(self, text: str) -> str:
+        return unescape(text, self.warn, self.strings)
+
+    def define(self, rest: str) -> None:
+        """`.ds name value`; one leading quote of the value is not part of it."""
+        name, _, value = rest.lstrip().partition(" ")
+        if name:
+            self.strings[name] = self.plain(value.lstrip(" ").removeprefix('"'))
+
     def text(self, line: str) -> None:
-        self.para.append(unescape(line, self.warn))
+        self.para.append(self.plain(line))
+
+    def close_verbatim(self) -> None:
+        """Emit the open code or no-fill run, if there is one."""
+        if self.verb is None:
+            return
+        code = "\n".join(self.verb).strip("\n")
+        if code.strip():
+            self.builder.unit("```\n" + code + "\n```")
+        self.verb = None
 
     # -- the walk --------------------------------------------------------------------------------------------
 
     def run(self) -> None:
         lines = self.lines
         i = 0
-        fill = True
         pending_tag = False
         pending_heading: int | None = None
         skip_depth = 0
@@ -313,33 +399,33 @@ class _Reader:
                 continue
             if line.startswith(('.\\"', "'\\\"", ".\\#", '\\"', "\\#")):
                 continue
+            uncommented = uncomment(line)
+            if uncommented != line:
+                line = uncommented
+                if not line.strip():
+                    continue
             if line[:1] not in (".", "'"):
                 if pending_heading is not None:
                     self.heading(pending_heading, [line])
                     pending_heading = None
                     continue
                 if self.verb is not None:
-                    self.verb.append(unescape(line, self.warn))
+                    self.verb.append(self.plain(line))
                 elif pending_tag:
-                    self.tag = self.tag_prefix + unescape(line, self.warn)
+                    self.tag = self.tag_prefix + self.plain(line)
                     self.tag_prefix = ""
                     pending_tag = False
-                elif not fill:
+                elif not self.fill:
                     self.flush()
-                    self.builder.unit("```\n" + unescape(line, self.warn) + "\n```")
+                    self.builder.unit("```\n" + self.plain(line) + "\n```")
                 elif not line.strip():
                     self.flush()
                 else:
                     self.text(line)
                 continue
-            body = line[1:].lstrip()
-            if not body:
+            if not line[1:].strip():
                 continue
-            name, _, rest = body.partition(" ")
-            name = name.rstrip("\t")
-            if "\t" in name:
-                name, _, extra = name.partition("\t")
-                rest = extra + " " + rest
+            name, rest = _request(line)
             args = split_args(rest)
             if name in ("SH", "SS"):
                 level = 1 if name == "SH" else 2
@@ -349,7 +435,7 @@ class _Reader:
                     pending_heading = level
                 continue
             if name in ("TH", "TH_"):
-                self.th = [unescape(a, self.warn) for a in args]
+                self.th = [self.plain(a) for a in args]
                 continue
             if name in ("P", "PP", "LP", "HP"):
                 self.flush()
@@ -365,23 +451,20 @@ class _Reader:
                 continue
             if name == "IP":
                 self.flush()
-                tag = unescape(args[0], self.warn) if args else ""
+                tag = self.plain(args[0]) if args else ""
                 self.tag = tag or None
                 continue
             if name in ("EX", "nf"):
                 self.flush()
-                self.verb = []
+                if self.verb is None:
+                    self.verb = []
                 if name == "nf":
-                    fill = False
+                    self.fill = False
                 continue
             if name in ("EE", "fi"):
-                if self.verb is not None:
-                    code = "\n".join(self.verb).strip("\n")
-                    if code.strip():
-                        self.builder.unit("```\n" + code + "\n```")
-                    self.verb = None
+                self.close_verbatim()
                 if name == "fi":
-                    fill = True
+                    self.fill = True
                 continue
             if name == "TS":
                 i = self.table(lines, i)
@@ -391,7 +474,7 @@ class _Reader:
                     args = [lines[i]]
                     i += 1
                 joined = " ".join(args) if name in _FONT_ONE else _alternate(args)
-                text = unescape(joined, self.warn)
+                text = self.plain(joined)
                 if pending_tag:
                     self.tag = self.tag_prefix + text
                     self.tag_prefix = ""
@@ -402,7 +485,7 @@ class _Reader:
             if name in ("RS", "RE", "in", "ti", "ta", "PD", "ft", "nh", "na", "ad", "hy", "ps", "vs", "UC", "DT"):
                 continue
             if name in ("br", "sp", "bp", "ne"):
-                if not fill and self.verb is None:
+                if not self.fill and self.verb is None:
                     continue
                 if name == "sp" and self.verb is None:
                     self.flush()
@@ -417,7 +500,7 @@ class _Reader:
                     self.para.append(f"<{self.url}>")
                     self.url = ""
                 if args:
-                    self.para.append(unescape("".join(args), self.warn))
+                    self.para.append(self.plain("".join(args)))
                 continue
             if name == "MT":
                 self.mail = args[0] if args else ""
@@ -428,27 +511,25 @@ class _Reader:
                     self.mail = ""
                 continue
             if name == "MR":
-                self.para.append(
-                    f"{unescape(args[0], self.warn)}({unescape(args[1], self.warn)})" if len(args) > 1 else ""
-                )
+                self.para.append(f"{self.plain(args[0])}({self.plain(args[1])})" if len(args) > 1 else "")
                 if len(args) > 2:
-                    self.para.append(unescape(args[2], self.warn))
+                    self.para.append(self.plain(args[2]))
                 continue
             if name == "SY":
                 self.flush()
-                self.para.append(unescape(args[0], self.warn) if args else "")
+                self.para.append(self.plain(args[0]) if args else "")
                 continue
             if name == "OP":
                 if args:
-                    opt = unescape(args[0], self.warn)
-                    arg = f" {unescape(args[1], self.warn)}" if len(args) > 1 else ""
+                    opt = self.plain(args[0])
+                    arg = f" {self.plain(args[1])}" if len(args) > 1 else ""
                     self.para.append(f"[{opt}{arg}]")
                 continue
             if name == "YS":
                 self.flush()
                 continue
             if name == "q":
-                self.para.append("“" + unescape(" ".join(args), self.warn) + "”")
+                self.para.append("“" + self.plain(" ".join(args)) + "”")
                 continue
             if name in ("INDENT", "UNINDENT"):
                 continue
@@ -459,19 +540,26 @@ class _Reader:
             if name == "so":
                 self.so = args[0] if args else None
                 continue
+            if name == "ds":
+                self.define(rest)
+                continue
             if name in ("if", "ie", "el"):
                 self.warn.add("skipped a conditional (.if/.ie/.el)")
+                # `.el .ds x y` is the terminal (nroff) definition of a string: apply it.
+                if name == "el" and (definition := re.match(r"[.']?\s*ds\s+(.*)", rest)):
+                    self.define(definition[1])
                 if "\\{" in line:
                     depth = line.count("\\{") - line.count("\\}")
                     while depth > 0 and i < len(lines):
                         depth += lines[i].count("\\{") - lines[i].count("\\}")
                         i += 1
                 continue
-            if name in ("ds", "nr", "als", "rr", "rm", "tr", "ec", "eo", "fc", "cc", "c2", "mso", "ie"):
+            if name in ("nr", "als", "rr", "rm", "tr", "ec", "eo", "fc", "cc", "c2", "mso", "ie"):
                 continue
             if name in _IGNORED or name in _BREAKING:
                 continue
             self.warn.add(f"unknown request .{name}")
+        self.close_verbatim()
         self.flush()
 
     # -- pieces ----------------------------------------------------------------------------------------------
@@ -484,8 +572,10 @@ class _Reader:
             self.para.append(text)
 
     def heading(self, level: int, args: list[str]) -> None:
+        self.close_verbatim()  # a section ends an unclosed .nf or .EX
+        self.fill = True
         self.flush()
-        title = " ".join(unescape(" ".join(args), self.warn).split())
+        title = " ".join(self.plain(" ".join(args)).split())
         self.builder.heading(level, title)
 
     def table(self, lines: list[str], i: int) -> int:
@@ -507,8 +597,17 @@ class _Reader:
         rows: list[str] = []
         cells: list[str] = []
         long_cell: list[str] | None = None
+        in_format = False
         for raw in block[k + 1 :]:
-            if raw.startswith(('.\\"', '\\"')):
+            if raw.startswith(('.\\"', "'\\\"", '\\"')):
+                continue
+            uncommented = uncomment(raw)
+            if uncommented != raw:
+                raw = uncommented
+                if not raw.strip():
+                    continue
+            if in_format:  # the new column formats after `.T&`, up to the line that ends with a period
+                in_format = not raw.rstrip().endswith(".")
                 continue
             if long_cell is not None:
                 if raw.startswith("T}"):
@@ -521,17 +620,24 @@ class _Reader:
                         continue
                     raw = rest
                 else:
-                    long_cell.append(unescape(raw, self.warn))
+                    long_cell.append(self.cell_request(raw) if raw[:1] in (".", "'") else self.plain(raw))
                     continue
-            elif raw.startswith(".") or re.fullmatch(r"[_=\s]*", raw):
+            elif raw.startswith(".T&"):
+                in_format = True
+                continue
+            elif raw.startswith(".") and not raw[1:2].isdigit():
+                if words := self.cell_request(raw):
+                    rows.append(words)
+                continue
+            elif re.fullmatch(r"[_=\s]*", raw):
                 continue
             parts = raw.split(separator)
             if parts and parts[-1].endswith("T{"):
                 parts[-1] = parts[-1][:-2]
-                cells.extend(unescape(p, self.warn).strip() for p in parts[:-1])
+                cells.extend(self.plain(p).strip() for p in parts[:-1])
                 long_cell = []
                 continue
-            cells.extend(unescape(p, self.warn).strip() for p in parts)
+            cells.extend(self.plain(p).strip() for p in parts)
             rows.append(" | ".join(cells))
             cells = []
         if cells:
@@ -540,6 +646,34 @@ class _Reader:
         if body:
             self.builder.unit("```\n" + body + "\n```")
         return j + 1
+
+    def cell_request(self, line: str) -> str:
+        """The words a request line inside a `tbl` table puts on the page (empty for a layout request)."""
+        name, rest = _request(line)
+        args = split_args(rest)
+        if not name or name in _LAYOUT:
+            return ""
+        if name in _FONT_ONE:
+            return self.plain(" ".join(args))
+        if name in _FONT_ALTERNATING:
+            return self.plain(_alternate(args))
+        if name == "IP":
+            return self.plain(args[0]) if args else ""
+        if name == "MR" and len(args) > 1:
+            return f"{self.plain(args[0])}({self.plain(args[1])}){self.plain(''.join(args[2:]))}"
+        if name in ("UR", "MT"):
+            self.url = args[0] if args else ""
+            return ""
+        if name in ("UE", "ME"):
+            url, self.url = self.url, ""
+            return (f"<{url}>" if url else "") + self.plain("".join(args))
+        if name == "q":
+            return "“" + self.plain(" ".join(args)) + "”"
+        if name in ("if", "ie", "el"):
+            self.warn.add("skipped a conditional (.if/.ie/.el)")
+            return ""
+        self.warn.add(f"unknown request .{name}")
+        return self.plain(" ".join(args))
 
 
 def read_roff(data: bytes, doc_id: str) -> Doc:

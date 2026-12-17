@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from primarysource.msdocs import platform_pages, wmi_pages
+from primarysource.msdocs import enroll_pages, pdbrs_pages, platform_pages, tbs_pages, wmi_pages
 
 LEARN = "learn"
 DOCX = "docx"
-HOSTS = ("learn.microsoft.com", "download.microsoft.com")
+GITHUB = "github"
+"""A markdown file of a GitHub repository, asked for at a fixed commit."""
+HOSTS = ("learn.microsoft.com", "download.microsoft.com", "raw.githubusercontent.com")
 LEARN_BASE = "https://learn.microsoft.com/en-us/"
 
 LEARN_TERMS = (
@@ -28,6 +30,10 @@ DOCX_TERMS = (
     "reasonable and non-discriminatory terms for software tools that generate digital signatures and for EFI "
     "firmware that verifies them, in PE/COFF images only. Local index only; never committed or redistributed."
 )
+PDBRS_TERMS = (
+    "MIT License, Copyright (c) Microsoft Corporation (https://github.com/microsoft/pdb-rs, LICENSE, read "
+    "2026-12-13). The repository calls its documents non-authoritative. Kept in the user's own home."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,12 +47,13 @@ class Entry:
     kind: str
     family: str
     status: str
-    """`current` (the live Learn page as retrieved) or `historical` (a dated document that points elsewhere)."""
+    """`current` (the live Learn page as retrieved), `historical` (a dated document that points elsewhere) or
+    `non-authoritative` (its own authors say it is not a specification)."""
     note: str = ""
 
     @property
     def terms(self) -> str:
-        return DOCX_TERMS if self.kind == DOCX else LEARN_TERMS
+        return {DOCX: DOCX_TERMS, GITHUB: PDBRS_TERMS}.get(self.kind, LEARN_TERMS)
 
 
 def _learn(doc: str, title: str, path: str, family: str, note: str = "") -> Entry:
@@ -239,6 +246,22 @@ def _platform() -> tuple[Entry, ...]:
     return (*api, *pages, on_demand)
 
 
+def _tbs() -> tuple[Entry, ...]:
+    """The TPM Base Services (tbs.h) reference and overview pages of `tbs_pages`; ids as for `_platform`."""
+    api = [
+        _learn(
+            f"{kind}-tbs-{name.lower()}",
+            f"{name} {_KINDS[kind]} (tbs.h)",
+            f"windows/win32/api/tbs/{kind}-tbs-{name.lower()}",
+            "tbs",
+        )
+        for kind, names in tbs_pages.API
+        for name in names
+    ]
+    pages = [_learn(doc, title, path, "tbs") for doc, title, path in tbs_pages.PAGES]
+    return (*api, *pages)
+
+
 _MI_GUIDE = "previous-versions/windows/desktop/wmi_v2/"
 _MI_GUIDE_PAGES = (
     ("mi-guide", "Windows Management Infrastructure (MI)", "windows-management-infrastructure"),
@@ -340,6 +363,7 @@ ENTRIES = (
     *ENTRIES,
     *_mi_api(),
     *_platform(),
+    *_tbs(),
     *(_learn(doc, title, _MI_GUIDE + tail, "mi-guide") for doc, title, tail in _MI_GUIDE_PAGES),
     *(_learn(doc, title, _HYPERV_V2 + tail, "hyperv-wmi") for doc, title, tail in _HYPERV_V2_PAGES),
 )
@@ -353,24 +377,62 @@ class Missing:
     finding: str
 
 
+def _pdbrs() -> tuple[Entry, ...]:
+    """The `pdbrs_pages` documents. `pdb/msf` is `pdb-msf`, `codeview/types/lf_pointer` is `codeview-lf_pointer`,
+    and a page at the top of `docs/` is `pdbrs-<name>`."""
+    base = f"https://raw.githubusercontent.com/microsoft/pdb-rs/{pdbrs_pages.COMMIT}/docs/"
+    found = []
+    for path, title in pdbrs_pages.PAGES:
+        parts = path.split("/")
+        area, stem = (parts[0], parts[-1]) if len(parts) > 1 else ("pdbrs", parts[0])
+        doc = area if stem == area else f"{area}-{stem}"
+        family = "codeview" if area == "codeview" else "pdb"
+        note = "from microsoft/pdb-rs, which calls its documents non-authoritative"
+        found.append(Entry(doc, title, f"{base}{path}.md", GITHUB, family, "non-authoritative", note))
+    return tuple(found)
+
+
+ENTRIES += _pdbrs()
+
+
+def _enroll() -> tuple[Entry, ...]:
+    """The enrollment pages of `enroll_pages`; an interface's id is the Learn address tail (`nn-certenroll-...`)."""
+    interfaces = [
+        _learn(
+            f"nn-{header}-{name.lower()}",
+            f"{name} interface ({header}.h)",
+            f"windows/win32/api/{header}/nn-{header}-{name.lower()}",
+            "enroll",
+        )
+        for header, names in enroll_pages.INTERFACES
+        for name in names
+    ]
+    pages = [_learn(doc, title, path, "enroll") for doc, title, path in enroll_pages.PAGES]
+    return (*pages, *interfaces)
+
+
+ENTRIES += _enroll()
+
+
 NOT_FOUND: tuple[Missing, ...] = (
     Missing(
-        "CHPE / x86-on-Arm hybrid binary layout (CHPE metadata, code ranges, redirection metadata)",
-        "not found: no Microsoft page documents it. 'How emulation works on Arm' (arm-x86-emulation) does not name "
-        "CHPE. The structure appears only in third-party headers (LLVM, LIEF) and in winnt.h, which is part of the "
-        "Windows SDK, not a document.",
+        "CHPE / x86-on-Arm hybrid binary layout",
+        "not found as a document: no Microsoft page describes it. Microsoft's copy of the WDK header ntimage.h "
+        "(https://github.com/microsoft/wdkmetadata, generation/WDK/IdlHeaders/km/ntimage.h; copyright Microsoft, all "
+        "rights reserved) declares IMAGE_CHPE_METADATA_X86 and IMAGE_CHPE_RANGE_ENTRY. Not fetched.",
     ),
     Missing(
-        "IMAGE_ARM64EC_METADATA / CHPE metadata pointed to by the load configuration",
-        "not found: load-config-64 lists the field CHPEMetadataPointer (and DynamicValueRelocTable, "
-        "EnclaveConfigurationPointer, VolatileMetadataPointer) in the structure, with no definition of what they "
-        "point to; load-config-32 and the PE format page's load configuration section do not name them.",
+        "IMAGE_ARM64EC_METADATA, pointed to by the load configuration",
+        "not found as a document: load-config-64 names the pointer field CHPEMetadataPointer only. The same "
+        "ntimage.h declares IMAGE_ARM64EC_METADATA, IMAGE_ARM64EC_REDIRECTION_ENTRY and "
+        "IMAGE_ARM64EC_CODE_RANGE_ENTRY_POINT "
+        "(field names, no description). Not fetched; winnt.h of SDK 10.0.26100.0 does not declare them.",
     ),
     Missing(
-        "Dynamic value relocation table (DVRT) record layouts, including the Arm64X relocation records",
-        "not found: load-config-64 names DynamicValueRelocTable, DynamicValueRelocTableOffset and "
-        "DynamicValueRelocTableSection as fields; no Microsoft page defines the records. arm64x-pe describes an "
-        "Arm64X file as two sets of code and entry points in one file, not how the second view is applied.",
+        "Dynamic value relocation table (DVRT) records, including the Arm64X relocations",
+        "not found as a document: load-config-64 names the DynamicValueRelocTable fields only. The declarations are "
+        "in the SDK's winnt.h (table and entry structures) and in ntimage.h (IMAGE_DYNAMIC_RELOCATION_ARM64X and the "
+        "Arm64X fixup records); no Microsoft text found says how the loader applies them. Not fetched.",
     ),
     Missing(
         "Common Arm64EC porting issues (a page of that name)",
@@ -382,19 +444,20 @@ NOT_FOUND: tuple[Missing, ...] = (
         "relevant facts are in hyperv-generation (Generation 1 legacy adapter, Generation 2 network boot), "
         "hyperv-set-vmfirmware (boot order) and hyperv-add-vmnetworkadapter (-IsLegacy).",
     ),
-    Missing(
-        "PDB / MSF file format",
-        "not found as a document. The official material is the microsoft-pdb repository on GitHub "
-        "(https://github.com/microsoft/microsoft-pdb): source code, archived, MIT licence (its LICENSE file), "
-        "whose README says the format 'has not been officially documented'. "
-        "Not fetched: it is C++ source, not a document.",
-    ),
-    Missing(
-        "CodeView debug information (symbol and type records)",
-        "partly: the PE format page covers the debug directory and debug types (.debug section). The record formats "
-        "are in microsoft-pdb's cvinfo.h (source, MIT), not fetched. No Learn page describes them.",
-    ),
 )
+
+
+DISAGREES: dict[str, str] = {
+    # document: what it says that files on disk do not bear out (checked 2026-12-14, docs/msdocs.md §9)
+    "pe-format": "the load configuration table calls offset 0 Characteristics; it holds Size",
+    "codeview-symbols": "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D",
+    "codeview-s_end": "scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END",
+    "codeview-s_local": "flags is declared uint32_t; in files it is 16 bits and the name follows at once",
+    "codeview-types": "the summary lists LF_ARRAY as 0x1502; it is 0x1503, as the LF_ARRAY page says",
+    "codeview-lf_udt_src_line": "in compiler PDBs file_name is an IPI LF_STRING_ID index, not a /names offset",
+    "codeview-lf_buildinfo": "a 16-bit count comes before the item ids; the declared structure leaves it out",
+    "pdb-msf": "the worked example puts big_stream_pages_map at 0x3C; it is at 0x34, as the structure says",
+}
 
 
 def find(doc: str) -> Entry | None:
