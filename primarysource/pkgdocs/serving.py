@@ -138,6 +138,13 @@ def run(spec: Spec, argv: Sequence[str], library: Library | None = None) -> int:
                     f"  files sha256 {report.files_sha256} ({'matches the pin' if report.pinned else 'NOT pinned'})\n"
                     f"  skipped: {skipped}\n  installed at {report.path}"
                 )
+            if lib.declined:
+                variable = spec.terms.variable
+                print(
+                    f"not fetched: {', '.join(lib.declined)}. Their text states no licence, or one that needs "
+                    f"accepting; read it and, if you accept, set {variable}=1 and import again",
+                    file=sys.stderr,
+                )
             return 0
         if args.command == "status":
             text = lib.status()

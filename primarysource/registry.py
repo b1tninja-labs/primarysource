@@ -77,11 +77,15 @@ BUILTIN: dict[str, str] = {
     "elf": "primarysource.elf:COLLECTION [elf]",
     "dwarf": "primarysource.dwarf:COLLECTION [dwarf]",
     "tcg": "primarysource.tcg:COLLECTION [tcg]",
+    "pcsc": "primarysource.pcsc:COLLECTION [pcsc]",
+    "pkcs11": "primarysource.pkcs11:COLLECTION [pkcs11]",
+    "globalplatform": "primarysource.globalplatform:COLLECTION [globalplatform]",
     "man": "primarysource.man:COLLECTION",
     "info": "primarysource.info:COLLECTION",
     "virtio": "primarysource.virtio:COLLECTION",
     "cfr": "primarysource.cfr:COLLECTION",
     "itur": "primarysource.itur:COLLECTION [itur]",
+    "unicode": "primarysource.unicode:COLLECTION [unicode]",
     "sdkheaders": "primarysource.sdkheaders:COLLECTION",
 }
 
