@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from difflib import get_close_matches
 from pathlib import Path
 
-from primarysource import cursor
+from primarysource import cursor, terms
 from primarysource.budget import page
 from primarysource.errors import LibError
 from primarysource.home import collection_home
@@ -106,6 +106,15 @@ class Spec:
     doc_pattern: str = DOC_PATTERN
     """The spelling of a document id in a ref, for a collection whose ids hold more than `DOC_PATTERN` allows
     (`elf(5)`). It must end before the optional `@<commit>`, which this module adds."""
+    gated_trees: frozenset[str] = frozenset()
+    """Trees whose text carries no licence, or one that needs accepting. Fetching one needs the owner's
+    `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` (`primarysource/terms.py`); the others are fetched without it."""
+    publisher: str = ""
+    """Whose terms the gated trees' owner accepts, for the error that names the variable."""
+
+    @property
+    def terms(self) -> terms.Terms:
+        return terms.Terms(self.name, self.publisher or self.title)
 
     @property
     def prefix(self) -> str:
@@ -149,6 +158,20 @@ class Library:
     def __init__(self, spec: Spec, home: Path | None = None) -> None:
         self.spec = spec
         self._home = home
+        self.declined: list[str] = []
+        """The gated trees the last `import_edition` left out because the owner's variable was not set."""
+
+    def withheld(self, tree: str | None) -> list[str]:
+        """The gated trees among those `tree` selects (all, for None) while the owner's variable is not set."""
+        if not self.spec.gated_trees or terms.accepted(self.spec.terms):
+            return []
+        return [t.name for t in self.spec.trees if tree in (None, t.name) and t.name in self.spec.gated_trees]
+
+    def require_terms(self, tree: str | None) -> None:
+        """Refuse before any request when `tree` names a gated tree and the variable is not set; with no tree, the
+        gated ones are left for `import_edition` to skip."""
+        if tree is not None and self.withheld(tree):
+            raise terms.refusal(self.spec.terms, self.base(tree), f"fetching {self.spec.name} {tree}")
 
     # -- locations -------------------------------------------------------------------------------------------
 
@@ -202,6 +225,9 @@ class Library:
         if not chosen:
             names = ", ".join(t.name for t in self.spec.trees)
             raise LibError(f"no tree named {tree!r} in {self.spec.name} (trees: {names})", "")
+        self.require_terms(tree)
+        self.declined = self.withheld(tree)
+        chosen = [t for t in chosen if t.name not in self.declined]
         if archive is not None and len(chosen) != 1:
             names = ", ".join(t.name for t in self.spec.trees)
             raise LibError("--archive needs --tree, because each tree has its own archive", f"trees: {names}")
