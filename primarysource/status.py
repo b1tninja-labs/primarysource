@@ -133,6 +133,7 @@ INDEXED: dict[str, Probe] = {
     "dmtf": Probe("primarysource dmtf index", terms="primarysource.dmtf:TERMS"),
     "cimschema": Probe("primarysource cimschema index"),
     "sae": Probe("primarysource sae index"),
+    "sdkheaders": Probe("primarysource sdkheaders index", terms="primarysource.sdkheaders:TERMS"),
     "cve": Probe("primarysource cve sync --full", home="primarysource.cve.config:home", legacy="cvelib"),
     "chm": Probe("primarysource chm index"),
     "fido": Probe("primarysource fido index"),
