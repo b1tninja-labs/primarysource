@@ -219,3 +219,7 @@ def test_scdoc_refuses_nothing_but_binary_and_a_header_is_optional() -> None:
     assert read_scdoc(b"# A\ntext\n", "x").title == "x"
     with pytest.raises(LibError):
         read_scdoc(b"# A\n\x00\n", "x")
+
+
+def test_an_empty_html_anchor_is_not_part_of_a_heading() -> None:
+    assert md('# <a name="x"></a> Gizmos\n\ntext\n') == [("1", "Gizmos", 1, "gizmos")]

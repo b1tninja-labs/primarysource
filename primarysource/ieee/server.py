@@ -27,14 +27,16 @@ POSIX_INSTRUCTIONS = (
     "posix_grep('<words>') (literal) or "
     "posix_outline('<page>') -> posix_read('<ref>'). Refs: 'posix-2024§functions/open' (page), "
     "'posix-2024§functions/open#tag_17_372_03' (a heading's anchor), '...¶2' (the 2nd block under it). The "
-    "cite: footer line is the citation. If the edition is not imported, the error says how."
+    "cite: footer line is the citation, and posix_cite gives it for any ref with the text's hash. "
+    "If the edition is not imported, the error says how."
 )
 IEEE802_INSTRUCTIONS = (
     "IEEE 802 standards from PDFs the user obtained through the IEEE GET Program and imported. "
     "Loop: ieee802_search('<question>') (ranked clauses) or ieee802_outline('802.1Q-2022') (clauses as refs with "
     "their PDF pages) -> ieee802_read('<ref>') -> ieee802_cite('<ref>'). Refs: '802.1Q-2022§5.4' (a clause's own "
     "sentences, subclauses excluded), '802.1Q-2022§5.4¶2' (from its 2nd sentence), '802.1Q-2022§A' (Annex A), "
-    "'802.1Q-2022#bibliography' (a bookmark with no number). The cite: footer line is the citation. If the "
+    "'802.1Q-2022#bibliography' (a bookmark with no number). The cite: footer line names what was read; "
+    "ieee802_cite gives the full citation. If the "
     "standard is not imported, the error says how. ieee802_docs lists what is imported, what to fetch and the "
     "802 families; any 802 designation (802.3bz-2016) can be imported."
 )
@@ -48,6 +50,11 @@ def posix_read(ref: str, max_tokens: int = 2000) -> str:
       section, subsections included) | '...#tag_17_372_03¶2' (from its 2nd block). 'functions/open' alone also
       works."""
     return posix.read(ref, max_tokens=max_tokens)
+
+
+def posix_cite(ref: str) -> str:
+    """The citation for a ref, with the hash of the cited text: 'posix-2024§functions/open#tag_17_372_03¶2'."""
+    return posix.cite_ref(ref)
 
 
 def posix_outline(page: str) -> str:
@@ -83,9 +90,11 @@ def posix_pages(volume: str | None = None) -> str:
     return "\n".join(posix.pages(volume)) or "no pages"
 
 
-def ieee802_outline(designation: str) -> str:
-    """List an imported 802 standard's clauses from its PDF bookmarks. designation: '802.1Q-2022'."""
-    return ieee802.outline(designation)
+def ieee802_outline(designation: str, start: int = 0) -> str:
+    """List an imported 802 standard's clauses from its PDF bookmarks. designation: '802.1Q-2022', or
+    '802.1Q-2022§5' for clause 5 and what is under it. A 'next: start=N' footer line means call again with
+    start=N."""
+    return ieee802.outline(designation, start=start)
 
 
 def ieee802_read(ref: str, max_tokens: int = 2000) -> str:
@@ -102,7 +111,11 @@ def ieee802_search(query: str, limit: int = 8, start: int = 0, standard: str | N
     than body text, words are stemmed). One entry per hit: a ref ('802.1Q-2022§5.4¶3', pass it to ieee802_read),
     the clause title and a snippet. A 'next: start=N' footer line means call again with start=N. If the index is
     missing or stale the error's action: line is the command to run; no hits means nothing matched.
-    standard: '802.1Q-2022' keeps only that standard."""
+    Clauses of an edition whose later edition is also imported rank after all others. A hit line ends in '[...]'
+    for an amendment ('[amendment to 802.3]'), for an edition a later one is known for ('[older edition; later:
+    802.1Q-2022]', which may not be imported) and for one IEEE lists as not active.
+    standard: '802.1Q-2022' keeps only that edition; a family keeps all of its imported documents ('802.3' takes
+      802.3-2022 and 802.3dd-2022, not 802.30; '802.1Q' takes its editions and amendments)."""
     return ieee802_index.search(query, limit=limit, start=start, standard=standard)
 
 
@@ -127,7 +140,7 @@ def _server(name: str, instructions: str, tools: list[Callable[..., str]]) -> An
 posix_server = _server(
     "primarysource-posix",
     POSIX_INSTRUCTIONS,
-    [posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info],
+    [posix_read, posix_outline, posix_search, posix_grep, posix_pages, posix_info, posix_cite],
 )
 ieee802_server = _server(
     "primarysource-ieee802",

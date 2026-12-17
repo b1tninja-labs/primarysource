@@ -77,6 +77,17 @@ def _unescape(text: str) -> str:
     return _ESCAPE.sub(one, text)
 
 
+_STRING = re.compile(r"\\\*(?:\((..)|\[([^\]\s]+)\]|([^(\[]))")
+_DS = re.compile(r"""^[.'][ \t]*ds[ \t]+(\S+)[ \t]+"?(.*)$""")
+_MAX_STRING = 1000
+
+
+def _interpolate(line: str, strings: dict[str, str]) -> str:
+    """`\\*x`, `\\*(xx` and `\\*[name]` replaced by the string the file defined; an undefined one is left for
+    `_unescape`, which drops it."""
+    return _STRING.sub(lambda m: strings.get(m.group(1) or m.group(2) or m.group(3), m.group(0)), line)
+
+
 def _words(text: str) -> list[str]:
     """Split a request's arguments the way roff does: on blanks, with `"..."` grouping a word and `""` inside it a
     quote. Escapes are still in the words; `\\ ` (a protected blank) does not split."""
@@ -274,6 +285,8 @@ def read_roff(data: bytes, doc_id: str, *, kind: str) -> Doc:
     table_header = True
     title_words: list[str] = []
     nofill = False
+    strings: dict[str, str] = {}
+    html_title = ""
 
     def end_heading() -> None:
         nonlocal mode, heading_words
@@ -286,8 +299,8 @@ def read_roff(data: bytes, doc_id: str, *, kind: str) -> Doc:
         nonlocal mode, title_words
         if mode in ("title", "author"):
             joined = " ".join(" ".join(title_words).split())
-            if mode == "title":
-                b.title = joined
+            if mode == "title" and not b.title:  # a later `.TL` heads a part (troff's appendices), not the paper
+                b.title = joined.rstrip("* ")
             if joined:
                 b.block(joined)
             title_words = []
@@ -295,6 +308,8 @@ def read_roff(data: bytes, doc_id: str, *, kind: str) -> Doc:
 
     for line in lines:
         line = _COMMENT.sub("", line)
+        if "\\*" in line and strings:
+            line = _interpolate(line, strings)
         if skip_to_dots:
             if line.startswith(".."):
                 skip_to_dots = False
@@ -339,6 +354,14 @@ def read_roff(data: bytes, doc_id: str, *, kind: str) -> Doc:
                 table.append(" ".join(_unescape(line).split()))
             continue
 
+        defined = _DS.match(line)
+        if defined:
+            # a definition is read in copy mode, where `\\\\` stores one backslash
+            strings[defined.group(1)] = defined.group(2).replace("\\\\", "\\")[:_MAX_STRING]
+            continue
+        if kind == "ms" and line.startswith(".HTML "):
+            html_title = " ".join(_unescape(line[6:]).strip().strip('"').split())
+            continue
         if not line.strip():
             end_heading()
             end_title()
@@ -363,6 +386,8 @@ def read_roff(data: bytes, doc_id: str, *, kind: str) -> Doc:
             continue
         name = match["name"]
         words = _words(match["rest"] or "")
+        if mode == "title" and name in ("br", "ft", "sp", "ps", "vs"):
+            continue  # a title set over several lines is still one title
 
         if name in ("de", "am", "ig"):
             skip_to_dots = True
@@ -478,5 +503,5 @@ def read_roff(data: bytes, doc_id: str, *, kind: str) -> Doc:
     warnings = [f"{what}: {count} line(s) dropped" for what, count in sorted(b.dropped.items())]
     if latin:
         warnings.append("not UTF-8: read as Latin-1")
-    title = b.title or doc_id
+    title = b.title or html_title or doc_id
     return Doc(doc_id, title, Unit.BLOCK, tuple(sections), meta, tuple(warnings))

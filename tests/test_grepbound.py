@@ -2,15 +2,37 @@
 
 from __future__ import annotations
 
+import multiprocessing
 import re
 import time
 
 import pytest
 
+from primarysource import grepbound
 from primarysource.errors import LibError
 from primarysource.grepbound import grep_bounded
 
 TEXTS = ["alpha gadget", "beta", "gamma gadget gadget", "delta", "epsilon gadget"]
+
+
+def _arrive_late(text: str, delay: float) -> str:
+    time.sleep(delay)
+    return text
+
+
+class _LateText(str):
+    """A text that holds up the search process while it is being received, before the search begins: a slow start
+    made on purpose, without loading the machine."""
+
+    delay: float
+
+    def __new__(cls, text: str, delay: float) -> _LateText:
+        made = super().__new__(cls, text)
+        made.delay = delay
+        return made
+
+    def __reduce__(self) -> tuple[object, tuple[str, float]]:
+        return _arrive_late, (str(self), self.delay)
 
 
 def test_every_match_is_reported_in_input_order_with_its_span() -> None:
@@ -32,11 +54,25 @@ def test_the_match_budget_stops_the_scan_and_says_so() -> None:
 
 def test_a_pattern_that_backtracks_forever_is_cut_off_at_the_time_budget() -> None:
     texts = ["gadget here", "a" * 40 + "b", "gadget after"]
-    started = time.monotonic()
     result = grep_bounded(texts, "gadget|(a+)+$", seconds=1.0)
-    assert time.monotonic() - started < 15, "the caller got control back"
+    assert 0.9 <= result.searched_seconds < 15, "the caller got control back at the budget, not before"
+    assert not multiprocessing.active_children(), "the runaway search was stopped, not left behind"
     assert not result.complete and result.partial.startswith("grep stopped after 1s")
     assert [m.index for m in result.matches] == [0], "what arrived before the stall is kept"
+
+
+def test_the_time_budget_does_not_pay_for_starting_the_search_process() -> None:
+    result = grep_bounded([_LateText("a gadget", 3.0)], "gadget", seconds=2.0)
+    assert result.complete and [m.index for m in result.matches] == [0]
+    assert result.searched_seconds < 3.0, "the late start is not counted as search time"
+
+
+def test_a_search_process_that_never_gets_ready_is_an_error_not_a_hang(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(grepbound, "STARTUP_SECONDS", 0.5)
+    with pytest.raises(LibError, match="did not start within 0.5s") as stuck:
+        grep_bounded([_LateText("a gadget", 3600.0)], "gadget", seconds=30)
+    assert stuck.value.hint
+    assert not multiprocessing.active_children()
 
 
 def test_no_matches_in_a_finished_scan_is_complete_and_empty() -> None:

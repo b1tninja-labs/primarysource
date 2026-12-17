@@ -57,6 +57,7 @@ def test_each_collection_serves_prefixed_tools(home: Path) -> None:
         "posix_grep",
         "posix_pages",
         "posix_info",
+        "posix_cite",
     ]
     ieee802_server = registry.attribute(IEEE802, IEEE802.server, "server")
     assert [tool.name for tool in asyncio.run(ieee802_server.list_tools())] == [

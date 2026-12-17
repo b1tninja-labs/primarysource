@@ -45,13 +45,22 @@ class Version:
 
 
 def read_record(home: Path) -> dict[str, Any]:
+    """The install record, empty when nothing has been imported. A record that is there and cannot be read is an
+    error: calling it empty would tell a reader to import again, and let the next import write over it."""
+    path = home / INSTALL_RECORD
     try:
-        loaded = json.loads((home / INSTALL_RECORD).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return {"documents": {}}
+    except (OSError, ValueError) as exc:
+        raise LibError(
+            f"cannot read the W3C install record {path}: {exc}",
+            "an import may be writing it: try again. If no import is running, the file is damaged: move it aside "
+            f"and run {SYNC} again",
+        ) from exc
     if isinstance(loaded, dict) and isinstance(loaded.get("documents"), dict):
         return loaded
-    return {"documents": {}}
+    raise LibError(f"{path} is not a W3C install record", f"move it aside and run {SYNC} again")
 
 
 def write_record(home: Path, record: dict[str, Any]) -> None:

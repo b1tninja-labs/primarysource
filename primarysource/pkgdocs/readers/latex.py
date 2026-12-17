@@ -10,17 +10,19 @@ This is not a TeX engine. It reads the structure the specification uses and noth
   (a file of the same archive), to a depth of four, never twice in one chain and never from disk. A missing name
   becomes the block `[include] name`;
 - blocks (the unit): a paragraph; each `\item` of `description`, `compactdesc`, `itemize`, `compactitem`,
-  `enumerate` and `compactenum` (a description item reads `TERM: text`); and each `verbatim`, `listing`,
-  `algorithm`, `tabular`, `centertable`, `longtable` environment as one block written as `[environment]` and the
-  raw text;
+  `enumerate` and `compactenum` (a description item reads `TERM: text`); each `verbatim`, `listing` and
+  `algorithm` environment as one block written as `[environment]` and the raw text; and each `tabular`,
+  `centertable` and `longtable` as `[environment]` followed by one line per row, its cells separated by ` | `;
+- the macros the sources themselves define (`\newcommand`, `\renewcommand`, `\providecommand`, in any of the files
+  read, the preamble included) are expanded, so a `\RSP` the text is written with reads as what it prints;
 - text between the preamble and the first heading (the title page's copyright and licence notice) is section `0`.
 
 Markup is reduced to its text: `\t{x}`, `\emph{x}`, `\textbf{x}` become `x`; `\cite{k}` becomes `[k]`; `~` is a
 space; `---` and `--` become dashes; escapes (`\_`, `\&`, `\%`, `\$`, `\#`) are resolved. Any other command with
 one argument keeps the argument, any other bare command is dropped, and the document carries one warning naming
-the commands that were dropped, so a reader knows the text was reduced. Math, floats and macros defined in the
-class file are not interpreted. Braces are scanned with a depth counter and a fixed number of passes, so
-unbalanced or deeply nested input costs time linear in its size.
+the commands that were dropped, so a reader knows the text was reduced. Math, floats and macros defined in a
+class or style file that was not passed in are not interpreted. Braces are scanned with a depth counter and a fixed
+number of passes, so unbalanced or deeply nested input costs time linear in its size.
 """
 
 from __future__ import annotations
@@ -38,7 +40,8 @@ MAX_LINES = 200_000
 _PASSES = 8
 _LEVELS = {"chapter": 0, "section": 1, "subsection": 2, "subsubsection": 3}
 _LIST_ENVS = frozenset({"description", "compactdesc", "itemize", "compactitem", "enumerate", "compactenum"})
-_RAW_ENVS = frozenset({"verbatim", "listing", "algorithm", "tabular", "centertable", "longtable"})
+_TABLE_ENVS = frozenset({"tabular", "centertable", "longtable"})
+_RAW_ENVS = frozenset({"verbatim", "listing", "algorithm"}) | _TABLE_ENVS
 _COMMENT = re.compile(r"(?<!\\)%.*$")
 _INCLUDE = re.compile(r"\s*\\(?:include|input)\{([^{}]*)\}\s*")
 _HEADING = re.compile(r"\s*\\(chapter|section|subsection|subsubsection)(\*?)\s*(?:\[[^\]]*\])?\s*\{")
@@ -54,6 +57,16 @@ _LAYOUT = re.compile(
     r"|noindent|small|centering|vfill|hfill)\b.*"
 )
 _SPACE = re.compile(r"[ \t]+")
+_DEFINE = re.compile(
+    r"\\(?:re|provide)?newcommand\*?\s*(?:\{\s*\\([A-Za-z]+)\s*\}|\\([A-Za-z]+))\s*(?:\[(\d)\])?\s*(\[[^\]]*\])?\s*\{"
+)
+_USE = re.compile(r"\\([A-Za-z]+)")
+_ENVIRONMENT = re.compile(r"\\(?:begin|end)\{[A-Za-z*]+\}(?:\[[^\]]*\])?")
+# a definition whose body only sets type or draws is nothing in text
+_TYPESETTING = re.compile(r"\\(?:fontsize|selectfont|rule|marginpar|vskip|vspace|hspace|setlength|thepage)\b")
+_MAX_GROWTH = 20_000
+_COLUMN_RULES = re.compile(r"\\(?:hline|toprule|midrule|bottomrule|noalign\{[^{}]*\}|c(?:line|midrule)\{[^{}]*\})")
+_MULTICOLUMN = re.compile(r"\\multicolumn\{[^{}]*\}\{(?:[^{}]|\{[^{}]*\})*\}")
 _SYMBOLS = (
     ("\\textasciicircum", "^"),
     ("\\textbackslash", "\x01"),
@@ -115,6 +128,69 @@ def _expand(
             out.append(line)
 
 
+def _definitions(lines: list[str]) -> dict[str, tuple[int, str]]:
+    """name -> (number of arguments, body) of every macro the sources define. One with an optional argument is
+    left alone, as are the names this reader already treats itself."""
+    text = "\n".join(lines)
+    found: dict[str, tuple[int, str]] = {}
+    for match in _DEFINE.finditer(text):
+        name = match.group(1) or match.group(2)
+        if match.group(4) is not None or name in _KEEP_ARG or name in _DROP_ARG or name == "note":
+            continue
+        body, _ = _braced(text, match.end())
+        found[name] = (
+            (0, "") if _TYPESETTING.search(body) else (int(match.group(3) or 0), body.replace("\\xspace", ""))
+        )
+    return found
+
+
+def _expand_macros(text: str, macros: Mapping[str, tuple[int, str]]) -> str:
+    """Replace each use of a defined macro by its body, a few rounds deep and no more than `_MAX_GROWTH` longer."""
+    if not macros:
+        return text
+    limit = len(text) + _MAX_GROWTH
+    for _ in range(_PASSES):
+        out: list[str] = []
+        done = grown = 0
+        for match in _USE.finditer(text):
+            definition = macros.get(match.group(1))
+            if definition is None or match.start() < done:
+                continue
+            count, body = definition
+            end = match.end()
+            args: list[str] = []
+            while len(args) < count and text[end : end + 1] == "{":
+                arg, end = _braced(text, end + 1)
+                args.append(arg)
+            if len(args) < count:
+                continue
+            for n, arg in enumerate(args, start=1):
+                body = body.replace(f"#{n}", arg)
+            out += [text[done : match.start()], body]
+            done = end
+            grown += len(body)
+            if grown > limit:
+                break
+        if not out:
+            break
+        text = "".join(out) + text[done:]
+        if len(text) > limit:
+            break
+    return text
+
+
+def _table(raw: list[str], labels: Mapping[str, str], macros: Mapping[str, tuple[int, str]]) -> str:
+    """The rows of a tabular environment, cells separated by ` | `; the column layout and rules are dropped."""
+    body = _expand_macros("\n".join(raw[1:-1]), macros)
+    body = _MULTICOLUMN.sub("", _COLUMN_RULES.sub(" ", body))
+    rows: list[str] = []
+    for row in re.split(r"\\\\(?:\[[^\]]*\])?", body):
+        cells = [_plain(cell.replace("\n", " "), labels) for cell in re.split(r"(?<!\\)&", row)]
+        if any(cells):
+            rows.append(" | ".join(cells).strip())
+    return "\n".join(rows)
+
+
 def _letter(n: int) -> str:
     return chr(ord("A") + (n - 1) % 26)
 
@@ -125,6 +201,7 @@ def read_latex(files: Mapping[str, bytes], root: str, doc_id: str, title: str) -
     lines: list[str] = []
     missing: list[str] = []
     _expand(files, root, (), lines, missing)
+    macros = _definitions(lines)
     started = False
     appendix = False
     counters = [0, 0, 0, 0]
@@ -187,7 +264,7 @@ def read_latex(files: Mapping[str, bytes], root: str, doc_id: str, title: str) -
                     counters[deeper] = 0
                 first = _letter(counters[0]) if appendix else str(counters[0])
                 section_id = ".".join([first, *(str(n) for n in counters[1 : level + 1])])
-            sections.append(_Section(section_id, _plain(text, labels), level + 1, ""))
+            sections.append(_Section(section_id, _plain(_expand_macros(text, macros), labels), level + 1, ""))
             while i < count and not lines[i].strip():
                 i += 1
             key = _LABEL.fullmatch(lines[i]) if i < count else None
@@ -218,7 +295,8 @@ def read_latex(files: Mapping[str, bytes], root: str, doc_id: str, title: str) -
                 closing = _END.match(nxt)
                 if closing and closing.group(1) == env:
                     depth -= 1
-            emit(f"[{env}]\n" + "\n".join(raw), clean=True)
+            written = _table(raw, labels, macros) if env in _TABLE_ENVS else "\n".join(raw)
+            emit(f"[{env}]\n{written}", clean=True)
             continue
         if begin and begin.group(1) in _LIST_ENVS:
             flush()
@@ -247,7 +325,9 @@ def read_latex(files: Mapping[str, bytes], root: str, doc_id: str, title: str) -
     unknown: dict[str, int] = {}
     built: list[Sec] = []
     for section in sections:
-        units = tuple(t if clean else _plain(t, labels, unknown) for t, clean in section.units)
+        units = tuple(
+            t if clean else _plain(_expand_macros(t, macros), labels, unknown) for t, clean in section.units
+        )
         units = tuple(u for u in units if u.strip())
         if section.id == "0" and not units:
             continue
@@ -278,6 +358,7 @@ def _unique(sections: list[Sec]) -> tuple[Sec, ...]:
 def _plain(text: str, labels: Mapping[str, str], unknown: dict[str, int] | None = None) -> str:
     """Reduce LaTeX markup in `text` to its words (see the module docstring)."""
     text = _REF.sub(lambda m: labels.get(m.group(1), m.group(1)), text)
+    text = _ENVIRONMENT.sub(" ", text)
     text = re.sub(r"\\label\{[^{}]*\}", "", text)
     text = re.sub(r"\\cite\{([^{}]*)\}", r"[\1]", text)
     text = text.replace("\\\\", " ").replace("\\@", "").replace("\\,", " ").replace("\\ ", " ").replace("~", " ")
@@ -301,7 +382,8 @@ def _plain(text: str, labels: Mapping[str, str], unknown: dict[str, int] | None 
         text = after
 
     def bare(match: re.Match[str]) -> str:
-        if unknown is not None:
+        # a font command around a braced group lands here with its words intact, so it is not a loss
+        if unknown is not None and match.group(1) not in _KEEP_ARG:
             unknown[match.group(1)] = unknown.get(match.group(1), 0) + 1
         return ""
 

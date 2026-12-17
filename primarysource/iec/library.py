@@ -88,7 +88,7 @@ def parse_ref(text: str) -> Ref:
 
 def resolve(token: str, home: Path) -> str:
     """The imported document a token names: exact when it carries `@year`, else the newest imported year."""
-    number, rest = split_doc(token)
+    number, rest = split_doc(PREFIX.sub("", token.strip(), count=1))
     documents = read_record(home)["documents"]
     if rest is not None:
         doc = f"{number}@{rest}"

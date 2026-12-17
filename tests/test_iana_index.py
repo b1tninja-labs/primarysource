@@ -60,8 +60,8 @@ def test_words_are_literal_substrings_ignoring_case_and_every_word_must_match(tm
     iana_index.build()
     assert "Widget Message Types" in reader.search("WIDGET MESSAGE")
     assert f"{NAME}§{NAME}-1¶2  " in reader.search("ell")  # a substring of HELLO, not a token
-    assert "no record matches" in reader.search("hello quiesce")
-    assert "no record matches" in reader.search('" OR *')  # FTS5 syntax is just text
+    assert "relaxed:" in reader.search("hello quiesce")  # no record has both, so any word will do
+    assert "no record matches" in reader.search('"zz *zz')  # FTS5 syntax is just text
 
 
 def test_a_long_record_is_cut_and_the_page_cursor_is_kept(tmp_path: Path) -> None:

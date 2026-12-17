@@ -214,6 +214,10 @@ def test_the_cli_views_page_and_cite(home: Path) -> None:
     assert "public int Turn();" in cliapi.show("Widget", "Turn", start=1, home=home)
     with pytest.raises(LibError, match="no member"):
         cliapi.show("Widget", "Spin", home=home)
+    for dotted in ("Invented.Widget<T>.Turn", "Invented.Widget.Turn", "widget.turn"):
+        assert "throws Invented.Stuck: It is stuck." in cliapi.show(dotted, home=home)
+    with pytest.raises(LibError, match="no CLI type"):
+        cliapi.show("Widget.Spin", home=home)
     with pytest.raises(LibError, match="no signatures in"):
         cliapi.show("Widget", language="Java", home=home)
     assert "<TypeSignature" in cliapi.xml("Widget", home=home)

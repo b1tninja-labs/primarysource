@@ -26,7 +26,7 @@ POSIX_PAGE = r"[a-z]+(?:/[A-Za-z0-9_\[][A-Za-z0-9_.+\-]*)?"
 """A page of the HTML edition by its path without `.html`: `functions/open`, `utilities/pax`, `basedefs/stdio.h`,
 `basedefs/V1_chap03`, `xrat/V4_xcu_chap01`. `utilities/[` is the one page whose name starts with `[`."""
 
-IEEE802_DOC = r"802(?:\.[0-9]+[A-Za-z]*)*-[0-9]{4}"
+IEEE802_DOC = r"802E?(?:\.[0-9]+[A-Za-z]*)*-[0-9]{4}"
 """An 802 standard by number and year: `802.1Q-2022`, `802.3-2022`, `802.1AB-2016`, `802.15.4-2020`."""
 
 POSIX = Collection(

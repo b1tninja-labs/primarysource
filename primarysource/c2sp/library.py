@@ -88,7 +88,7 @@ def _split_doc(token: str) -> tuple[str, str | None]:
 def load(token: str, home: Path | None = None) -> Loaded:
     """Load `doc[@commit-prefix]`, verifying the file against the install record's sha256."""
     home = home or default_home()
-    doc_id, version = _split_doc(token)
+    doc_id, version = _split_doc(token.strip().removeprefix(PREFIX))
     available = installs(home)
     if not available:
         raise LibError("no C2SP specifications are imported", "c2sp_docs lists the catalogue", IMPORT)

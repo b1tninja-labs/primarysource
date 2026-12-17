@@ -56,6 +56,7 @@ def test_a_bookmarked_iec_publication_is_searchable(tmp_path: Path) -> None:
     assert found.splitlines()[0].startswith("iec:9991@2024§2.1")
     assert "IEC 9991:2024" in library.cite("IEC 9991:2024§2.1", home=home)
     assert "iec:9991@2024" in library.docs(home=home)
+    assert library.outline("iec:9991@2024", home=home) == library.outline("9991@2024", home=home)
 
 
 def test_an_edition_already_in_the_iso_index_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -75,6 +75,8 @@ BUILTIN: dict[str, str] = {
     "dotnet": "primarysource.dotnet:COLLECTION",
     "elf": "primarysource.elf:COLLECTION [elf]",
     "dwarf": "primarysource.dwarf:COLLECTION [dwarf]",
+    "cfr": "primarysource.cfr:COLLECTION",
+    "itur": "primarysource.itur:COLLECTION [itur]",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

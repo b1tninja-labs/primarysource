@@ -15,6 +15,9 @@
                       [--transport http] [--host H] [--port P] [--allowed-host H] [--read-only]
     primarysource rfc <command> ...                 the collection's own commands (sync, index, status, ...)
 
+A collection's own `read <ref>` and `cite <ref>` take the loose spellings `primarysource read|cite` takes
+(`scaffold.accept_loose`), when the ref is the one argument right after the verb.
+
 `mcp` serves every named collection from one process, each with its own database and its tools named
 `<collection>_<tool>` (PLAN.md §5.12). `--bare-names` keeps a collection's own tool names instead; it is how the
 old single-collection commands (`rfclib mcp`) stay compatible, and two collections with the same bare names are
@@ -30,10 +33,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import inspect
+import io
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -132,6 +138,92 @@ async def _await(awaitable: Any) -> Any:
     return await awaitable
 
 
+class _Held(io.TextIOWrapper):
+    """Stands in for a stream while a command runs: text is kept as written, so the real stream applies its own
+    newlines when it is replayed, and what goes to `.buffer` is kept as bytes."""
+
+    def __init__(self, like: Any) -> None:
+        self.raw_bytes = io.BytesIO()
+        super().__init__(self.raw_bytes, encoding=like.encoding or "utf-8", errors=like.errors)
+        self.text: list[str] = []
+
+    def write(self, text: str) -> int:
+        self.text.append(text)
+        return len(text)
+
+    def replay(self, stream: Any) -> None:
+        # a command may have switched what it wrote to UTF-8; the real stream then has to be switched too
+        if (self.encoding, self.errors) != (stream.encoding or "utf-8", stream.errors):
+            reconfigure = getattr(stream, "reconfigure", None)
+            if reconfigure is not None:
+                reconfigure(encoding=self.encoding, errors=self.errors)
+        stream.write("".join(self.text))
+        stream.flush()
+        if self.raw_bytes.getvalue():
+            stream.buffer.write(self.raw_bytes.getvalue())
+            stream.buffer.flush()
+
+
+@dataclass(frozen=True, slots=True)
+class _Run:
+    """One run of a collection's own command: its exit code and what it wrote."""
+
+    code: int
+    out: _Held
+    err: _Held
+
+    def said(self) -> tuple[int, str, bytes]:
+        return self.code, "".join(self.out.text), self.out.raw_bytes.getvalue()
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Run) and self.said() == other.said()
+
+    def replay(self) -> None:
+        self.out.replay(sys.stdout)
+        self.err.replay(sys.stderr)
+
+
+class _Refused(LibError):
+    """A collection's command exited non-zero: a refusal it has already worded itself."""
+
+    def __init__(self, run: _Run) -> None:
+        super().__init__("the command refused the ref", "")
+        self.run = run
+
+
+def _captured(entry: Callable[[list[str]], Any], argv: list[str]) -> _Run:
+    """Run `entry(argv)` with its output held back. If it raises (`SystemExit` from argparse included), what it
+    wrote is let through first."""
+    out, err = _Held(sys.stdout), _Held(sys.stderr)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            result = entry(argv)
+    except BaseException:
+        _Run(1, out, err).replay()
+        raise
+    return _Run(int(result or 0), out, err)
+
+
+def _run_ref_command(entry: Callable[[list[str]], Any], verb: str, ref: str, options: list[str]) -> int:
+    """A collection's own `read` or `cite`, with `scaffold.accept_loose` around it. Each collection's command
+    prints its refusal and returns non-zero, so output is held back until it is known which spelling answers; a
+    ref no spelling rescues shows the first run's own lines and exit code."""
+
+    def attempt(ref: str) -> _Run:
+        run = _captured(entry, [verb, ref, *options])
+        if run.code:
+            raise _Refused(run)
+        return run
+
+    attempt.__name__ = verb  # accept_loose picks read and cite tools by name
+    try:
+        run = scaffold.accept_loose(attempt)(ref)
+    except _Refused as refused:
+        run = refused.run
+    run.replay()
+    return run.code
+
+
 def build_server(
     names: Sequence[str],
     *,
@@ -225,7 +317,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args_in and args_in[0] in registry.available():
             collection = registry.load(args_in[0])
             entry = registry.attribute(collection, collection.cli, "command line")
-            result = entry(args_in[1:])
+            rest = args_in[1:]
+            # `read <ref>` and `cite <ref>`, the ref alone or followed by options; several words are left as typed
+            if (
+                len(rest) > 1
+                and rest[0] in ("read", "cite")
+                and not rest[1].startswith("-")
+                and (len(rest) == 2 or rest[2].startswith("-"))
+            ):
+                return _run_ref_command(entry, rest[0], rest[1], rest[2:])
+            result = entry(rest)
             return int(result or 0)
         if args_in and args_in[0] == "validate":
             from primarysource import validate

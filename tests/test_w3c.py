@@ -1162,3 +1162,11 @@ def test_listing_a_status_read_only_at_import_points_to_the_command_that_knows_i
     shown = capsys.readouterr()
     assert "files them as retired" in shown.err
     assert "docs --catalogue --status superseded" in shown.err
+
+
+def test_a_record_that_cannot_be_read_is_an_error_not_an_empty_library(tmp_path: Path) -> None:
+    assert store.read_record(tmp_path) == {"documents": {}}
+    for damaged in ("", "{", "[]"):
+        (tmp_path / "install.json").write_text(damaged, encoding="utf-8")
+        with pytest.raises(LibError, match="install record"):
+            store.read_record(tmp_path)
