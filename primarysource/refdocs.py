@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from primarysource import terms
+from primarysource import settings, terms
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher, Transport
 from primarysource.fsutil import atomic_write, replace
@@ -780,10 +780,25 @@ def fetch_sources(
     instead of the network (a document with one url only)."""
     root = spec.corpus_dir() if root is None else root
     files = files or {}
+    if spec.terms is not None:
+        terms.require_accepted(spec.terms, home, f"the {spec.name} fetch")  # before anything is created
     pins = _state(home / PINS, {})
     record = _json(root / INSTALL_RECORD, {"documents": {}})
     record.setdefault("documents", {})
     documents = _documents(root)
+
+    def current(source: Source) -> bool:
+        known = documents.get(source.doc_id)
+        return (
+            known is not None
+            and not (force or repin)
+            and source.doc_id not in files
+            and source.sha256 in ("", known.sha256)
+            and _intact(root, known, pins.get(source.doc_id, {}))
+        )
+
+    if spec.network and any(s.doc_id not in files and not current(s) for s in sources):
+        settings.require_network(f"the {spec.name} documents", spec.name)  # offline or read-only: nothing is written
     (root / "text").mkdir(parents=True, exist_ok=True)
     (home / "raw").mkdir(parents=True, exist_ok=True)
     report = Report()
@@ -795,15 +810,8 @@ def fetch_sources(
             progress(outcome)
 
     for source in sources:
-        known = documents.get(source.doc_id)
-        if (
-            known is not None
-            and not (force or repin)
-            and source.doc_id not in files
-            and source.sha256 in ("", known.sha256)
-            and _intact(root, known, pins.get(source.doc_id, {}))
-        ):
-            done(Outcome(source.doc_id, "unchanged", len(known.sections)))
+        if current(source):
+            done(Outcome(source.doc_id, "unchanged", len(documents[source.doc_id].sections)))
             continue
         try:
             if source.restricted and source.doc_id not in files:
@@ -906,6 +914,8 @@ def fetch_sources(
                 "sections": len(sections),
             }
             changed = True
+            if spec.terms is not None:
+                terms.record_acceptance(spec.terms, record, [source.doc_id])
             # Written as it goes, so an interrupted run keeps what it fetched.
             atomic_write(home / PINS, (json.dumps(pins, indent=1) + "\n").encode("utf-8"))
             write_index(root / "index.json", sorted(documents.values(), key=lambda d: d.doc_id))
@@ -1008,6 +1018,8 @@ def run_cli(
             print(status_text(spec, listed.sources, home), end="")
             return 0
         if args.command == "index":
+            if spec.terms is not None:
+                terms.require_accepted(spec.terms, home, f"the {spec.name} index")
             return fts.main(spec, [])
         if args.command == "verify":
             problems = verify(listed.sources, home, spec.corpus_dir())

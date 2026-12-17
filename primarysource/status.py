@@ -157,6 +157,7 @@ INDEXED: dict[str, Probe] = {
     "itur": Probe(
         "primarysource itur index",
         home="primarysource.itur.paths:probe_home",
+        terms="primarysource.itur:TERMS",
         orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
     ),
 }

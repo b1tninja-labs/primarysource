@@ -12,6 +12,7 @@ stdio server keeps the bare names the old `nistlib`/`usblib` servers had. Every 
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 
 from mcp.server.mcpserver import MCPServer
@@ -21,6 +22,7 @@ from primarysource.pdfcorpus import tools
 from primarysource.pdfcorpus.corpus import Corpus, load_corpus
 from primarysource.pdfcorpus.spec import CorpusSpec
 from primarysource.scaffold import add_tools
+from primarysource.terms import require_accepted, require_served
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
 
@@ -69,7 +71,28 @@ class CorpusServer:
         self._corpus = None
         self._stamp = None
 
+    def _gate(self, corpus: Corpus) -> None:
+        """A collection behind the terms gate serves only with the owner's variable set and an acknowledgement
+        recorded for every document by the gated fetch (`primarysource.terms`)."""
+        gate = self.spec.terms
+        if gate is None:
+            return
+        try:
+            record = json.loads((corpus.root / "install.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            record = {}
+        require_served(
+            gate,
+            record if isinstance(record, dict) else {},
+            [d.doc_id for d in corpus.documents],
+            corpus.root,
+            f"reading {self.spec.name}",
+            self.spec.fetch_command,
+        )
+
     def _load(self) -> Corpus:
+        if self.spec.terms is not None:
+            require_accepted(self.spec.terms, self.spec.corpus_dir(), f"reading {self.spec.name}")
         stamp = None
         try:
             stat = (self.spec.corpus_dir() / "index.json").stat()
@@ -79,6 +102,7 @@ class CorpusServer:
         if self._corpus is None or stamp != self._stamp or self._corpus.root != self.spec.corpus_dir():
             self._corpus = load_corpus(self.spec)
             self._stamp = stamp
+        self._gate(self._corpus)
         return self._corpus
 
 

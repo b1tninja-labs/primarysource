@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from difflib import get_close_matches
 from pathlib import Path
 
-from primarysource import cursor
+from primarysource import cursor, settings
 from primarysource.budget import page
 from primarysource.errors import LibError
 from primarysource.home import collection_home
@@ -224,6 +224,8 @@ class Library:
                 have = ", ".join(f"{p.label} ({p.commit[:12]})" for p in tree.pins)
                 raise LibError(f"{commit!r} is not one pinned edition of {tree.name} (pinned: {have})", "")
             pin = matches[0]
+        if archive is None:  # a saved archive needs no network; a fetch obeys the settings
+            settings.require_network(f"the {self.spec.name} source", self.spec.name)
         expect = pin.files_sha256
         if expect is None and not allow_unpinned:
             raise LibError(

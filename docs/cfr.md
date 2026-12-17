@@ -10,6 +10,10 @@ primarysource cfr search "spurious emissions"
 primarysource mcp --collection cfr
 ```
 
+## Getting the data
+
+`primarysource cfr import` downloads the title 47 XML itself (one request to `www.govinfo.gov`, through the allow-listed fetcher) and indexes it; `--file <xml>` is the alternative when you already hold a copy. No variable is needed: US Government works carry no terms to accept. The command is the only thing that fetches: a read or a search never does, and when nothing is imported its error says `action: primarysource cfr import`. `PRIMARYSOURCE_CFR_NETWORK=offline` (or `PRIMARYSOURCE_NETWORK=offline`) and `PRIMARYSOURCE_READONLY=1` refuse the download, and `--file` still works offline.
+
 ## Source and terms
 
 The bulk file `https://www.govinfo.gov/bulkdata/ECFR/title-47/ECFR-title47.xml`. US Government works are not copyrighted; material a rule quotes or incorporates from others may be. The eCFR is **not an official legal edition**, and every citation says so.

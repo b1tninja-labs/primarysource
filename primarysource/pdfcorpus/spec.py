@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from primarysource.pdfcorpus.models import Document
+from primarysource.terms import Terms
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,12 @@ class CorpusSpec:
     provenance: Callable[[Document], str] | None = None
     ref_prefix: str = ""
     """A prefix a ref may carry and the tools drop (`gm:` in `gm:mode6-can§01-02`); empty for none."""
+    terms: Terms | None = None
+    """The publisher's terms the owner must accept (`primarysource.terms`): with it, a fetch, an index rebuild and
+    every read refuse until `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` says yes, and a fetch records the acknowledgement."""
+    network: bool = False
+    """A fetch honours the network settings (`PRIMARYSOURCE_<NAME>_NETWORK`, `..._READONLY`): offline or read-only
+    never downloads, whatever the command line says. Off for the collections that predate the setting."""
 
     def corpus_dir(self) -> Path:
         env = os.environ.get(self.env_var)

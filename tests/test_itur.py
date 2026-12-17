@@ -41,6 +41,7 @@ def test_a_fetched_document_is_pinned_searched_and_cited(tmp_path: Path, monkeyp
     listed = refdocs.load_sources(paths.sources_file())
     chosen = refdocs.select(listed.sources, ["sm.1138"])
     fetcher = refdocs.new_fetcher(listed.hosts, "itur", lambda url, limit: pdf, 0)
+    monkeypatch.setenv("PRIMARYSOURCE_ITUR_ACCEPT_TERMS", "1")
     monkeypatch.setenv("PRIMARYSOURCE_ITUR_CORPUS", str(tmp_path / "corpus"))
     spec = dataclasses.replace(SPEC, default_dir=lambda: tmp_path / "corpus")
     report = refdocs.fetch_sources(spec, chosen, fetcher, home=tmp_path)
