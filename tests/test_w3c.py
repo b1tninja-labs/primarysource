@@ -1142,11 +1142,26 @@ def test_a_referenced_in_popup_is_page_furniture_and_never_takes_a_heading_with_
     assert extract.extract(page).parts[0].blocks == ("Kept.",)
     respec = '<div class="dfn-panel" hidden=""><div><a href="#x">Permalink</a></div><p>Referenced in:</p></div>'
     assert extract.extract(page.replace(panel, respec)).parts[0].blocks == ("Kept.",)
+    lookalike = '<div class="my-dfn-panel x">Real.</div>'
+    assert extract.extract(page.replace(panel, lookalike)).parts[0].blocks == ("Kept.", "Real.", "Real.")
     open_ended = (
         '<html><head><title>T</title><body><h2 id="a">1 A</h2><aside class="dfn-panel"><p>lost tag</p>'
         '<h2 id="b">2 B</h2><p>b.</p><aside>side</aside></body>'
     )
     assert [p.id for p in extract.extract(open_ended).parts] == ["1", "2"]
+
+
+def test_listing_a_status_read_only_at_import_points_to_the_command_that_knows_it(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
+    monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
+    assert main(["fetch"]) == 0
+    capsys.readouterr()
+    assert main(["list", "--status", "superseded"]) != 0
+    shown = capsys.readouterr()
+    assert "files them as retired" in shown.err
+    assert "docs --catalogue --status superseded" in shown.err
 
 
 def test_a_record_that_cannot_be_read_is_an_error_not_an_empty_library(tmp_path: Path) -> None:

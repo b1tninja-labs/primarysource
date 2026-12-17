@@ -26,6 +26,7 @@ from primarysource.fsutil import bulk_lock
 from primarysource.w3c import catalogue, importer, library, store
 
 DEFAULT_STATUSES = ["recommendation"]
+READ_AT_IMPORT = frozenset({"superseded", "obsolete", "rescinded"})
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -97,7 +98,14 @@ def _list(home: Path, args: argparse.Namespace) -> int:
             continue
         if not args.search or args.search.lower() in line.lower():
             rows.append(line)
-    return _out("\n".join(rows) or "no matches")
+    if rows:
+        return _out("\n".join(rows))
+    if args.status in READ_AT_IMPORT:
+        raise LibError(
+            f"W3C's list has no {args.status!r} documents: it files them as retired",
+            "the finer status is read at import: primarysource w3c docs --catalogue --status " + args.status,
+        )
+    return _out("no matches")
 
 
 def _sync(home: Path, args: argparse.Namespace) -> int:
