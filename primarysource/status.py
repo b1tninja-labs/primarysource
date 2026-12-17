@@ -111,6 +111,7 @@ INDEXED: dict[str, Probe] = {
     "rpmdocs": _pkgdocs("rpmdocs"),
     "pms": _pkgdocs("pms"),
     "pep": _pkgdocs("pep"),
+    "m17": _pkgdocs("m17"),
     "kconfig": _pkgdocs("kconfig"),
     "sysvabi": _pkgdocs("sysvabi"),
     "truststore": _pkgdocs("truststore"),
@@ -141,11 +142,23 @@ INDEXED: dict[str, Probe] = {
         note="a fixed catalogue fetched by id or `--family` (pe, arm, mi-api, mi-guide, hyperv-wmi, ...): "
         "`primarysource msdocs info` says which documents are stored",
     ),
-    "elf": Probe("primarysource elf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
-    "dwarf": Probe("primarysource dwarf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "tcg": Probe("primarysource tcg index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
-    "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "elf": Probe(
+        "primarysource elf index",
+        home="primarysource.elf.paths:probe_home",
+        orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
+    ),
+    "dwarf": Probe(
+        "primarysource dwarf index",
+        home="primarysource.dwarf.paths:probe_home",
+        orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
+    ),
+    "itur": Probe(
+        "primarysource itur index",
+        home="primarysource.itur.paths:probe_home",
+        orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
+    ),
 }
 
 NO_INDEX: dict[str, str] = {

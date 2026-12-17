@@ -50,6 +50,7 @@ BUILTIN: dict[str, str] = {
     "rpmdocs": "primarysource.rpmdocs:COLLECTION",
     "pms": "primarysource.pms:COLLECTION",
     "pep": "primarysource.pep:COLLECTION",
+    "m17": "primarysource.m17:COLLECTION",
     "kconfig": "primarysource.kconfig:COLLECTION",
     "iso": "primarysource.iso:ISO [iso]",
     "iec": "primarysource.iec:IEC",

@@ -93,16 +93,23 @@ class Source:
     note: str = ""
     margin_numbers: bool = False
     by_page: bool = False
+    """The PDF is one table laid over its pages, so numbered headings mislead: one section per page, `p<n>`."""
     tables: bool = False
     """Keep the `pdftotext -raw` text and the table list beside the layout text (`pdfcorpus.tables`), so `read` can
     return a table from the raw text (`<doc>§table-<n>`), which keeps a cell with its row."""
-    """The PDF prints a line number in the left margin of every line (DWARF 5): it is dropped before splitting."""
     manual: bool = False
     """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch."""
     restricted: bool = False
     """The host's `robots.txt` disallows this address to automated clients, or the publisher's terms must be accepted
     first (`tcg`): it is requested only when the user has set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`
     variable."""
+    raw: bool = False
+    """Read `pdftotext -raw` (content-stream order) instead of `-layout`: for a PDF that is one big table, where the
+    layout text pairs a cell with the wrong row. Off by default."""
+    annexes: bool = False
+    """Each `Annex N` restarts the numbering of its headings: cut every annex on its own (`Annex2.3`)."""
+    keep_bare_chapters: bool = False
+    """Keep a run of chapters without subsections (a short report), which the splitter takes for list items."""
     cite_url: str = ""
     """The address a citation gives, when it is not the first page (the gABI's contents page)."""
     topics: tuple[Topic, ...] = ()
@@ -209,6 +216,9 @@ def parse_sources(text: str) -> SourceList:
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 by_page=bool(entry.get("by_page", False)),
                 tables=bool(entry.get("tables", False)),
+                raw=bool(entry.get("raw", False)),
+                annexes=bool(entry.get("annexes", False)),
+                keep_bare_chapters=bool(entry.get("keep_bare_chapters", False)),
                 manual=bool(entry.get("manual", False)),
                 cite_url=str(entry.get("cite_url", "")),
                 restricted=bool(entry.get("restricted", False)),
@@ -540,23 +550,30 @@ def _page_sections(pages: Sequence[str]) -> list[Section]:
 
 
 def pdf_to_text(
-    path: Path, margin_numbers: bool = False, by_page: bool = False
+    path: Path,
+    margin_numbers: bool = False,
+    by_page: bool = False,
+    annexes: bool = False,
+    keep_bare_chapters: bool = False,
+    raw: bool = False,
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
-    With `margin_numbers` the line numbers printed in the left margin are removed (`strip_margin_numbers`).
-    `by_page` is for a document whose headings are unnumbered, where numbered steps would be taken for them."""
+    With `margin_numbers` the line number printed at the start of every line is removed (the line count stays).
+    With `by_page` the headings are ignored; `annexes` and `keep_bare_chapters` are `split_annexed`'s.
+    With `raw` the pages are read with `pdftotext -raw` rather than `-layout`."""
     from primarysource.pdfcorpus.pages import read_pages
-    from primarysource.pdfcorpus.split import split_sections
+    from primarysource.pdfcorpus.split import split_annexed, split_sections
 
-    pages, extractor, _created = read_pages(path)
+    pages, extractor, _created = read_pages(path, raw=raw)
     if margin_numbers:
         pages = [strip_margin_numbers(page) for page in pages]
     text = "\n".join(pages)
     lines = text.split("\n")
     seen: set[str] = set()
     sections: list[Section] = []
-    for section in [] if by_page else split_sections(text):
+    cut = split_annexed if annexes else split_sections
+    for section in () if by_page else cut(text, keep_bare_chapters):
         if section.id not in seen and section.end_line <= len(lines):
             seen.add(section.id)
             sections.append(section)
@@ -837,7 +854,14 @@ def fetch_sources(
                 # Extracted from a side file: the stored PDF is replaced only by one that could be imported.
                 part = home / "raw" / f"{source.doc_id}.pdf.part"
                 atomic_write(part, bodies[0])
-                lines, sections, pages, extractor = pdf_to_text(part, source.margin_numbers, source.by_page)
+                lines, sections, pages, extractor = pdf_to_text(
+                    part,
+                    source.margin_numbers,
+                    source.by_page,
+                    source.annexes,
+                    source.keep_bare_chapters,
+                    source.raw,
+                )
                 if source.tables:
                     _write_tables(root, source.doc_id, part, lines)
             else:
@@ -918,12 +942,54 @@ def fetch_sources(
 # --- the command line -------------------------------------------------------------------------------------------
 
 
-def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: Path, home: Path) -> int:
-    """`primarysource <collection> {list,fetch,index}`: what `elf` and `dwarf` share."""
+def status_text(spec: CorpusSpec, sources: Sequence[Source], home: Path) -> str:
+    """What the list names, what is imported and pinned, and each licence. Reads local files only."""
+    root = spec.corpus_dir()
+    pins = _json(home / PINS, {})
+    record = _json(root / INSTALL_RECORD, {"documents": {}}).get("documents", {})
+    imported = _json(root / "index.json", {}).get("documents", [])
+    present = {d.get("doc_id") for d in imported if isinstance(d, dict)}
+    lines = [f"{spec.name}: {len(sources)} documents listed, {len(present & {s.doc_id for s in sources})} imported"]
+    lines.append(f"home: {home}")
+    lines.append(
+        f"corpus: {root}" + ("" if (root / "index.json").is_file() else f" (empty: run `{spec.fetch_command}`)")
+    )
+    for s in sources:
+        got = record.get(s.doc_id, {}) if isinstance(record, dict) else {}
+        if s.doc_id in present:
+            state = f"imported {str(got.get('retrieved', ''))[:10]}".rstrip()
+            if s.doc_id in pins:
+                state += f", pinned {str(pins[s.doc_id].get('sha256', ''))[:12]}"
+        else:
+            state = "not imported"
+        lines.append(f"{s.doc_id:<12} {s.number}  {s.version}  [{s.status}]  {state}")
+        lines.append(f"{'':<12} licence: {s.licence}")
+    return "\n".join(lines) + "\n"
+
+
+def run_cli(
+    prog: str,
+    argv: Sequence[str],
+    *,
+    spec: CorpusSpec,
+    sources_file: Path,
+    home: Path,
+    description: str | None = None,
+    with_status: bool = False,
+) -> int:
+    """`primarysource <collection> {list,fetch,index,verify}`: what `elf`, `dwarf` and `itur` share.
+
+    `description` replaces this module's docstring as the help text, and `with_status` adds a `status` command; both
+    default to what `elf` and `dwarf` always had."""
     import argparse
     import sys
 
-    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
+    if description is None:
+        parser = argparse.ArgumentParser(prog=prog, description=__doc__)
+    else:
+        parser = argparse.ArgumentParser(
+            prog=prog, description=description, formatter_class=argparse.RawDescriptionHelpFormatter
+        )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="show the documents this collection fetches, with version, status and licence")
     fetch = commands.add_parser("fetch", help="download, pin, extract and index the documents")
@@ -933,9 +999,14 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
     fetch.add_argument("--file", action="append", default=[], metavar="DOC_ID=PATH", help="use a copy you have")
     commands.add_parser("index", help="rebuild the search index from the imported text")
     commands.add_parser("verify", help="recheck what is imported against the pins and the source list")
+    if with_status:
+        commands.add_parser("status", help="what is listed, imported and pinned, and each licence")
     args = parser.parse_args(list(argv))
     try:
         listed = load_sources(sources_file)
+        if args.command == "status":
+            print(status_text(spec, listed.sources, home), end="")
+            return 0
         if args.command == "index":
             return fts.main(spec, [])
         if args.command == "verify":

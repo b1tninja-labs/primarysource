@@ -29,7 +29,7 @@ class CorpusServer:
     """One collection's MCP server. `mcp` is the `MCPServer`; the tool functions are attributes, callable directly
     (they raise `LibError`; through `mcp` it becomes an `isError` result)."""
 
-    def __init__(self, spec: CorpusSpec) -> None:
+    def __init__(self, spec: CorpusSpec, status: Callable[[], str] | None = None) -> None:
         self.spec = spec
         self._corpus: Corpus | None = None
         self._stamp: tuple[int, int] | None = None
@@ -59,6 +59,10 @@ class CorpusServer:
         cite.__doc__ = _CITE.format(example=spec.cite_example)
         self.search, self.read, self.outline, self.info, self.cite = search, read, outline, info, cite
         functions: tuple[Callable[..., str], ...] = (search, read, outline, info, cite)
+        if status is not None:
+            status.__doc__ = _STATUS
+            self.status = status
+            functions += (status,)
         add_tools(self.mcp, functions, annotations=READ_ONLY)
 
     def reset(self) -> None:
@@ -92,5 +96,6 @@ _OUTLINE = """List a document's section tree: ids, headings and line ranges. A '
 again with start=N for the rest."""
 _INFO = """Document metadata: number, title, date, status, url, sha256.
 A 'warning:' line appears when the status is not 'final'."""
+_STATUS = """What this collection lists, what is imported and pinned, and each document's licence."""
 _CITE = """Citation string such as '{example}' plus the document URL.
 doc may be a ref ('<doc_id>§<section>'). Headings come verbatim from the index."""
