@@ -1,4 +1,6 @@
-"""Read, outline, search, cite and describe imported virtio documents. Local files only; nothing fetches.
+"""Read, outline, search, cite and describe imported virtio documents.
+
+A document that is not imported yet is fetched on first use (`autofetch`), unless the network setting is offline.
 
 A ref with a section reads that section and then every section nested under it; `#<label>` does the same for a
 numbered heading that has a label (see `store`), and `outline` shows which do. `#x1-350007`, the target of a link in
@@ -20,7 +22,7 @@ from primarysource.home import collection_home
 from primarysource.model import span_hash
 from primarysource.refs import Ref
 from primarysource.render import render
-from primarysource.virtio import catalogue, store
+from primarysource.virtio import autofetch, catalogue, store
 from primarysource.virtio.catalogue import Entry
 from primarysource.virtio.refs import GRAMMAR, PREFIX
 
@@ -155,6 +157,7 @@ def read(ref_text: str, max_tokens: int = 2000, home: Path | None = None) -> str
     """The text of a ref, cut at block boundaries within `max_tokens`; `next:` is the ref that reads the next page."""
     home = home or default_home()
     ref = GRAMMAR.parse(ref_text)
+    autofetch.ensure(autofetch.wanted(ref.doc), home)
     entry, defaulted, topic, units = _select(ref, home)
     if not units:
         raise LibError(f"{ref_text}: that section has no text of its own", "read its subsections: virtio_outline")
@@ -179,6 +182,7 @@ def cite(ref_text: str, home: Path | None = None) -> str:
     """The citation string for a ref, with the span hash of the exact text cited."""
     home = home or default_home()
     ref = GRAMMAR.parse(ref_text)
+    autofetch.ensure(autofetch.wanted(ref.doc), home)
     entry, defaulted, topic, units = _select(ref, home)
     if ref.para is not None:
         if ref.para > len(units):
@@ -201,6 +205,7 @@ def outline(doc: str, start: int = 0, limit: int = 200, home: Path | None = None
     """A document's sections, indented by depth, each with the ref that reads it and, for a numbered section with a
     label, the `#label` that reads it in any version that has the label."""
     home = home or default_home()
+    autofetch.ensure(autofetch.wanted(GRAMMAR.parse(doc).doc or doc), home)
     resolved, defaulted = _resolve(GRAMMAR.parse(doc).doc or doc, home)
     entry = _entry(resolved)
     topics = _topics(home, resolved)
@@ -242,6 +247,8 @@ _BREADTH = 0.5
 def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, home: Path | None = None) -> str:
     """Sections containing the query words (all, else any, flagged `relaxed`), best first, one line per hit."""
     home = home or default_home()
+    autofetch.ensure(autofetch.wanted(doc, search=True), home)
+    autofetch.ensure_index(home)
     imported = sorted(_record(home))
     if not imported:
         raise LibError("no virtio documents are imported", "", "primarysource virtio fetch")
@@ -294,6 +301,8 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
 def info(doc: str | None = None, home: Path | None = None) -> str:
     """With no `doc`, the catalogue and what is imported. With one, its pinned source, digest and terms."""
     home = home or default_home()
+    if doc:
+        autofetch.ensure(autofetch.wanted(_named(doc)), home)
     imported = _record(home)
     if doc:
         resolved, defaulted = _resolve(_named(doc), home)

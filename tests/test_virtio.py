@@ -13,7 +13,7 @@ from primarysource import index, registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
 from primarysource.fsutil import sha256
-from primarysource.virtio import catalogue, importer, library, store
+from primarysource.virtio import autofetch, catalogue, importer, library, store
 from primarysource.virtio.cli import main
 from primarysource.virtio.refs import GRAMMAR
 
@@ -43,6 +43,21 @@ def _site(**quirks: str) -> Site:
             pages[entry.url] = fx.sphinx_page(title=entry.title)
     pages.update({url: data.encode() for url, data in quirks.items()})
     return Site(pages)
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test never reaches the network: the first-use fetch is off unless a test turns it on with a fake site."""
+    monkeypatch.setattr(autofetch, "ENABLED", False)
+    monkeypatch.setattr(autofetch, "TRANSPORT", None)
+
+
+def _online(monkeypatch: pytest.MonkeyPatch, site: Site) -> Site:
+    monkeypatch.setenv("PRIMARYSOURCE_VIRTIO_NETWORK", "auto")
+    monkeypatch.setattr(autofetch, "ENABLED", True)
+    monkeypatch.setattr(autofetch, "TRANSPORT", site)
+    monkeypatch.setattr(importer, "INTERVAL", 0.0)
+    return site
 
 
 @pytest.fixture
@@ -640,3 +655,62 @@ def test_the_virtio_fs_design_page_has_its_own_publisher_terms_and_date(home: Pa
     assert f"page snapshot of {day}" in out and "not a specification" in out
     assert "Home" not in library.read("virtio:virtio-fs-design", home=home)
     assert "virtio:virtio-fs-design#introduction" in library.search("quokka", home=home)
+
+
+def test_a_document_that_is_not_imported_is_fetched_when_it_is_first_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _online(monkeypatch, _site())
+    out = library.read("virtio:virtio-1.2§2.1", home=tmp_path)
+    assert "Invented" in out or "§2.1" in out
+    assert site.asked == [catalogue.by_id("virtio-1.2").url]
+    assert (tmp_path / store.INDEX_FILE).is_file()
+    library.read("virtio:virtio-1.2§2.1", home=tmp_path)
+    assert len(site.asked) == 1  # imported once; the second read is local
+
+
+def test_the_family_fetches_the_newest_approved_version_and_never_the_draft(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _online(monkeypatch, _site())
+    out = library.read("virtio:virtio§2.1", home=tmp_path)
+    assert site.asked == [catalogue.by_id("virtio-1.4").url]
+    assert "defaulted: true" in out
+
+
+def test_a_search_fetches_the_default_set_and_not_the_older_versions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _online(monkeypatch, _site())
+    library.search("quokka", home=tmp_path)
+    wanted = {e.url for e in autofetch.default_set()}
+    assert set(site.asked) == wanted
+    assert catalogue.by_id("virtio-1.3").url not in site.asked
+
+
+def test_offline_keeps_the_old_error_and_asks_for_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    site = _online(monkeypatch, _site())
+    monkeypatch.setenv("PRIMARYSOURCE_VIRTIO_NETWORK", "offline")
+    with pytest.raises(LibError) as err:
+        library.read("virtio:virtio-1.2§2.1", home=tmp_path)
+    assert err.value.action == "primarysource virtio fetch virtio-1.2" and site.asked == []
+
+
+def test_a_failed_first_fetch_names_the_document_and_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _site()
+    del site.pages[catalogue.by_id("virtio-1.2").url]
+    _online(monkeypatch, site)
+    with pytest.raises(LibError) as err:
+        library.read("virtio:virtio-1.2§2.1", home=tmp_path)
+    assert "virtio-1.2" in err.value.message and err.value.action == "primarysource virtio fetch virtio-1.2"
+
+
+def test_a_missing_index_is_rebuilt_from_the_imported_pages_without_a_request(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _online(monkeypatch, Site({}))
+    (home / store.INDEX_FILE).unlink()
+    assert "quokka" in library.search("quokka", home=home)
+    assert site.asked == []
