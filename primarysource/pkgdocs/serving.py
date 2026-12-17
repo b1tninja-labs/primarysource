@@ -48,6 +48,9 @@ def build_server(spec: Spec, library: Library | None = None) -> Any:
     def status() -> str:
         return lib.status()
 
+    def versions(prefix: str = "", limit: int = 40) -> str:
+        return lib.versions(prefix, limit)
+
     read.__doc__ = (
         f"Read {spec.title} text by ref, cut at block boundaries within max_tokens. A 'next: <ref>' footer line is "
         "the ref that reads the next page: pass it back as ref. '¶n' reads from the nth block. The cite: line is the "
@@ -73,12 +76,17 @@ def build_server(spec: Spec, library: Library | None = None) -> Any:
         "means call again with start=N (a 0-based offset)."
     )
     status.__doc__ = "What this collection pins, what is imported, and its licence."
+    versions.__doc__ = (
+        "The versions: pinned, imported and (where the source can list them) offered, each with whether it is "
+        "imported. prefix narrows by label (v6.6). Read one with '<doc>@<label>§...'."
+    )
 
     server = MCPServer(f"primarysource-{spec.name}", version=__version__, instructions=spec.instructions)
     annotations = ToolAnnotations(
         read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False
     )
-    add_tools(server, (read, outline, search, cite, docs, status), prefix=spec.prefix, annotations=annotations)
+    tools = (read, outline, search, cite, docs, status) + ((versions,) if spec.list_versions is not None else ())
+    add_tools(server, tools, prefix=spec.prefix, annotations=annotations)
     return server
 
 
@@ -91,6 +99,9 @@ def _parser(spec: Spec) -> argparse.ArgumentParser:
     imp.add_argument("--archive", help="read this downloaded archive instead of fetching (needs --tree)")
     imp.add_argument("--allow-unpinned", action="store_true", help="trust the digest of this one fetch")
     commands.add_parser("status", help="what is pinned and imported, and the licence")
+    ver = commands.add_parser("versions", help="the versions: pinned, imported and offered by the source")
+    ver.add_argument("prefix", nargs="?", default="")
+    ver.add_argument("--limit", type=int, default=40)
     docs = commands.add_parser("docs", help="list documents")
     docs.add_argument("prefix", nargs="?", default="")
     docs.add_argument("--limit", type=int, default=200)
@@ -141,6 +152,8 @@ def run(spec: Spec, argv: Sequence[str], library: Library | None = None) -> int:
             return 0
         if args.command == "status":
             text = lib.status()
+        elif args.command == "versions":
+            text = lib.versions(args.prefix, args.limit)
         elif args.command == "docs":
             text = lib.docs(args.prefix, limit=args.limit, start=args.start)
         elif args.command == "outline":

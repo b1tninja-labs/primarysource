@@ -13,6 +13,7 @@ from primarysource.debpolicy import catalogue as deb
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
 from primarysource.kconfig import catalogue as kconfig
+from primarysource.linuxdoc import catalogue as linuxdoc
 from primarysource.linuxhv import catalogue as linuxhv
 from primarysource.pep import catalogue as pep
 from primarysource.pkgdocs import fetch
@@ -20,7 +21,7 @@ from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
 
-SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, linuxhv.SPEC]
+SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, linuxhv.SPEC, linuxdoc.SPEC]
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -55,7 +56,7 @@ def test_share_alike_attribution_travels_in_every_citation_of_pms() -> None:
 
 def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".pod", ".scd", ".tex", ".txt", ".html", ".pdf"}
-    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "linuxhv")
+    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "linuxhv", "linuxdoc")
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
     largest = max(p.stat().st_size for n in names for p in (ROOT / "primarysource" / n).rglob("*.py"))
@@ -454,3 +455,108 @@ def test_linuxhv_is_imported_on_first_use_and_not_when_the_network_is_off(
     with pytest.raises(LibError, match="not imported"):
         Library(other, tmp_path / "other").docs()
     assert calls == [1]
+
+
+def test_linuxdoc_keeps_documentation_text_and_the_layout_headers_and_names_them_by_path() -> None:
+    assert linuxdoc.include("Documentation/arch/x86/boot.rst")
+    assert linuxdoc.include("Documentation/x86/mtrr.txt")
+    assert linuxdoc.include("arch/x86/include/uapi/asm/bootparam.h")
+    assert linuxdoc.include("arch/x86/include/asm/e820/types.h")
+    assert not linuxdoc.include("Documentation/devicetree/bindings/x.yaml")
+    assert not linuxdoc.include("drivers/hv/vmbus_drv.c")
+    assert not linuxdoc.include("arch/arm64/include/uapi/asm/ptrace.h")
+    assert linuxdoc.doc_id("Documentation/arch/x86/boot.rst") == "arch/x86/boot"
+    assert linuxdoc.doc_id("Documentation/x86/mtrr.txt") == "x86/mtrr.txt"
+    assert linuxdoc.doc_id("arch/x86/include/uapi/asm/bootparam.h") == "arch/x86/include/uapi/asm/bootparam.h"
+    assert linuxdoc.PIN.label == "v6.6" and linuxdoc.PIN.commit.startswith("ffc25326")
+    assert linuxdoc.PIN.sources[0].url.startswith("https://git.kernel.org/")
+
+
+def test_linuxdoc_builds_rst_text_and_header_documents_with_path_licence_and_sha256() -> None:
+    files = {
+        "Documentation/arch/x86/boot.rst": (
+            b".. SPDX-License-Identifier: GPL-2.0\n\nBoot\n====\n\nIntro\n-----\n\nwidget words\n"
+        ),
+        "Documentation/x86/mtrr.txt": b"MTRR\n====\n\nx\n",
+        "arch/x86/include/uapi/asm/bootparam.h": (
+            b"/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */\n#ifndef _X\n\n"
+            b"struct setup_header {\n\t__u8 a;\n};\n\n#define FLAG 1\n"
+        ),
+        "Documentation/bad name.rst": b"x\n",
+        "Documentation/arch/x86/zero-page.rst": b"\xff",
+    }
+    build = linuxdoc.build(files, linuxdoc.PIN)
+    docs = {d.id: d for d in build.docs}
+    assert set(docs) == {
+        "arch/x86/boot",
+        "x86/mtrr.txt",
+        "arch/x86/include/uapi/asm/bootparam.h",
+    }
+    boot = docs["arch/x86/boot"]
+    assert boot.meta["path"] == "Documentation/arch/x86/boot.rst"
+    assert boot.meta["licence"] == "GPL-2.0"
+    assert boot.meta["sha256"] == __import__("hashlib").sha256(files["Documentation/arch/x86/boot.rst"]).hexdigest()
+    header = docs["arch/x86/include/uapi/asm/bootparam.h"]
+    assert header.meta["licence"] == "GPL-2.0 WITH Linux-syscall-note"
+    assert any("struct setup_header" in u for s in header.sections for u in s.units)
+    assert docs["x86/mtrr.txt"].meta["licence"] == "GPL-2.0-only (COPYING, no file tag)"
+    assert dict(build.skipped) == {"id not a valid document name": 1, "not UTF-8 text": 1}
+
+
+def test_linuxdoc_versions_are_tags_resolved_from_the_source_and_sorted_newest_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    listed = {
+        "v6.6": "a" * 40,
+        "v6.6.87": "b" * 40,
+        "v7.3-rc1": "c" * 40,
+        "v7.3": "d" * 40,
+        "v6.10": "e" * 40,
+    }
+    monkeypatch.setattr(linuxdoc, "tags", lambda: listed)
+    assert [label for label, _ in linuxdoc.list_versions()] == ["v7.3", "v7.3-rc1", "v6.10", "v6.6.87", "v6.6"]
+    pin = linuxdoc.resolve_pin("v7.3")
+    assert (pin.label, pin.commit, pin.files_sha256) == ("v7.3", "d" * 40, None)
+    assert pin.sources[0].url.endswith(f"snapshot/linux-{'d' * 40}.tar.gz") and pin.commit in pin.sources[0].url
+    with pytest.raises(LibError, match="is not a version"):
+        linuxdoc.resolve_pin("v9.9")
+    with pytest.raises(LibError, match="is not a version"):
+        linuxdoc.resolve_pin("master")
+
+
+def test_a_version_not_imported_is_imported_when_a_ref_names_it_and_versions_lists_what_is_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from primarysource.pkgdocs import runtime
+
+    new, other = "d" * 40, "e" * 40
+    monkeypatch.setattr(linuxdoc, "tags", lambda: {"v6.6": linuxdoc.COMMIT, "v7.3": new, "v7.2": other})
+    spec, served = rebuilt(linuxdoc.SPEC, {"linux": {"Documentation/a.rst": b"A\n=\n\nsix words\n"}})
+    url = f"https://forge.invalid/{new}.tar.gz"
+    members = {"Documentation/a.rst": b"A\n=\n\nseven words\n"}
+    served[url] = make_tar(members, prefix="repo-1/")
+
+    def dynamic(label: str) -> Pin:
+        pin = linuxdoc.resolve_pin(label)
+        return replace(pin, sources=(replace(pin.sources[0], url=url),))
+
+    spec = replace(spec, resolve_pin=dynamic)
+    original = runtime.Library.import_edition
+
+    def with_site(self: Library, *args: object, **kw: object) -> object:
+        return original(self, *args, opener=opener_for(served), throttle=no_wait(), **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(runtime.Library, "import_edition", with_site)
+    monkeypatch.setenv("PRIMARYSOURCE_LINUXDOC_NETWORK", "auto")
+    library = Library(spec, tmp_path)
+    assert "six words" in library.read("a")  # the default edition, imported on first use
+    text = library.read("a@v7.3")  # a version named in a ref is imported then
+    assert "seven words" in text
+    assert "six words" in library.read("a")  # a bare ref still reads the default edition
+    listing = library.versions()
+    assert "v6.6" in listing and "[default]" in listing
+    assert "v7.3" in listing and "imported" in listing
+    assert "v7.2" in listing and "not imported" in listing  # offered by the source, not imported
+    assert "digest recorded" in listing
+    with pytest.raises(LibError):
+        library.read("a@v9.9")
