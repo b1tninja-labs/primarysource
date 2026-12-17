@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -211,3 +211,23 @@ Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces
 `windows/win32/seccrypto/certificate-enrollment-api`, `.../certificate-enrollment`, `adcs/certificate-enrollment-web-services`
 and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
 behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.
+
+## 10. Hyper-V guest channel, enhanced session and exFAT pages (added 2026-12-16)
+
+Asked for by rdpkit (Hyper-V transport), pxekit (Hyper-V network boot) and fatkit. Addresses were read from Learn on
+2026-12-16, each loading with `Accept: text/markdown`:
+
+- `hyperv-guest` (new family): `hyperv-integration-service` (Hyper-V sockets, `AF_HYPERV`, registering a service GUID;
+  `windows-server/virtualization/hyper-v/make-integration-service`) and `hyperv-enhanced-session` (Enhanced Session
+  Mode; `.../enhanced-session-mode`).
+- `exfat` (new family): `exfat-specification` (`windows/win32/fileio/exfat-specification`).
+- `hyperv-wmi` gains `msvm-guestcommunicationservice` (now 21 pages); `hyperv` gains `hyperv-set-vmbios` (the
+  Generation 1 boot order, which pxekit's notes cite).
+
+The addresses under `virtualization/hyper-v-on-windows/user-guide/` that the notes had guessed redirect to the
+`windows-server/virtualization/hyper-v/` ones above, and `.../develop/` is a 404; `info` lists this under not found.
+`New-VMSwitch` and `New-NetFirewallRule` are not added because the notes do not cite them.
+
+```
+primarysource msdocs fetch --family hyperv-guest --family exfat
+```
