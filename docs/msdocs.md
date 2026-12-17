@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp, hyperv-sockets
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -211,3 +211,36 @@ Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces
 `windows/win32/seccrypto/certificate-enrollment-api`, `.../certificate-enrollment`, `adcs/certificate-enrollment-web-services`
 and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
 behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.
+
+## Hypervisor TLFS, Windows Hypervisor Platform and Hyper-V sockets (`tlfs`, `whp`, `hyperv-sockets`, added 2026-12-17)
+
+Asked for by `hvworker` (a user-mode VM monitor on the Windows Hypervisor Platform). Three families, 193 pages, all
+answered on 2026-12-17:
+
+```
+primarysource msdocs fetch --family tlfs --family whp --family hyperv-sockets     # about 7 minutes at 2 s a page
+primarysource msdocs search "WHvRunVirtualProcessor exit reason"
+```
+
+- **`tlfs`** (88 pages): `virtualization/hyper-v-on-windows/tlfs/`, the Hypervisor Top Level Functional Specification as
+  Learn now hosts it. Its landing page says no new TLFS PDFs will be published and "consider this document as the main
+  reference"; the last PDFs are in the `hvspec` collection (`docs/hvspec.md`). Ids: `tlfs` (landing page),
+  `tlfs-<path>` with `/` as `-` (`tlfs-feature-discovery`, `tlfs-datatypes-overview`, `tlfs-hypercalls-overview`,
+  `tlfs-hypercalls-hvcallpostmessage`, one page per hypercall). The list is the table of contents plus every page those
+  link to under the same folder (`primarysource/msdocs/hyperv_pages.py`). The landing page says the specification is
+  "provided under the Microsoft Open Specification Promise"; the fetch still follows the Learn terms in section 3.
+- **`whp`** (104 pages): `virtualization/api/hypervisor-platform/` (overview, headers, samples, the data-type pages
+  and one page per function, with the exit-context pages) and `virtualization/api/hypervisor-instruction-emulator/`,
+  from `virtualization/api/toc.json`. Ids `whp-<last path part>`: `whp-whvcreatepartition`, `whp-whvrunvirtualprocessor`,
+  `whp-whvpartitionpropertydatatypes`, `whp-whvexitcontextdatatypes`, `whp-whvcreatenotificationport`,
+  `whp-whvpostvirtualprocessorsynicmessage`, `whp-whvsignalvirtualprocessorsynicevent`, `whp-memoryaccess`,
+  `whp-whvemulatorcreateemulator`. The emulator pages `WHvEmulatorTryIoEmulation` and `WHvEmulatorTryMmioEmulation`
+  share one Learn page, `whp-whvemulatortryemulation`.
+- **`hyperv-sockets`** (1 page): `windows-server/virtualization/hyper-v/make-integration-service`. The older address
+  `virtualization/hyper-v-on-windows/user-guide/make-integration-service` answers with the same page and names the
+  windows-server address as canonical.
+
+A background note to this work said msdocs had no WHP, VMBus, TLFS or Hyper-V sockets page. The WHP, TLFS and sockets
+pages do exist on Learn and are now catalogued; **no Learn page on VMBus was found** (the table of contents of
+`virtualization/` and `virtualization/api/` names none). `tests/test_msdocs.py::test_the_hypervisor_tlfs_whp_and_sockets_pages_are_catalogued_from_learn`
+pins the ids and addresses (no network).

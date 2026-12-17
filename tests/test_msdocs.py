@@ -455,6 +455,33 @@ def test_the_enrollment_pages_are_catalogued_from_learn() -> None:
     assert len(found) == 29
 
 
+def test_the_hypervisor_tlfs_whp_and_sockets_pages_are_catalogued_from_learn() -> None:
+    tlfs = {e.id: e for e in catalogue.ENTRIES if e.family == "tlfs"}
+    assert {
+        "tlfs",
+        "tlfs-datatypes-overview",
+        "tlfs-hypercalls-overview",
+        "tlfs-hypercalls-hvcallpostmessage",
+    } <= set(tlfs)
+    assert tlfs["tlfs"].url == catalogue.LEARN_BASE + "virtualization/hyper-v-on-windows/tlfs/tlfs"
+    assert tlfs["tlfs-hypercalls-hvcallpostmessage"].url.endswith("/tlfs/hypercalls/hvcallpostmessage")
+    assert len(tlfs) >= 88  # may only grow
+    whp = {e.id: e for e in catalogue.ENTRIES if e.family == "whp"}
+    assert {"whp-whvcreatepartition", "whp-whvrunvirtualprocessor", "whp-whvpartitionpropertydatatypes"} <= set(whp)
+    assert {"whp-whvpostvirtualprocessorsynicmessage", "whp-whvemulatorcreateemulator", "whp-memoryaccess"} <= set(
+        whp
+    )
+    assert whp["whp-whvcreatepartition"].url == (
+        catalogue.LEARN_BASE + "virtualization/api/hypervisor-platform/funcs/whvcreatepartition"
+    )
+    assert whp["whp-whvemulatorcreateemulator"].url.startswith(
+        catalogue.LEARN_BASE + "virtualization/api/hypervisor-instruction-emulator/"
+    )
+    assert len(whp) >= 104
+    (sockets,) = (e for e in catalogue.ENTRIES if e.family == "hyperv-sockets")
+    assert sockets.url == catalogue.LEARN_BASE + "windows-server/virtualization/hyper-v/make-integration-service"
+
+
 def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document() -> None:
     from primarysource.msdocs import refs
 
