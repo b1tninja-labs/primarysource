@@ -31,6 +31,32 @@ primarysource mcp --collection linuxdoc     # linuxdoc_search, linuxdoc_read, li
   `GPL-2.0-only (COPYING, no file tag)`. The uapi headers carry the syscall note. Placement is **layer**. Reading these as
   a reference is documentation use; copying their text into another work carries the GPL.
 
+## Versions
+
+A version is a kernel tag. `v6.6` is the **default**: pinned in the catalogue with its manifest digest, imported on first
+use, and what a bare ref (`linuxdoc:arch/x86/boot§2`) reads. Any other release tag git.kernel.org offers (`v6.6.87`,
+`v7.3`, `v7.4-rc1`) is imported **when a ref names it** or by `import --commit <tag>`, with no catalogue change:
+
+```
+primarysource linuxdoc versions              # pinned, imported and offered tags, newest first, each marked imported or not
+primarysource linuxdoc versions v6.6 --limit 20
+primarysource linuxdoc read "arch/x86/boot@v7.3§Memory Layout"      # imports v7.3 the first time (about 225 MB)
+```
+
+- The tag list comes from the git protocol (`aiogit.ls_remote_or_raise`: a few KB, no archive), so `versions` needs the
+  `[linuxdoc]` extra (`aiogit`, MIT licence, one dependency, `aiohttp`; read 2026-12-17) and the network. Only
+  `vN.N`, `vN.N.N` and `-rcN` tags are offered; an annotated tag is taken at its commit. On 2026-12-17 the source offered
+  956 of them, the newest `v7.4-rc7`.
+- **The digest of a tag outside the catalogue is not known ahead**: the first import records the manifest digest in
+  the install record (trust on first use, `pinned: false` in the report), and a later import of the same commit must
+  match it. The download is the same kind of snapshot, about 225 MB each, so naming a new tag in a ref downloads it
+  once; `PRIMARYSOURCE_LINUXDOC_NETWORK=offline` stops that.
+- A ref with `@<tag>` or `@<commit prefix>` reads that edition; the `cite:` line carries the commit, so a citation says
+  which version it quoted. `linuxdoc_versions` is the MCP tool (only collections with a version source have it).
+- `linuxhv` (`docs/linuxhv.md`) is the Hyper-V folder of one other tag (v7.3); it can be retired once v7.3 is imported
+  here, and is kept until then.
+- Only `v6.6` has been imported and measured. v7.3 and the rest have not been fetched.
+
 ## What is kept (measured 2026-12-17)
 
 4,518 documents, 24,948 sections, 125,621 blocks, 0 reader warnings; about 97 MB stored with the index.

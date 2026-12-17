@@ -49,6 +49,76 @@ PIN = Pin(
     ),
 )
 
+REPOSITORY = "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git"
+_TAG = re.compile(r"v\d+\.\d+(?:\.\d+)?(?:-rc\d+)?")
+
+
+def tags() -> dict[str, str]:
+    """`{tag: commit}` of the release tags (`v6.6`, `v6.6.87`, `v7.3-rc1`) git.kernel.org lists, an annotated tag
+    taken at the commit it points to (the `^{}` line). It needs `aiogit` (the `[linuxdoc]` extra) and the network;
+    nothing is fetched but the ref list."""
+    import asyncio
+
+    from primarysource import settings
+
+    settings.settings("linuxdoc").require_network("the kernel.org tag list")
+    try:
+        from aiogit import ls_remote_or_raise  # type: ignore[import-untyped]
+    except ImportError:
+        raise LibError(
+            "listing kernel tags needs the aiogit package",
+            'install it with: pip install "primarysource[linuxdoc]"',
+        ) from None
+    try:
+        refs = asyncio.run(ls_remote_or_raise(REPOSITORY))
+    except Exception as exc:  # aiogit's errors derive from AiogitError, which carries a readable message
+        raise LibError(
+            f"could not list the tags of {REPOSITORY}: {exc}", "check the connection and try again"
+        ) from exc
+    plain = {r.removeprefix("refs/tags/"): o for r, o in refs.items() if r.startswith("refs/tags/")}
+    found: dict[str, str] = {}
+    for name, oid in plain.items():
+        if name.endswith("^{}") or not _TAG.fullmatch(name):
+            continue
+        found[name] = plain.get(name + "^{}", oid)
+    return found
+
+
+def _version_key(label: str) -> tuple[int, ...]:
+    """Sort key: the numbers, then 1 for a release or 0 and the number for a release candidate before it."""
+    match = re.fullmatch(r"v(\d+)\.(\d+)(?:\.(\d+))?(?:-rc(\d+))?", label)
+    assert match is not None  # noqa: S101 - `tags` keeps only labels of this shape
+    major, minor, patch, candidate = match.groups()
+    return (int(major), int(minor), int(patch or 0), 0 if candidate else 1, int(candidate or 0))
+
+
+def list_versions() -> list[tuple[str, str]]:
+    """The release tags git.kernel.org offers, newest first (a release candidate before its release)."""
+    return sorted(tags().items(), key=lambda item: _version_key(item[0]), reverse=True)
+
+
+def resolve_pin(label: str) -> Pin:
+    """A pin for a tag not in the catalogue: its commit from the remote, no digest ahead of the first import."""
+    if _TAG.fullmatch(label) is None:
+        raise LibError(
+            f"{label!r} is not a version of the Linux kernel documents (a tag such as v6.6 or v7.3-rc1)",
+            "primarysource linuxdoc versions lists the tags",
+        )
+    commit = tags().get(label)
+    if commit is None:
+        raise LibError(
+            f"{label!r} is not a version of the Linux kernel documents: git.kernel.org lists no such tag",
+            "primarysource linuxdoc versions lists the tags",
+        )
+    return Pin(
+        commit=commit,
+        label=label,
+        date="",
+        files_sha256=None,
+        sources=(Source(f"{REPOSITORY}/snapshot/linux-{commit}.tar.gz", strip=1),),
+    )
+
+
 LIMITS = fetch.Limits(
     compressed_bytes=300_000_000,
     tar_bytes=2_000_000_000,
@@ -133,6 +203,8 @@ SPEC = Spec(
         ),
     ),
     auto_import=True,
+    resolve_pin=resolve_pin,
+    list_versions=list_versions,
     instructions=(
         "The Linux kernel's own documentation at tag v6.6 (the series of the 6.6.x kernels): every .rst and .txt "
         "under Documentation/ (the x86 boot protocol arch/x86/boot, the zero page arch/x86/zero-page, virt/hyperv, "

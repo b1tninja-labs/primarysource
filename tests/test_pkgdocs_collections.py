@@ -501,3 +501,62 @@ def test_linuxdoc_builds_rst_text_and_header_documents_with_path_licence_and_sha
     assert any("struct setup_header" in u for s in header.sections for u in s.units)
     assert docs["x86/mtrr.txt"].meta["licence"] == "GPL-2.0-only (COPYING, no file tag)"
     assert dict(build.skipped) == {"id not a valid document name": 1, "not UTF-8 text": 1}
+
+
+def test_linuxdoc_versions_are_tags_resolved_from_the_source_and_sorted_newest_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    listed = {
+        "v6.6": "a" * 40,
+        "v6.6.87": "b" * 40,
+        "v7.3-rc1": "c" * 40,
+        "v7.3": "d" * 40,
+        "v6.10": "e" * 40,
+    }
+    monkeypatch.setattr(linuxdoc, "tags", lambda: listed)
+    assert [label for label, _ in linuxdoc.list_versions()] == ["v7.3", "v7.3-rc1", "v6.10", "v6.6.87", "v6.6"]
+    pin = linuxdoc.resolve_pin("v7.3")
+    assert (pin.label, pin.commit, pin.files_sha256) == ("v7.3", "d" * 40, None)
+    assert pin.sources[0].url.endswith(f"snapshot/linux-{'d' * 40}.tar.gz") and pin.commit in pin.sources[0].url
+    with pytest.raises(LibError, match="is not a version"):
+        linuxdoc.resolve_pin("v9.9")
+    with pytest.raises(LibError, match="is not a version"):
+        linuxdoc.resolve_pin("master")
+
+
+def test_a_version_not_imported_is_imported_when_a_ref_names_it_and_versions_lists_what_is_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from primarysource.pkgdocs import runtime
+
+    new, other = "d" * 40, "e" * 40
+    monkeypatch.setattr(linuxdoc, "tags", lambda: {"v6.6": linuxdoc.COMMIT, "v7.3": new, "v7.2": other})
+    spec, served = rebuilt(linuxdoc.SPEC, {"linux": {"Documentation/a.rst": b"A\n=\n\nsix words\n"}})
+    url = f"https://forge.invalid/{new}.tar.gz"
+    members = {"Documentation/a.rst": b"A\n=\n\nseven words\n"}
+    served[url] = make_tar(members, prefix="repo-1/")
+
+    def dynamic(label: str) -> Pin:
+        pin = linuxdoc.resolve_pin(label)
+        return replace(pin, sources=(replace(pin.sources[0], url=url),))
+
+    spec = replace(spec, resolve_pin=dynamic)
+    original = runtime.Library.import_edition
+
+    def with_site(self: Library, *args: object, **kw: object) -> object:
+        return original(self, *args, opener=opener_for(served), throttle=no_wait(), **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(runtime.Library, "import_edition", with_site)
+    monkeypatch.setenv("PRIMARYSOURCE_LINUXDOC_NETWORK", "auto")
+    library = Library(spec, tmp_path)
+    assert "six words" in library.read("a")  # the default edition, imported on first use
+    text = library.read("a@v7.3")  # a version named in a ref is imported then
+    assert "seven words" in text
+    assert "six words" in library.read("a")  # a bare ref still reads the default edition
+    listing = library.versions()
+    assert "v6.6" in listing and "[default]" in listing
+    assert "v7.3" in listing and "imported" in listing
+    assert "v7.2" in listing and "not imported" in listing  # offered by the source, not imported
+    assert "digest recorded" in listing
+    with pytest.raises(LibError):
+        library.read("a@v9.9")
