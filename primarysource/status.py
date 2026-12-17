@@ -112,6 +112,7 @@ INDEXED: dict[str, Probe] = {
     "pms": _pkgdocs("pms"),
     "pep": _pkgdocs("pep"),
     "kconfig": _pkgdocs("kconfig"),
+    "linuxhv": _pkgdocs("linuxhv"),
     "sysvabi": _pkgdocs("sysvabi"),
     "truststore": _pkgdocs("truststore"),
     "plan9": _pkgdocs("plan9"),
@@ -145,6 +146,7 @@ INDEXED: dict[str, Probe] = {
     "dwarf": Probe("primarysource dwarf index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "tcg": Probe("primarysource tcg index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "card": Probe("primarysource card index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "hvspec": Probe("primarysource hvspec index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }

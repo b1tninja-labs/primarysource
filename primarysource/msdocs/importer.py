@@ -6,6 +6,10 @@ A Learn page is asked for with `Accept: text/markdown`, which Learn answers with
 `download.microsoft.com` serves the Word file as it is, and
 `raw.githubusercontent.com` a repository's markdown at the commit named in the address.
 
+**Terms.** Microsoft's own pages and the Authenticode document are fetched only when the owner has set
+`PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1` (`catalogue.TERMS`); without it they are `held`, not fetched and not an error.
+The `pdb-rs` pages are MIT licensed and need nothing.
+
 **Pins.** `install.json` records each document's sha256 as first fetched. Learn pages are edited in place, so a later
 fetch whose bytes differ is reported `changed` and refused unless `repin` is set; a citation should not move silently.
 One document failing is reported and the rest go on. The index is rebuilt once at the end.
@@ -13,11 +17,12 @@ One document failing is reported and the rest go on. The index is rebuilt once a
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher, urllib_transport
 from primarysource.fsutil import atomic_write, sha256
@@ -32,7 +37,7 @@ MAX_DOCX = extract.MAX_DOCX
 @dataclass(frozen=True, slots=True)
 class Outcome:
     doc: str
-    status: str  # imported | unchanged | changed | failed
+    status: str  # imported | unchanged | changed | failed | held (needs the owner's terms variable)
     sections: int = 0
     note: str = ""
 
@@ -94,11 +99,15 @@ def fetch(
     repin: bool = False,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     progress: Callable[[Outcome], None] | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> list[Outcome]:
     record = store.read_record(home)
     docs = record["documents"]
     outcomes: list[Outcome] = []
     for entry in entries:
+        if entry.restricted and not terms.accepted(catalogue.TERMS, environ):
+            outcomes.append(Outcome(entry.id, "held", note=f"set {catalogue.TERMS.variable}=1 to fetch it"))
+            continue
         try:
             outcome = _one(home, entry, fetcher, docs, force, repin, now().date().isoformat())
             if outcome.status == "imported":

@@ -14,6 +14,9 @@
                       [--exclude-collection NAME ...] [--only-tools search,read,cite]
                       [--transport http] [--host H] [--port P] [--allowed-host H] [--read-only]
     primarysource rfc <command> ...                 the collection's own commands (sync, index, status, ...)
+    primarysource <collection> <command> ... --accept-terms
+                                                    for this run only, accept the terms of that collection's
+                                                    publisher, as PRIMARYSOURCE_<COLLECTION>_ACCEPT_TERMS=1 does
 
 A collection's own `read <ref>` and `cite <ref>` take the loose spellings `primarysource read|cite` takes
 (`scaffold.accept_loose`), when the ref is the one argument right after the verb.
@@ -43,7 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from primarysource import autoserve, registry, scaffold, serve
+from primarysource import autoserve, registry, scaffold, serve, terms
 from primarysource.console import utf8_console
 from primarysource.envfile import load_env
 from primarysource.errors import LibError
@@ -317,7 +320,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args_in and args_in[0] in registry.available():
             collection = registry.load(args_in[0])
             entry = registry.attribute(collection, collection.cli, "command line")
-            rest = args_in[1:]
+            rest, accept = terms.take_flag(args_in[1:])
+            if accept:
+                terms.grant_collection(collection.name)
             # `read <ref>` and `cite <ref>`, the ref alone or followed by options; several words are left as typed
             if (
                 len(rest) > 1

@@ -220,3 +220,36 @@ def test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session(
     assert "Accepted for this session" in asyncio.run(call(elicitation_callback=answer("accept")))
     assert len(asked) == 1 and "Robert Bosch GmbH" in asked[0]
     assert "already set" in asyncio.run(call())  # remembered for the process: no second prompt
+
+
+def test_the_flag_is_taken_out_of_the_arguments_wherever_it_stands() -> None:
+    assert terms.take_flag(["import", "--accept-terms", "--tree", "x"]) == (["import", "--tree", "x"], True)
+    assert terms.take_flag(["import"]) == (["import"], False)
+
+
+def test_the_flag_accepts_that_collection_for_this_process_and_no_other(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(terms, "_GRANTED", set())
+    monkeypatch.delenv(T.variable, raising=False)
+    other = Terms("gadgets", "Gadget Guild")
+    assert not terms.accepted(T) and not terms.accepted(other)
+    terms.grant_collection("widgets")
+    assert terms.accepted(T) and not terms.accepted(other)
+    assert os.environ.get(T.variable) is None  # nothing is written anywhere
+
+
+def test_a_collections_command_line_takes_the_flag_before_its_own_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    from primarysource import cli, registry
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(terms, "_GRANTED", set())
+
+    def entry(argv: list[str]) -> int:
+        seen.append(argv)
+        return 0
+
+    monkeypatch.setattr(registry, "attribute", lambda *_: entry)
+    monkeypatch.setattr(registry, "available", lambda: ["can", "gm"])
+    monkeypatch.setattr(registry, "load", lambda name: type("C", (), {"name": name, "cli": "x"})())
+    assert cli.main(["can", "import", "--accept-terms", "folder"]) == 0
+    assert seen == [["import", "folder"]]
+    assert terms.accepted(Terms("can", "Bosch")) and not terms.accepted(Terms("gm", "GM"))

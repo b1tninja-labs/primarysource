@@ -16,7 +16,7 @@ from primarysource.virtio.refs import EXAMPLE
 
 _INSTRUCTIONS = (
     "Virtual I/O Device (VIRTIO) specification from OASIS (versions 1.0 to 1.4), QEMU's vhost-user protocol, virtio "
-    "balloon statistics and PCI ID documents, and the virtio-fs design document, fetched by the user. Loop: "
+    "balloon statistics and PCI ID documents, and the virtio-fs design document, fetched on first use. Loop: "
     "virtio_search('<words>') -> virtio_read('<ref>') -> virtio_cite('<ref>'). "
     f"Refs: '{EXAMPLE}' (split virtqueues of version 1.4, a section by its printed number), 'virtio:virtio§5.2' "
     "(the newest approved version imported; the result says defaulted and names the version), "
