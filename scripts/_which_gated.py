@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from primarysource.terms import FETCH_GATES
+
 pattern = re.compile(r"Terms\(\s*[\"']([a-z0-9_]+)[\"']")
 gated: set[str] = set()
 for path in Path("primarysource").rglob("*.py"):
@@ -12,6 +14,7 @@ for path in Path("primarysource").rglob("*.py"):
         gated.add(match.group(1))
 # the elf/dwarf fetch gate uses the variable directly; sysvabi's is `Spec.gated_trees`
 gated |= {"elf", "dwarf", "sysvabi"}
+gated |= set(FETCH_GATES)
 print("gated collections:", sorted(gated))
 print("expected variables:")
 for name in sorted(gated):
