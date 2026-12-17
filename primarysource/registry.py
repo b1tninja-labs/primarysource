@@ -76,6 +76,7 @@ BUILTIN: dict[str, str] = {
     "elf": "primarysource.elf:COLLECTION [elf]",
     "dwarf": "primarysource.dwarf:COLLECTION [dwarf]",
     "tcg": "primarysource.tcg:COLLECTION [tcg]",
+    "card": "primarysource.card:COLLECTION [card]",
     "man": "primarysource.man:COLLECTION",
     "info": "primarysource.info:COLLECTION",
     "virtio": "primarysource.virtio:COLLECTION",
