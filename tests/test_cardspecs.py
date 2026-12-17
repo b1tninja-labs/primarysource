@@ -1,0 +1,97 @@
+"""pcsc, pkcs11, globalplatform: the shipped source lists, their registration and the terms gate, on invented text.
+
+No document text and no network: the PDF is invented (`pdffixture`), the transport is a dictionary, and each shipped
+`sources.toml` is checked for shape only, never fetched.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from pdffixture import make_pdf
+
+from primarysource import refdocs, registry
+from primarysource.globalplatform import paths as gp_paths
+from primarysource.globalplatform.spec import SPEC as GP
+from primarysource.pcsc import paths as pcsc_paths
+from primarysource.pcsc.spec import SPEC as PCSC
+from primarysource.pdfcorpus.spec import CorpusSpec
+from primarysource.pkcs11 import paths as pkcs11_paths
+from primarysource.pkcs11.spec import SPEC as PKCS11
+
+pytest.importorskip("pypdf")
+
+URL = "https://example.test/invented.pdf"
+PDF = make_pdf([["1 Widgets", "A widget has a tag."]], [("1 Widgets", 0, 0)])
+
+
+class _Transport:
+    def __call__(self, url: str, max_bytes: int) -> bytes:
+        return PDF
+
+
+def _block(restricted: bool) -> str:
+    return (
+        'interval = 1\n[[source]]\ndoc_id = "inv"\nnumber = "Invented 1"\ntitle = "Invented"\nversion = "1"\n'
+        'date = "2026-01"\nstatus = "final"\nformat = "pdf"\n'
+        + ("restricted = true\n" if restricted else "")
+        + f'publisher = "Nobody"\nlicence = "invented"\nurls = ["{URL}"]\n'
+    )
+
+
+def _fetch(spec: CorpusSpec, tmp_path: Path, restricted: bool) -> refdocs.Report:
+    listed = refdocs.parse_sources(_block(restricted))
+    fetcher = refdocs.new_fetcher(listed.hosts, spec.name, _Transport(), 0)
+    return refdocs.fetch_sources(spec, listed.sources, fetcher, home=tmp_path, root=tmp_path / "corpus")
+
+
+def test_pcsc_lists_parts_one_to_ten_from_the_workgroup_host_behind_the_terms_gate() -> None:
+    listed = refdocs.load_sources(pcsc_paths.sources_file())
+    ids = {s.doc_id for s in listed.sources}
+    assert {f"pcsc-part{n}" for n in range(1, 11)} <= ids
+    for source in listed.sources:
+        assert source.restricted, source.doc_id
+        assert source.urls[0].startswith("https://pcscworkgroup.com/Download/Specifications/"), source.doc_id
+
+
+def test_pkcs11_lists_the_two_oasis_standards_and_is_not_gated() -> None:
+    listed = refdocs.load_sources(pkcs11_paths.sources_file())
+    assert {s.doc_id for s in listed.sources} == {"pkcs11-spec-3.1", "pkcs11-spec-3.2"}
+    for source in listed.sources:
+        assert not source.restricted, source.doc_id
+        assert source.urls[0].startswith("https://docs.oasis-open.org/pkcs11/pkcs11-spec/")
+
+
+def test_globalplatform_lists_card_specification_2_3_1_behind_the_terms_gate() -> None:
+    listed = refdocs.load_sources(gp_paths.sources_file())
+    (source,) = listed.sources
+    assert source.doc_id == "gp-card-2.3.1" and source.restricted
+    assert source.urls[0].startswith("https://globalplatform.org/wp-content/uploads/")
+
+
+@pytest.mark.parametrize("name", ["pcsc", "pkcs11", "globalplatform"])
+def test_each_collection_is_registered_with_its_prefix(name: str) -> None:
+    collection = registry.load(name)
+    assert (collection.prefix, collection.server, collection.cli) == (
+        f"{name}_",
+        f"primarysource.{name}.server:mcp",
+        f"primarysource.{name}.cli:main",
+    )
+
+
+@pytest.mark.parametrize(("spec", "var"), [(PCSC, "PCSC"), (GP, "GLOBALPLATFORM")])
+def test_a_gated_fetch_is_refused_until_the_owner_accepts_the_terms(
+    spec: CorpusSpec, var: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(f"PRIMARYSOURCE_{var}_ACCEPT_TERMS", raising=False)
+    (outcome,) = _fetch(spec, tmp_path, True).outcomes
+    assert outcome.status == "skipped"
+    assert f"PRIMARYSOURCE_{var}_ACCEPT_TERMS=1" in outcome.note
+    assert not (tmp_path / "raw" / "inv.pdf").exists()
+
+
+def test_an_ungated_fetch_needs_no_environment_variable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PRIMARYSOURCE_PKCS11_ACCEPT_TERMS", raising=False)
+    (outcome,) = _fetch(PKCS11, tmp_path, False).outcomes
+    assert outcome.status == "imported", outcome.note

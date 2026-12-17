@@ -124,6 +124,10 @@ msdocs = []
 elf = ["pypdf>=5"]
 dwarf = ["pypdf>=5"]
 tcg = ["pypdf>=5"]
+# Smart card specifications fetched from their publishers (primarysource/pcsc/, pkcs11/, globalplatform/): the same pypdf reader.
+pcsc = ["pypdf>=5"]
+pkcs11 = ["pypdf>=5"]
+globalplatform = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []
