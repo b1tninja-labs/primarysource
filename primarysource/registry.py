@@ -71,6 +71,7 @@ BUILTIN: dict[str, str] = {
     "dmtf": "primarysource.dmtf:DMTF [dmtf]",
     "cimschema": "primarysource.cimschema:COLLECTION",
     "sysvabi": "primarysource.sysvabi:COLLECTION",
+    "supplychain": "primarysource.supplychain:COLLECTION",
     "truststore": "primarysource.truststore:COLLECTION",
     "plan9": "primarysource.plan9:COLLECTION",
     "dotnet": "primarysource.dotnet:COLLECTION",
