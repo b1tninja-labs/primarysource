@@ -72,6 +72,13 @@ class CorpusServer:
             stamp = (stat.st_mtime_ns, stat.st_size)
         except OSError:
             pass
+        if stamp is None and self.spec.autofetch is not None:
+            self.spec.autofetch()
+            try:
+                stat = (self.spec.corpus_dir() / "index.json").stat()
+                stamp = (stat.st_mtime_ns, stat.st_size)
+            except OSError:
+                pass
         if self._corpus is None or stamp != self._stamp or self._corpus.root != self.spec.corpus_dir():
             self._corpus = load_corpus(self.spec)
             self._stamp = stamp

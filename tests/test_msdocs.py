@@ -13,7 +13,7 @@ import pytest
 from primarysource import registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
-from primarysource.msdocs import catalogue, extract, importer, library, pdbrs_pages, store
+from primarysource.msdocs import autofetch, catalogue, extract, importer, library, pdbrs_pages, store
 from primarysource.msdocs.cli import main
 
 PAGE = """---
@@ -131,6 +131,7 @@ def _fetch(home: Path, entries: list[catalogue.Entry], site: Site, **kw: object)
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     h = tmp_path / "msdocs"
     monkeypatch.setenv("PRIMARYSOURCE_MSDOCS_HOME", str(h))
+    monkeypatch.setattr(autofetch, "ENABLED", False)  # a test reaches no network unless it turns this on
     return h
 
 
@@ -680,3 +681,48 @@ def test_a_document_that_disagrees_with_files_says_so_wherever_it_is_quoted(home
     said = "disagrees with files: " + catalogue.DISAGREES["codeview-s_local"][:20]
     for call in (library.read, library.cite, library.outline, library.info):
         assert said in call("codeview-s_local", home=home)
+
+
+@pytest.fixture
+def online(home: Path, monkeypatch: pytest.MonkeyPatch) -> Site:
+    """A fake site that serves one TLFS page; the fetcher is paced at zero."""
+    entry = catalogue.find("tlfs-feature-discovery")
+    assert entry is not None
+    site = Site({entry.url: PAGE.encode()})
+    monkeypatch.setenv("PRIMARYSOURCE_MSDOCS_NETWORK", "auto")
+    monkeypatch.setattr(autofetch, "ENABLED", True)
+    monkeypatch.setattr(
+        autofetch, "FETCHER", lambda: Fetcher(catalogue.HOSTS, site, min_interval=0, collection="msdocs")
+    )
+    return site
+
+
+def test_a_page_of_an_automatic_family_is_fetched_the_first_time_it_is_read(online: Site, home: Path) -> None:
+    text = library.read("msdocs:tlfs-feature-discovery§header-fields", home=home)
+    assert "zebra count" in text
+    assert len(online.asked) == 1
+    library.read("msdocs:tlfs-feature-discovery§header-fields", home=home)
+    assert len(online.asked) == 1  # stored now: no second request
+    assert "tlfs-feature-discovery" in library.info("tlfs-feature-discovery", home=home)
+
+
+def test_a_page_outside_the_automatic_families_is_never_fetched_on_first_use(online: Site, home: Path) -> None:
+    with pytest.raises(LibError, match="no Microsoft documents are imported"):
+        library.read("msdocs:pe-format§x", home=home)
+    assert online.asked == []
+
+
+def test_the_first_use_fetch_is_off_when_the_network_is_offline(
+    online: Site, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_MSDOCS_NETWORK", "offline")
+    with pytest.raises(LibError, match="no Microsoft documents are imported"):
+        library.read("msdocs:tlfs-feature-discovery§header-fields", home=home)
+    assert online.asked == []
+
+
+def test_a_failed_first_use_fetch_names_the_page_and_the_command(online: Site, home: Path) -> None:
+    online.pages.clear()
+    with pytest.raises(LibError, match="could not fetch msdocs:tlfs-feature-discovery") as raised:
+        library.outline("tlfs-feature-discovery", home=home)
+    assert "primarysource msdocs fetch tlfs-feature-discovery" in raised.value.as_text()

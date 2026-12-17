@@ -422,3 +422,35 @@ def test_pms_and_kconfig_and_rpmdocs_import_from_their_own_layouts(tmp_path: Pat
     library = Library(spec, tmp_path / "git")
     library.import_edition(opener=opener_for(served), throttle=no_wait())
     assert "Does things." in library.read("git-x§DESCRIPTION")
+
+
+def test_linuxhv_is_imported_on_first_use_and_not_when_the_network_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from primarysource.pkgdocs import runtime
+
+    spec, served = rebuilt(linuxhv.SPEC, {"hyperv": {"vmbus.rst": b"VMBus\n=====\n\nChannels\n--------\n\nring x\n"}})
+    assert spec.auto_import
+    original = runtime.Library.import_edition
+    calls: list[int] = []
+
+    def with_site(self: Library, **kw: object) -> object:
+        calls.append(1)
+        return original(self, opener=opener_for(served), throttle=no_wait(), **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(runtime.Library, "import_edition", with_site)
+    monkeypatch.setenv("PRIMARYSOURCE_LINUXHV_NETWORK", "offline")
+    with pytest.raises(LibError, match="not imported"):
+        Library(spec, tmp_path / "off").docs()
+    assert calls == []
+    monkeypatch.setenv("PRIMARYSOURCE_LINUXHV_NETWORK", "auto")
+    library = Library(spec, tmp_path / "on")
+    assert "ring x" in library.read("vmbus§Channels")
+    library.docs()
+    assert calls == [1]  # imported once, then read from the home
+    # a collection that did not opt in still says "not imported"
+    other, _ = rebuilt(kconfig.SPEC, {"kbuild": {"kbuild.rst": b"K\n=\n\nx\n"}})
+    assert not other.auto_import
+    with pytest.raises(LibError, match="not imported"):
+        Library(other, tmp_path / "other").docs()
+    assert calls == [1]

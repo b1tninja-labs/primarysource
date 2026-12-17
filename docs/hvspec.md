@@ -14,6 +14,13 @@ primarysource hvspec fetch                  # 6 PDFs, 1 request a second, pinned
 primarysource mcp --collection hvspec       # hvspec_search, hvspec_read, hvspec_outline, hvspec_info, hvspec_cite
 ```
 
+**First use fetches.** With no corpus yet, the first tool call (`hvspec_search`, `hvspec_read`, ...) downloads the six
+PDFs (about 15 MB, one request a second), indexes them and answers. No acceptance variable is needed: the documents
+carry no click-through and are for "internal, reference purposes". `PRIMARYSOURCE_HVSPEC_NETWORK=offline` (or
+`PRIMARYSOURCE_NETWORK=offline`, or a read-only process) turns it off and the "not fetched, run `primarysource hvspec
+fetch`" error comes back. Implemented by `CorpusSpec.autofetch` and `refdocs.autofetch`; a document marked
+`restricted` is never fetched that way.
+
 Home: `$PRIMARYSOURCE_HVSPEC_HOME`, else `$PRIMARYSOURCE_HOME/hvspec`. The extra `[hvspec]` is `pypdf`; `pdftotext` does the
 extraction and the table text, as in `docs/card.md`.
 
@@ -53,4 +60,6 @@ paper is short (28 KB of text) and splits into few sections; read it by line ran
 ## Tests
 
 `tests/test_hvspec.py::test_the_shipped_source_list_is_pinned_and_names_the_tlfs_and_the_requirements_paper`,
-`tests/test_hvspec.py::test_the_collection_is_registered_with_its_prefix`.
+`tests/test_hvspec.py::test_the_collection_is_registered_with_its_prefix`,
+`tests/test_hvspec.py::test_the_first_use_fetch_runs_once_when_the_corpus_is_missing_and_not_when_the_network_is_off`,
+`tests/test_hvspec.py::test_the_real_first_use_fetch_stands_down_when_the_network_is_off`.

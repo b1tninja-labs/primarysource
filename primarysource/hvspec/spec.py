@@ -2,8 +2,20 @@
 
 from __future__ import annotations
 
+from primarysource import refdocs
+from primarysource.fetch import Transport
+from primarysource.hvspec import paths
 from primarysource.hvspec.paths import corpus_dir
 from primarysource.pdfcorpus.spec import CorpusSpec
+
+TRANSPORT: Transport | None = None
+"""Replaces the network in tests; None is the real transport."""
+
+
+def _autofetch() -> None:
+    """The first use of the collection downloads its documents; none needs the owner's acceptance."""
+    refdocs.autofetch(SPEC, paths.sources_file(), paths.home(), TRANSPORT)
+
 
 SPEC = CorpusSpec(
     name="hvspec",
@@ -11,6 +23,7 @@ SPEC = CorpusSpec(
     env_var="PRIMARYSOURCE_HVSPEC_CORPUS",
     fetch_command="primarysource hvspec fetch",
     index_command="primarysource hvspec index",
+    autofetch=_autofetch,
     default_dir=corpus_dir,
     instructions=(
         "Microsoft Hypervisor specifications as PDFs, fetched by the user from Microsoft's "

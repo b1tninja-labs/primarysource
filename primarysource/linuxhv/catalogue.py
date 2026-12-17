@@ -78,6 +78,7 @@ SPEC = Spec(
             build=build,
         ),
     ),
+    auto_import=True,
     instructions=(
         "The Linux kernel's documentation of running as a Hyper-V guest: the overview, VMBus (vmbus), clocks and "
         "timers (clocks), virtual PCI (vpci), hibernation and confidential computing (coco), from the user's "

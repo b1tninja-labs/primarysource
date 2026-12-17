@@ -918,6 +918,28 @@ def fetch_sources(
 # --- the command line -------------------------------------------------------------------------------------------
 
 
+def autofetch(spec: CorpusSpec, sources_file: Path, home: Path, transport: Transport | None = None) -> None:
+    """Fetch and index every document of the source list that needs no acceptance, if the network settings allow it.
+    For a collection whose documents are free downloads (`hvspec`); a restricted or manual document is left alone."""
+    from primarysource import settings
+
+    config = settings.settings(spec.name)
+    if config.read_only or config.network == "offline":
+        return
+    listed = load_sources(sources_file)
+    chosen = [s for s in select(listed.sources, []) if not s.restricted]
+    fetcher = new_fetcher(listed.hosts, spec.name, transport, interval=listed.interval)
+    report = fetch_sources(spec, chosen, fetcher, home=home)
+    failed = [o for o in report.outcomes if o.status in ("failed", "changed")]
+    if failed and len(failed) == len(report.outcomes):
+        raise LibError(
+            f"could not fetch {', '.join(o.doc_id for o in failed)}: {failed[0].note}",
+            f"check the connection and try again, or set PRIMARYSOURCE_{spec.name.upper()}_NETWORK=offline to stop "
+            "fetching",
+            spec.fetch_command,
+        )
+
+
 def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: Path, home: Path) -> int:
     """`primarysource <collection> {list,fetch,index}`: what `elf` and `dwarf` share."""
     import argparse

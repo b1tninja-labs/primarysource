@@ -10,6 +10,10 @@ primarysource linuxhv search "ring buffer"
 primarysource mcp --collection linuxhv       # linuxhv_search, linuxhv_read, linuxhv_outline, linuxhv_cite, linuxhv_docs, linuxhv_status
 ```
 
+**First use imports.** With nothing installed, the first call (`linuxhv_search`, `linuxhv_read`, ...) imports the pinned
+edition (one request, a few KB). No acceptance variable is needed: the files are GPL-2.0-only documentation kept in the
+owner's home. `PRIMARYSOURCE_LINUXHV_NETWORK=offline` turns it off. It is `Spec.auto_import`, set for this collection only.
+
 Fetched from `kernel.googlesource.com/.../+archive/<commit>/Documentation/virt/hyperv.tar.gz`. Pin: manifest digest of
 the selected files `55a90e1b2d2efb86cd3625ad52f79a14e635a4d23a8e165c1edb001bff764ace` (an import that matched it on
 2026-12-17: 7 documents, 47 sections, 223 blocks, 0 reader warnings).
@@ -47,5 +51,6 @@ another work carries the GPL.
 
 ## Tests
 
-`tests/test_pkgdocs_collections.py::test_linuxhv_names_the_hyperv_folder_and_records_the_default_licence` and the
+`tests/test_pkgdocs_collections.py::test_linuxhv_names_the_hyperv_folder_and_records_the_default_licence`,
+`tests/test_pkgdocs_collections.py::test_linuxhv_is_imported_on_first_use_and_not_when_the_network_is_off` and the
 parameterised pin, licence and packaging checks over `SPECS` there.

@@ -240,6 +240,13 @@ primarysource msdocs search "WHvRunVirtualProcessor exit reason"
   `virtualization/hyper-v-on-windows/user-guide/make-integration-service` answers with the same page and names the
   windows-server address as canonical.
 
+**First use fetches.** These three families are fetched automatically (`primarysource/msdocs/autofetch.py`): a read,
+outline, cite or info of a page that is not imported yet, or a search with `doc=<page>`, downloads that one page (2 s)
+through the same fetcher. No acceptance variable is needed (the Learn terms allow a private copy). A search with no
+`doc` covers only what is imported; run the `fetch --family` command above to load all 193 pages.
+`PRIMARYSOURCE_MSDOCS_NETWORK=offline` turns the first-use fetch off. Tests:
+`tests/test_msdocs.py::test_a_page_of_an_automatic_family_is_fetched_the_first_time_it_is_read` and three more.
+
 A background note to this work said msdocs had no WHP, VMBus, TLFS or Hyper-V sockets page. The WHP, TLFS and sockets
 pages do exist on Learn and are now catalogued; **no Learn page on VMBus was found** (the table of contents of
 `virtualization/` and `virtualization/api/` names none). `tests/test_msdocs.py::test_the_hypervisor_tlfs_whp_and_sockets_pages_are_catalogued_from_learn`
