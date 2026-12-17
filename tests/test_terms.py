@@ -220,3 +220,61 @@ def test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session(
     assert "Accepted for this session" in asyncio.run(call(elicitation_callback=answer("accept")))
     assert len(asked) == 1 and "Robert Bosch GmbH" in asked[0]
     assert "already set" in asyncio.run(call())  # remembered for the process: no second prompt
+
+
+@pytest.mark.parametrize(
+    ("collection", "argv"),
+    [
+        ("uefi", ["fetch"]),
+        ("uefi", ["sync", "--only", "x"]),
+        ("bluetooth", ["catalogue"]),
+        ("bluetooth", ["fetch", "core"]),
+        ("itur", ["fetch"]),
+        ("msdocs", ["fetch"]),
+        ("openspecs", ["sync"]),
+    ],
+)
+def test_a_download_of_a_gated_collection_needs_the_variable(
+    collection: str, argv: list[str], tmp_path: Path
+) -> None:
+    variable = f"PRIMARYSOURCE_{collection.upper()}_ACCEPT_TERMS"
+    with pytest.raises(LibError, match=variable):
+        terms.require_fetch(collection, argv, tmp_path, {})
+    terms.require_fetch(collection, argv, tmp_path, {variable: "1"})
+    with pytest.raises(LibError, match="not a yes or a no"):
+        terms.require_fetch(collection, argv, tmp_path, {variable: "maybe"})
+
+
+@pytest.mark.parametrize(
+    ("collection", "argv"),
+    [
+        ("uefi", ["read", "uefi:x"]),
+        ("uefi", ["index"]),
+        ("uefi", ["fetch", "--help"]),
+        ("bluetooth", ["fetch", "--dry-run"]),
+        ("bluetooth", ["list"]),
+        ("itur", ["verify"]),
+        ("rfc", ["fetch"]),
+        ("uefi", []),
+    ],
+)
+def test_reading_help_a_dry_run_and_other_collections_need_no_variable(
+    collection: str, argv: list[str], tmp_path: Path
+) -> None:
+    terms.require_fetch(collection, argv, tmp_path, {})
+
+
+def test_the_command_line_refuses_a_gated_download_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource import cli
+    from primarysource.uefi import sync
+
+    def requested(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a request was made")
+
+    monkeypatch.setattr(cli, "load_env", lambda: None)
+    monkeypatch.setattr(sync, "fetch_catalog", requested)
+    monkeypatch.delenv("PRIMARYSOURCE_UEFI_ACCEPT_TERMS", raising=False)
+    assert cli.main(["uefi", "fetch"]) == 2
+    assert "PRIMARYSOURCE_UEFI_ACCEPT_TERMS" in capsys.readouterr().err

@@ -3,7 +3,8 @@
 Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802`, `sdkheaders` and `unicode` collections (`unicode`
 through `CorpusSpec.terms`, which gates its import, every read and the index rebuild; `docs/unicode.md`), and the variable
 also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import, `datasets`' terms and the
-unlicensed trees of `sysvabi` (section 7).
+unlicensed trees of `sysvabi` (section 7) and the downloads of `uefi`, `bluetooth`, `itur`, `msdocs` and
+`openspecs` (section 8).
 It is meant for `autosar` later. The code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the
 gate tests in `tests/test_gm.py` and `tests/test_can.py`.
 
@@ -132,8 +133,29 @@ their text) are gated; `riscv` (CC-BY-4.0) and `arm` (CC-BY-SA-4.0) are not.
   other gated collections.
 - This is a fetch gate only, like `elf` and `dwarf`: it records nothing in `install.json` and does not gate reads, so a
   copy fetched before the gate existed keeps working.
-- Not behind a gate yet, though their publishers' terms withhold rights to distribute: `uefi`, `bluetooth`, `itur`,
-  `msdocs` (the Authenticode document's own licence agreement) and `openspecs`. Whether a publisher's terms need
-  accepting is the owner's reading (section 1), so none was changed here; a collection moves behind the gate by
-  setting `gated_trees` (a pkgdocs collection) or by the `Terms` calls of its importer.
+- `uefi`, `bluetooth`, `itur`, `msdocs` and `openspecs` were listed here as not gated; section 8 gates them.
+
+## 8. A fetch gate on a collection's download commands (2026-12-16)
+
+`terms.FETCH_GATES` names the collections whose publishers' terms withhold the right to redistribute their files and
+the commands of each that download them. `primarysource <collection> <command>` checks the table before the
+collection's own command line runs, so a refused download makes no request and creates nothing. The variable is
+`PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`, as everywhere else in this document.
+
+| collection | commands that need it | not gated |
+|---|---|---|
+| `uefi` | `fetch`, `sync` | `index`, `docs`, `outline`, `read`, `search`, `cite` |
+| `bluetooth` | `catalogue`, `fetch` (not `--dry-run`) | `list`, `index` |
+| `itur` | `fetch` | `list`, `index`, `verify` |
+| `msdocs` | `fetch` | `reparse`, `index`, `info`, `outline`, `read`, `search`, `cite` |
+| `openspecs` | `fetch`, `sync` | `index`, `clean`, `repair`, `docs`, `outline`, `read`, `search`, `cite` |
+
+- It is a fetch gate only, like `elf` and `dwarf` and `sysvabi`: nothing is recorded in `install.json` and reads are not
+  gated, so what is already imported keeps being served. Without the variable, an owner who wants a fresh copy is told
+  which variable to set; with it, the download proceeds as before.
+- No agent sets the variable (section 1). The `.env` of the owner gets these five lines only from the owner:
+  `PRIMARYSOURCE_UEFI_ACCEPT_TERMS`, `PRIMARYSOURCE_BLUETOOTH_ACCEPT_TERMS`, `PRIMARYSOURCE_ITUR_ACCEPT_TERMS`,
+  `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS` and `PRIMARYSOURCE_OPENSPECS_ACCEPT_TERMS`.
+- A collection joins the table by adding a `FetchGate`; one whose own code already calls `Terms(...)` (`gm`, `can`,
+  `sae`, `ieee802`, `dmtf`, `tcg`, `elf`, `dwarf`, `msos`) or `Spec.gated_trees` (`sysvabi`) does not need to.
 

@@ -177,3 +177,33 @@ async def ask(ctx: Any, terms: Terms) -> bool:
         grant(terms)
         return True
     return False
+
+
+@dataclass(frozen=True, slots=True)
+class FetchGate:
+    """A collection whose publisher's terms withhold the right to redistribute its files, and whose own command
+    line downloads them: those commands need the owner's variable, and nothing else does (reading what is already
+    imported is not gated, so a copy fetched before the gate existed keeps working)."""
+
+    publisher: str
+    commands: frozenset[str]
+
+
+FETCH_GATES: dict[str, FetchGate] = {
+    "uefi": FetchGate("the UEFI Forum", frozenset({"fetch", "sync"})),
+    "bluetooth": FetchGate("the Bluetooth SIG", frozenset({"catalogue", "fetch"})),
+    "itur": FetchGate("the ITU", frozenset({"fetch"})),
+    "msdocs": FetchGate("Microsoft", frozenset({"fetch"})),
+    "openspecs": FetchGate("Microsoft", frozenset({"fetch", "sync"})),
+}
+_NO_REQUEST = frozenset({"-h", "--help", "--dry-run"})
+
+
+def require_fetch(collection: str, argv: Iterable[str], home: Path, environ: Mapping[str, str] | None = None) -> None:
+    """Refuse `primarysource <collection> <argv>` before any request when it downloads files of a gated collection
+    and the owner's variable is not set to a yes. Other commands, help and a dry run pass."""
+    gate = FETCH_GATES.get(collection)
+    words = list(argv)
+    if gate is None or not words or words[0] not in gate.commands or _NO_REQUEST & set(words):
+        return
+    require_accepted(Terms(collection, gate.publisher), home, f"{collection} {words[0]}", environ)

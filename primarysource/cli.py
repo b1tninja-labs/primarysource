@@ -43,10 +43,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from primarysource import autoserve, registry, scaffold, serve
+from primarysource import autoserve, registry, scaffold, serve, terms
 from primarysource.console import utf8_console
 from primarysource.envfile import load_env
 from primarysource.errors import LibError
+from primarysource.home import collection_home
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -319,6 +320,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             collection = registry.load(args_in[0])
             entry = registry.attribute(collection, collection.cli, "command line")
             rest = args_in[1:]
+            terms.require_fetch(args_in[0], rest, collection_home(args_in[0]))
             # `read <ref>` and `cite <ref>`, the ref alone or followed by options; several words are left as typed
             if (
                 len(rest) > 1
