@@ -53,7 +53,7 @@ def test_sections_hold_the_blocks_under_their_heading_with_subsections_included(
     assert loaded.document.id == "posix-2024§functions/frob"
     description = loaded.document.section("tag_99_01_02")
     assert description is not None and description.depth == 4
-    assert description.units[0] == "The *frob*() function shall twiddle the sprocket named by *s*."
+    assert description.units[0] == "The frob() function shall twiddle the sprocket named by s."
     assert description.units[-1] == "Sub-section text about flanges."
     assert not any("RETURN VALUE" in unit for unit in description.units)
     assert not loaded.document.duplicate_ids()

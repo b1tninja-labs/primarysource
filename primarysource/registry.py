@@ -75,9 +75,14 @@ BUILTIN: dict[str, str] = {
     "dotnet": "primarysource.dotnet:COLLECTION",
     "elf": "primarysource.elf:COLLECTION [elf]",
     "dwarf": "primarysource.dwarf:COLLECTION [dwarf]",
+    "tcg": "primarysource.tcg:COLLECTION [tcg]",
+    "man": "primarysource.man:COLLECTION",
+    "info": "primarysource.info:COLLECTION",
+    "virtio": "primarysource.virtio:COLLECTION",
     "cfr": "primarysource.cfr:COLLECTION",
     "itur": "primarysource.itur:COLLECTION [itur]",
     "unicode": "primarysource.unicode:COLLECTION [unicode]",
+    "sdkheaders": "primarysource.sdkheaders:COLLECTION",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

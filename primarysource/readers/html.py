@@ -117,6 +117,17 @@ class Profile:
     - `scripts`: `<sup>` and `<sub>` keep their position as `^` and `_` (`2^32`, `x_1`; `x_{i+1}` when the text is
       not a plain word). Without it the digits run into the base (`232`), which is a different number. A
       footnote marker in a `<sup>` (`<1>`) stays as it is.
+    - `scripts_in_code`: with `scripts`, the same marks inside a `<pre>`, where a polynomial's `x^32` is otherwise
+      `x32`.
+    - `margin_codes`: with `scripts`, a `<sup>` whose whole text is one bracketed code (The Open Group's `[OH]`
+      margin code) or one symbol (a trade mark) is not a superscript and takes no mark.
+    - `emphasis`: `<em>`, `<i>`, `<strong>` and `<b>` are written as `*` and `**`. Off for POSIX, whose italic
+      parameter names sit against C's own asterisks: `char *<i>p</i>` would read as `char **p*`.
+    - `listing_classes`: an element with one of these classes holds declarations set out with `<br>`. Each of its
+      paragraphs is a fenced block in which `<br>` ends a line, other whitespace collapses and inline markup
+      (emphasis, code spans, links) is dropped.
+    - `image_text`: (file name, text) pairs: an `<img>` of that file is read as that text, for icons that carry
+      meaning (The Open Group's option shading brackets).
     - `cell_breaks`: a `<br>`, a paragraph or a list item inside a table cell is kept as `<br>` between the parts
       (a list item also gets `- `) instead of a space, so a multi-paragraph cell does not read as one run-on
       sentence.
@@ -131,6 +142,11 @@ class Profile:
     rules: bool = True
     headerless_tables: bool = False
     scripts: bool = False
+    scripts_in_code: bool = False
+    margin_codes: bool = False
+    emphasis: bool = True
+    listing_classes: frozenset[str] = frozenset()
+    image_text: tuple[tuple[str, str], ...] = ()
     cell_breaks: bool = False
     max_chars: int = 0
 
@@ -390,6 +406,7 @@ class _Builder(HTMLParser):
         self.links: list[Link] = []
         self.dropped_images = 0
         self._skip = _Depth()  # the chrome element being skipped, if any
+        self._listing = _Depth()  # the element being read line by line (Profile.listing_classes)
         self._frag = _Depth()  # a Doxygen `div.fragment` source listing being read as one code block
         self._pending_ids: list[str] = []  # ids seen since the last block, candidates for a heading's aliases
         self._head_aliases: list[str] = []
@@ -446,7 +463,15 @@ class _Builder(HTMLParser):
 
     # --- output helpers ---------------------------------------------------------------------------------
     def _text(self) -> str:
-        return re.sub(r"[ \t\r\f\v\n]+", " ", "".join(self._buf)).strip()
+        raw = "".join(self._buf)
+        if not self._listing:
+            return re.sub(r"[ \t\r\f\v\n]+", " ", raw).strip()
+        # `\x05` is a `<br>`; a non-breaking space is the page's own indentation, so it is stripped only at line ends.
+        lines = [
+            re.sub(r"[ \t\r\f\v\n]+", " ", line).strip(" ").replace("\xa0", " ").rstrip()
+            for line in raw.split("\x05")
+        ]
+        return "\n".join(lines).strip("\n")
 
     def _emit(self, block: str, *, tight: bool = False) -> None:
         self._pending_ids = []  # text came between an earlier id and whatever heading follows
@@ -488,6 +513,9 @@ class _Builder(HTMLParser):
         text = self._text()
         self._buf = []
         if not text:
+            return
+        if self._listing:
+            self._emit(_fenced(text))
             return
         if self._lead is not None:
             text, self._lead = f"**{self._lead}:** {text}", None
@@ -575,7 +603,7 @@ class _Builder(HTMLParser):
             return
         level, anchor, kind = self._head
         self._head = None
-        text = self._text().rstrip(chr(0xB6)).rstrip()  # a trailing pilcrow is a permalink glyph
+        text = self._text().replace("\n", " ").rstrip(chr(0xB6)).rstrip()  # a trailing pilcrow is a permalink glyph
         self._buf = []
         aliases, self._head_aliases = self._head_aliases, []
         if not text:
@@ -821,6 +849,9 @@ class _Builder(HTMLParser):
         sink.append("^" if tag == "sup" else "_")
         self._scripts.append((sink, len(sink) - 1))
 
+    def _in_code_script(self, tag: str) -> bool:
+        return tag in {"sup", "sub"} and self.profile.scripts and self.profile.scripts_in_code
+
     def _script_close(self, sink: list[str]) -> None:
         """End of a `<sup>`/`<sub>`: braces round text that is not one word, no marker on a footnote number."""
         if not self._scripts:
@@ -829,7 +860,8 @@ class _Builder(HTMLParser):
         if owner is not sink or index >= len(sink):
             return
         text = "".join(sink[index + 1 :]).strip()
-        if re.fullmatch(r"\[?<\d+>\]?", text):
+        margin = self.profile.margin_codes and re.fullmatch(r"\[[^\[\]]*\]|[^\w\s]", text)
+        if margin or re.fullmatch(r"\[?<\d+>\]?", text):
             del sink[index]
         elif text and not re.fullmatch(r"[\w.]+", text):
             sink.insert(index + 1, "{")
@@ -837,8 +869,16 @@ class _Builder(HTMLParser):
 
     def _image(self, attrs: dict[str, str]) -> str:
         self.dropped_images += 1
+        named = self._named_image(attrs)
+        if named:
+            return named
         alt = re.sub(r"\s+", " ", attrs.get("alt", "")).strip()
         return f"[image: {alt}]" if alt and not alt.startswith("_images/") else "[image]"
+
+    def _named_image(self, attrs: dict[str, str]) -> str:
+        """The text `Profile.image_text` gives this image's file name, or ""."""
+        name = attrs.get("src", "").rsplit("/", 1)[-1].lower()
+        return next((text for wanted, text in self.profile.image_text if wanted == name), "")
 
     # --- code blocks ------------------------------------------------------------------------------------
     def _code_reset(self) -> None:
@@ -870,9 +910,15 @@ class _Builder(HTMLParser):
             return
         if tag == "img":
             self.dropped_images += 1  # javadoc 8's inheritance-tree gifs: not code
+            named = self._named_image(attrs)
+            if named:
+                self._code_text(sink, named)
             return
         if tag in VOID_TAGS:
             return
+        if self._in_code_script(tag):
+            self._code_text(sink, "")  # write a pending line break before the mark
+            self._script_open(sink, tag)
         direct = not self._code_stack
         if tag == "code" and direct:
             if self._code_closed and sink and not sink[-1].endswith("\n"):
@@ -899,6 +945,8 @@ class _Builder(HTMLParser):
         return False
 
     def _code_end(self, tag: str, sink: list[str]) -> None:
+        if self._in_code_script(tag):
+            self._script_close(sink)
         for index in range(len(self._code_stack) - 1, -1, -1):
             entry = self._code_stack[index]
             if entry.split("\x00")[0] != tag:
@@ -937,6 +985,11 @@ class _Builder(HTMLParser):
         if self._pre is not None:
             self._code_start(tag, attrs, self._pre)
             return
+        if self._listing:
+            self._listing.nest(tag)
+        elif tag not in VOID_TAGS and self.profile.listing_classes.intersection(attrs.get("class", "").split()):
+            self._flush()
+            self._listing.open(tag)
         if self._head is not None and (tag in CLOSES_HEAD or (tag in BLOCK_TAGS and self._text())):
             self._close_head()
         if tag == "a" and self.profile.inner_anchor:
@@ -994,23 +1047,23 @@ class _Builder(HTMLParser):
             self._grid = _Grid(columns)
             self._table = None
         elif tag == "br":
-            self._buf.append(" ")
+            self._buf.append("\x05" if self._listing else " ")
         elif tag in {"sup", "sub"} and self.profile.scripts:
             self._script_open(self._buf, tag)
         elif tag == "hr":
             self._flush()
             if self.profile.rules:
                 self._emit("---")
-        elif tag == "code" and self._pre is None:
+        elif tag == "code" and self._pre is None and not self._listing:
             self._code += 1
             self._buf.append("`")
-        elif tag in {"em", "i"} and self._pre is None and self._head is None:
+        elif tag in {"em", "i"} and self._marks_emphasis:
             self._buf.append("*")
-        elif tag in {"strong", "b"} and self._pre is None and self._head is None:
+        elif tag in {"strong", "b"} and self._marks_emphasis:
             self._buf.append("**")
         elif tag == "a" and self._head is not None and not (self._head[2] == "definition" and not self._head[1]):
             self._glyph = len(self._buf)  # a link inside a heading is plain text, but its glyph is dropped
-        elif tag == "a" and attrs.get("href"):
+        elif tag == "a" and attrs.get("href") and not self._listing:
             if PAGER_RELS.intersection(attrs.get("rel", "").lower().split()):
                 self._pager = (len(self.blocks), len(self.headings), len(self._buf))
             self._link_mark = self._open_link(self._buf, attrs["href"])
@@ -1018,6 +1071,10 @@ class _Builder(HTMLParser):
             self._buf.append(self._image(attrs))
         elif tag in BLOCK_TAGS:
             self._flush()
+
+    @property
+    def _marks_emphasis(self) -> bool:
+        return self.profile.emphasis and self._pre is None and self._head is None and not self._listing
 
     def _inner_anchor(self, attrs: dict[str, str]) -> None:
         """`Profile.inner_anchor`: an `<a id>`/`<a name>` before any text of a heading that has no id of its own
@@ -1111,6 +1168,11 @@ class _Builder(HTMLParser):
         if self._pre is not None and (tag != "pre" or self._code_pop(tag)):
             self._code_end(tag, self._pre)
             return
+        if self._listing and tag == self._listing.tag:
+            if self._listing.depth == 1:
+                self._close_head()
+                self._flush()  # while the listing is still open, so that its last paragraph is fenced
+            self._listing.close(tag)
         if self._title is not None and tag == self._title[0] and len(self._ids) == self._title[1] - 1:
             kind = self._text().rstrip(":").strip()
             self._buf = []
@@ -1152,12 +1214,12 @@ class _Builder(HTMLParser):
                 self._quote = max(0, self._quote - 1)
         elif tag in {"sup", "sub"} and self.profile.scripts:
             self._script_close(self._buf)
-        elif tag == "code" and self._pre is None:
+        elif tag == "code" and self._pre is None and not self._listing:
             self._code = max(0, self._code - 1)
             self._buf.append("`")
-        elif tag in {"em", "i"} and self._pre is None and self._head is None:
+        elif tag in {"em", "i"} and self._marks_emphasis:
             self._buf.append("*")
-        elif tag in {"strong", "b"} and self._pre is None and self._head is None:
+        elif tag in {"strong", "b"} and self._marks_emphasis:
             self._buf.append("**")
         elif tag == "a" and self._glyph is not None:
             if "".join(self._buf[self._glyph :]).strip() in GLYPHS:

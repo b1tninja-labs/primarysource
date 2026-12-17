@@ -84,7 +84,7 @@ def test_serving_is_refused_without_the_variable_or_without_a_record(
         library.search(SPEC, "gasket", home=home)
 
 
-def test_the_collection_is_registered_and_its_server_has_five_tools(home: Path) -> None:
+def test_the_collection_is_registered_and_its_server_has_five_tools_and_the_optional_accept_terms(home: Path) -> None:
     assert "can" in registry.available() and registry.load("can") is CAN
     assert CAN.grammar.parse("can:bosch-2.0§3.1¶2").para == 2
     pytest.importorskip("mcp")
@@ -96,6 +96,7 @@ def test_the_collection_is_registered_and_its_server_has_five_tools(home: Path) 
         "can_outline",
         "can_cite",
         "can_docs",
+        "can_accept_terms",  # optional elicitation of the owner's acceptance
     ]
 
 

@@ -230,14 +230,15 @@ def test_a_page_with_text_but_no_headings_is_refused_before_anything_is_pinned_o
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _accept(monkeypatch)
-    for name, body in (
-        ("challenge.html", CHALLENGE.encode()),
-        ("not-html.html", b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>"),
+    for name, body, said in (
+        ("challenge.html", CHALLENGE.encode(), "bot check"),  # main's challenge check, before anything is read
+        ("error.html", b"<html><body><p>An error occurred.</p></body></html>", "no headings"),
+        ("not-html.html", b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>", "no headings"),
     ):
         saved = tmp_path / name
         saved.write_bytes(body)
         assert cli.main(["import", str(saved), "--doc", "tr46"]) == 1
-        assert "no headings" in capsys.readouterr().out
+        assert said in capsys.readouterr().out
     assert not (home / "pins.json").exists()
     assert not (home / "corpus" / "index.json").exists() and not (home / "corpus" / "install.json").exists()
     transport.served[URL] = CHALLENGE.encode()  # the same page from the network
@@ -271,8 +272,8 @@ def test_a_run_cut_off_while_the_acknowledgement_is_written_is_fetched_again_not
         real(path, data)
 
     monkeypatch.setattr(refdocs, "atomic_write", failing)
-    with pytest.raises(OSError, match="disk full"):
-        cli.main(["fetch"])
+    assert cli.main(["fetch"]) != 0  # the write fails: reported as a failed document, no index follows
+    assert "disk full" in capsys.readouterr().out
     monkeypatch.undo()  # the real writers, but the terms variable and the home come back below
     monkeypatch.setenv("PRIMARYSOURCE_UNICODE_HOME", str(home))
     _accept(monkeypatch)

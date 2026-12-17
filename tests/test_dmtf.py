@@ -66,7 +66,7 @@ def test_a_cover_that_labels_its_own_number_is_recognised_and_a_reference_is_not
     assert "dmtf" in {name for name, _ in identify.registered_hooks()}
 
 
-def test_the_collection_is_registered_and_its_server_has_five_tools() -> None:
+def test_the_collection_is_registered_and_its_server_has_five_tools_and_the_optional_accept_terms() -> None:
     assert "dmtf" in registry.available() and registry.load("dmtf") is DMTF
     assert DMTF.grammar.parse("dmtf:DSP0004-2.8.0§5.2¶2").para == 2
     pytest.importorskip("mcp")
@@ -78,6 +78,7 @@ def test_the_collection_is_registered_and_its_server_has_five_tools() -> None:
         "dmtf_outline",
         "dmtf_cite",
         "dmtf_docs",
+        "dmtf_accept_terms",  # optional elicitation of the owner's acceptance
     ]
 
 

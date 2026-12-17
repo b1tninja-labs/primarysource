@@ -12,7 +12,7 @@ from primarysource import cli, registry
 from primarysource.errors import LibError
 from primarysource.fetch import Transport
 from primarysource.uefi import library, sync
-from primarysource.uefi.book import pages
+from primarysource.uefi.book import Page, build, pages
 from primarysource.uefi.catalogue import LISTING, ROBOTS, parse_listing, terms_note, version_order
 
 UEFI = "https://uefi.org/specs/UEFI/9.9/"
@@ -199,6 +199,23 @@ def test_a_section_is_read_by_its_printed_number_with_the_structure_and_table_wh
     assert "A. Tables" not in text
     assert "Appendix text." in library.read("uefi-9.9§A", home=tmp_path)
     assert "  1.1  Gasket Header  uefi:uefi-9.9§1.1" in library.outline("uefi-9.9", home=tmp_path)
+
+
+def test_a_paragraph_that_starts_with_a_hash_stays_and_powers_keep_their_position() -> None:
+    html = _shell(
+        '<section id="opcodes"><h1><span class="section-number">2. </span>Opcodes</h1>'
+        "<p># Pop two invented values.</p><p>A sprocket holds 2<sup>10</sup> teeth on I<sup>2</sup>C.</p>"
+        '<table id="sizes"><caption><span class="caption-number">Table 2.1 </span>'
+        '<span class="caption-text">Sizes up to 2<sup>10</sup></span></caption>'
+        "<tbody><tr><td><p>Kilo</p></td><td><p>10<sup>3</sup></p></td></tr></tbody></table></section>"
+    )
+    built = build([(Page("02.html", UEFI + "02.html", "uefi-9.9"), html)])
+    units = built.sections[0]["units"]
+    assert isinstance(units, list)
+    assert units[:2] == ["# Pop two invented values.", "A sprocket holds 2^10 teeth on I2C."]
+    assert units[2] == "Table 2.1 Sizes up to 2^10"  # the caption still goes in front of its table
+    assert "| Kilo | 10^3 |" in units[3]
+    assert built.anchors["sizes"] == {"section": "2", "unit": 3}
 
 
 def test_a_table_is_found_by_its_html_anchor_and_cited_alone(tmp_path: Path) -> None:
