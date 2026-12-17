@@ -45,6 +45,9 @@ class CorpusSpec:
     """The terms-acknowledgement gate (`primarysource.terms`) when the publisher's terms are the owner's to accept:
     an import refuses without the owner's variable and records the acknowledgement in `install.json`, and loading the
     corpus (so every read and the index rebuild) needs the variable and a record for each document."""
+    network: bool = False
+    """A fetch honours the network settings (`PRIMARYSOURCE_<NAME>_NETWORK`, `..._READONLY`): offline or read-only
+    never downloads, whatever the command line says. Off for the collections that predate the setting."""
 
     def corpus_dir(self) -> Path:
         env = os.environ.get(self.env_var)

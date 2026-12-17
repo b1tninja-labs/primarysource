@@ -46,7 +46,7 @@ def _no_build(_files: object, _pin: Pin) -> Build:
 
 SPEC = Spec(
     name="cfr",
-    title="47 CFR (the US FCC's telecommunication rules, from the eCFR), fetched by the user",
+    title="47 CFR (the US FCC's telecommunication rules, from the eCFR)",
     licence=Licence(
         spdx="LicenseRef-US-Government-Work",
         redistribute="volume",

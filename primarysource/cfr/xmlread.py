@@ -7,6 +7,8 @@ designations, so a rule can be cited as `15.247(b)(1)`. Two things make that a r
 - `(i)`, `(v)` and `(x)` are both letters and roman numerals. The sequence decides, and where both would follow,
   the next designation does.
 - A designation that follows neither sequence is still filed, and counted in the document's warnings.
+- A run-in heading is taken whether or not the rule italicises it, a roman numeral may sit directly under a letter
+  with no number between, and a paragraph that repeats the letter it is under (`(b)(3)`) is read as `(3)`.
 
 A paragraph with no designation (a continuation, a note, a table) stays with the designated paragraph before it.
 Designations are read only from the section's own `<P>` elements, never from a note, extract or table, which quote
@@ -28,6 +30,8 @@ from primarysource.readers import xml as hardened
 MAX_BYTES = 200 * 1024 * 1024
 TABLE_BLOCK = 3000
 """A table longer than this many characters is cut between rows: frequency tables run to 90,000 in one section."""
+IMAGED = 10
+"""A section with this many graphic-only blocks is a table the eCFR publishes as page images (2.106, 68 of them)."""
 TITLE = 47
 
 _DECLARED = re.compile(rb"^\s*<\?xml[^>]*?encoding\s*=\s*[\"']([A-Za-z0-9._-]+)[\"'][^>]*\?>")
@@ -35,8 +39,13 @@ _ITALIC = "\x01"
 _HEAD_OPEN = "\x02"
 _HEAD_CLOSE = "\x03"
 _MARKS = re.compile("[\x01\x02\x03]")
-_LEAD = re.compile(r"\(" + "(\x01?)" + r"(\d{1,3}|[a-z]{1,5}|[A-Z]{1,2})\)\s*")
-_RUN_IN = re.compile("\x02[^\x03]*\x03[\\s.:\u2014-]*(?=\\(\x01?(?:1|i)\\))")
+_LEAD = re.compile(r"\(" + "(\x01?)" + r"(\d{1,3}|[a-z]{1,8}|[A-Z]{1,2})\)\s*")
+_RUN_IN = re.compile(
+    "\x02[^\x03]*\x03[\\s.:\u2014-]*(?=\\(\x01?(?:1|i)\\))"
+    "|(?:[^.()\x01-\x03]|\\.(?=\\S)){1,80}\\.\\s*(?=\\(\x01?(?:1|i)\\))"
+    "|(?:US|NG|G)\\d{1,3}[A-Z]?\\s+(?=\\(\x01?(?:1|i)\\))"
+)
+_SPLIT_OPEN = re.compile(r"\([A-Za-z0-9]{1,8}$")
 _RANGE = re.compile("(?:-|\u2013|\u2014|through )\\s*\\(\x01?([0-9a-zA-Z]{1,5})\\)\\s*")
 _ROMAN = re.compile(r"(?:x{0,3})(?:ix|iv|v?i{0,3})")
 _PARAGRAPHS = frozenset({"P", "FP", "FP-1", "FP-2", "FP-3", "FP-DASH", "FP1-2", "FP2", "FP2-2", "FP2-3", "PSPACE"})
@@ -48,6 +57,7 @@ _SKIP = frozenset({"HEAD", "FTREF", "AUTH", "SOURCE"})
 class _Counts:
     graphics: int = 0
     odd: int = 0
+    imaged: list[str] = field(default_factory=list)
 
 
 def _raw(element: ET.Element, counts: _Counts) -> str:
@@ -64,6 +74,8 @@ def _raw(element: ET.Element, counts: _Counts) -> str:
             italic = child.tag == "I" or (child.tag == "E" and child.get("T") in ("03", "04"))
             if italic and "".join(parts).rstrip().endswith("(") and (child.tail or "").lstrip().startswith(")"):
                 inner = _ITALIC + inner.strip()
+            elif italic and inner.startswith(")") and _SPLIT_OPEN.search("".join(parts)):
+                inner = ")" + _HEAD_OPEN + inner[1:] + _HEAD_CLOSE
             elif italic:
                 inner = _HEAD_OPEN + inner + _HEAD_CLOSE
             elif child.tag in _PARAGRAPHS or child.tag in ("HED", "TCAP", "BCAP"):
@@ -114,7 +126,9 @@ def _blocks(element: ET.Element, counts: _Counts) -> list[str]:
         return _table(element, counts)
     if element.tag in _GRAPHICS:
         counts.graphics += 1
-        return ["[graphic not shown]"]
+        image = element if element.tag == "img" else element.find(".//img")
+        source = image.get("src", "") if image is not None else ""
+        return [f"[graphic not shown{': ' + source if source else ''}]"]
     if element.tag not in _PARAGRAPHS and any(c.tag in _PARAGRAPHS or c.tag in ("TABLE", "DIV") for c in element):
         return [block for child in element for block in _blocks(child, counts)]
     text = _text(element, counts)
@@ -167,9 +181,9 @@ def _level(token: str, italic: bool, stack: Sequence[tuple[int, str]], upcoming:
     held = dict(stack)
     has_number = 2 in held
     follows_roman = _to_roman(_roman_value(held[3]) + 1) if 3 in held else "i"
-    roman = _is_roman(token) and has_number
-    can_roman = roman and token == follows_roman
+    roman = _is_roman(token)
     can_letter = _is_letter(token) and token == _next_letter(held.get(1, ""))
+    can_roman = roman and token == follows_roman and (has_number or not can_letter)
     if can_roman and can_letter:
         if upcoming == _to_roman(_roman_value(token) + 1):
             return 3
@@ -179,7 +193,7 @@ def _level(token: str, italic: bool, stack: Sequence[tuple[int, str]], upcoming:
     if can_letter:
         return 1
     counts.odd += 1
-    return 3 if roman else 1
+    return 3 if roman and has_number else 1
 
 
 def _leading(raw: str) -> list[tuple[str, bool, str]]:
@@ -235,6 +249,9 @@ class _Part:
         position = 0
         for child in element:
             lead = leads.get(id(child), [])
+            if len(lead) > 1 and lead[1][0].isdigit() and (1, lead[0][0]) in stack and not lead[0][1]:
+                position += 1
+                lead = lead[1:]
             for token, italic, until in lead:
                 position += 1
                 upcoming = order[position] if position < len(order) else ""
@@ -245,6 +262,9 @@ class _Part:
                 if until:
                     stack[-1] = (level, until)
             entries[-1][2].extend(_blocks(child, self.counts))
+        shown = [unit for _, _, units in entries for unit in units]
+        if sum(unit.startswith("[graphic not shown") for unit in shown) >= IMAGED:
+            self.counts.imaged.append(number)
         for index, (sid, level, units) in enumerate(entries):
             self.add(sid, title if index == 0 else "", level, units)
 
@@ -255,7 +275,8 @@ class _Part:
             title = _text(head, self.counts) if head is not None else ""
             if child.tag == "DIV6":
                 units = [b for c in child if not c.tag.startswith("DIV") for b in _blocks(c, self.counts)]
-                self.add(f"subpart-{child.get('N', '').strip()}", title, depth, units)
+                named = re.match(r"\s*Subpart\s+([A-Z]+)\b", title)
+                self.add(f"subpart-{named[1] if named else child.get('N', '').strip()}", title, depth, units)
                 self.walk(child, depth + 1)
             elif child.tag == "DIV7":
                 units = [b for c in child if not c.tag.startswith("DIV") for b in _blocks(c, self.counts)]
@@ -321,6 +342,11 @@ def documents(root: ET.Element, parts: Sequence[str] | None = None) -> tuple[lis
             )
         if part.counts.graphics:
             warnings.append(f"{part.counts.graphics} graphics (figures, masks, equations) are not shown")
+        if part.counts.imaged:
+            warnings.append(
+                f"sections {', '.join(part.counts.imaged)} are mostly page images (a table, chart or map the eCFR "
+                "does not publish as text): the images are named but cannot be searched or read here"
+            )
         docs[number] = Doc(
             f"{TITLE}-{number}",
             _text(head, part.counts) if head is not None else f"Part {number}",
