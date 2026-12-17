@@ -52,6 +52,7 @@ BUILTIN: dict[str, str] = {
     "pep": "primarysource.pep:COLLECTION",
     "kconfig": "primarysource.kconfig:COLLECTION",
     "linuxhv": "primarysource.linuxhv:COLLECTION",
+    "linuxdoc": "primarysource.linuxdoc:COLLECTION",
     "iso": "primarysource.iso:ISO [iso]",
     "iec": "primarysource.iec:IEC",
     "gm": "primarysource.gm:COLLECTION [gm]",

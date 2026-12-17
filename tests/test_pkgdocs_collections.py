@@ -13,6 +13,7 @@ from primarysource.debpolicy import catalogue as deb
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
 from primarysource.kconfig import catalogue as kconfig
+from primarysource.linuxdoc import catalogue as linuxdoc
 from primarysource.linuxhv import catalogue as linuxhv
 from primarysource.pep import catalogue as pep
 from primarysource.pkgdocs import fetch
@@ -20,7 +21,7 @@ from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
 
-SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, linuxhv.SPEC]
+SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, linuxhv.SPEC, linuxdoc.SPEC]
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -55,7 +56,7 @@ def test_share_alike_attribution_travels_in_every_citation_of_pms() -> None:
 
 def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".pod", ".scd", ".tex", ".txt", ".html", ".pdf"}
-    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "linuxhv")
+    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "linuxhv", "linuxdoc")
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
     largest = max(p.stat().st_size for n in names for p in (ROOT / "primarysource" / n).rglob("*.py"))
@@ -454,3 +455,49 @@ def test_linuxhv_is_imported_on_first_use_and_not_when_the_network_is_off(
     with pytest.raises(LibError, match="not imported"):
         Library(other, tmp_path / "other").docs()
     assert calls == [1]
+
+
+def test_linuxdoc_keeps_documentation_text_and_the_layout_headers_and_names_them_by_path() -> None:
+    assert linuxdoc.include("Documentation/arch/x86/boot.rst")
+    assert linuxdoc.include("Documentation/x86/mtrr.txt")
+    assert linuxdoc.include("arch/x86/include/uapi/asm/bootparam.h")
+    assert linuxdoc.include("arch/x86/include/asm/e820/types.h")
+    assert not linuxdoc.include("Documentation/devicetree/bindings/x.yaml")
+    assert not linuxdoc.include("drivers/hv/vmbus_drv.c")
+    assert not linuxdoc.include("arch/arm64/include/uapi/asm/ptrace.h")
+    assert linuxdoc.doc_id("Documentation/arch/x86/boot.rst") == "arch/x86/boot"
+    assert linuxdoc.doc_id("Documentation/x86/mtrr.txt") == "x86/mtrr.txt"
+    assert linuxdoc.doc_id("arch/x86/include/uapi/asm/bootparam.h") == "arch/x86/include/uapi/asm/bootparam.h"
+    assert linuxdoc.PIN.label == "v6.6" and linuxdoc.PIN.commit.startswith("ffc25326")
+    assert linuxdoc.PIN.sources[0].url.startswith("https://git.kernel.org/")
+
+
+def test_linuxdoc_builds_rst_text_and_header_documents_with_path_licence_and_sha256() -> None:
+    files = {
+        "Documentation/arch/x86/boot.rst": (
+            b".. SPDX-License-Identifier: GPL-2.0\n\nBoot\n====\n\nIntro\n-----\n\nwidget words\n"
+        ),
+        "Documentation/x86/mtrr.txt": b"MTRR\n====\n\nx\n",
+        "arch/x86/include/uapi/asm/bootparam.h": (
+            b"/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */\n#ifndef _X\n\n"
+            b"struct setup_header {\n\t__u8 a;\n};\n\n#define FLAG 1\n"
+        ),
+        "Documentation/bad name.rst": b"x\n",
+        "Documentation/arch/x86/zero-page.rst": b"\xff",
+    }
+    build = linuxdoc.build(files, linuxdoc.PIN)
+    docs = {d.id: d for d in build.docs}
+    assert set(docs) == {
+        "arch/x86/boot",
+        "x86/mtrr.txt",
+        "arch/x86/include/uapi/asm/bootparam.h",
+    }
+    boot = docs["arch/x86/boot"]
+    assert boot.meta["path"] == "Documentation/arch/x86/boot.rst"
+    assert boot.meta["licence"] == "GPL-2.0"
+    assert boot.meta["sha256"] == __import__("hashlib").sha256(files["Documentation/arch/x86/boot.rst"]).hexdigest()
+    header = docs["arch/x86/include/uapi/asm/bootparam.h"]
+    assert header.meta["licence"] == "GPL-2.0 WITH Linux-syscall-note"
+    assert any("struct setup_header" in u for s in header.sections for u in s.units)
+    assert docs["x86/mtrr.txt"].meta["licence"] == "GPL-2.0-only (COPYING, no file tag)"
+    assert dict(build.skipped) == {"id not a valid document name": 1, "not UTF-8 text": 1}
