@@ -832,7 +832,8 @@ def fetch_sources(
 
     for source in sources:
         if current(source):
-            done(Outcome(source.doc_id, "unchanged", len(documents[source.doc_id].sections)))            continue
+            done(Outcome(source.doc_id, "unchanged", len(documents[source.doc_id].sections)))
+            continue
         try:
             if source.restricted and source.doc_id not in files:
                 gate = terms.Terms(spec.name, source.publisher)
