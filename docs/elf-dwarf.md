@@ -100,8 +100,9 @@ bot check and archive.org refused this network, so it comes from the MIT PDOS co
 
 PDF documents are split at numbered headings; headings the splitter misses are recovered from the document's own
 contents. `elf-tis-1-2` has unnumbered headings, so its sections are its pages. Where an HTML page marks a topic only with an anchor or a bold label, `sources.toml` names the place in a
-`[[source.topic]]` table (markup only, never the document's words). Still coarse: the appendices of `dwarf1` and
-`dwarf2` are not sections, and an index or the GFDL can trail the last appendix.
+`[[source.topic]]` table (markup only, never the document's words). The numbered appendices of `dwarf1` and
+`dwarf2` are sections `app1`, `app2`, ..., and an index, licence or contents printed after the last heading is a
+section of its own (`index`, `gfdl`, `contents`).
 
 ## Not fetched, and why
 

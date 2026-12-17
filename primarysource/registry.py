@@ -80,6 +80,8 @@ BUILTIN: dict[str, str] = {
     "man": "primarysource.man:COLLECTION",
     "info": "primarysource.info:COLLECTION",
     "virtio": "primarysource.virtio:COLLECTION",
+    "cfr": "primarysource.cfr:COLLECTION",
+    "itur": "primarysource.itur:COLLECTION [itur]",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

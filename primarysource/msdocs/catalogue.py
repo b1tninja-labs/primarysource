@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from primarysource.msdocs import pdbrs_pages, platform_pages, tbs_pages, wmi_pages
+from primarysource.msdocs import enroll_pages, pdbrs_pages, platform_pages, tbs_pages, wmi_pages
 
 LEARN = "learn"
 DOCX = "docx"
@@ -393,6 +393,25 @@ def _pdbrs() -> tuple[Entry, ...]:
 
 
 ENTRIES += _pdbrs()
+
+
+def _enroll() -> tuple[Entry, ...]:
+    """The enrollment pages of `enroll_pages`; an interface's id is the Learn address tail (`nn-certenroll-...`)."""
+    interfaces = [
+        _learn(
+            f"nn-{header}-{name.lower()}",
+            f"{name} interface ({header}.h)",
+            f"windows/win32/api/{header}/nn-{header}-{name.lower()}",
+            "enroll",
+        )
+        for header, names in enroll_pages.INTERFACES
+        for name in names
+    ]
+    pages = [_learn(doc, title, path, "enroll") for doc, title, path in enroll_pages.PAGES]
+    return (*pages, *interfaces)
+
+
+ENTRIES += _enroll()
 
 
 NOT_FOUND: tuple[Missing, ...] = (

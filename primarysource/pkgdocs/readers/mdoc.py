@@ -34,6 +34,13 @@ _FLAGS = frozenset({"-nosplit", "-split"})
 _CALLABLE = _PLAIN | _ENCLOSE.keys() | _CLOSE.keys() | {"Fl", "Nm", "Xr", "Fn"}
 _NO_SPACE_BEFORE = frozenset([".", ",", ":", ";", ")", "]", "?", "!"])
 _NO_SPACE_AFTER = frozenset(["(", "["])
+# The strings the mdoc package predefines, which a page uses without defining them.
+_STRINGS = {"<=": "≤", ">=": "≥", "Am": "&", "Ba": "|", "Ge": "≥", "Gt": ">", "If": "∞", "Le": "≤", "Lq": "“"}
+_STRINGS |= {"Lt": "<", "Na": "NaN", "Ne": "≠", "Pi": "π", "Pm": "±", "Rq": "”"}
+
+
+def _plain(text: str, unknown: set[str]) -> str:
+    return unescape(text, unknown, _STRINGS)
 
 
 def _join(words: list[str]) -> str:
@@ -75,11 +82,11 @@ def _render(args: list[str], name: str, unknown: set[str]) -> str:
             if i >= len(args) or args[i] in _CALLABLE:
                 words.append("-")
             while i < len(args) and args[i] not in _CALLABLE and args[i] not in _NO_SPACE_BEFORE | {"|"}:
-                words.append("-" + unescape(args[i], unknown))
+                words.append("-" + _plain(args[i], unknown))
                 i += 1
         elif arg == "Nm":
             if i < len(args) and args[i] not in _CALLABLE and args[i] not in _NO_SPACE_BEFORE:
-                words.append(unescape(args[i], unknown))
+                words.append(_plain(args[i], unknown))
                 i += 1
             else:
                 words.append(name)
@@ -90,14 +97,14 @@ def _render(args: list[str], name: str, unknown: set[str]) -> str:
             end = i + 1
             while end < len(args) and args[end] not in _NO_SPACE_BEFORE | _CALLABLE:
                 end += 1
-            words.append(f"{args[i]}({', '.join(unescape(a, unknown) for a in args[i + 1 : end])})")
+            words.append(f"{args[i]}({', '.join(_plain(a, unknown) for a in args[i + 1 : end])})")
             i = end
         elif arg in _SYSTEMS:
             version = args[i] if i < len(args) and args[i][:1].isdigit() else ""
             i += bool(version)
             words.append(f"{_SYSTEMS[arg]} {version}".strip())
         elif arg not in _PLAIN:
-            words.append(unescape(arg, unknown))
+            words.append(_plain(arg, unknown))
     return _join(words)
 
 
@@ -126,12 +133,12 @@ def read_mdoc(data: bytes, doc_id: str) -> Doc:
                 builder.unit("```\n" + "\n".join(display) + "\n```")
                 display = None
             else:
-                shown = _render(split_args(line[1:]), name, unknown) if macro else unescape(line, unknown)
+                shown = _render(split_args(line[1:]), name, unknown) if macro else _plain(line, unknown)
                 display.append(shown)
             continue
         if not macro:
             if line.strip():
-                words.append(unescape(line.strip(), unknown))
+                words.append(_plain(line.strip(), unknown))
             else:
                 flush()
             continue
@@ -160,7 +167,7 @@ def read_mdoc(data: bytes, doc_id: str) -> Doc:
             flush()
             prototype = [args[0]]
         elif macro == "Fa" and prototype:
-            prototype.append(" ".join(unescape(a, unknown) for a in args))
+            prototype.append(" ".join(_plain(a, unknown) for a in args))
         elif macro == "Fc" and prototype:
             words.append(f"{prototype[0]}({', '.join(prototype[1:])})")
             prototype = []

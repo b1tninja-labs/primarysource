@@ -131,8 +131,11 @@ Grammar, on the core's `RefGrammar`: `<file>[§<registry-id>][#<value>][¶<n>]`,
 - A registry id is unique within its file, so `<file>§<id>` is unambiguous. Registry ids are not globally unique.
 
 A result's `cite:` footer reads `IANA, "<title>", value <v>, <iana.org URL>#<registry-id>, file updated <date>`. Each
-row lists its citations as `refs: RFC4271, Section 4.3`; the `rfc` collection reads `RFC4271§4.3`. Inline citations in notes
-appear as `[RFC9108]`.
+row lists its citations as `refs: RFC4271, Section 4.3`; the `rfc` collection reads `RFC4271§4.3`. `refs:` holds
+documents (rfc, rfc-errata, draft, uri, registry, note); a `person` citation is a contact, not something to look up, and
+is listed apart as `contact: Ada Example`. A person a column already names inline (`assignee: [IESG]`, a `contact`
+column) is not repeated. The search index stores the same row text, so a person's name is found by search. Inline
+citations in notes appear as `[RFC9108]`.
 
 ## Aliases
 
@@ -198,6 +201,10 @@ Imported 2026-12-05 (catalogue entries not in the table above; every URL answere
 | `ppp-numbers` | 2026-04-24 | 33 | 378 | 70,271 |
 | `radius-types` | 2026-10-09 | 31 | 573 | 106,292 |
 | `syslog-parameters` | 2016-04-26 | 10 | 117 | 19,811 |
+| `acme` | 2026-12-14 | 14 | 113 | 24,814 |
+| `well-known-uris` | 2026-12-10 | 2 | 108 | 42,571 |
+
+`acme` and `well-known-uris` were added on 2026-12-16 for pkikit (the ACME validation methods, including `device-attest-01`, and `est`, `cmp` and `acme-challenge`); both URLs answered 200 and the files parsed with the hardened reader.
 
 `primarysource iana import --stale` re-asks the server about only the catalogue registries already imported
 (conditional requests, so an unchanged file costs a 304); `primarysource iana list` shows each imported file's

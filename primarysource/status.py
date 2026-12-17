@@ -117,6 +117,7 @@ INDEXED: dict[str, Probe] = {
     "plan9": _pkgdocs("plan9"),
     "dotnet": _pkgdocs("dotnet"),
     "tianocore": _pkgdocs("tianocore"),
+    "cfr": _pkgdocs("cfr"),
     "uefi": Probe("primarysource uefi index"),
     "man": _pkgdocs("man"),
     "info": _pkgdocs("info"),
@@ -145,6 +146,7 @@ INDEXED: dict[str, Probe] = {
     "tcg": Probe("primarysource tcg index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "card": Probe("primarysource card index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
+    "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }
 
 NO_INDEX: dict[str, str] = {

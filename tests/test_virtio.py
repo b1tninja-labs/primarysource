@@ -688,3 +688,25 @@ def test_a_footnote_nothing_refers_to_stays_at_the_end_of_the_page() -> None:
     assert any("About widgets." in block for block in topics["1.2"])
     assert "Nothing refers to this." in topics["1.3"][-1]
     assert not any("Nothing refers to this." in block for t in ("1.1", "1.2") for block in topics[t])
+
+
+def test_a_link_from_a_footnote_resolves() -> None:
+    marker, note = fx.footnoted(1)
+    note = note.replace("about a quokka.", 'see <a href="#x1-50001">1.2</a>.')
+    page = fx.oasis_page(extra=f"<p>A marked quokka{marker}.</p>", tail=fx.footnotes(note))
+    assert store.convert(page.decode(), numbered=True).ids["x1-50001"] == "1.2"
+
+
+def test_a_link_into_a_listing_resolves_to_its_section() -> None:
+    page = fx.oasis_page(extra='<p>See <a href="#x1-2r2">line 2</a>.</p>')
+    assert store.convert(page.decode(), numbered=True).ids["x1-2r2"] == "1.1.1"
+
+
+@pytest.mark.parametrize("lead", ["As in:", ""])
+def test_a_listing_in_a_footnote_keeps_its_lines(lead: str) -> None:
+    marker, note = fx.footnoted(1)
+    note = note.replace("Invented footnote 1 about a quokka.", lead) + fx.listing("int a;", "  int b;")
+    page = fx.oasis_page(extra=f"<p>A marked quokka{marker}.</p>", tail=fx.footnotes(note))
+    blocks = _topic_map(page)["2.1"].blocks
+    at = blocks.index("```\nint a;\n  int b;\n```")
+    assert blocks[at - 1] == f"[^1]: {lead}".rstrip()
