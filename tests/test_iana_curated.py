@@ -58,8 +58,8 @@ def test_a_curated_file_reads_like_a_registry_and_says_it_is_curated(_isolated: 
     assert store.imported() == ()
     text = reader.read("widget-parameters§widget-kinds")
     assert "source: curated from RFC9901, RFC9902" in text
-    assert "¶1 value: 1 | name: Gear | refs: RFC9901, Section 2.1" in text
-    assert "RFC9902, lines 10-12, RFC9901, Appendix A" in text
+    assert "¶1 value: 1 | name: Gear | refs: RFC9901§2.1" in text
+    assert "RFC9902:10-12, RFC9901§Appendix A" in text
     assert "warning: curated: true" in text
     assert 'cite: Curated registry "Widget Kinds" (widget-parameters§widget-kinds, from RFC9901, RFC9902)' in text
     assert "iana.org" not in text

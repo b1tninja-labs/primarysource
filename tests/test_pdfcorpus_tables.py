@@ -110,3 +110,15 @@ def test_after_split_warns_that_tables_are_layout_text_and_survives_a_missing_pd
     monkeypatch.setattr(subprocess, "run", absent)
     again = ingest.after_split(tmp_path, "d-1", Path("x.pdf"), LAYOUT, sections)
     assert any("no raw-mode table text kept" in w for w in again)
+
+
+def test_a_caption_with_a_dash_before_its_title_is_a_caption() -> None:
+    """TCG prints `Table 123 — Definition of ...`: the dash separates the number from the title."""
+    layout = (
+        "\fTable 123 \u2014 Definition of an invented structure <OUT>\nName Type\nTable 7 \u2013 Another one\nx\n"
+    )
+    found = tables.find_tables(layout, "\fTable 123\nName Type\nx\n")
+    assert [(r.number, r.title) for r in found] == [
+        ("123", "Definition of an invented structure <OUT>"),
+        ("7", "Another one"),
+    ]

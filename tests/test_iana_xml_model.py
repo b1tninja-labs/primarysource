@@ -147,3 +147,23 @@ def test_a_value_written_as_two_hex_bytes_is_one_number() -> None:
     assert number_of("0x01 0x00") == 256
     assert numeric_range("0x00") == (0, 0)
     assert numeric_range("0x00 7") is None
+
+
+def test_a_person_citation_is_a_contact_not_a_ref() -> None:
+    xml = (
+        '<registry xmlns="http://www.iana.org/assignments" id="demo">'
+        '<registry id="demo-1"><title>T</title>'
+        "<record><value>1</value>"
+        '<assignee><xref type="person" data="Org_X"/></assignee>'
+        '<xref type="person" data="Org_X"/><xref type="person" data="Zed_Q"/>'
+        '<xref type="rfc" data="rfc9901"/></record>'
+        '<record><value>2</value><xref type="person" data="Zed_Q"/></record>'
+        '<record><value>3</value><xref type="rfc" data="rfc9901"/></record>'
+        "</registry></registry>"
+    )
+    root = xmlsafe.parse(xml.encode(), LIMIT)
+    (registry,) = [r for r in from_tree(root, "demo").registries if r.id == "demo-1"]
+    one, two, three = (r.text() for r in registry.records)
+    assert one == "value: 1 | assignee: [Org X] | contact: Zed Q | refs: RFC9901"
+    assert two == "value: 2 | contact: Zed Q"
+    assert three == "value: 3 | refs: RFC9901"

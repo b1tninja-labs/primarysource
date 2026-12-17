@@ -49,6 +49,7 @@ class Xref:
     fragment: str = ""
     section: str = ""
     text: str = ""
+    as_ref: str = ""
 
     @property
     def rfc(self) -> str:
@@ -65,7 +66,10 @@ class Xref:
 
     @property
     def label(self) -> str:
-        """How the citation reads in running text: `RFC4271, Section 3`, `draft-ietf-x-00`, `RFC errata 123`."""
+        """How the citation reads in running text: `RFC4271, Section 3`, `draft-ietf-x-00`, `RFC errata 123`.
+        `as_ref`, when set (curated rows), is shown as is: a ref the `rfc` collection reads."""
+        if self.as_ref:
+            return self.as_ref
         if self.kind == "rfc" and self.rfc:
             base = self.rfc
         elif self.kind == "rfc-errata":
@@ -98,10 +102,17 @@ class Record:
         return next((text for key, text in self.fields if key == name), "")
 
     def text(self) -> str:
-        """One line: `value: 1 | name: OPEN | refs: RFC4271`."""
+        """One line: `value: 1 | name: OPEN | contact: Ada Example | refs: RFC4271`. A `person` citation is a
+        contact, not a document to look up, so it has its own `contact:` column; a person a column already
+        names inline (`assignee: [IESG]`) is not repeated."""
         parts = [f"{name}: {text}" for name, text in self.fields]
-        if self.xrefs:
-            parts.append("refs: " + ", ".join(dict.fromkeys(x.label for x in self.xrefs)))
+        named = " ".join(text for _, text in self.fields)
+        people = dict.fromkeys(x.label for x in self.xrefs if x.kind == "person" and f"[{x.label}]" not in named)
+        if people:
+            parts.append("contact: " + ", ".join(people))
+        refs = dict.fromkeys(x.label for x in self.xrefs if x.kind != "person")
+        if refs:
+            parts.append("refs: " + ", ".join(refs))
         return " | ".join(parts) if parts else self.key
 
 

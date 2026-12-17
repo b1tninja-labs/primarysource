@@ -115,9 +115,12 @@ def _cite_text(doc: str, entry: dict[str, Any], topic: Topic | None, para: int |
 
 
 def _warning(doc: str, entry: dict[str, Any]) -> str:
+    said = []
     if entry["status"] == "historical":
-        return f"msdocs:{doc} is historical: {entry.get('note', '')}".rstrip(": ")
-    return ""
+        said.append(f"msdocs:{doc} is historical: {entry.get('note', '')}".rstrip(": "))
+    if doc in catalogue.DISAGREES:
+        said.append(f"msdocs:{doc} disagrees with files: {catalogue.DISAGREES[doc]}")
+    return "; ".join(said)
 
 
 def read(ref_text: str, max_tokens: int = 2000, home: Path | None = None) -> str:
@@ -185,7 +188,12 @@ def cite(ref_text: str, home: Path | None = None) -> str:
             raise LibError(f"{ref_text}: the span has {len(units)} {UNIT}s", f"use ¶1 to ¶{len(units)}")
         units = (units[para - 1],)
     label = f"msdocs:{doc}" + (f"§{topic.id}" if topic else "") + (f"¶{para}" if para else "")
-    footer = {"cite": _cite_text(doc, entry, topic, para), "unit": UNIT, "span": span_hash("\n\n".join(units))}
+    footer = {
+        "cite": _cite_text(doc, entry, topic, para),
+        "unit": UNIT,
+        "span": span_hash("\n\n".join(units)),
+        "warning": _warning(doc, entry),
+    }
     return render(label, footer)
 
 

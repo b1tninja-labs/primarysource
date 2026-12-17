@@ -429,6 +429,32 @@ def test_the_hyperv_v2_provider_pages_are_catalogued_from_learn() -> None:
     assert found["hyperv-v2-querying-networking"].url.endswith("/hyperv_v2/querying-networking-objects")
 
 
+def test_the_tpm_base_services_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in catalogue.ENTRIES if e.family == "tbs"}
+    assert {"nf-tbs-tbsi_context_create", "nf-tbs-tbsip_submit_command", "ns-tbs-tbs_context_params2"} <= set(found)
+    assert {"tbs-portal", "tbs-return-codes", "tbs-header"} <= set(found)
+    assert found["nf-tbs-tbsip_submit_command"].url == (
+        catalogue.LEARN_BASE + "windows/win32/api/tbs/nf-tbs-tbsip_submit_command"
+    )
+    assert all(e.url.startswith(catalogue.LEARN_BASE + "windows/win32/") for e in found.values())
+
+
+def test_the_enrollment_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in catalogue.ENTRIES if e.family == "enroll"}
+    assert {
+        "adcs-ces",
+        "adcs-cep-overview",
+        "certreq",
+        "nn-certenroll-ix509enrollment",
+        "nn-certcli-icertrequest2",
+    } <= set(found)
+    assert found["certreq"].url.endswith("/windows-commands/certreq_1")
+    assert found["nn-certcli-icertrequest2"].url == (
+        catalogue.LEARN_BASE + "windows/win32/api/certcli/nn-certcli-icertrequest2"
+    )
+    assert len(found) == 29
+
+
 def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document() -> None:
     from primarysource.msdocs import refs
 
@@ -566,3 +592,64 @@ def test_the_pdb_and_codeview_pages_are_catalogued_at_one_commit() -> None:
         e.id for e in held
     }
     assert {e.family for e in held} == {"pdb", "codeview"}
+
+
+def _blocks(body: str) -> tuple[str, ...]:
+    return extract.convert_learn((PAGE + "\n## Case\n\n" + body).encode()).topics[-1].blocks[1:]
+
+
+def test_an_indented_fence_counts_only_inside_a_list() -> None:
+    for body in ("text\n\n    ```\n\n## After\n\nb\n", "- item\n\n    ```x``` is inline\n\n## After\n\nb\n"):
+        assert extract.convert_learn((PAGE + "\n## Case\n\n" + body).encode()).topics[-1].title == "After"
+    assert _blocks("```\nx\n    ```\n# not a heading\n```\n") == ("```\nx\n    ```\n# not a heading\n```",)
+
+
+def test_list_context_decides_what_is_code() -> None:
+    assert _blocks("Steps:\n1. one\n\n    Set &lt;name&gt; here\n")[-1] == "    Set <name> here"
+    assert _blocks("    * p &amp; q\\.r\n") == ("    * p &amp; q\\.r",)
+    assert _blocks("- item\n\n      s = &quot;\\.x\n")[-1] == "      s = &quot;\\.x"
+
+
+def test_names_and_code_spans_survive_decoding() -> None:
+    assert _blocks("Run `C:\\\\TEMP1\\\\_NT` now.\n") == ("Run `C:\\\\TEMP1\\\\_NT` now.",)
+    assert _blocks("a | b\n--|--\nx &#124; y | z\n") == ("a | b\n--|--\nx \\| y | z",)
+    assert extract.heading_title("Casting void* to char* with /GS*") == "Casting void* to char* with /GS*"
+    assert extract.heading_title("The \\` key and \\` more, *really*") == "The ` key and ` more, really"
+
+
+def test_a_long_front_matter_is_not_indexed_as_text() -> None:
+    keys = "".join(f"- name{n}\n" for n in range(90))
+    page = f"---\ntitle: Invented\nms.date: 2026-01-02\nkeys:\n{keys}---\n\n# Invented\n\nBody.\n"
+    found = extract.convert_learn(page.encode())
+    assert [t.title for t in found.topics] == ["Invented"]
+
+
+def test_a_failed_write_keeps_the_pinned_bytes_and_the_run(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    site = _loaded(home)
+    pinned = (home / "raw" / "invented.md").read_bytes()
+    site.pages[_entry().url] = PAGE.replace("zebra", "okapi").encode()
+
+    def refuse(*args: object) -> None:
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(store, "write_topics", refuse)
+    assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
+    assert (home / "raw" / "invented.md").read_bytes() == pinned
+    monkeypatch.undo()
+    monkeypatch.setattr(store, "write_record", refuse)
+    assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
+
+
+def test_a_tab_stays_inside_the_section_that_holds_it() -> None:
+    page = PAGE + "\n## Make one\n\n# [Zebra](#tab/zebra)\n\nStripes.\n\n# [Okapi](#tab/okapi)\n\nLegs.\n\n## Next\n"
+    topics = extract.convert_learn(page.encode()).topics
+    assert [(t.title, t.depth) for t in topics[-4:]] == [("Make one", 2), ("Zebra", 3), ("Okapi", 3), ("Next", 2)]
+
+
+def test_a_document_that_disagrees_with_files_says_so_wherever_it_is_quoted(home: Path) -> None:
+    entry = catalogue.find("codeview-s_local")
+    assert entry is not None and set(catalogue.DISAGREES) <= {e.id for e in catalogue.ENTRIES}
+    _fetch(home, [entry], Site({entry.url: b"# Zebra\n\nStripes.\n"}))
+    said = "disagrees with files: " + catalogue.DISAGREES["codeview-s_local"][:20]
+    for call in (library.read, library.cite, library.outline, library.info):
+        assert said in call("codeview-s_local", home=home)

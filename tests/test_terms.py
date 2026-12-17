@@ -6,6 +6,8 @@ sets a real collection's variable outside `monkeypatch`.
 
 from __future__ import annotations
 
+import os
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -108,3 +110,113 @@ def test_serving_needs_both_the_variable_and_a_record_for_the_document() -> None
     # the variable alone is not enough: an index built outside the gate has no record
     with pytest.raises(LibError, match="no terms acknowledgement is recorded for a"):
         terms.require_served(T, {"documents": {}}, ["a"], HOME, "a read", "primarysource widgets import", YES)
+
+
+# ---- optional elicitation: an MCP client may be asked; the variable still works without it ------------------
+
+
+class _Answer:
+    def __init__(self, action: str, accept: bool = False) -> None:
+        self.action = action
+        self.data = type("Data", (), {"accept": accept})()
+
+
+class _Ctx:
+    """What `Context.elicit` looks like to `terms.ask`: records the question, answers as told or raises."""
+
+    def __init__(self, answer: _Answer | Exception) -> None:
+        self.answer = answer
+        self.asked: list[str] = []
+
+    async def elicit(self, message: str, schema: object) -> _Answer:
+        self.asked.append(message)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+@pytest.fixture
+def _no_grants(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(terms, "_GRANTED", set())
+
+
+@pytest.mark.usefixtures("_no_grants")
+def test_a_yes_to_the_elicitation_accepts_for_this_process_and_nothing_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    gate = terms.Terms("zzz", "Nobody Inc")
+    monkeypatch.delenv(gate.variable, raising=False)
+    with pytest.raises(terms.TermsRefused):
+        terms.require_accepted(gate, tmp_path, "a read")
+    ctx = _Ctx(_Answer("accept", True))
+    assert asyncio.run(terms.ask(ctx, gate)) is True
+    assert len(ctx.asked) == 1 and "Nobody Inc" in ctx.asked[0] and gate.variable in ctx.asked[0]
+    terms.require_accepted(gate, tmp_path, "a read")  # accepted now, for the process
+    assert gate.variable not in os.environ and not list(tmp_path.iterdir())
+
+
+@pytest.mark.usefixtures("_no_grants")
+@pytest.mark.parametrize(
+    "answer",
+    [_Answer("decline"), _Answer("cancel"), _Answer("accept", False), RuntimeError("client has no elicitation")],
+)
+def test_a_no_or_a_client_without_elicitation_leaves_the_refusal_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: _Answer | Exception
+) -> None:
+    import asyncio
+
+    gate = terms.Terms("zzz", "Nobody Inc")
+    monkeypatch.delenv(gate.variable, raising=False)
+    assert asyncio.run(terms.ask(_Ctx(answer), gate)) is False
+    with pytest.raises(terms.TermsRefused, match=gate.variable):
+        terms.require_accepted(gate, tmp_path, "a read")
+
+
+def test_the_accept_terms_tool_is_served_beside_the_five_and_is_read_only() -> None:
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from primarysource.can.server import server
+
+    tools = {t.name: t for t in asyncio.run(server.list_tools())}
+    assert {"can_read", "can_search", "can_outline", "can_cite", "can_docs", "can_accept_terms"} <= set(tools)
+
+
+@pytest.mark.usefixtures("_no_grants")
+def test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """End to end over the SDK's in-memory transport in `legacy` mode (the stateful protocol stdio speaks): a client
+    that declines or cannot elicit gets 'not accepted'; one that says yes is told it is accepted for the session."""
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from mcp.client import Client
+    from mcp.types import ElicitResult
+
+    from primarysource.can.server import server
+
+    monkeypatch.delenv("PRIMARYSOURCE_CAN_ACCEPT_TERMS", raising=False)
+    asked: list[str] = []
+
+    def answer(action: str) -> Callable[[object, object], Awaitable[ElicitResult]]:
+        async def callback(_ctx: object, params: object) -> ElicitResult:
+            asked.append(getattr(params, "message", ""))
+            return ElicitResult(action=action, content={"accept": True} if action == "accept" else None)
+
+        return callback
+
+    async def call(**client_options: object) -> str:
+        async with Client(server, mode="legacy", **client_options) as client:
+            result = await client.call_tool("can_accept_terms", {})
+            return str(result.content[0].text)
+
+    assert "Not accepted" in asyncio.run(call())  # a client that cannot elicit
+    assert "Not accepted" in asyncio.run(call(elicitation_callback=answer("decline")))
+    assert len(asked) == 1  # a decline was asked and refused
+    asked.clear()
+    assert "Accepted for this session" in asyncio.run(call(elicitation_callback=answer("accept")))
+    assert len(asked) == 1 and "Robert Bosch GmbH" in asked[0]
+    assert "already set" in asyncio.run(call())  # remembered for the process: no second prompt

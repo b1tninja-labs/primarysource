@@ -27,7 +27,9 @@ from pathlib import Path
 from primarysource.errors import LibError
 from primarysource.readers import pdftotext
 
-_CAPTION = re.compile(r"^\f*\s*Table\s+(?P<number>[A-Z]?\d+(?:[-.]\d+)*)[.:]?\s+(?P<title>[A-Z]\S.*?)\s*$")
+_CAPTION = re.compile(
+    r"^\f*\s*Table\s+(?P<number>[A-Z]?\d+(?:[-.]\d+)*)[.:]?\s+(?:[\u2014\u2013]\s+)?(?P<title>[A-Z]\S.*?)\s*$"
+)
 _LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
 _MAX_TITLE = 160
 

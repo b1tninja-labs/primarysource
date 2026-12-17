@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -168,3 +168,46 @@ Ids come from the path: `docs/pdb/msf.md` is `msdocs:pdb-msf`, `docs/codeview/ty
 `msdocs:codeview-lf_pointer`, and a page at the top of `docs/` is `msdocs:pdbrs-<name>`. A citation gives the commit and
 the page's address at that commit. The pages are in `primarysource/msdocs/pdbrs_pages.py`; to move to a newer commit,
 change it there and fetch with `--repin`.
+
+
+## 9. Where the documents disagree with files (checked 2026-12-14)
+
+Read against images, PDBs from Visual Studio 18 (MSVC 14.50.35717) and `winnt.h` of SDK 10.0.26100.0. Each of these
+documents carries the line as a `warning:` on `read`, `outline`, `cite` and `info` (`catalogue.DISAGREES`).
+
+| Document | What the files show |
+|---|---|
+| `pe-format` | the load configuration table calls offset 0 Characteristics; it holds Size |
+| `codeview-symbols` | S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D |
+| `codeview-s_end` | scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END |
+| `codeview-s_local` | flags is declared uint32_t; in files it is 16 bits and the name follows at once |
+| `codeview-types` | the summary lists LF_ARRAY as 0x1502; it is 0x1503, as the LF_ARRAY page says |
+| `codeview-lf_udt_src_line` | in compiler PDBs file_name is an IPI LF_STRING_ID index, not a /names offset |
+| `codeview-lf_buildinfo` | a 16-bit count comes before the item ids; the declared structure leaves it out |
+| `pdb-msf` | the worked example puts big_stream_pages_map at 0x3C; it is at 0x34, as the structure says |
+
+The table is not a full audit. A scan of the same day reported more differences in the CodeView, PDB and PE pages that
+were not checked a second time and are not listed, so a layout from these pages wants checking against a real file.
+
+## TPM Base Services (`tbs`, added 2026-12-15)
+
+Asked for by `tpmkit` (a TPM 2.0 library), whose Windows route is TBS: 19 Learn pages, fetched with
+`primarysource msdocs fetch --family tbs`. The `tbs.h` functions `Tbsi_Context_Create`, `Tbsip_Submit_Command`,
+`Tbsip_Context_Close`, `Tbsip_Cancel_Commands`, `Tbsi_Get_TCG_Log`, `Tbsi_Get_TCG_Log_Ex`, `Tbsi_GetDeviceInfo`,
+`Tbsi_Physical_Presence_Command`, `Tbsi_Get_OwnerAuth` and `Tbsi_Revoke_Attestation`; the structures `TBS_CONTEXT_PARAMS`,
+`TBS_CONTEXT_PARAMS2` and `TPM_DEVICE_INFO`; and the header index, portal, about, functions, structures and return-code
+pages. Ids are the Learn address tails (`nf-tbs-tbsip_submit_command`, `tbs-return-codes`). `Tbsi_Create_Windows_Key`,
+`Tbsi_Is_Tpm_Present` and `Tbsi_Trigger_Ctrl` and the `tbs-architecture` and `tbs-using-tbs` addresses are 404 on that
+date and are not catalogued. Terms are the Learn terms above.
+
+## Certificate enrollment (`enroll`, added 2026-12-16)
+
+Asked for by `pkikit` (a private PKI and CA plan): 29 Learn pages, fetched with `primarysource msdocs fetch --family enroll`.
+The AD CS pages (overview, CA role, CA Web Enrollment, CEP, CES, key-based renewal, NDES and its policy module and service
+account), the `certreq` and `certutil` commands, the Certificate Services overview and architecture, the `certenroll.h`
+header index, twelve `certenroll` interfaces (`IX509Enrollment`, the PKCS #10, PKCS #7 and CMC request interfaces,
+`IX509EnrollmentPolicyServer` and others) and `ICertRequest`, `ICertRequest2` and `ICertRequest3` of `certcli.h`. Ids are the
+Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces`, `certreq`). On that date
+`windows/win32/seccrypto/certificate-enrollment-api`, `.../certificate-enrollment`, `adcs/certificate-enrollment-web-services`
+and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
+behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.

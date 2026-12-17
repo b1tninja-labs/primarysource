@@ -70,71 +70,85 @@ def _slug(title: str, used: dict[str, int]) -> str:
     return base if count == 0 else f"{base}-{count}"
 
 
-_CODE_SPAN = re.compile(r"(`+)(.+?)\1")
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+# an escaped character, or a code span: whichever starts first is literal
+_HEADING_LITERAL = re.compile(rf"(?P<esc>{_ESCAPE.pattern})|(?P<ticks>`+)(?P<span>.+?)(?P=ticks)")
+_STARS = re.compile(r"(\*{1,3})(?=\S)(.+?)(?<=\S)\1")
 _HTML_TAG = re.compile(r"</?[A-Za-z][^>\n]*>|<!--.*?-->")
 _MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _EMPHASIS = re.compile(r"(?<!\w)(_{1,2})(?=\S)(.+?)(?<=\S)\1(?!\w)")
 
 
 _ENTITY = r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});"
-_PROSE = re.compile(
-    rf"(?P<code>(?<![\\`])(`+)(?:(?!\2).)+?\2)|(?P<esc>{_ESCAPE.pattern})|(?P<ent>{_ENTITY})", re.DOTALL
-)
 # Microsoft's source escapes some constant names twice (`NAME\\\_PART`), which would show a backslash.
-_TWICE = re.compile(r"(?<=[A-Z0-9])\\\\(?=_[A-Z0-9])")
-_LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
+_TWICE = r"(?<=[A-Z0-9])\\\\(?=_[A-Z0-9])"
+_PROSE = re.compile(
+    rf"(?P<code>(?<![\\`])(`+)(?:(?!\2).)+?\2)|(?P<twice>{_TWICE})|(?P<esc>{_ESCAPE.pattern})|(?P<ent>{_ENTITY})",
+    re.DOTALL,
+)
+_LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+", re.MULTILINE)
+_DELIMITER_ROW = re.compile(r"[ \t]*\|?[ \t]*:?-+:?[ \t]*\|")
 
 
 def _character(entity: str) -> str:
     return html.unescape(entity).replace("\u00a0", " ")
 
 
-def decode_block(block: str, in_list: bool = False) -> str:
+def decode_block(block: str, code_margin: int = 4) -> str:
     """A prose or table block as Markdown renders its text: backslash escapes and HTML entities decoded. A fenced or
     indented code block and a code span are left as written, and a pipe stays escaped, so a table keeps its cells.
-    `in_list` says a list item is open, where an indented paragraph continues the item and code is indented
-    further."""
+    `code_margin` is the indentation that makes a block code: more than 4 while a list item is open."""
     if block.lstrip().startswith(("```", "~~~")):
         return block
-    margin = " " * (8 if in_list else 4)
-    if all(line.startswith((margin, "\t")) for line in block.split("\n")) and not _LIST_ITEM.match(block):
+    lines = block.split("\n")
+    if all(line.startswith((" " * code_margin, "\t")) for line in lines):
         return block
+    table = lines[0].lstrip().startswith("|") or (len(lines) > 1 and bool(_DELIMITER_ROW.match(lines[1])))
 
     def one(found: re.Match[str]) -> str:
         if found["code"]:
             return found["code"]
+        if found["twice"]:
+            return ""
         if found["esc"]:
             return found["esc"] if found["esc"] == "\\|" else found["esc"][1]
         char = _character(found["ent"])
-        return "\\|" if char == "|" and block.lstrip().startswith("|") else char
+        return "\\|" if char == "|" and table else char
 
-    return _PROSE.sub(one, _TWICE.sub("", block))
+    return _PROSE.sub(one, block)
 
 
 def decode_blocks(blocks: tuple[str, ...] | list[str]) -> list[str]:
-    """`decode_block` over a section's blocks in order, knowing when a list is open."""
+    """`decode_block` over a section's blocks in order, knowing when a list is open: an indented paragraph then
+    continues the item, and code is indented four past the item's text."""
     out: list[str] = []
-    in_list = False
+    column = 0  # where the open list item's text starts; 0 outside a list
     for block in blocks:
-        out.append(decode_block(block, in_list))
-        in_list = bool(_LIST_ITEM.match(block)) or (in_list and block.startswith((" ", "\t")))
+        fenced = block.lstrip().startswith(("```", "~~~"))
+        items = [] if fenced else list(_LIST_ITEM.finditer(block))
+        if items and (column or len(items[0][0]) - len(items[0][0].lstrip()) < 4):
+            column = len(items[-1][0])
+        elif not block.startswith((" ", "\t")):
+            column = 0
+        out.append(decode_block(block, column + 4))
     return out
 
 
 def heading_title(raw: str) -> str:
     """A Learn heading's text without Markdown. Unlike `readers.markdown.plain` it keeps what is part of a name:
-    underscores (`IMAGE\\_X`, `__vectorcall`) and whatever a code span holds (`` `<<` ``)."""
+    underscores (`IMAGE\\_X`, `__vectorcall`), a lone asterisk (`void*`) and whatever a code span holds."""
     kept: list[str] = []
 
     def keep(text: str) -> str:
         kept.append(text)
         return f"\x00{len(kept) - 1}\x00"
 
-    text = _CODE_SPAN.sub(lambda m: keep(m[2].strip()), _TWICE.sub("", raw.replace("\x00", "")))
-    text = _ESCAPE.sub(lambda m: keep(m[1]), text)
-    text = _HTML_TAG.sub("", _MD_LINK.sub(r"\1", text))
-    text = _EMPHASIS.sub(r"\2", text).replace("*", "").replace("~~", "")
+    def literal(found: re.Match[str]) -> str:
+        return keep(found["esc"][1]) if found["esc"] else keep(found["span"].strip())
+
+    text = _HEADING_LITERAL.sub(literal, raw.replace("\x00", ""))
+    text = _HTML_TAG.sub("", _MD_LINK.sub(r"\1", re.sub(_TWICE, "", text)))
+    text = _STARS.sub(r"\2", _EMPHASIS.sub(r"\2", text)).replace("~~", "")
     text = re.sub(_ENTITY, lambda m: _character(m[0]), text)
     while "\x00" in text:
         text = re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m[1])], text)
@@ -176,6 +190,27 @@ def _sections(parsed: markdown.MarkdownDocument) -> tuple[Topic, ...]:
     return tuple(topics)
 
 
+_TAB_HEADING = re.compile(r"#{1,6}(?= +\[.*\]\(#tab/)")
+_ANY_HEADING = re.compile(r" {0,3}(#{1,6}) ")
+_ANY_FENCE = re.compile(r"[ \t]*(```|~~~)")
+
+
+def _nest_tabs(text: str) -> str:
+    """Learn writes each tab of a tab group as a level 1 heading (`# [PowerShell](#tab/powershell)`), which would
+    end the section the tabs are in. Give each the level below that section's heading."""
+    lines = text.split("\n")
+    level, fence = 1, ""
+    for n, line in enumerate(lines):
+        mark = _ANY_FENCE.match(line)
+        if mark:
+            fence = "" if fence == mark[1] else (fence or mark[1])
+        elif not fence and _TAB_HEADING.match(line):
+            lines[n] = _TAB_HEADING.sub("#" * min(level + 1, 6), line, count=1)
+        elif not fence and (heading := _ANY_HEADING.match(line)):
+            level = len(heading[1])
+    return "\n".join(lines)
+
+
 def convert_learn(data: bytes) -> Extraction:
     """A Learn page served as `text/markdown`."""
     text = markdown.decode(data)
@@ -185,7 +220,7 @@ def convert_learn(data: bytes) -> Extraction:
             "the answer is not a Learn page in markdown (no front matter title)",
             "an error or sign-in page may have been served; nothing was written",
         )
-    parsed = markdown.parse(text, indented_fences=True)
+    parsed = markdown.parse(_nest_tabs(text), indented_fences=True)
     topics = _sections(parsed)
     title = _SUFFIX.sub("", html.unescape(meta["title"])) or parsed.title
     out = {k: meta[k] for k in ("title", "ms.date", "updated_at", "canonicalUrl") if k in meta}
