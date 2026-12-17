@@ -2,7 +2,8 @@
 
 Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802`, `sdkheaders` and `unicode` collections (`unicode`
 through `CorpusSpec.terms`, which gates its import, every read and the index rebuild; `docs/unicode.md`), and the variable
-also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import and `datasets`' terms.
+also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import, `datasets`' terms and the
+unlicensed trees of `sysvabi` (section 7).
 It is meant for `autosar` later. The code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the
 gate tests in `tests/test_gm.py` and `tests/test_can.py`.
 
@@ -116,3 +117,23 @@ it, and nothing breaks without it. It is a separate tool, not a prompt inside `r
 - **Protocol mode.** Elicitation is a request the server sends to the client, so it needs a stateful session: it works over
   stdio and the SDK's `legacy` mode (what `tests/test_terms.py::test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session`
   runs). In the SDK's stateless `2026-07-28` mode there is no back-channel, the ask fails, and the tool answers "not accepted".
+
+## 7. A fetch gate for some trees of a pkgdocs collection (2026-12-16)
+
+A collection built on `pkgdocs` can name the trees whose text states no licence, or one that needs accepting
+(`Spec.gated_trees`, with `Spec.publisher` for the error). Fetching one of them needs the owner's
+`PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`; the other trees of the same collection are fetched without it, the way every
+other `import` works. `sysvabi` is the first: `gabi` (all rights reserved), `x86-64` and `i386` (no licence stated for
+their text) are gated; `riscv` (CC-BY-4.0) and `arm` (CC-BY-SA-4.0) are not.
+
+- `primarysource sysvabi import` with the variable unset fetches `riscv` and `arm`, fetches nothing else and says on
+  stderr which trees it left out and which variable to set. With it set, it fetches all five.
+- `import --tree x86-64` (or `gabi`, `i386`) without it is refused before any request, with the same error as the
+  other gated collections.
+- This is a fetch gate only, like `elf` and `dwarf`: it records nothing in `install.json` and does not gate reads, so a
+  copy fetched before the gate existed keeps working.
+- Not behind a gate yet, though their publishers' terms withhold rights to distribute: `uefi`, `bluetooth`, `itur`,
+  `msdocs` (the Authenticode document's own licence agreement) and `openspecs`. Whether a publisher's terms need
+  accepting is the owner's reading (section 1), so none was changed here; a collection moves behind the gate by
+  setting `gated_trees` (a pkgdocs collection) or by the `Terms` calls of its importer.
+
