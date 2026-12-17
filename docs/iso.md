@@ -138,3 +138,16 @@ Measured 2026-11-13:
   this search.
 - **Bulk unofficial dumps.** Copies of paid ISO standards on file-sharing sites or archives are infringing
   copies. They are not a source for this package, and nothing here looks for them.
+
+## ISO/IEC 11889:2015 (TPM library), added 2026-12-15
+
+Parts 1-4 are on ISO's "Publicly Available Standards" list (`standards.iso.org/ittf/PubliclyAvailableStandards/c066510..3_ISO_IEC_11889-{1..4}_2015.zip`)
+and are free, behind a click-through: the page asks the downloader to accept the ISO Customer Licence Agreement
+(excluding its clauses on watermark, paper copies and codes) by posting an "I accept" form. The owner accepted it in
+chat on 2026-12-15 and the four zips were fetched once and unpacked into the iso home (`D:\reference\iso`). They are
+local copies, not committed. Imported as `iso:11889-1@2015` (442 sections), `-2` (325), `-3` (520) and `-4` (589), cut at
+the PDFs' bookmarks. zip sha256: Part 1 `bd26fae7160025089ae91669dce1f3efa245c25449d3f0b2040c75aee5cb681a`, Part 2
+`0dde9bc715d1d5609da8e63f6e31ef93c310db1d39977eb5b17ff20056c14247`, Part 3 `1328f361260c64e278f91a68c581391dddba34c5dac020a32c08521a13e3eb0b`, Part 4
+`e51680a8a6fb43c96b880f2f7e75b2a3f04b9b40a4e7b6104da9aa52e888e2b1`. This collection has no terms gate (`docs/terms-gate.md` §4);
+`PRIMARYSOURCE_ISO_ACCEPT_TERMS=1` in the owner's `.env` is a record and nothing reads it. The relation of these parts
+to TCG's revisions is stated in the documents, not assumed here.

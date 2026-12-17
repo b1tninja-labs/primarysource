@@ -16,7 +16,8 @@ from primarysource.scaffold import add_tools
 
 _INSTRUCTIONS = (
     "Microsoft documents on the PE/COFF format, Authenticode and Windows on Arm hybrid binaries (Arm64EC, Arm64X), "
-    "fetched by the user from learn.microsoft.com and download.microsoft.com and indexed locally. Tools are named "
+    "fetched by the user from learn.microsoft.com and download.microsoft.com and indexed locally; also the PDB, MSF "
+    "and CodeView pages of github.com/microsoft/pdb-rs, which calls them non-authoritative. Tools are named "
     "msdocs_<tool>. Loop: msdocs_search('<words>') -> msdocs_read('<ref>') -> msdocs_cite('<ref>'). "
     f"Refs: '{EXAMPLE}' "
     "(a section by its Learn anchor slug, or the slug's unique beginning, e.g. '§appendix-a'), '...¶3' (from its 3rd "

@@ -54,6 +54,8 @@ truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
 dotnet = []
+man = []
+info = []
 # Microsoft Open Specifications (primarysource/openspecs/): the Learn HTML is fetched with the standard library.
 openspecs = []
 
@@ -121,6 +123,10 @@ msdocs = []
 # at import; the HTML ones are read with the standard library.
 elf = ["pypdf>=5"]
 dwarf = ["pypdf>=5"]
+tcg = ["pypdf>=5"]
+# OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
+# collection.
+virtio = []
 
 [project.scripts]
 primarysource = "primarysource.cli:main"

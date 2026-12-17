@@ -211,7 +211,9 @@ def read(ref: str, *, max_tokens: int = 2000, edition: Edition = POSIX_2024, hom
 
 
 def _plain(block: str) -> str:
-    return re.sub(r"\s+", " ", _html.to_plain(block).replace("*", "")).strip()
+    """A block as one line of searchable text. The profile writes no emphasis, so an asterisk is the page's own (C's
+    pointers); only the backslashes of an escaped one in a `<dt>` term go."""
+    return re.sub(r"\s+", " ", _html.to_plain(block).replace("\\*", "*")).strip()
 
 
 def cite_ref(ref: str, *, edition: Edition = POSIX_2024, home: Path | None = None) -> str:

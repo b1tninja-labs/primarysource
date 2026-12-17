@@ -34,7 +34,8 @@ from primarysource.refs import Ref, RefGrammar
 from primarysource.registry import Collection
 from primarysource.render import next_start, render
 
-DOC_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._/+-]*(?:@[0-9A-Za-z][0-9A-Za-z._-]{1,39})?"
+COMMIT_SUFFIX = r"(?:@[0-9A-Za-z][0-9A-Za-z._-]{1,39})?"
+DOC_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._/+-]*" + COMMIT_SUFFIX
 SECTION_PATTERN = r"[^#¶\n]+?"
 _HASH_ESCAPE = "%23"
 _BARE = re.compile(r"(?P<section>\d+(?:\.\d+)+)(?:@(?P<commit>[0-9A-Za-z][\w.-]{1,39}))?(?P<para>¶\d+)?")
@@ -64,6 +65,9 @@ class Pin:
     date: str
     files_sha256: str | None
     sources: tuple[fetch.Source, ...]
+    kind: str = "commit"
+    """What `commit` is: `commit` (a git commit) or `sha256` (the sha256 of a release tarball, which is the only
+    identifier a source tarball has; the import checks it against the bytes it read)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +89,8 @@ class TreeSpec:
     pins: tuple[Pin, ...]
     include: Callable[[str], bool]
     build: Callable[[Mapping[str, bytes], Pin], Build]
+    limits: fetch.Limits | None = None
+    """Ceilings for a source that is larger than `fetch.Limits()` allows (a compiler's release tarball)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +103,9 @@ class Spec:
     trees: tuple[TreeSpec, ...]
     instructions: str
     example_refs: tuple[str, ...] = ()
+    doc_pattern: str = DOC_PATTERN
+    """The spelling of a document id in a ref, for a collection whose ids hold more than `DOC_PATTERN` allows
+    (`elf(5)`). It must end before the optional `@<commit>`, which this module adds."""
 
     @property
     def prefix(self) -> str:
@@ -104,7 +113,9 @@ class Spec:
 
     @property
     def grammar(self) -> RefGrammar:
-        return RefGrammar(DOC_PATTERN, SECTION_PATTERN)
+        if self.doc_pattern == DOC_PATTERN:
+            return RefGrammar(DOC_PATTERN, SECTION_PATTERN)
+        return RefGrammar(self.doc_pattern + COMMIT_SUFFIX, SECTION_PATTERN)
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,10 +235,23 @@ class Library:
         if archive is not None:
             first = pin.sources[0]
             source = fetch.Source(archive, first.strip, subdir=first.subdir)
-            fetched = fetch.read_local(archive, source, include=tree.include, expect=expect, limits=limits)
+            fetched = fetch.read_local(
+                archive, source, include=tree.include, expect=expect, limits=limits or tree.limits
+            )
         else:
             fetched = fetch.fetch_tree(
-                pin.sources, include=tree.include, expect=expect, limits=limits, opener=opener, throttle=throttle
+                pin.sources,
+                include=tree.include,
+                expect=expect,
+                limits=limits or tree.limits,
+                opener=opener,
+                throttle=throttle,
+            )
+        if pin.kind == "sha256" and expect is not None and fetched.gz_sha256 != pin.commit:
+            raise fetch.Refused(
+                f"the archive has sha256 {fetched.gz_sha256}, not the {pin.commit} pinned for "
+                f"{tree.name} {pin.label}",
+                "download the release again from the pinned URL, or check the pin in the catalogue",
             )
         built = tree.build(fetched.files, pin)
         ids = [d.id for d in built.docs]
@@ -242,6 +266,7 @@ class Library:
             "collection": self.spec.name,
             "tree": tree.name,
             "label": pin.label,
+            "id_kind": pin.kind,
             "date": pin.date,
             "url": fetched.url,
             "files_sha256": fetched.files_sha256,
@@ -389,11 +414,11 @@ class Library:
         lic = self.spec.licence
         parts = [
             f'{doc.title}, "{sec.title}" §{sec.id}' + (f" ¶{para}" if para else ""),
-            f"{self.spec.title} ({tree}{label}, commit {edition.commit[:12]})",
+            f"{self.spec.title} ({tree}{label}, {edition.record.get('id_kind', 'commit')} {edition.commit[:12]})",
         ]
         if source:
             parts.append(source)
-        parts.append(f"licence {lic.spdx}" + (f" ({lic.credit})" if lic.credit else ""))
+        parts.append(f"licence {doc.meta.get('licence') or lic.spdx}" + (f" ({lic.credit})" if lic.credit else ""))
         return self._ref(edition, doc, sec, para) + " -- " + "; ".join(parts)
 
     # -- the tools -------------------------------------------------------------------------------------------

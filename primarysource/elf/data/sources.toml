@@ -30,20 +30,81 @@ urls = [
   "https://www.sco.com/developers/gabi/latest/revision.html",
 ]
 note = "Chapters 4 (object files) and 5 (program loading, dynamic linking) are the whole published text. The Linux Foundation refspecs copy (refspecs.linuxfoundation.org/elf/gabi4+/) is the 11th draft of 24 April 2001 and is older: it lacks SHT_SYMTAB_SHNDX in its current form and the 2013 revisions, so it is not fetched."
+one_section = ["revision.html"]
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<b>'
+nth = 1
+of = 23
+id = "special-section-indexes"
+level = 3
+title = "Special section indexes (SHN_*)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="section_header"></a>'
+id = "section-header"
+level = 3
+title = "Section header (Elf32_Shdr, Elf64_Shdr)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="sh_type"</a>'
+id = "section-types"
+level = 3
+title = "Section types (sh_type, SHT_*)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="sh_flags"</a>'
+id = "section-flags"
+level = 3
+title = "Section attribute flags (sh_flags, SHF_*)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<p><dt><code>SHF_COMPRESSED</code>'
+id = "shf-compressed"
+level = 4
+title = "SHF_COMPRESSED (compressed sections)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="compression_header"></a>'
+id = "compression-header"
+level = 5
+title = "Compression header (Elf32_Chdr, Elf64_Chdr, ch_type, ELFCOMPRESS_*)"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<p><dt><code>SHF_MASKOS</code>'
+id = "shf-maskos-maskproc"
+level = 4
+title = "SHF_MASKOS and SHF_MASKPROC"
+
+[[source.topic]]
+page = "ch4.sheader.html"
+at = '<a name="sh_link"></a>'
+id = "sh-link-sh-info"
+level = 3
+title = "Interpretation of sh_link and sh_info"
 
 [[source]]
 doc_id = "elf-tis-1-2"
+by_page = true
 number = "TIS ELF 1.2"
 title = "Tool Interface Standard (TIS) Executable and Linking Format (ELF) Specification, Version 1.2"
 version = "1.2 (May 1995)"
 date = "1995-05"
 status = "superseded"
 format = "pdf"
-publisher = "TIS Committee, hosted by the Linux Foundation at refspecs.linuxfoundation.org"
+publisher = "TIS Committee; the bytes come from the MIT PDOS course copy, the canonical address is refspecs.linuxfoundation.org"
 licence = "no licence stated in the document or on the host; fetched for local reading only"
-urls = ["https://refspecs.linuxfoundation.org/elf/elf.pdf"]
-manual = true
-note = "refspecs.linuxfoundation.org answers automated clients with a bot check, so this one is not fetched by `fetch`: save the PDF from a browser as elf-tis-1-2.pdf into the collection's drop/ folder (`$PRIMARYSOURCE_HOME/elf/drop`); the next `fetch` imports it, or run `primarysource elf fetch elf-tis-1-2 --file elf-tis-1-2=<path>`. The original ELF specification; the gABI above supersedes its generic parts. Kept because most references to 'the ELF spec' name it."
+cite_url = "https://refspecs.linuxfoundation.org/elf/elf.pdf"
+urls = ["https://pdos.csail.mit.edu/6.1810/2004/readings/elf.pdf"]
+sha256 = "422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18"
+note = "The Linux Foundation host serves this PDF only to clients that pass a bot check, so it is fetched from MIT PDOS: 345215 bytes, the size the refspecs host announces, and identical to the copies at Yale, Princeton, Harvard and KAIST (checked 2026-12-13). Not the canonical publisher: the citation address stays refspecs. A copy saved by hand into drop/ as elf-tis-1-2.pdf is used instead of the network."
 
 [[source]]
 doc_id = "x86-64-psabi"

@@ -13,7 +13,7 @@ import pytest
 from primarysource import registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
-from primarysource.msdocs import catalogue, extract, importer, library, store
+from primarysource.msdocs import catalogue, extract, importer, library, pdbrs_pages, store
 from primarysource.msdocs.cli import main
 
 PAGE = """---
@@ -275,7 +275,13 @@ def test_the_shipped_catalogue_is_what_the_task_names() -> None:
     ids = {e.id for e in catalogue.ENTRIES}
     assert {"pe-format", "authenticode-pe", "arm64ec", "arm64ec-abi", "arm64x-pe", "arm64x-build"} <= ids
     assert all(
-        e.url.startswith(("https://learn.microsoft.com/", "https://download.microsoft.com/"))
+        e.url.startswith(
+            (
+                "https://learn.microsoft.com/",
+                "https://download.microsoft.com/",
+                "https://raw.githubusercontent.com/microsoft/",
+            )
+        )
         for e in catalogue.ENTRIES
     )
     assert len(ids) == len(catalogue.ENTRIES)
@@ -442,6 +448,32 @@ def test_the_hyperv_guest_channel_and_exfat_pages_are_catalogued_from_learn() ->
     assert any("user-guide/make-integration-service" in m.finding for m in catalogue.NOT_FOUND)
 
 
+def test_the_tpm_base_services_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in catalogue.ENTRIES if e.family == "tbs"}
+    assert {"nf-tbs-tbsi_context_create", "nf-tbs-tbsip_submit_command", "ns-tbs-tbs_context_params2"} <= set(found)
+    assert {"tbs-portal", "tbs-return-codes", "tbs-header"} <= set(found)
+    assert found["nf-tbs-tbsip_submit_command"].url == (
+        catalogue.LEARN_BASE + "windows/win32/api/tbs/nf-tbs-tbsip_submit_command"
+    )
+    assert all(e.url.startswith(catalogue.LEARN_BASE + "windows/win32/") for e in found.values())
+
+
+def test_the_enrollment_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in catalogue.ENTRIES if e.family == "enroll"}
+    assert {
+        "adcs-ces",
+        "adcs-cep-overview",
+        "certreq",
+        "nn-certenroll-ix509enrollment",
+        "nn-certcli-icertrequest2",
+    } <= set(found)
+    assert found["certreq"].url.endswith("/windows-commands/certreq_1")
+    assert found["nn-certcli-icertrequest2"].url == (
+        catalogue.LEARN_BASE + "windows/win32/api/certcli/nn-certcli-icertrequest2"
+    )
+    assert len(found) == 29
+
+
 def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document() -> None:
     from primarysource.msdocs import refs
 
@@ -460,3 +492,183 @@ def test_fetch_takes_a_whole_family_and_refuses_an_unknown_one(
     assert "would fetch 21 documents" in out and "msvm-securityservice-setkeyprotector" in out
     assert main(["fetch", "--family", "nonesuch", "--dry-run"]) == 1
     assert "not a catalogued family" in capsys.readouterr().err
+
+
+def test_headings_keep_underscores_and_what_code_spans_hold() -> None:
+    page = PAGE + "\n## `__zebra`\n\n## OKAPI\\_BLOCK\\_SIZE (x.h) - *Win32* apps\n\n## Shift (`<<``>>`) rules\n"
+    found = extract.convert_learn(page.encode())
+    assert [t.title for t in found.topics[-3:]] == [
+        "__zebra",
+        "OKAPI_BLOCK_SIZE (x.h) - Win32 apps",
+        "Shift (<<>>) rules",
+    ]
+    assert [t.id for t in found.topics[-3:-1]] == ["__zebra", "okapi_block_size-xh---win32-apps"]
+
+
+def test_a_fence_nested_in_a_list_is_one_block() -> None:
+    page = PAGE + "\n## Nested\n\n1. Step:\n\n    ```\n    one\\_a\n\n    two\n    ```\n\nAfter.\n"
+    blocks = extract.convert_learn(page.encode()).topics[-1].blocks
+    assert blocks[2] == "    ```\n    one\\_a\n\n    two\n    ```"
+
+
+def test_word_code_keeps_breaks_tabs_and_blank_lines_and_a_lone_term_is_kept() -> None:
+    code = (
+        '<w:p><w:pPr><w:pStyle w:val="PlainText"/></w:pPr>'
+        "<w:r><w:t>A {</w:t><w:br/><w:tab/><w:t>b }</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:pStyle w:val="PlainText"/></w:pPr></w:p>' + _p("C ::= D", "PlainText")
+    )
+    extra = code + _p("Lone term", "DT") + _p("its address", "List") + _p("Last term", "DT")
+    blocks = extract.convert_docx(_docx(extra)).topics[-1].blocks
+    assert "```\nA {\n    b }\n\nC ::= D\n```" in blocks
+    assert blocks[-3:] == ("Lone term", "its address", "Last term")
+
+
+def test_an_answer_that_is_not_a_learn_page_is_not_pinned(home: Path) -> None:
+    html = b"<!DOCTYPE html><html><body><h1>Sign in</h1></body></html>"
+    outcome = _fetch(home, [_entry()], Site({_entry().url: html}))[0]
+    assert outcome.status == "failed" and "not a Learn page" in outcome.note
+    assert not (home / "raw" / "invented.md").exists() and not store.read_record(home)["documents"]
+
+
+def test_repin_alone_fetches_again(home: Path) -> None:
+    site = _loaded(home)
+    site.pages[_entry().url] = PAGE.replace("zebra", "okapi").encode()
+    assert _fetch(home, [_entry()], site, repin=True)[0].status == "imported"
+
+
+def test_a_disk_error_fails_that_document_and_keeps_the_others(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second = _entry("first"), _entry("second")
+    real = store.write_topics
+
+    def write(where: Path, doc: str, topics: tuple[extract.Topic, ...]) -> None:
+        if doc == "second":
+            raise PermissionError("locked")
+        real(where, doc, topics)
+
+    monkeypatch.setattr(store, "write_topics", write)
+    outcomes = _fetch(home, [first, second], Site({first.url: PAGE.encode()}))
+    assert [o.status for o in outcomes] == ["imported", "failed"]
+    assert list(store.read_record(home)["documents"]) == ["first"]
+
+
+def test_reparse_refuses_a_stored_file_that_no_longer_matches_its_pin(home: Path) -> None:
+    learn = catalogue.find("arm64ec")
+    assert learn is not None
+    _fetch(home, [learn], Site({learn.url: PAGE.encode()}))
+    (home / "raw" / "arm64ec.md").write_bytes(PAGE.replace("zebra", "other").encode())
+    done = importer.reparse(home)
+    assert [o.status for o in done] == ["failed"] and "differs from the pin" in done[0].note
+    assert "zebra" in library.read("msdocs:arm64ec")
+
+
+def test_prose_and_headings_are_decoded_and_code_is_left_as_written() -> None:
+    page = PAGE + (
+        "\n## OKAPI ((1 &lt;&lt; 5))\n\nWhen a &gt;= b &amp; c, see \\*this\\* and `x &lt; y`.\n\n"
+        "- NAME\\\\_PART\n\n| a &#124; b | c\\|d |\n\n```\nif (a &amp;&amp; b\\_c)\n```\n\n    q &lt; \\\\r\n"
+    )
+    topic = extract.convert_learn(page.encode()).topics[-1]
+    assert topic.title == "OKAPI ((1 << 5))"
+    assert topic.blocks[1:] == (
+        "When a >= b & c, see *this* and `x &lt; y`.",
+        "- NAME_PART",
+        "| a \\| b | c\\|d |",
+        "```\nif (a &amp;&amp; b\\_c)\n```",
+        "    q &lt; \\\\r",
+    )
+
+
+def test_an_indented_paragraph_of_a_list_item_is_prose_and_code_under_it_is_not() -> None:
+    page = PAGE + "\n## Steps\n\n1. Open it.\n\n    Pick A &gt; B.\n\n        x &gt; y\n\nDone.\n"
+    blocks = extract.convert_learn(page.encode()).topics[-1].blocks
+    assert blocks[2:4] == ("    Pick A > B.", "        x &gt; y")
+
+
+def test_a_github_page_is_titled_by_its_heading_dated_by_the_commit_and_marked(home: Path) -> None:
+    entry = catalogue.find("pdb-msf")
+    assert entry is not None and entry.kind == catalogue.GITHUB and pdbrs_pages.COMMIT in entry.url
+    page = b"# Zebra Container\n\nInvented.\n\n## `ZEBRA_HEADER`\n\nSeven stripes.\n"
+    assert _fetch(home, [entry], Site({entry.url: page}))[0].status == "imported"
+    assert [t.id for t in store.load_topics(home, "pdb-msf")] == ["zebra-container", "zebra_header"]
+    cited = library.cite("msdocs:pdb-msf§zebra_header", home=home)
+    assert f"commit {pdbrs_pages.COMMIT[:8]}, {pdbrs_pages.COMMIT_DATE}" in cited and "[non-authoritative]" in cited
+    assert f"https://github.com/microsoft/pdb-rs/blob/{pdbrs_pages.COMMIT}/docs/pdb/msf.md" in cited
+    assert "MIT License" in library.info("pdb-msf", home=home)
+
+
+def test_a_github_answer_without_a_heading_is_refused(home: Path) -> None:
+    entry = catalogue.find("codeview")
+    assert entry is not None
+    outcome = _fetch(home, [entry], Site({entry.url: b"<html><body>rate limited</body></html>"}))[0]
+    assert outcome.status == "failed" and "not a markdown document" in outcome.note
+    assert not store.read_record(home)["documents"]
+
+
+def test_the_pdb_and_codeview_pages_are_catalogued_at_one_commit() -> None:
+    held = [e for e in catalogue.ENTRIES if e.kind == catalogue.GITHUB]
+    assert len(held) == len(pdbrs_pages.PAGES) >= 79
+    assert all(f"/{pdbrs_pages.COMMIT}/docs/" in e.url for e in held)
+    assert {"pdb", "pdb-msf", "pdb-dbi_stream", "codeview", "codeview-s_procs", "codeview-lf_pointer"} <= {
+        e.id for e in held
+    }
+    assert {e.family for e in held} == {"pdb", "codeview"}
+
+
+def _blocks(body: str) -> tuple[str, ...]:
+    return extract.convert_learn((PAGE + "\n## Case\n\n" + body).encode()).topics[-1].blocks[1:]
+
+
+def test_an_indented_fence_counts_only_inside_a_list() -> None:
+    for body in ("text\n\n    ```\n\n## After\n\nb\n", "- item\n\n    ```x``` is inline\n\n## After\n\nb\n"):
+        assert extract.convert_learn((PAGE + "\n## Case\n\n" + body).encode()).topics[-1].title == "After"
+    assert _blocks("```\nx\n    ```\n# not a heading\n```\n") == ("```\nx\n    ```\n# not a heading\n```",)
+
+
+def test_list_context_decides_what_is_code() -> None:
+    assert _blocks("Steps:\n1. one\n\n    Set &lt;name&gt; here\n")[-1] == "    Set <name> here"
+    assert _blocks("    * p &amp; q\\.r\n") == ("    * p &amp; q\\.r",)
+    assert _blocks("- item\n\n      s = &quot;\\.x\n")[-1] == "      s = &quot;\\.x"
+
+
+def test_names_and_code_spans_survive_decoding() -> None:
+    assert _blocks("Run `C:\\\\TEMP1\\\\_NT` now.\n") == ("Run `C:\\\\TEMP1\\\\_NT` now.",)
+    assert _blocks("a | b\n--|--\nx &#124; y | z\n") == ("a | b\n--|--\nx \\| y | z",)
+    assert extract.heading_title("Casting void* to char* with /GS*") == "Casting void* to char* with /GS*"
+    assert extract.heading_title("The \\` key and \\` more, *really*") == "The ` key and ` more, really"
+
+
+def test_a_long_front_matter_is_not_indexed_as_text() -> None:
+    keys = "".join(f"- name{n}\n" for n in range(90))
+    page = f"---\ntitle: Invented\nms.date: 2026-01-02\nkeys:\n{keys}---\n\n# Invented\n\nBody.\n"
+    found = extract.convert_learn(page.encode())
+    assert [t.title for t in found.topics] == ["Invented"]
+
+
+def test_a_failed_write_keeps_the_pinned_bytes_and_the_run(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    site = _loaded(home)
+    pinned = (home / "raw" / "invented.md").read_bytes()
+    site.pages[_entry().url] = PAGE.replace("zebra", "okapi").encode()
+
+    def refuse(*args: object) -> None:
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(store, "write_topics", refuse)
+    assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
+    assert (home / "raw" / "invented.md").read_bytes() == pinned
+    monkeypatch.undo()
+    monkeypatch.setattr(store, "write_record", refuse)
+    assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
+
+
+def test_a_tab_stays_inside_the_section_that_holds_it() -> None:
+    page = PAGE + "\n## Make one\n\n# [Zebra](#tab/zebra)\n\nStripes.\n\n# [Okapi](#tab/okapi)\n\nLegs.\n\n## Next\n"
+    topics = extract.convert_learn(page.encode()).topics
+    assert [(t.title, t.depth) for t in topics[-4:]] == [("Make one", 2), ("Zebra", 3), ("Okapi", 3), ("Next", 2)]
+
+
+def test_a_document_that_disagrees_with_files_says_so_wherever_it_is_quoted(home: Path) -> None:
+    entry = catalogue.find("codeview-s_local")
+    assert entry is not None and set(catalogue.DISAGREES) <= {e.id for e in catalogue.ENTRIES}
+    _fetch(home, [entry], Site({entry.url: b"# Zebra\n\nStripes.\n"}))
+    said = "disagrees with files: " + catalogue.DISAGREES["codeview-s_local"][:20]
+    for call in (library.read, library.cite, library.outline, library.info):
+        assert said in call("codeview-s_local", home=home)
