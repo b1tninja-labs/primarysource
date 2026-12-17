@@ -36,6 +36,8 @@ anything was fetched. Nothing here is document text.
   the text, shipping it in a wheel or serving it to others is not licensed. Every other local-only collection here
   (`chm`, the `D:\reference` copies) follows the same rule: the owner's file, on the owner's disk, never in the tree.
   A pointer and a hash, as CimSharp's `sources.md` already does, is the only form that belongs in a repository.
+- **Since built** (2026-12-13) as `sdkheaders` (`docs/sdkheaders.md`): refs are by declaration name, and an edition is one
+  SDK folder. The design below is as first written.
 - **Not built.** The project has no collection that imports source code or headers (`chm` reads compiled help;
   `gitdocs`, `kconfig` and `pkgdocs` fetch documents), so there is no pattern to follow and the task said to stop at a
   design. Design, if the owner wants it: a `cheaders` (or `sdkheaders`) collection whose `import` reads named files
