@@ -174,7 +174,7 @@
   },
   {
    "name": "draft-becker-cnsa2-tls-profile",
-   "why": "The CNSA 2.0 profile of TLS 1.3 and DTLS 1.3 (would obsolete RFC 9151): the algorithm requirements tlskit's platform backends must be able to meet.",
+   "why": "The CNSA 2.0 profile of TLS 1.3 and DTLS 1.3 (would obsolete RFC 9151 for TLS 1.3 only, if approved): the algorithm requirements tlskit's platform backends must be able to meet.",
    "consumers": [
     "tlskit"
    ],

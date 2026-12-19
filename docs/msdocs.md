@@ -138,20 +138,25 @@ What they say about the Windows ROOT store (quote the ref, not this summary):
 - **Not every trusted root need be in it.** `policy-csp-admx-icm` (current) says that, unless the policy turns it
   off, a computer presented with a certificate from an untrusted root asks Windows Update whether Microsoft has added
   that CA. `automatic-root-certificates-update` (historical, Windows Server 2008 R2) says the same, and
-  `nf-wincrypt-certgetcertificatechain` has a flag, `CERT_CHAIN_DISABLE_AUTH_ROOT_AUTO_UPDATE`, that turns the
-  update off for one chain. That enumerating the store downloads nothing, so it is a snapshot, is an inference.
+  `nf-wincrypt-certgetcertificatechain` has a flag, `CERT_CHAIN_DISABLE_AUTH_ROOT_AUTO_UPDATE`, that stops the
+  automatic update of third-party roots (a flag of one call, so for one chain: an inference). That enumerating the
+  store downloads nothing, so it is a snapshot, is an inference.
 - **Untrusted certificates are kept apart.** The disallowed list is its own CTL (`certificate-trust`,
   `configure-trusted-roots-disallowed-certificates`), there is a Disallowed store that takes precedence over the
   others (`troubleshoot-imds-certificates`), and chain building reports `CERT_TRUST_IS_EXPLICIT_DISTRUST`
-  (`ns-wincrypt-cert_trust_status`). `nf-wincrypt-certenumcertificatesinstore` says nothing about excluding them: a
-  caller that takes anchors out of the store must do it, or ask Windows to verify the chain
-  (`CertGetCertificateChain`, `CertVerifyCertificateChainPolicy`).
+  (`ns-wincrypt-cert_trust_status`). `nf-wincrypt-certenumcertificatesinstore` says nothing about excluding them. From
+  that silence it follows, as an inference, that a caller taking anchors out of the store must exclude them itself, or
+  ask Windows to verify the chain (`CertGetCertificateChain`, `CertVerifyCertificateChainPolicy`; the second was not
+  read for this).
 - **Some distrust is by date or by purpose.** The deployment notices (`trusted-root-release-2025-08`) distrust only
   certificates issued after a date for some roots, per purpose, which a bare list of anchors cannot express.
-  `ne-certenroll-certenroll_propertyid` lists the property ids; no page found says what each holds.
+  `ne-certenroll-certenroll_propertyid` lists the property ids; for the ones that look like distrust (104, 122, 126 and
+  127) it gives a value and no description, and no other page found says what they hold.
 - `nf-wincrypt-certopensystemstorew` says the function reaches current user certificates only, and
   `local-machine-and-current-user-certificate-stores` says current user stores, except Personal, inherit the local
-  machine's. Read both before choosing `CertOpenSystemStoreW` or `CertOpenStore` with a system store location.
+  machine's. The pages differ in scope and can both be true; that `CertOpenSystemStoreW` of `ROOT` then includes the
+  machine's roots is an inference that neither states, so test it. Read both before choosing `CertOpenSystemStoreW` or
+  `CertOpenStore` with a system store location.
 - OpenSSL's `truststore:OSSL_STORE-winstore` (its provider for the ROOT store) says certificates cannot all be
   enumerated through it (only searched by name) and that the store's added constraining properties are not honoured.
 
