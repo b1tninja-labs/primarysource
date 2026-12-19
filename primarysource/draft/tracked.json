@@ -46,7 +46,7 @@
   },
   {
    "name": "draft-ietf-opsawg-pcaplinktype",
-   "why": "Link-layer types for the PCAP formats; will replace the tcpdump.org link-type table with an IANA registry.",
+   "why": "Link-layer types for the PCAP formats; will replace the tcpdump.org link-type table with an IANA registry. In the RFC Editor queue (final review) at 2026-12-19: the expiry date has passed but a queued draft does not lapse.",
    "consumers": [
     "pcapkit"
    ],
@@ -55,7 +55,7 @@
    "replaced_by": [],
    "became_rfc": null,
    "expires": "2026-10-09",
-   "checked": "2026-12-05",
+   "checked": "2026-12-19",
    "pins": {
     "18": {
      "txt": "3836c1c7b83e8d4a1ca05f8d4743d85a83455d6ed16ec6f247b630d349c327f2"
@@ -87,11 +87,12 @@
     "rtrkit"
    ],
    "rev_read": "29",
+   "rev_seen": "31",
    "state": "Active",
    "replaced_by": [],
    "became_rfc": null,
-   "expires": "2027-05-16",
-   "checked": "2026-11-13",
+   "expires": "2027-06-05",
+   "checked": "2026-12-19",
    "pins": {
     "29": {
      "txt": "9519b014550e43630ba484c2eda50c48a2a6bad4ec286690e695b9b6aa9681cf",
@@ -104,11 +105,12 @@
    "why": "The ASPA signed-object profile that draft-ietf-sidrops-8210bis section 1.2 cites for the ASPA PDU; no portfolio row names it yet.",
    "consumers": [],
    "rev_read": "31",
+   "rev_seen": "34",
    "state": "Active",
    "replaced_by": [],
    "became_rfc": null,
-   "expires": "2027-05-14",
-   "checked": "2026-11-13",
+   "expires": "2027-06-20",
+   "checked": "2026-12-19",
    "pins": {
     "31": {
      "txt": "6f4b8381e1ef85164dd855a04c7692c476ae454b7e269d56d023df8b94db5b56",
@@ -124,11 +126,12 @@
     "asnkit"
    ],
    "rev_read": "29",
+   "rev_seen": "34",
    "state": "Active",
    "replaced_by": [],
    "became_rfc": null,
-   "expires": "2027-04-19",
-   "checked": "2026-11-13",
+   "expires": "2027-06-20",
+   "checked": "2026-12-19",
    "pins": {
     "29": {
      "txt": "3203e57006b2700b67570394951b94f68b98967afc14d75f4b52b2e90220b699",
