@@ -133,6 +133,7 @@ their text) are gated; `riscv` (CC-BY-4.0) and `arm` (CC-BY-SA-4.0) are not.
   other gated collections.
 - This is a fetch gate only, like `elf` and `dwarf`: it records nothing in `install.json` and does not gate reads, so a
   copy fetched before the gate existed keeps working.
+- `openssh` (2026-12-19) gates every tree the same way: the `PROTOCOL*` files state no licence (`docs/openssh.md` section 3).
 - `uefi`, `bluetooth`, `itur`, `msdocs` and `openspecs` were listed here as not gated; section 8 gates them.
 
 ## 8. A fetch gate on a collection's download commands (2026-12-16)

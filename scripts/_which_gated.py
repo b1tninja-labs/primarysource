@@ -13,7 +13,7 @@ for path in Path("primarysource").rglob("*.py"):
     for match in pattern.finditer(path.read_text(encoding="utf-8")):
         gated.add(match.group(1))
 # the elf/dwarf fetch gate uses the variable directly; sysvabi's is `Spec.gated_trees`
-gated |= {"elf", "dwarf", "sysvabi"}
+gated |= {"elf", "dwarf", "sysvabi", "openssh"}
 gated |= set(FETCH_GATES)
 print("gated collections:", sorted(gated))
 print("expected variables:")

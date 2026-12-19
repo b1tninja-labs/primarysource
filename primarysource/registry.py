@@ -72,6 +72,7 @@ BUILTIN: dict[str, str] = {
     "cimschema": "primarysource.cimschema:COLLECTION",
     "sysvabi": "primarysource.sysvabi:COLLECTION",
     "supplychain": "primarysource.supplychain:COLLECTION",
+    "openssh": "primarysource.openssh:COLLECTION",
     "truststore": "primarysource.truststore:COLLECTION",
     "plan9": "primarysource.plan9:COLLECTION",
     "dotnet": "primarysource.dotnet:COLLECTION",
