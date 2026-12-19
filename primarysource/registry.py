@@ -58,6 +58,8 @@ BUILTIN: dict[str, str] = {
     "gm": "primarysource.gm:COLLECTION [gm]",
     "bluetooth": "primarysource.bluetooth:COLLECTION [bluetooth]",
     "can": "primarysource.can:CAN [can]",
+    "t10": "primarysource.t10:COLLECTION [t10]",
+    "c706": "primarysource.c706:COLLECTION [c706]",
     "sae": "primarysource.sae:SAE [sae]",
     "uefi": "primarysource.uefi:UEFI",
     "tianocore": "primarysource.tianocore:COLLECTION",

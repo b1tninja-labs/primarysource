@@ -1,6 +1,7 @@
 """`primarysource <name> ...`: the commands of a local-PDF collection, built from its spec.
 
 primarysource <name> import [PATH]     # a PDF, or a folder of them; no PATH: every PDF in the home
+primarysource <name> fetch [KEY] [--url URL] [--yes]   # only where the collection has public sources
 primarysource <name> index
 primarysource <name> docs
 primarysource <name> outline <doc> [--start N] [--limit N]
@@ -22,7 +23,7 @@ from pathlib import Path
 from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.fsutil import bulk_lock
-from primarysource.localpdf import library, store
+from primarysource.localpdf import download, library, store
 from primarysource.localpdf.spec import LocalPdfSpec
 
 
@@ -34,6 +35,15 @@ def _parser(spec: LocalPdfSpec) -> argparse.ArgumentParser:
     imp.add_argument(
         "--ocr", action="store_true", help="read a scanned PDF's page images with Tesseract (the ocr extra)"
     )
+    if spec.sources:
+        fetching = commands.add_parser(
+            "fetch", help="download one PDF from the publisher's public URL, after you confirm (no key: list them)"
+        )
+        fetching.add_argument("key", nargs="?", help="the source to fetch (omit to list them)")
+        fetching.add_argument("--url", help="a URL on the source's own host, for a source with no verified address")
+        fetching.add_argument(
+            "--yes", action="store_true", help="confirm the download of the file, URL and size shown"
+        )
     commands.add_parser("index", help="rebuild the search index from what is imported")
     commands.add_parser("docs", help="what is imported")
     out = commands.add_parser("outline", help="a document's sections with refs")
@@ -86,6 +96,8 @@ def make_main(spec: LocalPdfSpec) -> Callable[[Sequence[str]], int]:
         try:
             if args.command == "import":
                 return _import(spec, args, home)
+            if args.command == "fetch":
+                return download.run_fetch(spec, home, args.key, url=args.url, yes=args.yes)
             if args.command == "index":
                 terms.require_accepted(spec.terms, home, f"the {spec.name} index")
                 with bulk_lock(home, "import"):

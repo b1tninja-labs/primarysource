@@ -87,6 +87,9 @@ bluetooth = ["pypdf>=5"]
 # Bosch CAN specification and SAE PDFs from the owner's own copies (primarysource/can/, sae/, on primarysource/localpdf/):
 # pypdf reads them at import only, as for iso. No new dependency.
 can = ["pypdf>=5"]
+# T10 SCSI standards and Open Group C706 from the owner's own PDFs (primarysource/t10/, c706/, on primarysource/localpdf/).
+t10 = ["pypdf>=5"]
+c706 = ["pypdf>=5"]
 dmtf = ["pypdf>=5"]
 cimschema = []
 sae = ["pypdf>=5"]

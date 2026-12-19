@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from primarysource.localpdf.sources import Source
 from primarysource.model import Unit
 from primarysource.readers.pdf import PageTitle
 from primarysource.terms import Terms
@@ -53,10 +54,12 @@ class LocalPdfSpec:
     pages_per_section: int | None = None
     page_title: PageTitle | None = None
     clean_text: Callable[[str], str] | None = None
-    front_matter: bool = False
-    """Keep the text before the first bookmark (a cover, a notice) as a `front-matter` section."""
     """Applied to every extracted section's title and text before they are stored: a collection's fix for a glyph
     its PDFs lose (see `gm`)."""
+    front_matter: bool = False
+    """Keep the text before the first bookmark (a cover, a notice) as a `front-matter` section."""
+    sources: tuple[Source, ...] = ()
+    """Documents the publisher offers to the public, for `<name> fetch` (`localpdf.download`); empty: import only."""
 
     def __post_init__(self) -> None:
         if self.terms.collection != self.name:
