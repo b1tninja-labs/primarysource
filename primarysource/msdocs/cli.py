@@ -1,7 +1,9 @@
 """`primarysource msdocs ...`.
 
 primarysource msdocs fetch [ID ...] [--family F] [--force] [--repin] [--dry-run]
-                                                                      fetch, pin, convert and index (default: all)
+                                                                      fetch, pin, convert and index (default: all that
+                                                                      may be fetched; the Authenticode document
+                                                                      needs PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1)
 primarysource msdocs reparse                                          convert the stored files again, no request
 primarysource msdocs index                                            rebuild the search index
 primarysource msdocs info [DOC]                                       documents with date and status; not-found topics
@@ -14,6 +16,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 
+from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.fsutil import bulk_lock
 from primarysource.msdocs import catalogue, importer, library, store
@@ -67,6 +70,8 @@ def _out(text: str) -> int:
 
 
 def _show(outcome: importer.Outcome) -> None:
+    if outcome.status == "held":
+        return  # summarised once, after the run
     note = f" ({outcome.note})" if outcome.note else ""
     print(f"{outcome.status:<9} {outcome.doc} {outcome.sections or ''}{note}".rstrip(), flush=True)
 
@@ -77,12 +82,21 @@ def main(argv: Sequence[str]) -> int:
     try:
         if args.command == "fetch":
             chosen = _chosen(args.names, args.family)
+            held = [e for e in chosen if e.restricted and not terms.accepted(catalogue.TERMS)]
+            if held and (args.names or args.family):
+                more = f" and {len(held) - 3} more" if len(held) > 3 else ""
+                raise terms.refusal(catalogue.TERMS, home, f"fetching {', '.join(e.id for e in held[:3])}{more}")
             if args.dry_run:
-                return _out(f"would fetch {len(chosen)} documents into {home}: {', '.join(e.id for e in chosen)}")
+                return _out(
+                    f"would fetch {len(chosen) - len(held)} documents into {home}: "
+                    f"{', '.join(e.id for e in chosen if e not in held)}" + _held_line(held)
+                )
             with bulk_lock(home, "import"):
                 outcomes = importer.fetch(
                     home, chosen, importer.new_fetcher(), force=args.force, repin=args.repin, progress=_show
                 )
+            if held:
+                print(_held_line(held).strip(), flush=True)
             return 1 if any(o.status in ("failed", "changed") for o in outcomes) else 0
         if args.command == "reparse":
             with bulk_lock(home, "import"):
@@ -105,6 +119,16 @@ def main(argv: Sequence[str]) -> int:
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
         return 1
+
+
+def _held_line(held: Sequence[catalogue.Entry]) -> str:
+    """One line for the documents left unfetched until the owner accepts their licence."""
+    if not held:
+        return ""
+    return (
+        f"\nheld: {', '.join(e.id for e in held)}: the document's own licence needs Microsoft's permission for "
+        f"reproduction; set {catalogue.TERMS.variable}=1 to accept it and fetch it"
+    )
 
 
 def _chosen(names: Sequence[str], families: Sequence[str]) -> list[catalogue.Entry]:

@@ -219,6 +219,7 @@ def info(doc: str | None = None, home: Path | None = None) -> str:
             f"size: {entry['size']} bytes; {entry['sections']} sections",
             f"note: {known.note}" if known and known.note else "",
             f"terms: {known.terms if known else ''}",
+            f"fetching it needs {catalogue.TERMS.variable}=1" if known and known.restricted else "",
         ]
         return render("\n".join(r for r in rows if r), {"warning": _warning(name, entry)})
     rows = []

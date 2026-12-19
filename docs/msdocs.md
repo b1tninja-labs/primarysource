@@ -251,3 +251,22 @@ A background note to this work said msdocs had no WHP, VMBus, TLFS or Hyper-V so
 pages do exist on Learn and are now catalogued; **no Learn page on VMBus was found** (the table of contents of
 `virtualization/` and `virtualization/api/` names none). `tests/test_msdocs.py::test_the_hypervisor_tlfs_whp_and_sockets_pages_are_catalogued_from_learn`
 pins the ids and addresses (no network).
+
+## 10. Fetching: first use, the full command and the terms gate (added 2026-12-16)
+
+The catalogue is a set of families (`pe`, `arm`, `mi-api`, `schannel`, `tlfs`, `pdb`, `codeview`, ...; `msdocs info` lists
+them). Three ways to get documents:
+
+- **First use.** The families in `autofetch.FAMILIES` (`tlfs`, `whp`, `hyperv-sockets`, and `pdb`, `codeview` from
+  `microsoft/pdb-rs`) download a page the first time it is read, outlined, cited or named in a search. No variable is
+  needed: the Learn terms allow a private copy (§3) and `pdb-rs` is MIT. `PRIMARYSOURCE_MSDOCS_NETWORK=offline` turns it off.
+- **`primarysource msdocs fetch`** takes everything the owner may fetch, in one command; `--family F` or document ids take
+  part of it, and `--dry-run` says what would be fetched.
+- **A licence that asks for permission.** The Authenticode document's own LICENSE AGREEMENT requires permission for
+  reproduction (§3), so fetching it needs `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1`, the owner's assertion that they have read
+  it and accept it (`docs/terms-gate.md`: the package does not check it, and no agent or test sets it for the owner's own
+  home). It gates fetching only: reading what is already in the home needs nothing.
+
+Without the variable a plain `fetch` fetches the rest and reports the Authenticode document as **held**: one line naming
+it and the variable, exit 0. Naming it (or its family `pe`) is a refusal, exit 1. `info authenticode-pe` says its fetch
+needs the variable. Put it in the checkout's `.env` (`docs/terms-gate.md` §3b).

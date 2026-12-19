@@ -9,7 +9,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from primarysource.msdocs import enroll_pages, hyperv_pages, pdbrs_pages, platform_pages, tbs_pages, wmi_pages
+from primarysource import terms
+from primarysource.msdocs import (
+    enroll_pages,
+    hyperv_pages,
+    pdbrs_pages,
+    platform_pages,
+    tbs_pages,
+    wmi_pages,
+)
 
 LEARN = "learn"
 DOCX = "docx"
@@ -30,6 +38,11 @@ DOCX_TERMS = (
     "reasonable and non-discriminatory terms for software tools that generate digital signatures and for EFI "
     "firmware that verifies them, in PE/COFF images only. Local index only; never committed or redistributed."
 )
+TERMS = terms.Terms("msdocs", "Microsoft")
+"""The gate for fetching what a licence in the file itself restricts: the Authenticode document (its LICENSE AGREEMENT
+needs permission for reproduction), by the owner's assertion `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1`. Learn pages and
+the MIT-licensed `pdb-rs` pages need none (`docs/msdocs.md` §3 and §10)."""
+
 PDBRS_TERMS = (
     "MIT License, Copyright (c) Microsoft Corporation (https://github.com/microsoft/pdb-rs, LICENSE, read "
     "2026-12-13). The repository calls its documents non-authoritative. Kept in the user's own home."
@@ -50,6 +63,12 @@ class Entry:
     """`current` (the live Learn page as retrieved), `historical` (a dated document that points elsewhere) or
     `non-authoritative` (its own authors say it is not a specification)."""
     note: str = ""
+
+    @property
+    def restricted(self) -> bool:
+        """Whether fetching it needs the owner's `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS`: a document whose own licence
+        asks for permission (the Authenticode document)."""
+        return self.kind == DOCX
 
     @property
     def terms(self) -> str:

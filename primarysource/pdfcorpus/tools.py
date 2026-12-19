@@ -143,7 +143,8 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
     only = resolve_doc(corpus, doc).doc_id if doc else None
     conn = fts.open_index(corpus)
     try:
-        result = fts.search(conn, query, doc_id=only, limit=limit, start=start)
+        old = [d.doc_id for d in corpus.documents if d.status.lower() == "superseded"]
+        result = fts.search(conn, query, doc_id=only, limit=limit, start=start, superseded=old)
     finally:
         conn.close()
     if not result.hits:
@@ -331,13 +332,22 @@ def info(corpus: Corpus, doc: str) -> str:
     return render("\n".join(out), {"warning": join_warning(status_warning(d.status), later)})
 
 
+def _status_footer(corpus: Corpus, d: Document) -> dict[str, str]:
+    """`status:` and `warning:` for a document that is not final, so a citation of a superseded, draft or withdrawn
+    document does not read as current. A final document adds nothing."""
+    if d.status.lower() == "final":
+        return {}
+    return {"status": d.status, "warning": _warning(corpus, d)}
+
+
 def cite(corpus: Corpus, doc: str, section: str | None = None) -> str:
     target = resolve(corpus, doc, section)
     d = target.document
+    footer = _status_footer(corpus, d)
     if target.section is not None:
         s = target.section
-        return render(f"{_cited(corpus, d, f'{d.number} §{s.id}')}\n{d.url}\nHeading: {s.heading}", {})
+        return render(f"{_cited(corpus, d, f'{d.number} §{s.id}')}\n{d.url}\nHeading: {s.heading}", footer)
     if target.lines is not None:
         first, last = target.lines
-        return render(f"{_cited(corpus, d, f'{d.number}, lines {first}-{last}')}\n{d.url}", {})
-    return render(f"{_cited(corpus, d, d.number)}\n{d.url}", {})
+        return render(f"{_cited(corpus, d, f'{d.number}, lines {first}-{last}')}\n{d.url}", footer)
+    return render(f"{_cited(corpus, d, d.number)}\n{d.url}", footer)

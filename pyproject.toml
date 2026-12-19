@@ -50,6 +50,8 @@ pms = []
 pep = []
 kconfig = []
 linuxhv = []
+# `versions` lists the kernel tags over the git protocol (aiogit, MIT, one dependency: aiohttp).
+linuxdoc = ["aiogit>=0.2"]
 sysvabi = []
 truststore = []
 plan9 = []
@@ -117,7 +119,9 @@ cfr = []
 # ITU-R Recommendations and Reports (primarysource/itur/): pypdf reads the user-fetched PDFs.
 itur = ["pypdf>=5"]
 # Microsoft PE/COFF, Authenticode and Windows on Arm documents (primarysource/msdocs/): Learn markdown and one .docx,
-# read with the core readers. Standard library only, so the extra names the collection.
+# read with the core readers, plus the MIT-licensed PDB and CodeView pages of microsoft/pdb-rs. Standard library only, so
+# the extra names the collection; `primarysource msdocs fetch` downloads the documents, and the Hypervisor, PDB and
+# CodeView families download on first use (the Authenticode document waits for PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1).
 msdocs = []
 
 # ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs

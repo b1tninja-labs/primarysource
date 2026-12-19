@@ -131,6 +131,7 @@ def _fetch(home: Path, entries: list[catalogue.Entry], site: Site, **kw: object)
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     h = tmp_path / "msdocs"
     monkeypatch.setenv("PRIMARYSOURCE_MSDOCS_HOME", str(h))
+    monkeypatch.setenv(catalogue.TERMS.variable, "1")  # the tests fetch invented pages; no real owner's assertion
     monkeypatch.setattr(autofetch, "ENABLED", False)  # a test reaches no network unless it turns this on
     return h
 
@@ -494,8 +495,9 @@ def test_every_catalogued_address_is_unique_and_every_id_is_a_valid_ref_document
 
 
 def test_fetch_takes_a_whole_family_and_refuses_an_unknown_one(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv(catalogue.TERMS.variable, "1")  # a dry run asks nothing of Microsoft; the gate still checks
     assert main(["fetch", "--family", "hyperv-wmi", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "would fetch 20 documents" in out and "msvm-securityservice-setkeyprotector" in out
@@ -660,12 +662,13 @@ def test_a_failed_write_keeps_the_pinned_bytes_and_the_run(home: Path, monkeypat
     def refuse(*args: object) -> None:
         raise PermissionError("locked")
 
-    monkeypatch.setattr(store, "write_topics", refuse)
-    assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
+    with monkeypatch.context() as first:
+        first.setattr(store, "write_topics", refuse)
+        assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
     assert (home / "raw" / "invented.md").read_bytes() == pinned
-    monkeypatch.undo()
-    monkeypatch.setattr(store, "write_record", refuse)
-    assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
+    with monkeypatch.context() as again:
+        again.setattr(store, "write_record", refuse)
+        assert _fetch(home, [_entry()], site, repin=True)[0].status == "failed"
 
 
 def test_a_tab_stays_inside_the_section_that_holds_it() -> None:
@@ -726,3 +729,47 @@ def test_a_failed_first_use_fetch_names_the_page_and_the_command(online: Site, h
     with pytest.raises(LibError, match="could not fetch msdocs:tlfs-feature-discovery") as raised:
         library.outline("tlfs-feature-discovery", home=home)
     assert "primarysource msdocs fetch tlfs-feature-discovery" in raised.value.as_text()
+
+
+def test_the_authenticode_document_is_held_without_the_terms_variable_and_open_pages_are_not(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(catalogue.TERMS.variable)
+    docx, learn, free = _entry("invented-docx", catalogue.DOCX), _entry(), catalogue.find("pdb-msf")
+    assert free is not None and docx.restricted and not learn.restricted and not free.restricted
+    site = Site({learn.url: PAGE.encode(), free.url: b"# Zebra\n\nStripes.\n", docx.url: b"unused"})
+    done = {o.doc: o for o in _fetch(home, [docx, learn, free], site)}
+    assert [done[d].status for d in ("invented-docx", "invented", "pdb-msf")] == ["held", "imported", "imported"]
+    assert catalogue.TERMS.variable in done["invented-docx"].note and docx.url not in site.asked
+    monkeypatch.setenv(catalogue.TERMS.variable, "maybe")
+    with pytest.raises(LibError, match="not a yes or a no"):
+        _fetch(home, [docx], site)
+
+
+def test_naming_the_held_document_is_refused_and_a_plain_fetch_fetches_the_rest(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(catalogue.TERMS.variable)
+    assert main(["fetch", "authenticode-pe"]) == 1
+    assert catalogue.TERMS.variable in capsys.readouterr().err
+    assert main(["fetch", "--dry-run"]) == 0
+    said = capsys.readouterr().out
+    assert (
+        "pdb-msf" in said
+        and "pe-format" in said.split("held:")[0]
+        and "authenticode-pe" not in said.split("held:")[0]
+    )
+    assert "held: authenticode-pe" in said and catalogue.TERMS.variable in said
+
+
+def test_the_pdb_and_codeview_families_fetch_on_first_use(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert {"pdb", "codeview"} <= autofetch.FAMILIES
+    entry = catalogue.find("codeview-s_pub")
+    assert entry is not None
+    monkeypatch.delenv(catalogue.TERMS.variable)
+    site = Site({entry.url: b"# S_PUB32\n\nInvented.\n"})
+    monkeypatch.setattr(autofetch, "ENABLED", True)
+    monkeypatch.setattr(
+        autofetch, "FETCHER", lambda: Fetcher(catalogue.HOSTS, site, min_interval=0, collection="msdocs")
+    )
+    assert "Invented." in library.read("msdocs:codeview-s_pub", home=home) and site.asked == [entry.url]
