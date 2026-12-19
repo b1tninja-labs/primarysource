@@ -17,6 +17,7 @@ from collections.abc import Callable
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
+from primarysource import related
 from primarysource.pdfcorpus import tools
 from primarysource.pdfcorpus.corpus import Corpus, load_corpus
 from primarysource.pdfcorpus.spec import CorpusSpec
@@ -36,7 +37,10 @@ class CorpusServer:
         self.mcp = MCPServer(spec.server_name, instructions=spec.instructions)
 
         def search(query: str, doc: str | None = None, limit: int = 8, start: int = 0) -> str:
-            return tools.search(self._load(), query, doc, limit, start)
+            text = tools.search(self._load(), query, doc, limit, start)
+            if spec.also and start == 0 and doc is None:
+                text = related.insert(text, related.block(spec.also, "schemas and registries", query))
+            return text
 
         def read(
             doc: str, section: str | None = None, lines: str | None = None, max_tokens: int = tools.READ_TOKENS

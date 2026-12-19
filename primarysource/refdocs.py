@@ -675,9 +675,12 @@ def _numbered_sections(text: str, line_count: int) -> list[Section]:
     seen: set[str] = set()
     sections: list[Section] = []
     for section in split_sections(text):
-        if section.id not in seen and section.end_line <= line_count:
-            seen.add(section.id)
-            sections.append(section)
+        if section.id in seen or section.end_line > line_count:
+            continue
+        if any(other.startswith(section.id + ".") for other in seen):
+            continue  # a parent after its own child is a numbered list item ("1. Each logical processor ...")
+        seen.add(section.id)
+        sections.append(section)
     return sections
 
 

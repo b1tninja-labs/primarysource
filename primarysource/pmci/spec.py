@@ -31,6 +31,7 @@ SPEC = CorpusSpec(
         "index is an error whose 'action:' line is the command to run (`primarysource pmci fetch`, "
         "`primarysource pmci index`)."
     ),
+    also="redfish",
     cite_example="MCTP Base Specification (DSP0236) §8.2",
     ref_prefix="pmci:",
 )

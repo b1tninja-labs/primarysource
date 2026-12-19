@@ -263,6 +263,25 @@ def adjust(hit: index.Hit, query: str) -> float:
 RANKING = index.Ranking(adjust=adjust, blend=True, candidates=SEARCH_WINDOW)
 
 
+def related(query: str, limit: int = 3, home: Path | None = None) -> list[str]:
+    """Up to `limit` lines `<ref>  <snippet>` for schemas and registries that hold every word of `query`, for another
+    collection's search to show (`primarysource.related`). It never raises: no schema index gives no lines."""
+    try:
+        conn = index.open_read((home or default_home()) / INDEX_FILE, rebuild_command=REBUILD)
+    except LibError:
+        return []
+    try:
+        found = index.search(conn, query, ranking=RANKING, limit=limit)
+    finally:
+        conn.close()
+    if found.relaxed:
+        return []
+    return [
+        f"{PREFIX}{h.doc_id}{'' if h.section_id == OVERVIEW else '§' + h.section_id}  {' '.join(h.snippet.split())}"
+        for h in found.hits[:limit]
+    ]
+
+
 def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, home: Path | None = None) -> str:
     home = home or default_home()
     with _use(home):

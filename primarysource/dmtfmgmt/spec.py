@@ -30,6 +30,7 @@ SPEC = CorpusSpec(
         "error whose 'action:' line is the command to run (`primarysource dmtfmgmt fetch`, "
         "`primarysource dmtfmgmt index`)."
     ),
+    also="redfish",
     cite_example="Open Virtualization Format Specification (DSP0243) §8.1",
     ref_prefix="dmtfmgmt:",
 )
