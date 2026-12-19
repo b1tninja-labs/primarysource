@@ -812,3 +812,17 @@ def test_a_topic_without_an_anchor_is_the_nth_tag_and_a_changed_count_is_refused
     assert [s.id for s in sections][-1].endswith("1.two") and "two" in lines[sections[-1].start_line - 1]
     with pytest.raises(LibError, match="times, not 3"):
         refdocs.html_to_text(page, [refdocs.Topic("<li>", "x", "X", 3, "", 2, 3)])
+
+
+def test_a_plain_text_document_is_cut_at_its_underlined_headings() -> None:
+    text = "Quokka Headers\n==============\n\nPT_INVENTED 0x1\n\n"
+    text += "Hashes\n======\n\nDT_INVENTED 0x2\n\nHashes\n======\nrepeat\n"
+    lines, sections = refdocs.text_to_sections(text)
+    assert [(s.id, s.start_line, s.end_line) for s in sections] == [
+        ("quokka-headers", 1, 5),
+        ("hashes", 6, 10),
+        ("hashes-2", 11, 13),
+    ]
+    assert lines[0] == "Quokka Headers"
+    with pytest.raises(LibError, match="no underlined headings"):
+        refdocs.text_to_sections("plain text only\n")

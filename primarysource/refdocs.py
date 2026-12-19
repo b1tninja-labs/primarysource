@@ -51,7 +51,7 @@ MAX_PAGE = 8 * 1024 * 1024
 MAX_PDF = 128 * 1024 * 1024
 PINS = "pins.json"
 INSTALL_RECORD = "install.json"
-FORMATS = ("pdf", "html")
+FORMATS = ("pdf", "html", "txt")
 STATUSES = ("final", "draft", "superseded")
 _DOC_ID = re.compile(r"[a-z0-9][a-z0-9._-]*")
 _DATE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -175,7 +175,7 @@ def parse_sources(text: str) -> SourceList:
             (entry["status"] not in STATUSES, f"status must be one of {', '.join(STATUSES)}"),
             (not _DATE.fullmatch(entry["date"]), "date must be YYYY-MM"),
             (any(not u.startswith("https://") for u in urls), "every url must be https"),
-            (entry["format"] == "pdf" and len(urls) != 1, "a pdf has exactly one url"),
+            (entry["format"] in ("pdf", "txt") and len(urls) != 1, "a pdf or txt has exactly one url"),
             (
                 bool(entry.get("sha256")) and not _DIGEST.fullmatch(str(entry.get("sha256"))),
                 "sha256 is 64 hex digits",
@@ -359,6 +359,33 @@ def html_to_text(
     if not lines:
         raise LibError("the pages held no readable text", "the page layout may have changed; nothing was written")
     return lines, sections
+
+
+# --- plain text --------------------------------------------------------------------------------------------------
+
+
+_UNDERLINE = re.compile(r"(={3,}|-{3,})")
+
+
+def text_to_sections(text: str) -> tuple[list[str], list[Section]]:
+    """A plain-text document whose headings are underlined (`Hashes` over `======`): the lines as they are, and one
+    section from each heading to the next (ids are slugs of the heading; a repeat gets a number)."""
+    lines = text.rstrip("\n").split("\n")
+    starts: list[tuple[str, str, int]] = []
+    used: set[str] = set()
+    for number in range(1, len(lines)):
+        title, under = lines[number - 1].strip(), lines[number].strip()
+        if title and _UNDERLINE.fullmatch(under) and abs(len(under) - len(title)) <= 2 and len(title) < 80:
+            base = slug(title)
+            sec_id, counter = base, 2
+            while sec_id in used:
+                sec_id, counter = f"{base}-{counter}", counter + 1
+            used.add(sec_id)
+            starts.append((sec_id, " ".join(title.split()), number))
+    if not starts:
+        raise LibError("the text holds no underlined headings", "the layout may have changed; nothing was written")
+    ends = [start - 1 for _, _, start in starts[1:]] + [len(lines)]
+    return lines, [Section(i, h, a, max(a, b)) for (i, h, a), b in zip(starts, ends, strict=True)]
 
 
 # --- PDF --------------------------------------------------------------------------------------------------------
@@ -841,6 +868,9 @@ def fetch_sources(
                 lines, sections, pages, extractor = pdf_to_text(part, source.margin_numbers, source.by_page)
                 if source.tables:
                     _write_tables(root, source.doc_id, part, lines)
+            elif source.format == "txt":
+                lines, sections = text_to_sections(bodies[0].decode("utf-8", errors="replace"))
+                extractor, pages = "text reader", 1
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
                 pairs = list(zip(source.urls, texts, strict=True))

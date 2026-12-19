@@ -43,6 +43,12 @@ class CorpusSpec:
     fetches them here (`refdocs.autofetch`). It does nothing when the network is off, so the error still comes."""
     ref_prefix: str = ""
     """A prefix a ref may carry and the tools drop (`gm:` in `gm:mode6-can§01-02`); empty for none."""
+    blend_search: bool = False
+    """Rank a section that holds only some of the query's words by the share it holds, instead of only when no
+    section holds them all (`index.Ranking.blend`): for a collection whose questions are several identifiers long."""
+    superseded_weight: float = 0.6
+    """What a section of a superseded document scores, as a share of what it would (a collection holding old
+    editions beside the current one sets it lower)."""
 
     def corpus_dir(self) -> Path:
         env = os.environ.get(self.env_var)
