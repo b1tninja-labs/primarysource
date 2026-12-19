@@ -88,6 +88,13 @@ BUILTIN: dict[str, str] = {
     "itur": "primarysource.itur:COLLECTION [itur]",
     "unicode": "primarysource.unicode:COLLECTION [unicode]",
     "sdkheaders": "primarysource.sdkheaders:COLLECTION",
+    "distdocs": "primarysource.distdocs:COLLECTION",
+    "systemddocs": "primarysource.systemddocs:COLLECTION",
+    "uapi": "primarysource.uapi:COLLECTION",
+    "kerneldocs": "primarysource.kerneldocs:COLLECTION",
+    "cdrom": "primarysource.cdrom:COLLECTION",
+    "compfmt": "primarysource.compfmt:COLLECTION",
+    "dtspec": "primarysource.dtspec:COLLECTION",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")
