@@ -33,6 +33,8 @@ REBUILD = "primarysource arm mrs index"
 FETCH = "primarysource arm mrs fetch"
 KINDS = {"reg": "register", "insn": "instruction", "feat": "feature"}
 STATE_ORDER = {"AArch64": 0, "AArch32": 1, "ext": 2}
+SET_ORDER = {"A64": 0, "A32": 1, "T32": 2}
+"""A mnemonic lists its A64 encodings first: the instruction sets are in the data as A32, T32, A64."""
 
 
 def read_record(home: Path) -> dict[str, Any]:
@@ -154,8 +156,10 @@ def instruction_sections(data: Mapping[str, Any]) -> list[Section]:
     for found in sorted(by_mnemonic):
         taken.add(found)
         reserved[found] = found
-        entries = by_mnemonic[found]
+        entries = sorted(by_mnemonic[found], key=lambda e: SET_ORDER.get(e.split(" ", 1)[0], len(SET_ORDER)))
         units = (f"{found} (mnemonic: {len(entries)} encodings and aliases)", *entries)
+        if any("of SYS_CR_systeminstrs" in e or "of SYSL_RC_systeminstrs" in e for e in entries):
+            units = (*units, f"each operation is its own entry, arm:reg/{found} <op> (data_search '{found} <op>')")
         sections.append(Section(found, found, units))
     for set_name, name, path, node in encodings:
         sec_id = name

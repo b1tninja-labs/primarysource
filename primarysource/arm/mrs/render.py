@@ -12,8 +12,11 @@ prose. `docs/arm.md` says which questions the data answers.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
+
+from primarysource.arm.mrs import curated
 
 MAX_DEPTH = 12
 """Deepest rule or condition followed: the assembly rules refer to each other, and a cycle must end."""
@@ -36,11 +39,22 @@ _PRECEDENCE = {
 }
 
 
+_QUOTED = re.compile(r"'([01x]*)'")
+
+
 def _bits(value: str) -> str:
-    """`'0010'` as `0b0010`; anything else as is."""
-    if len(value) >= 2 and value[0] == "'" and value[-1] == "'":
-        return "0b" + value[1:-1]
-    return value
+    """`'0010'` as `0b0010`; `'110':m[3]` (bits then a bit of an index) as `0b110:m[3]`; anything else as is."""
+    return _QUOTED.sub(r"0b\1", value)
+
+
+def _slice(item: Mapping[str, Any]) -> str:
+    """`[2:0]` or `[3]` for the `slice` of an equation value (a list of start and width), or empty."""
+    parts = []
+    for piece in item.get("slice") or []:
+        if isinstance(piece, Mapping) and "start" in piece and "width" in piece:
+            high, low = _range(piece)
+            parts.append(str(low) if high == low else f"{high}:{low}")
+    return "[" + ", ".join(parts) + "]" if parts else ""
 
 
 def ast(node: Any, outer: int = 0) -> str:
@@ -52,8 +66,10 @@ def ast(node: Any, outer: int = 0) -> str:
     kind = str(node.get("_type", ""))
     if kind == "AST.Bool":
         return "TRUE" if node.get("value") else "FALSE"
-    if kind in ("AST.Identifier", "AST.Integer", "AST.Real", "Values.Value", "Types.String"):
+    if kind in ("AST.Identifier", "AST.Integer", "AST.Real", "Values.Value", "Values.Group", "Types.String"):
         return _bits(str(node.get("value")))
+    if kind == "Values.EquationValue":
+        return f"{node.get('value')}{_slice(node)}"
     if kind == "AST.BinaryOp":
         op = str(node.get("op"))
         level = _PRECEDENCE.get(op, 0)
@@ -128,10 +144,8 @@ def value_text(value: Any) -> str:
         text = f"{inner}{when(value.get('condition'))}"
     elif kind == "Values.ValueRange":
         text = f"{ast(value.get('start'))}..{ast(value.get('end'))}"
-    elif kind == "Values.Group":
-        text = _bits(str(value.get("value")))
-    elif kind == "Values.EquationValue":
-        text = str(value.get("value"))
+    elif kind in ("Values.Group", "Values.EquationValue"):
+        text = ast(value)
     elif kind == "Values.ImplementationDefined":
         constraints = [value_text(v) for v in (value.get("constraints") or {}).get("values", [])]
         text = "IMPLEMENTATION DEFINED" + (f" ({', '.join(constraints)})" if constraints else "")
@@ -240,6 +254,30 @@ def _encoding(item: Mapping[str, Any]) -> str:
     return " ".join(f"{k}={ast(found[k]) if isinstance(found[k], Mapping) else found[k]}" for k in keys)
 
 
+def _literal(item: Any) -> int | None:
+    """The number of a field value that is a plain binary constant (`'0101'`), else None."""
+    if isinstance(item, Mapping) and item.get("_type") == "Values.Value":
+        text = str(item.get("value"))
+        if len(text) > 2 and text[0] == text[-1] == "'" and set(text[1:-1]) <= {"0", "1"}:
+            return int(text[1:-1], 2)
+    return None
+
+
+def generic_name(encodings: Mapping[str, Any]) -> str:
+    """The name an assembler accepts for a system register whatever it is called: `S3_4_C1_C1_0` for
+    op0=3 op1=4 CRn=1 CRm=1 op2=0 (the form `MRS x0, S3_4_C1_C1_0` and Linux's `sys_reg(3, 4, 1, 1, 0)` use);
+    `SYS #3, C7, C4, #1` for a system instruction (op0=1). Empty when a field is not a constant, as in an array."""
+    found = [_literal(encodings.get(k)) for k in _ENCODING_ORDER]
+    if None in found:
+        return ""
+    op0, op1, crn, crm, op2 = (int(n) for n in found if n is not None)
+    if op0 in (2, 3):
+        return f"S{op0}_{op1}_C{crn}_C{crm}_{op2}"
+    if op0 == 1:
+        return f"SYS #{op1}, C{crn}, C{crm}, #{op2}"
+    return ""
+
+
 def _accessor(item: Mapping[str, Any]) -> list[str]:
     kind = str(item.get("_type", "")).removeprefix("Accessors.")
     name = str(item.get("name") or "")
@@ -254,7 +292,10 @@ def _accessor(item: Mapping[str, Any]) -> list[str]:
                 "A64.MSRR": f"MSRR {asm}, <Xt>, <Xt+1>",
             }.get(name)
             label = shape or f"{name.partition('.')[2] or name or kind} {asm}"
-            lines.append(f"{label}  {_encoding(encoding)}{when(item.get('condition'))}")
+            generic = generic_name(encoding.get("encodings") or {})
+            lines.append(
+                f"{label}  {_encoding(encoding)}{f'  ({generic})' if generic else ''}{when(item.get('condition'))}"
+            )
         return lines
     detail = [
         f"{k}={ast(item[k]) if isinstance(item[k], Mapping) else item[k]}"
@@ -288,6 +329,9 @@ def register_units(register: Mapping[str, Any], label: str) -> tuple[str, ...]:
     if shown:
         units.append("fields (high bit first)")
         units.extend(shown)
+    classes = curated.ec_unit(label)
+    if classes:
+        units.append(classes)
     if register.get("blocks"):
         units.append(
             "blocks: "

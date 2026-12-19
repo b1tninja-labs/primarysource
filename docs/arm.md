@@ -81,30 +81,116 @@ fixed bits, an `assembly` template of literals and rule references, and a `condi
 patterns (with the features that make each valid), not the names of the exception classes; a field is not described.
 Those are in the Arm ARM, which is why it is a local-import source.
 
-**Refs and tools.** `arm:reg/HCR_EL2`, `arm:insn/ADD` (every encoding and alias of a mnemonic), `arm:insn/ADD_32_addsub_imm`
-(one encoding), `arm:feat/FEAT_VHE`; `¶n` starts at the nth unit; names ignore case. A name shared by two registers
-(`CNTFRQ` in AArch32 and in the memory-mapped view) is plain for the AArch64 one, then AArch32, then `NAME.ext`.
-1,830 registers, 8,765 instruction sections (a mnemonic and an encoding each), 424 features: 11,019 sections.
+**Refs and tools.** `arm:reg/HCR_EL2`, `arm:insn/ADD` (every encoding and alias of a mnemonic, A64 first),
+`arm:insn/ADD_32_addsub_imm` (one encoding), `arm:feat/FEAT_VHE`; `¶n` starts at the nth unit; names ignore case. A name
+shared by two registers (`CNTFRQ` in AArch32 and in the memory-mapped view) is plain for the AArch64 one, then AArch32,
+then `NAME.ext`. 1,830 registers, 8,765 instruction sections (a mnemonic and an encoding each), 424 features: 11,019
+sections.
+
+Other spellings a read or a search accepts (each pinned in `tests/test_arm_qa.py`):
+
+- `arm:reg/HCR_EL2.TWI`: the register's header and accessors and only the unit that holds the field; `ESR_EL2.EC` adds
+  the exception-class names, `ESR_EL2.ISS` the layout of each class. `data_search 'HCR_EL2.TWI'` answers with the field line.
+- `arm:reg/ICH_LR3_EL2`, `ICC_AP1R2_EL1`, `PMEVTYPER5_EL0`: element n of a register array or template, read as the array
+  (`ICH_LR_EL2`), with a first line saying which element.
+- `arm:reg/SCTLR_EL12`, `CNTV_CTL_EL02`: the VHE accessor names, read as the register that lists them.
+- `arm:reg/DC ZVA`, `TLBI VMALLE1`, `AT S1E1R`, `IC IALLU`: system instructions are registers in the data and their ids
+  have a space; `DC_ZVA` and `insn/DC ZVA` read the same page.
+- Encodings: `data_search 'S3_4_C1_C1_0'`, `'op0=3 op1=4 CRn=1 CRm=1 op2=0'` (any subset, decimal, 0x or 0b),
+  `'sys_reg(3, 4, 1, 1, 0)'`, `'3 4 1 1 0'` and `'SYS #3, C7, C4, #1'` find the registers whose accessors allow them;
+  an array's index bits count as wildcards (`S3_4_C12_C12_1` finds `ICH_LR_EL2`). Every accessor line ends with its
+  `(S3_4_C1_C1_0)` or `(SYS #3, C7, C4, #1)` name.
+- Instruction words: `data_search '0xd4000002'` lists the A64 encodings that allow the word, most fixed bits first
+  (`HVC_EX_exception`).
+- Plain phrases from `mrs/curated.py` ("thread pointer", "virtual timer", "pointer authentication", "nested
+  virtualization", "hypervisor call") name the registers, features and instructions they mean, ahead of the text hits.
+  `ESR_EL2 EC 0x16` answers with the class name and the unit that holds its ISS layout.
+- `ESR_EL1/2/3` carry a list of exception-class names (0x16 is HVC in AArch64, 0x24 a data abort from a lower level):
+  written for this library, not in the Arm data, and every class in it is a pattern the data allows for `EC`. It is the one place
+  the data's "no descriptions" rule is supplemented, and the Arm ARM is still the authority.
+
+**`arm_search` and the data.** `arm_search` is the shared section search with an ABI ranking (`arm/search.py`) and, on the
+first page of an unrestricted search, the registers, instructions and features the query names exactly
+(`HCR_EL2`, `ERET`, `FEAT_BTI`, `TLBI VMALLE1`, an encoding) in an "Also in the register, instruction and feature data"
+block. The ranking: the 64-bit documents above the 32-bit ones unless the query names the 32-bit world; a section that
+holds a queried identifier (`R_AARCH64_*`, `DT_AARCH64_*`) many times above short sections that mention it, and the
+document that owns the identifier's prefix (`aaelf64` for `R_AARCH64_`) above the ones that reuse it; blended multi-word
+matching; a table of phrases the standards word differently (`red zone`, `struct`, `calling convention`).
 
 ## Asked and answered from the index (2026-12-19)
 
-- AAPCS64 argument registers: `aapcs64§6.8` (parameter passing: x0-x7, v0-v7, with NGRN/NSRN rules in `§6.8.2`) and
-  `§6.1.1` table 2 (r0-r7 are parameter/result registers, r16/r17 are IP0/IP1, r18 the platform register, r29 FP, r30 LR).
-- `HCR_EL2.VM`: `arm:reg/HCR_EL2` field `[0] VM`, values 0b0/0b1; read with `MRS <Xt>, HCR_EL2`
-  op0=0b11 op1=0b100 CRn=0b0001 CRm=0b0001 op2=0b000.
-- `ESR_EL2.EC`: `[31:26]`, patterns 0b000000, 0b000001, 0b000011 (if FEAT_AA32) ...; `ISS` is `[24:0]`, `IL` `[25]`,
-  `ISS2` `[55:32]`, with a layout for each EC value. The names of the classes are not in the data.
-- ADD (immediate): `arm:insn/ADD_64_addsub_imm`: `ADD <Xd|SP>, <Xn|SP>, #<imm>{, <shift>}`, pattern
-  `1001 0001 0xxx xxxx xxxx xxxx xxxx xxxx`, sf `[31]`, sh `[22]`, imm12 `[21:10]`, Rn `[9:5]`, Rd `[4:0]`; alias MOV when
-  sh == 0 and imm12 == 0.
-- `FEAT_VHE`: `arm:feat/FEAT_VHE`: implies v8Ap0, FEAT_LSE, FEAT_Debugv8p1 and FEAT_AA64EL2, and is equivalent to
-  `UInt(ID_AA64MMFR1_EL1.VH) >= 1` when EL1 is AArch64.
+Questions put to the tools as a hypervisor or OS developer would (about 130 in two passes), and where each is answered.
+
+| question | ref |
+| --- | --- |
+| Which registers carry arguments and results? | `aapcs64§6.8`, `§6.8.2` (NGRN/NSRN rules), `§6.9` (x8 for a result in memory), `§6.1.1` |
+| Stack alignment, is there a red zone? | `aapcs64§6.4.5.1` (the inactive region may not be accessed: no red zone), `§6.4.5.2` (SP mod 16) |
+| Structs over 16 bytes, HFAs, variadics, `va_list` | `aapcs64§6.8.2`, `§5.10.5` (HFA), `§10.2`, `§10.1.5` |
+| Platform register, frame chain, callee-saved | `aapcs64§6.1.1` (x18, x19-x28), `§6.4.6` |
+| A relocation (`R_AARCH64_ADR_PREL_PG_HI21`, `_CALL26`, `_GLOB_DAT`, `_RELATIVE`) | `aaelf64§5.7.6`, `§5.7.7`, `§5.7.15` |
+| TLS models, TLS descriptors, the thread pointer | `sysvabi64§10.9.1`-`§10.9.4`, `§10.6`, `aaelf64§5.7.11` |
+| DWARF register numbers, `negate_ra_state` | `aadwarf64§4.1`, `§4.4` |
+| PAC, BTI, MTE in the ABI | `pauthabielf64`, `sysvabi64§9.8`-`§9.10`, `memtagabielf64`, `buildattr64§7.4.4` |
+| `SCTLR_EL1`, `HCR_EL2`, `VBAR_EL2`, `TTBR0_EL1`, `TCR_EL1`, `MAIR_EL1`, `CNTV_CTL_EL0`, `ICC_IAR1_EL1`, `ID_AA64MMFR0_EL1` | `arm:reg/<NAME>`: encoding, then every field with its condition |
+| The register at op0=3 op1=4 CRn=1 CRm=1 op2=0 (or `S3_4_C1_C1_0`) | `data_search` with the encoding: `arm:reg/HCR_EL2` |
+| `HCR_EL2.TWI`, `HCR_EL2.VM`, `TCR_EL1.T0SZ` | `arm:reg/HCR_EL2.TWI` ([13] TWI) |
+| What is EC 0x16 / 0x24, and the ISS for it? | `data_search 'ESR_EL2 EC 0x24'`, then `arm:reg/ESR_EL2.ISS` |
+| `ICH_LR3_EL2`, `SCTLR_EL12`, `TTBR0_EL12` | `arm:reg/ICH_LR_EL2` (array of 16, CRm=0b110:m[3]), `arm:reg/SCTLR_EL1` (the EL12 accessor) |
+| `HVC`, `SMC`, `ERET`, `WFI`, `LDXR`, `STXR`, `CASAL`, `PACIASP` | `arm:insn/<MNEMONIC>`: the A64 encodings first, then A32 and T32 |
+| `DC ZVA`, `TLBI VMALLE1IS`, `AT S1E1R`, `IC IALLU` | `arm:reg/DC ZVA` (`SYS #3, C7, C4, #1`); `arm:insn/DC` points at them |
+| What does 0xd4000002 decode to? | `data_search '0xd4000002'`: `arm:insn/HVC_EX_exception` |
+| ADD (immediate) | `arm:insn/ADD_64_addsub_imm`: `ADD <Xd|SP>, <Xn|SP>, #<imm>{, <shift>}`, `1001 0001 0xxx ...`; alias MOV |
+| `FEAT_VHE`, `FEAT_NV2`, `FEAT_PAuth`, `FEAT_BTI`, `FEAT_MTE` | `arm:feat/<NAME>`: implies, and the ID-register field it is equivalent to |
+| "pointer authentication", "nested virtualization", "thread pointer", "virtual timer" | `data_search`: the curated phrase table names `FEAT_PAuth`, `FEAT_NV`/`FEAT_NV2`, `TPIDR_EL0`, `CNTV_CTL_EL0` |
 
 ## Defects and gaps
 
+Found by the question pass of 2026-12-19 and fixed (each has a test in `tests/test_arm_qa.py`):
+
+- A ref with a space (`arm:reg/DC ZVA`, which is the id `data_search` printed) was refused by the ref parser:
+  `a_system_instruction_name_reads_with_a_space_an_underscore_or_the_wrong_kind`.
+- No search by encoding (`S3_4_C1_C1_0`, `op0=3 op1=4 ...`, `sys_reg(...)`, `SYS #3, C7, C4, #1`) and no instruction-word
+  decoding: `a_register_is_found_by_its_encoding_in_each_spelling_people_write`,
+  `a_system_instruction_is_found_by_sys_operands_and_an_array_element_by_its_index_bits`,
+  `an_instruction_word_names_the_encodings_that_allow_it_most_specific_first`.
+- Array accessors printed the data's JSON tree (`CRm={"_type":"Values.Group",...}`); they print `CRm=0b110:m[3]
+  op2=m[2:0]`: `an_array_accessor_prints_the_index_bits_instead_of_the_data_tree`. The accessors also gain the generic name:
+  `an_accessor_line_carries_the_name_an_assembler_accepts_for_the_same_encoding`.
+- `ICH_LR0_EL2`, `ICC_AP1R2_EL1`, `PMEVTYPER5_EL0` (the element names the assembler uses) and `SCTLR_EL12`, `CNTV_CTL_EL02`
+  (VHE accessor names) were not found: `a_numbered_element_reads_its_array_and_says_which_element_it_is`,
+  `the_el12_name_of_a_register_reads_the_register_that_lists_it`.
+- `REG.FIELD` (`HCR_EL2.TWI`) found nothing: `reg_dot_field_reads_the_header_the_accessors_and_the_field_only`,
+  `a_search_for_reg_dot_field_answers_with_the_field_line`.
+- A32 and T32 encodings led the results and the mnemonic page for an A64 question (`WFI_T1` before `WFI_HI_hints`):
+  `a_mnemonic_lists_its_a64_encoding_before_the_a32_and_t32_ones`, `a_search_ranks_the_a64_encoding_above_...`.
+- A hit line was the head of the page (`ESR_EL2 (Register, state AArch64) present if ...`); it is now the encoding, the
+  syntax or the rule, plus a little text around the matched word.
+- Natural-language questions ("thread pointer", "virtual timer", "pointer authentication", "nested virtualization")
+  found GIC memory-mapped registers or nothing: `a_plain_phrase_finds_the_register_it_means_and_drops_the_unrelated_text_hits`,
+  `every_phrase_of_the_table_is_written_once_and_names_something` (a trailing `?` used to defeat a phrase).
+- `ESR_EL2.EC` was a list of numbers with no names, the question every hypervisor asks first:
+  `the_exception_classes_are_named_beside_the_ec_field_and_the_iss_layouts_are_reachable`.
+- `arm_search` showed no register or instruction hit beside the ABI hits, ranked a relocation's defining table last (the
+  short sections that mention it won on BM25's length normalisation), put AAPCS32 above AAPCS64, had no hit for "red zone"
+  or "struct", and relaxed-matched every multi-word question: `the_section_that_defines_an_identifier_outranks_...`,
+  `a_32_bit_document_ranks_below_the_64_bit_one_unless_the_query_names_it`,
+  `a_phrase_the_standard_words_differently_still_finds_the_section`,
+  `the_first_page_names_the_register_the_query_names_and_a_later_page_does_not`.
+
+Gaps that remain:
+
 - No manual is imported; the Arm ARM, GIC, SMMU, PSCI, SMCCC, SBSA, ACPI for Arm and FF-A are local-import sources whose
-  splitter output has never been seen.
+  splitter output has never been seen. Everything the open data leaves out (field and value meanings, the other ESR_ELx
+  names such as `FSC` codes, the `SMCCC` function ids, the GIC register descriptions) waits for them.
 - The data's R-profile and M-profile packages are not fetched.
-- `search` is full-text over the rendered text: a query of two words that are in different units of one page still
-  finds the page; ranking prefers the section named by the query.
-- The PDF corpus search (`arm_search`) does not yet show register hits beside the ABI hits; use `arm_data_search`.
+- The exception-class names are curated for `EC` only; the `ISS` sub-fields (`ISV`, `SAS`, `WnR`, `DFSC`) have their bit
+  ranges but no names for the fault codes, and the phrase table is short and written by hand (`mrs/curated.py`).
+- `search` is full-text over the rendered text: a question that needs the standard's own wording and is not in the
+  synonym table ("return value in x0 and x1" for `aapcs64§6.9`) still ranks other sections first.
+- A register hit's text context comes from the rendered units, so a name that is only a field of another register
+  (`TCR_EL1` inside `HFGWTR_EL2`, the TLBI range operations) can still rank among the hits after the register itself.
+- Instruction-word decoding is by bit pattern only; it does not evaluate an encoding's condition or the `unallocated` rules,
+  so two encodings can both allow a word (the more specific one is listed first).
+- The index must be rebuilt (`primarysource arm mrs index`, two seconds, from the stored archive) after this change for the
+  generic accessor names, the exception-class unit, the A64-first mnemonic pages and the `DC`/`TLBI` pointer; a search by
+  the encoding of a plain register and the name lookups above work on the old index too, an array's index bits do not.
