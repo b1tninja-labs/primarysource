@@ -103,6 +103,12 @@ class Spec:
     trees: tuple[TreeSpec, ...]
     instructions: str
     example_refs: tuple[str, ...] = ()
+    resolve_pin: Callable[[str], Pin] | None = None
+    """A pin for a version label the catalogue does not list (a git tag), built from the remote and trusted on its
+    first import: no digest is known ahead, so the import records the manifest digest and a later import of the same
+    commit must match it. A label it cannot resolve is a `LibError`."""
+    list_versions: Callable[[], Sequence[tuple[str, str]]] | None = None
+    """The `(label, commit)` pairs the source offers, newest first; what `versions` lists beside what is pinned."""
     auto_import: bool = False
     """Import the pinned edition on first use when nothing is installed and the network settings allow it. For a
     collection whose licence asks nothing of the owner (`linuxhv`); the others are imported by `<name> import`."""
@@ -166,8 +172,9 @@ class Library:
         found: list[tuple[TreeSpec, store.Edition]] = []
         for tree in self.spec.trees:
             editions = store.installed(self.base(tree.name))
-            if editions:
-                found.append((tree, editions[0]))
+            default = [e for e in editions if tree.pins and e.commit == tree.pins[0].commit]
+            if editions:  # a bare ref reads the default edition when it is imported, else the newest import
+                found.append((tree, (default or editions)[0]))
         return found
 
     def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
@@ -183,24 +190,41 @@ class Library:
             )
         return found
 
-    def _first_use(self) -> bool:
-        """Import the pinned edition now (the first use of an `auto_import` collection). False when the network
-        settings forbid it, so the "not imported" error comes back; a failed fetch is that import's own error."""
+    def _first_use(self, version: str | None = None) -> bool:
+        """Import an edition now: the default (the first use of an `auto_import` collection) or `version`, a label
+        the source offers (a ref that names a version not imported yet). False when the network settings forbid it
+        or the label is not one the source resolves, so the "not imported" error comes back; a failed fetch is that
+        import's own error."""
         from primarysource import settings
 
         config = settings.settings(self.spec.name)
         if config.read_only or config.network == "offline":
             return False
-        self.import_edition()
+        if version is None:
+            self.import_edition()
+            return True
+        try:
+            self.import_edition(commit=version)
+        except LibError as exc:
+            if "is not one pinned edition" in exc.message or "is not a version" in exc.message:
+                return False
+            raise
         return True
 
     def _by_commit(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
+        matches = self._matching(token)
+        if not matches and self.spec.auto_import and self.spec.resolve_pin is not None and self._first_use(token):
+            matches = self._matching(token)
+        return matches
+
+    def _matching(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
         want = token.lower()
         matches: list[tuple[TreeSpec, store.Edition]] = []
         for tree in self.spec.trees:
             labels = {p.label.lower(): p.commit for p in tree.pins}
             for edition in store.installed(self.base(tree.name)):
-                if edition.commit.startswith(want) or labels.get(want) == edition.commit:
+                label = str(edition.record.get("label", "")).lower()
+                if edition.commit.startswith(want) or labels.get(want) == edition.commit or label == want:
                     matches.append((tree, edition))
         return matches
 
@@ -238,14 +262,25 @@ class Library:
         allow_unpinned: bool,
     ) -> Report:
         pin = tree.pins[0]
+        dynamic = False
         if commit is not None:
             matches = [p for p in tree.pins if p.commit.startswith(commit.lower()) or p.label == commit]
-            if len(matches) != 1:
+            if not matches and self.spec.resolve_pin is not None:
+                pin = self.spec.resolve_pin(commit)
+                dynamic = True
+            elif len(matches) != 1:
                 have = ", ".join(f"{p.label} ({p.commit[:12]})" for p in tree.pins)
                 raise LibError(f"{commit!r} is not one pinned edition of {tree.name} (pinned: {have})", "")
-            pin = matches[0]
+            else:
+                pin = matches[0]
         expect = pin.files_sha256
-        if expect is None and not allow_unpinned:
+        if dynamic:
+            # trust on first use: a later import of the same commit must match the digest recorded the first time
+            earlier = [e for e in store.installed(self.base(tree.name)) if e.commit == pin.commit]
+            expect = (
+                str(earlier[0].record["files_sha256"]) if earlier and earlier[0].record.get("files_sha256") else None
+            )
+        elif expect is None and not allow_unpinned:
             raise LibError(
                 f"{tree.name} {pin.label} has no recorded digest",
                 "record the digest in the catalogue, or pass --allow-unpinned to trust this one fetch",
@@ -540,6 +575,47 @@ class Library:
         if relaxed:
             footer["relaxed"] = "no section had every word; these have some of them"
         return render("\n".join(window), footer)
+
+    def versions(self, prefix: str = "", limit: int = 40) -> str:
+        """The versions of this collection: those the catalogue pins, those imported on request (a tag the source
+        offers), and, where the source can list them, the newest the source offers. `prefix` narrows by label."""
+        lines = [self.spec.title]
+        for tree in self.spec.trees:
+            have = {e.commit: e for e in store.installed(self.base(tree.name))}
+            lines.append(f"tree {tree.name}: default {tree.pins[0].label}" if tree.pins else f"tree {tree.name}")
+            shown: set[str] = set()
+            for position, pin in enumerate(tree.pins):
+                got = have.get(pin.commit)
+                shown.add(pin.commit)
+                state = f"imported {got.record.get('imported', '')}" if got else "not imported"
+                digest = "digest pinned" if pin.files_sha256 else "digest recorded on first import"
+                lines.append(
+                    f"  {pin.label} {pin.commit[:12]} {pin.date}: {state}; {digest}"
+                    + (" [default]" if position == 0 else "")
+                )
+            for commit, edition in have.items():
+                if commit not in shown:
+                    shown.add(commit)
+                    label = edition.record.get("label", "")
+                    lines.append(
+                        f"  {label} {commit[:12]}: imported {edition.record.get('imported', '')}; digest recorded"
+                    )
+            if self.spec.list_versions is not None:
+                try:
+                    offered = [(label, c) for label, c in self.spec.list_versions() if label.startswith(prefix)]
+                except LibError as exc:
+                    lines.append(f"  the source's version list is unavailable: {exc.message}")
+                    offered = []
+                if offered:
+                    cut = f", first {limit}" if len(offered) > limit else ""
+                    lines.append(f"  offered by the source ({len(offered)}{cut}):")
+                    for label, commit in offered[:limit]:
+                        mark = "imported" if commit in have else "not imported"
+                        lines.append(f"    {label} {commit[:12]}: {mark}")
+                    lines.append(
+                        f"  read `{self.spec.name}:<doc>@<label>§...` or `import --commit <label>` to import one"
+                    )
+        return "\n".join(lines) + "\n"
 
     def status(self) -> str:
         """What is pinned, what is imported, and the licence."""
