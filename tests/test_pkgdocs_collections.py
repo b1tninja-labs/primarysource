@@ -57,7 +57,19 @@ def test_share_alike_attribution_travels_in_every_citation_of_pms() -> None:
 
 def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".pod", ".scd", ".tex", ".txt", ".html", ".pdf"}
-    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "m17", "dtspec", "compfmt")
+    names = (
+        "pkgdocs",
+        "gitdocs",
+        "debpolicy",
+        "rpmdocs",
+        "pms",
+        "pep",
+        "kconfig",
+        "m17",
+        "dtspec",
+        "compfmt",
+        "cdrom",
+    )
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
     largest = max(p.stat().st_size for n in names for p in (ROOT / "primarysource" / n).rglob("*.py"))
