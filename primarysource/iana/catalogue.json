@@ -295,6 +295,90 @@
       "url": "https://www.iana.org/assignments/well-known-uris/well-known-uris.xml",
       "likely_users": "pkikit",
       "read": "2026-12-16"
+    },
+    {
+      "name": "ssh-parameters",
+      "title": "Secure Shell (SSH) Protocol Parameters",
+      "url": "https://www.iana.org/assignments/ssh-parameters/ssh-parameters.xml",
+      "likely_users": "sshkit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "sasl-mechanisms",
+      "title": "Simple Authentication and Security Layer (SASL) Mechanisms",
+      "url": "https://www.iana.org/assignments/sasl-mechanisms/sasl-mechanisms.xml",
+      "likely_users": "mxkit, imapkit, pop3kit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "imap-capabilities",
+      "title": "IMAP Capabilities and Quota Resource Types",
+      "url": "https://www.iana.org/assignments/imap-capabilities/imap-capabilities.xml",
+      "likely_users": "imapkit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "imap-response-codes",
+      "title": "IMAP Response Codes",
+      "url": "https://www.iana.org/assignments/imap-response-codes/imap-response-codes.xml",
+      "likely_users": "imapkit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "imap-list-extended",
+      "title": "IMAP LIST-EXTENDED options and response",
+      "url": "https://www.iana.org/assignments/imap-list-extended/imap-list-extended.xml",
+      "likely_users": "imapkit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "imap-mailbox-name-attributes",
+      "title": "IMAP Mailbox Name Attributes",
+      "url": "https://www.iana.org/assignments/imap-mailbox-name-attributes/imap-mailbox-name-attributes.xml",
+      "likely_users": "imapkit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "pop3-extension-mechanism",
+      "title": "POP3 Extension Mechanism (capabilities and response codes)",
+      "url": "https://www.iana.org/assignments/pop3-extension-mechanism/pop3-extension-mechanism.xml",
+      "likely_users": "pop3kit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "smtp",
+      "title": "Simple Mail Transfer Protocol (SMTP) parameters (service extensions, Received: clauses and others)",
+      "url": "https://www.iana.org/assignments/smtp/smtp.xml",
+      "likely_users": "smtpkit, mxkit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "ipv6-parameters",
+      "title": "IPv6 Parameters (next header types, extension headers, options, routing types)",
+      "url": "https://www.iana.org/assignments/ipv6-parameters/ipv6-parameters.xml",
+      "likely_users": "h3tunnel, pcapkit",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "mrt",
+      "title": "Multi-threaded Routing Toolkit (MRT) type and subtype codes",
+      "url": "https://www.iana.org/assignments/mrt/mrt.xml",
+      "likely_users": "bgpspy",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "idna-tables-12.0.0",
+      "title": "IDNA Rules and Derived Property Values (Unicode 12.0.0 tables)",
+      "url": "https://www.iana.org/assignments/idna-tables-12.0.0/idna-tables-12.0.0.xml",
+      "likely_users": "idnawire",
+      "read": "2026-12-19"
+    },
+    {
+      "name": "precis-tables-6.3.0",
+      "title": "PRECIS Derived Property Value (Unicode 6.3.0 tables)",
+      "url": "https://www.iana.org/assignments/precis-tables-6.3.0/precis-tables-6.3.0.xml",
+      "likely_users": "turnkit",
+      "read": "2026-12-19"
     }
   ]
 }

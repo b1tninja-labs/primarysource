@@ -173,14 +173,37 @@ def test_the_tracked_catalogue_is_well_formed_and_pins_the_revision_it_read() ->
     assert catalogue.TERMS.placement == "volume"
     assert "draft-ietf-sidrops-8210bis" in catalogue.TRACKED
     for tracked in catalogue.TRACKED.values():
-        assert tracked.rev_read in tracked.pins, tracked.name
-        assert tracked.pins[tracked.rev_read].txt is not None
+        if tracked.rev_read:
+            assert tracked.rev_read in tracked.pins, tracked.name
+            assert tracked.pins[tracked.rev_read].txt is not None
+        else:  # added from a datatracker read, never fetched: no pin yet, the revision seen is recorded
+            assert not tracked.pins and tracked.rev_seen, tracked.name
         assert tracked.why and tracked.checked and tracked.state
         assert len(tracked.why) < 300  # a reason, never document text
     assert catalogue.pin_for("draft-ietf-sidrops-8210bis", "29") is not None
     assert catalogue.pin_for("draft-ietf-sidrops-8210bis", "01") is None
     with pytest.raises(LibError, match="not in the tracked catalogue"):
         catalogue.tracked("draft-nobody-nothing")
+
+
+def test_the_drafts_the_projects_cite_are_tracked_live_and_unpinned_until_read() -> None:
+    cited = {
+        "draft-ietf-tls-mlkem": "tlskit",
+        "draft-ietf-tls-mldsa": "tlskit",
+        "draft-jenkins-cnsa2-pkix-profile": "tlskit",
+        "draft-ietf-sshm-strict-kex": "sshkit",
+        "draft-ietf-sshm-composite-sigs": "sshkit",
+        "draft-harrison-sshm-mlkem": "sshkit",
+        "draft-ietf-aipref-vocab": "continuous",
+    }
+    for name, consumer in cited.items():
+        found = catalogue.tracked(name)
+        assert consumer in found.consumers
+        assert found.state == "Active" and found.became_rfc is None and not found.replaced_by
+        assert found.rev_seen.isdigit() and len(found.rev_seen) == 2 and not found.rev_read and not found.pins
+    # a draft that has become an RFC, expired or been replaced is not catalogued as a draft to import
+    for gone in ("draft-ietf-tls-keylogfile", "draft-ietf-sshm-chacha20-poly1305", "draft-harrison-mlkem-ssh"):
+        assert gone not in catalogue.TRACKED
 
 
 def test_the_capture_format_drafts_are_tracked_for_pcapkit() -> None:
