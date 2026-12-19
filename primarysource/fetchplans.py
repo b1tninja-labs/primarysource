@@ -80,6 +80,16 @@ PLANS: tuple[Plan, ...] = (
         "13 ABI PDFs (3 MB, CC BY-SA 4.0) from github.com and one 5.8 MB BSD archive from developer.arm.com; "
         "the 8 Arm manuals are import-only: arm fetch --file DOC_ID=PATH",
     ),
+    Plan(
+        "x86platform",
+        OPEN,
+        (("fetch",),),
+        "7 device references (about 3 MB) from two university mirrors and 5 Intel documents from cdrdv2.intel.com, "
+        "whose robots.txt disallows it; all behind the terms gate; the TI datasheet is import-only: "
+        "x86platform fetch --file tl16c550c=PATH",
+        gate=True,
+    ),
+    Plan("riscv", OPEN, (("fetch",),), "9 PDFs (14 MB, CC-BY-4.0) from github.com release assets; no gate"),
     Plan("msos", OPEN, (("sync",), ("import",)), "links through go.microsoft.com/fwlink are gated", gate=True),
     # --- gated: every source needs the owner's acceptance --------------------------------------------------------
     Plan("tcg", GATED, (("fetch",),), "single-copy licence, no redistribution; about 58 documents", gate=True),

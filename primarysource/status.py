@@ -157,6 +157,8 @@ INDEXED: dict[str, Probe] = {
         orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
     ),
     "mips": Probe("primarysource mips index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "riscv": Probe("primarysource riscv index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "x86platform": Probe("primarysource x86platform index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "pmci": Probe("primarysource pmci index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "dmtfmgmt": Probe("primarysource dmtfmgmt index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "redfish": Probe(

@@ -86,6 +86,8 @@ BUILTIN: dict[str, str] = {
     "smbios": "primarysource.smbios:COLLECTION [smbios]",
     "arm": "primarysource.arm:COLLECTION [arm]",
     "mips": "primarysource.mips:COLLECTION [mips]",
+    "riscv": "primarysource.riscv:COLLECTION [riscv]",
+    "x86platform": "primarysource.x86platform:COLLECTION [x86platform]",
     "redfish": "primarysource.redfish:COLLECTION [redfish]",
     "pmci": "primarysource.pmci:COLLECTION [pmci]",
     "dmtfmgmt": "primarysource.dmtfmgmt:COLLECTION [dmtfmgmt]",
