@@ -83,9 +83,9 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "fetch":
             chosen = _chosen(args.names, args.family)
             held = [e for e in chosen if e.restricted and not terms.accepted(catalogue.TERMS)]
-            if held and (args.names or args.family):
-                more = f" and {len(held) - 3} more" if len(held) > 3 else ""
-                raise terms.refusal(catalogue.TERMS, home, f"fetching {', '.join(e.id for e in held[:3])}{more}")
+            named = [e for e in held if e.id in args.names]
+            if named:  # asked for by name: refuse; reached through a family or by default: held, with a line
+                raise terms.refusal(catalogue.TERMS, home, f"fetching {', '.join(e.id for e in named)}")
             if args.dry_run:
                 return _out(
                     f"would fetch {len(chosen) - len(held)} documents into {home}: "

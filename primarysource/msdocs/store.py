@@ -40,6 +40,16 @@ def write_record(home: Path, record: dict[str, Any]) -> None:
     atomic_write(home / INSTALL_RECORD, (json.dumps(record, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
 
+def record_documents(home: Path, changed: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Write `changed` into the record as it is on disk now, and return the record. A bulk fetch or reparse holds
+    its own copy for minutes, and a first-use fetch (`autofetch`) may have recorded a page meanwhile: writing the
+    whole stale copy back would drop that page, so only the documents this run touched are merged in."""
+    record = read_record(home)
+    record["documents"].update(changed)
+    write_record(home, record)
+    return record
+
+
 def raw_path(home: Path, doc: str, kind: str) -> Path:
     return home / RAW / f"{doc}.{'docx' if kind == 'docx' else 'md'}"
 
