@@ -47,10 +47,12 @@ def _surrogates_or_replace(exc: UnicodeError) -> tuple[str, int]:
 codecs.register_error("primarysource.surrogates_or_replace", _surrogates_or_replace)
 
 
-def argv_for(exe: str, path: str, layout: bool) -> list[str]:
+def argv_for(exe: str, path: str, layout: bool, raw: bool = False) -> list[str]:
     """The fixed command line. `-eol unix` keeps a lone CR in the PDF from becoming a line break on Windows, and
-    `-enc UTF-8` is the only encoding `decode` understands."""
-    return [exe, *(["-layout"] if layout else []), "-enc", "UTF-8", "-eol", "unix", "-q", path, "-"]
+    `-enc UTF-8` is the only encoding `decode` understands. `raw` is `-raw` (the content stream's order, which keeps
+    a table cell with its row); it wins over `layout`."""
+    mode = ["-raw"] if raw else ["-layout"] if layout else []
+    return [exe, *mode, "-enc", "UTF-8", "-eol", "unix", "-q", path, "-"]
 
 
 def decode(raw: bytes) -> str:

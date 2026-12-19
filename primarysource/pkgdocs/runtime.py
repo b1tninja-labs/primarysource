@@ -23,9 +23,10 @@ from datetime import UTC, datetime
 from difflib import get_close_matches
 from pathlib import Path
 
-from primarysource import cursor
+from primarysource import cursor, settings, terms
 from primarysource.budget import page
 from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock
 from primarysource.home import collection_home
 from primarysource.model import Unit, span_hash
 from primarysource.pkgdocs import fetch, index, store
@@ -34,7 +35,8 @@ from primarysource.refs import Ref, RefGrammar
 from primarysource.registry import Collection
 from primarysource.render import next_start, render
 
-DOC_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._/+-]*(?:@[0-9A-Za-z][0-9A-Za-z._-]{1,39})?"
+COMMIT_SUFFIX = r"(?:@[0-9A-Za-z][0-9A-Za-z._-]{1,39})?"
+DOC_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._/+-]*" + COMMIT_SUFFIX
 SECTION_PATTERN = r"[^#¶\n]+?"
 _HASH_ESCAPE = "%23"
 _BARE = re.compile(r"(?P<section>\d+(?:\.\d+)+)(?:@(?P<commit>[0-9A-Za-z][\w.-]{1,39}))?(?P<para>¶\d+)?")
@@ -64,6 +66,9 @@ class Pin:
     date: str
     files_sha256: str | None
     sources: tuple[fetch.Source, ...]
+    kind: str = "commit"
+    """What `commit` is: `commit` (a git commit) or `sha256` (the sha256 of a release tarball, which is the only
+    identifier a source tarball has; the import checks it against the bytes it read)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +90,8 @@ class TreeSpec:
     pins: tuple[Pin, ...]
     include: Callable[[str], bool]
     build: Callable[[Mapping[str, bytes], Pin], Build]
+    limits: fetch.Limits | None = None
+    """Ceilings for a source that is larger than `fetch.Limits()` allows (a compiler's release tarball)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +104,18 @@ class Spec:
     trees: tuple[TreeSpec, ...]
     instructions: str
     example_refs: tuple[str, ...] = ()
+    doc_pattern: str = DOC_PATTERN
+    """The spelling of a document id in a ref, for a collection whose ids hold more than `DOC_PATTERN` allows
+    (`elf(5)`). It must end before the optional `@<commit>`, which this module adds."""
+    gated_trees: frozenset[str] = frozenset()
+    """Trees whose text carries no licence, or one that needs accepting. Fetching one needs the owner's
+    `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` (`primarysource/terms.py`); the others are fetched without it."""
+    publisher: str = ""
+    """Whose terms the gated trees' owner accepts, for the error that names the variable."""
+
+    @property
+    def terms(self) -> terms.Terms:
+        return terms.Terms(self.name, self.publisher or self.title)
 
     @property
     def prefix(self) -> str:
@@ -104,7 +123,9 @@ class Spec:
 
     @property
     def grammar(self) -> RefGrammar:
-        return RefGrammar(DOC_PATTERN, SECTION_PATTERN)
+        if self.doc_pattern == DOC_PATTERN:
+            return RefGrammar(DOC_PATTERN, SECTION_PATTERN)
+        return RefGrammar(self.doc_pattern + COMMIT_SUFFIX, SECTION_PATTERN)
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,9 +156,33 @@ def _now() -> str:
 class Library:
     """A collection's installed editions, read through a `Spec`. `home` replaces `$PRIMARYSOURCE_HOME` (tests)."""
 
-    def __init__(self, spec: Spec, home: Path | None = None) -> None:
+    def __init__(
+        self,
+        spec: Spec,
+        home: Path | None = None,
+        *,
+        opener: fetch.Opener | None = None,
+        throttle: fetch.Throttle | None = None,
+    ) -> None:
         self.spec = spec
         self._home = home
+        self._opener = opener
+        """The transport the first-use fetch goes through (a test's fake; None is the real network)."""
+        self._throttle = throttle
+        self.declined: list[str] = []
+        """The gated trees the last `import_edition` left out because the owner's variable was not set."""
+
+    def withheld(self, tree: str | None) -> list[str]:
+        """The gated trees among those `tree` selects (all, for None) while the owner's variable is not set."""
+        if not self.spec.gated_trees or terms.accepted(self.spec.terms):
+            return []
+        return [t.name for t in self.spec.trees if tree in (None, t.name) and t.name in self.spec.gated_trees]
+
+    def require_terms(self, tree: str | None) -> None:
+        """Refuse before any request when `tree` names a gated tree and the variable is not set; with no tree, the
+        gated ones are left for `import_edition` to skip."""
+        if tree is not None and self.withheld(tree):
+            raise terms.refusal(self.spec.terms, self.base(tree), f"fetching {self.spec.name} {tree}")
 
     # -- locations -------------------------------------------------------------------------------------------
 
@@ -148,13 +193,51 @@ class Library:
     def _import(self) -> str:
         return f"primarysource {self.spec.name} import"
 
-    def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
-        """The newest installed edition of each tree that has one."""
+    def _any_installed(self) -> bool:
+        return any(store.installed(self.base(t.name)) for t in self.spec.trees)
+
+    def _first_use(self, token: str | None = None) -> None:
+        """Fetch the pinned edition when nothing is installed and the network setting allows it, so that asking for
+        something is enough to read it. `token` is the `@commit` of a ref: one no pin covers fetches nothing, since
+        the pinned edition would not answer it. Offline or read-only, an unpinned digest, a failed or refused fetch
+        and a lost race all leave the "not imported" error to the caller. A gated tree is not fetched until its
+        terms variable is set; when only gated trees exist, that refusal is the error."""
+        if self._any_installed():
+            return
+        if not all(tree.pins for tree in self.spec.trees):
+            return  # a tree with no pin is fetched by its own import (cfr), which this does not know how to run
+        try:
+            settings.settings(self.spec.name).require_network(f"the {self.spec.name} source")
+        except settings.NetworkDisabled:
+            return
+        if token is not None:
+            want = token.lower()
+            if not any(p.commit.startswith(want) or p.label.lower() == want for t in self.spec.trees for p in t.pins):
+                return
+        withheld = self.withheld(None)
+        if len(withheld) == len(self.spec.trees):
+            raise terms.refusal(self.spec.terms, self.base(withheld[0]), f"fetching {self.spec.name} {withheld[0]}")
+        try:
+            with bulk_lock(self.base(""), "import"):
+                if not self._any_installed():  # another process may have fetched while the lock was held
+                    self.import_edition(opener=self._opener, throttle=self._throttle)
+        except LibError:
+            return
+
+    def _newest(self) -> list[tuple[TreeSpec, store.Edition]]:
         found: list[tuple[TreeSpec, store.Edition]] = []
         for tree in self.spec.trees:
             editions = store.installed(self.base(tree.name))
             if editions:
                 found.append((tree, editions[0]))
+        return found
+
+    def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
+        """The newest installed edition of each tree that has one."""
+        found = self._newest()
+        if not found:
+            self._first_use()
+            found = self._newest()
         if not found:
             raise LibError(
                 f"{self.spec.title} is not imported (nothing under {self.base('')})",
@@ -165,12 +248,16 @@ class Library:
 
     def _by_commit(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
         want = token.lower()
-        matches: list[tuple[TreeSpec, store.Edition]] = []
-        for tree in self.spec.trees:
-            labels = {p.label.lower(): p.commit for p in tree.pins}
-            for edition in store.installed(self.base(tree.name)):
-                if edition.commit.startswith(want) or labels.get(want) == edition.commit:
-                    matches.append((tree, edition))
+        for attempt in (0, 1):
+            matches: list[tuple[TreeSpec, store.Edition]] = []
+            for tree in self.spec.trees:
+                labels = {p.label.lower(): p.commit for p in tree.pins}
+                for edition in store.installed(self.base(tree.name)):
+                    if edition.commit.startswith(want) or labels.get(want) == edition.commit:
+                        matches.append((tree, edition))
+            if matches or attempt:
+                break
+            self._first_use(token)  # does nothing unless no edition at all is installed
         return matches
 
     # -- import ----------------------------------------------------------------------------------------------
@@ -191,6 +278,9 @@ class Library:
         if not chosen:
             names = ", ".join(t.name for t in self.spec.trees)
             raise LibError(f"no tree named {tree!r} in {self.spec.name} (trees: {names})", "")
+        self.require_terms(tree)
+        self.declined = self.withheld(tree)
+        chosen = [t for t in chosen if t.name not in self.declined]
         if archive is not None and len(chosen) != 1:
             names = ", ".join(t.name for t in self.spec.trees)
             raise LibError("--archive needs --tree, because each tree has its own archive", f"trees: {names}")
@@ -213,6 +303,8 @@ class Library:
                 have = ", ".join(f"{p.label} ({p.commit[:12]})" for p in tree.pins)
                 raise LibError(f"{commit!r} is not one pinned edition of {tree.name} (pinned: {have})", "")
             pin = matches[0]
+        if archive is None:  # a saved archive needs no network; a fetch obeys the settings
+            settings.require_network(f"the {self.spec.name} source", self.spec.name)
         expect = pin.files_sha256
         if expect is None and not allow_unpinned:
             raise LibError(
@@ -224,10 +316,23 @@ class Library:
         if archive is not None:
             first = pin.sources[0]
             source = fetch.Source(archive, first.strip, subdir=first.subdir)
-            fetched = fetch.read_local(archive, source, include=tree.include, expect=expect, limits=limits)
+            fetched = fetch.read_local(
+                archive, source, include=tree.include, expect=expect, limits=limits or tree.limits
+            )
         else:
             fetched = fetch.fetch_tree(
-                pin.sources, include=tree.include, expect=expect, limits=limits, opener=opener, throttle=throttle
+                pin.sources,
+                include=tree.include,
+                expect=expect,
+                limits=limits or tree.limits,
+                opener=opener,
+                throttle=throttle,
+            )
+        if pin.kind == "sha256" and expect is not None and fetched.gz_sha256 != pin.commit:
+            raise fetch.Refused(
+                f"the archive has sha256 {fetched.gz_sha256}, not the {pin.commit} pinned for "
+                f"{tree.name} {pin.label}",
+                "download the release again from the pinned URL, or check the pin in the catalogue",
             )
         built = tree.build(fetched.files, pin)
         ids = [d.id for d in built.docs]
@@ -242,6 +347,7 @@ class Library:
             "collection": self.spec.name,
             "tree": tree.name,
             "label": pin.label,
+            "id_kind": pin.kind,
             "date": pin.date,
             "url": fetched.url,
             "files_sha256": fetched.files_sha256,
@@ -389,11 +495,11 @@ class Library:
         lic = self.spec.licence
         parts = [
             f'{doc.title}, "{sec.title}" §{sec.id}' + (f" ¶{para}" if para else ""),
-            f"{self.spec.title} ({tree}{label}, commit {edition.commit[:12]})",
+            f"{self.spec.title} ({tree}{label}, {edition.record.get('id_kind', 'commit')} {edition.commit[:12]})",
         ]
         if source:
             parts.append(source)
-        parts.append(f"licence {lic.spdx}" + (f" ({lic.credit})" if lic.credit else ""))
+        parts.append(f"licence {doc.meta.get('licence') or lic.spdx}" + (f" ({lic.credit})" if lic.credit else ""))
         return self._ref(edition, doc, sec, para) + " -- " + "; ".join(parts)
 
     # -- the tools -------------------------------------------------------------------------------------------

@@ -1,6 +1,8 @@
 """The usbids readers: lookup, search, classify and a summary. Plain text with the core's fixed footer.
 
-Each takes the imported database from `store.load()` and never writes or fetches. A missing database is an
+Each takes the imported database from `store.load()` and writes nothing of its own. With nothing imported, the
+first call fetches the file once (`store._first_use`), unless the network setting is `offline` or the process is
+read-only; then a missing database is an
 error whose `action` is the import command; a ref that names nothing is a `LibError` too, with a hint, so an empty
 result always means a search matched nothing.
 """

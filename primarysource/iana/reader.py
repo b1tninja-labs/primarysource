@@ -336,6 +336,12 @@ def lookup(where: str, value: str, base: Path | None = None) -> str:
     if not value.strip() or len(value) > MAX_QUERY:
         raise LibError(f"not a value to look up: {value!r}", f"give 1 to {MAX_QUERY} characters")
     target = parse_ref(where)
+    if target.value is not None:
+        named = where.split("#")[0]
+        raise LibError(
+            f"{where!r} already names the value {target.value!r}, and lookup was also given {value!r}",
+            f"lookup {named!r} with one of the two, or read {where!r}",
+        )
     loaded = _load(target, base)
     file = loaded.file
     scope = [_registry(loaded, target)] if target.registry else list(file.visible_registries())
@@ -359,8 +365,9 @@ def lookup(where: str, value: str, base: Path | None = None) -> str:
         for registry, record in pool
     ]
     if not lines:
+        body = "\n".join([f"no record has value {value!r} in {where}", *_mentions(file, scope, value)])
         return render(
-            f"no record has value {value!r} in {where}",
+            body,
             {"cite": _cite(file, scope[0] if len(scope) == 1 else None), "unit": UNIT, "warning": _warning(loaded)},
         )
     only = pool[0][0] if len({r.id for r, _ in pool}) == 1 else None
@@ -373,9 +380,25 @@ def lookup(where: str, value: str, base: Path | None = None) -> str:
     return render("\n".join([*lines, *notes]), footer)
 
 
+def _mentions(file: RegistryFile, scope: list[Registry], value: str, limit: int = 5) -> list[str]:
+    """What to show for a name that is no record's whole value: the first records with a column containing it.
+    Numbers are left alone, since `9` inside `1998` is not a mention of 9."""
+    wanted = value.strip().casefold()
+    if number_of(wanted) is not None:
+        return []
+    found = [(g, r) for g in scope for r in g.records if any(wanted in text.casefold() for _, text in r.fields)]
+    if not found:
+        return []
+    more = f" (first {limit} of {len(found)}; search for the rest)" if len(found) > limit else ""
+    lines = [f"records that contain it{more}:"]
+    lines += [f"{format_ref(file.name, g.id, para=r.ordinal)}  {g.title}: {r.text()}" for g, r in found[:limit]]
+    return lines
+
+
 def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, base: Path | None = None) -> str:
     """Records whose registry title and columns contain every word of `text` (case-insensitive, literal, at most
-    200 characters), across every imported file or one. One line per hit: `<ref>  <registry>: <record>`."""
+    200 characters), across every imported file or one. If no record holds every word, the records holding some of
+    them, most words first, flagged `relaxed:`. One line per hit: `<ref>  <registry>: <record>`."""
     words = text.casefold().split()
     if not words or len(text) > MAX_QUERY:
         raise LibError(f"not a search: {text!r}", f"give 1 to {MAX_QUERY} characters")
@@ -406,7 +429,7 @@ def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, 
         recorded = manifest.get(name, {}).get("sha256")
         if recorded is not None and recorded != iana_index.file_digest(name, base):
             warnings.append(name)
-    rows, more = iana_index.search_rows(names, tuple(words), start, limit, base)
+    rows, more, relaxed = iana_index.search_rows(names, tuple(words), start, limit, base)
     shown = []
     for name, section, title, row in rows:
         registry, _, ordinal = section.rpartition("¶")
@@ -417,6 +440,7 @@ def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, 
     footer = {
         "unit": UNIT,
         "next": nxt,
+        "relaxed": "no record holds every word; these hold some of them, most words first" if relaxed else "",
         "warning": ("files differ from their recorded sha256: " + ", ".join(warnings)) if warnings else "",
     }
     return render(body, footer)

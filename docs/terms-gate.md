@@ -1,8 +1,12 @@
 # The terms-acknowledgement gate
 
-Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae` and `ieee802` collections and is meant for `autosar` later. The
-code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the gate tests in `tests/test_gm.py` and
-`tests/test_can.py`.
+Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802`, `sdkheaders` and `unicode` collections (`unicode`
+through `CorpusSpec.terms`, which gates its import, every read and the index rebuild; `docs/unicode.md`), and the variable
+also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import, `datasets`' terms and the
+unlicensed trees of `sysvabi` (section 7) and the downloads of `uefi`, `bluetooth`, `itur`, `msdocs` and
+`openspecs` (section 8).
+It is meant for `autosar` later. The code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the
+gate tests in `tests/test_gm.py` and `tests/test_can.py`.
 
 ## 1. What it is, and what it is not
 
@@ -56,6 +60,22 @@ publisher's terms and, if the owner accepts them, to set the variable. A terms U
 collection passes one that was read and checked. `Terms(url=None)` is the default, and both `gm` and `can` pass
 `None`: GM's and Bosch's terms pages were not verified, so the error does not point at one.
 
+## 3b. Where the variables live: the checkout's `.env`
+
+The variables are the owner's assertion, so no agent sets them. In practice they are set once, by the owner, in
+the main checkout's `.env` (`D:/code/primarysource/.env`, gitignored), next to `PRIMARYSOURCE_HOME` and the
+account credentials (`ISO_EMAIL`/`ISO_PASSWORD`, `IEC_EMAIL`/`IEC_PASSWORD`, `IEEE_EMAIL`/`IEEE_PASSWORD`, the
+last two added 2026-12-14 from the owner's HAR capture, migrated out of the HAR itself so the HAR can be deleted).
+`primarysource/envfile.py` reads that file — a worktree falls back to the main checkout's `.env` — and the CLI
+loads it at start (`load_env`), so a stdio MCP server started by a client has the same values.
+
+As of 2026-12-14 the `.env` sets: `PRIMARYSOURCE_IEEE802_ACCEPT_TERMS=1` (accepted 2026-12-05),
+`PRIMARYSOURCE_SAE_ACCEPT_TERMS=1`, `PRIMARYSOURCE_DMTF_ACCEPT_TERMS=1` (2026-12-10),
+`PRIMARYSOURCE_DATASETS_ACCEPT_TERMS=1` (NIST), `PRIMARYSOURCE_SYSVABI_ACCEPT_TERMS=1` (2026-12-06), and the
+`PRIMARYSOURCE_HOME` / `PRIMARYSOURCE_VIN_HOME` variables. **An agent that meets a terms refusal for a collection
+whose variable is not yet in the `.env` should ask the owner, not set it** (§1). `scripts/_which_gated.py` lists
+every gated collection and which variables the `.env` sets.
+
 ## 4. Why `iso` is not behind it
 
 The `iso` collection exists, has users, and is described in `docs/iso.md` on a different footing: the owner bought
@@ -78,3 +98,64 @@ autosar.org. AUTOSAR's own copyright and licence terms were not read for this wo
 they allow, and no code exists. If an `autosar` collection is built it would use this gate
 (`PRIMARYSOURCE_AUTOSAR_ACCEPT_TERMS`) and, if the owner fetches the files themselves, the local-PDF volume's import.
 `ROADMAP.md` carries it as `col.autosar`, status `[ ]`.
+
+## 6. Optional elicitation (2026-12-15)
+
+The variable stays the way to accept, and it needs no prompt. Where the MCP client supports elicitation, the local-PDF
+collections (`can`, `gm`) also serve `<prefix>accept_terms` (`can_accept_terms`): it asks the owner once, through the
+client, whether they accept the publisher's terms, and a yes (`terms.ask`) accepts them for the rest of that server process
+(`terms.grant`). It is never written to `install.json`, the environment or a file, and a no, a cancel, a client without
+elicitation or any error answers "not accepted" and leaves the refusal as it was. So it is optional twice over: nothing needs
+it, and nothing breaks without it. It is a separate tool, not a prompt inside `read`, because every collection's `read` and
+`cite` tool is a plain synchronous function that takes a loose ref (`tests/test_refs_loose_tools.py`).
+
+- **Not wired yet.** `sae`, `ieee802`, `dmtf`, `sysvabi`, `datasets`, and the fetch gate of `tcg` (a CLI command with no MCP client to ask).
+- **What it does not replace.** Serving still needs a recorded acknowledgement for each document (section 3), written by the
+  gated import, which is a CLI command. A yes records nothing, so a collection whose import was never run with the variable
+  set still refuses.
+- Tests: `tests/test_terms.py` (a yes, a no, a client without elicitation, and the tool being served), on a fake context, since
+  the test client does not elicit.
+- **Protocol mode.** Elicitation is a request the server sends to the client, so it needs a stateful session: it works over
+  stdio and the SDK's `legacy` mode (what `tests/test_terms.py::test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session`
+  runs). In the SDK's stateless `2026-07-28` mode there is no back-channel, the ask fails, and the tool answers "not accepted".
+
+## 7. A fetch gate for some trees of a pkgdocs collection (2026-12-16)
+
+A collection built on `pkgdocs` can name the trees whose text states no licence, or one that needs accepting
+(`Spec.gated_trees`, with `Spec.publisher` for the error). Fetching one of them needs the owner's
+`PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`; the other trees of the same collection are fetched without it, the way every
+other `import` works. `sysvabi` is the first: `gabi` (all rights reserved), `x86-64` and `i386` (no licence stated for
+their text) are gated; `riscv` (CC-BY-4.0) and `arm` (CC-BY-SA-4.0) are not.
+
+- `primarysource sysvabi import` with the variable unset fetches `riscv` and `arm`, fetches nothing else and says on
+  stderr which trees it left out and which variable to set. With it set, it fetches all five.
+- `import --tree x86-64` (or `gabi`, `i386`) without it is refused before any request, with the same error as the
+  other gated collections.
+- This is a fetch gate only, like `elf` and `dwarf`: it records nothing in `install.json` and does not gate reads, so a
+  copy fetched before the gate existed keeps working.
+- `uefi`, `bluetooth`, `itur`, `msdocs` and `openspecs` were listed here as not gated; section 8 gates them.
+
+## 8. A fetch gate on a collection's download commands (2026-12-16)
+
+`terms.FETCH_GATES` names the collections whose publishers' terms withhold the right to redistribute their files and
+the commands of each that download them. `primarysource <collection> <command>` checks the table before the
+collection's own command line runs, so a refused download makes no request and creates nothing. The variable is
+`PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`, as everywhere else in this document.
+
+| collection | commands that need it | not gated |
+|---|---|---|
+| `uefi` | `fetch`, `sync` | `index`, `docs`, `outline`, `read`, `search`, `cite` |
+| `bluetooth` | `catalogue`, `fetch` (not `--dry-run`) | `list`, `index` |
+| `itur` | `fetch` | `list`, `index`, `verify` |
+| `msdocs` | `fetch` | `reparse`, `index`, `info`, `outline`, `read`, `search`, `cite` |
+| `openspecs` | `fetch`, `sync` | `index`, `clean`, `repair`, `docs`, `outline`, `read`, `search`, `cite` |
+
+- It is a fetch gate only, like `elf` and `dwarf` and `sysvabi`: nothing is recorded in `install.json` and reads are not
+  gated, so what is already imported keeps being served. Without the variable, an owner who wants a fresh copy is told
+  which variable to set; with it, the download proceeds as before.
+- No agent sets the variable (section 1). The `.env` of the owner gets these five lines only from the owner:
+  `PRIMARYSOURCE_UEFI_ACCEPT_TERMS`, `PRIMARYSOURCE_BLUETOOTH_ACCEPT_TERMS`, `PRIMARYSOURCE_ITUR_ACCEPT_TERMS`,
+  `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS` and `PRIMARYSOURCE_OPENSPECS_ACCEPT_TERMS`.
+- A collection joins the table by adding a `FetchGate`; one whose own code already calls `Terms(...)` (`gm`, `can`,
+  `sae`, `ieee802`, `dmtf`, `tcg`, `elf`, `dwarf`, `msos`) or `Spec.gated_trees` (`sysvabi`) does not need to.
+

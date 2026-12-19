@@ -12,10 +12,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.types import ToolAnnotations
 
-from primarysource import __version__
+from primarysource import __version__, terms
 from primarysource.localpdf import library
 from primarysource.localpdf.spec import LocalPdfSpec
 from primarysource.scaffold import add_tools
@@ -23,7 +23,7 @@ from primarysource.scaffold import add_tools
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
 
 
-def _named(fn: Callable[..., str], name: str, doc: str) -> Callable[..., str]:
+def _named(fn: Callable[..., Any], name: str, doc: str) -> Callable[..., Any]:
     fn.__name__ = fn.__qualname__ = name
     fn.__doc__ = doc
     return fn
@@ -84,8 +84,32 @@ def tools(spec: LocalPdfSpec) -> list[Callable[..., str]]:
     ]
 
 
+def accept_terms_tool(spec: LocalPdfSpec) -> Callable[..., Any]:
+    """`<prefix>accept_terms`: asks the owner, through the client's elicitation, whether they accept the publisher's
+    terms for this server's lifetime. Optional: the variable works without it, and a client that cannot elicit is
+    told so. It only reads the answer; it writes nothing."""
+
+    async def accept_terms(ctx: Context) -> str:
+        if terms.accepted(spec.terms):
+            return f"{spec.terms.variable} is already set to a yes; nothing to ask."
+        if await terms.ask(ctx, spec.terms):
+            return f"Accepted for this session: {spec.name} tools are served until the server stops."
+        return (
+            "Not accepted: the owner said no, or the client does not support elicitation. "
+            f"Set {spec.terms.variable}=1 to accept {spec.terms.publisher}'s terms for good."
+        )
+
+    return _named(
+        accept_terms,
+        f"{spec.prefix}accept_terms",
+        f"Ask the owner (MCP elicitation) whether they accept {spec.terms.publisher}'s terms for the {spec.title} "
+        f"files, for this session. Optional: setting {spec.terms.variable}=1 does the same without a prompt.",
+    )
+
+
 def build_server(spec: LocalPdfSpec) -> Any:
     """The `MCPServer` for `spec`."""
     built = MCPServer(f"primarysource-{spec.name}", version=__version__, instructions=spec.instructions)
     add_tools(built, tools(spec), prefix=spec.prefix, annotations=READ_ONLY)
+    add_tools(built, [accept_terms_tool(spec)], prefix=spec.prefix, annotations=READ_ONLY)
     return built

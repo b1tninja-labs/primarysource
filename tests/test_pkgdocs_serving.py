@@ -6,7 +6,17 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from pkgdocs_fixture import COMMIT, FILES, INCLUDE, URL, installed_library, make_spec, make_tar, manifest_for
+from pkgdocs_fixture import (
+    COMMIT,
+    FILES,
+    INCLUDE,
+    URL,
+    installed_library,
+    make_spec,
+    make_tar,
+    manifest_for,
+    online_without_network,
+)
 
 from primarysource import registry
 from primarysource.debpolicy import COLLECTION as DEBPOLICY
@@ -136,3 +146,8 @@ def test_the_proposed_builtin_lines_register_all_six_in_the_core_command(
     assert "Python Enhancement Proposals" in capsys.readouterr().out
     assert cli.main(["debpolicy", "read", "5.6.1"]) == 1
     assert "action: primarysource debpolicy import" in capsys.readouterr().err
+
+
+@pytest.fixture(autouse=True)
+def _imports_may_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    online_without_network(monkeypatch)

@@ -15,7 +15,7 @@ from primarysource.registry import Collection
 
 COLLECTION = Collection(
     name="msdocs",
-    title="Microsoft PE/COFF, Authenticode and Windows on Arm (Arm64EC, Arm64X) documents, fetched by the user",
+    title="Microsoft PE/COFF, Authenticode, Windows on Arm (Arm64EC, Arm64X) and PDB documents, fetched by the user",
     prefix="msdocs_",
     unit=Unit.BLOCK,
     grammar=GRAMMAR,

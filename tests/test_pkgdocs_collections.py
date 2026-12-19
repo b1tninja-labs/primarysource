@@ -7,19 +7,20 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from pkgdocs_fixture import make_tar, no_wait, opener_for
+from pkgdocs_fixture import make_tar, no_wait, online_without_network, opener_for
 
 from primarysource.debpolicy import catalogue as deb
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
 from primarysource.kconfig import catalogue as kconfig
+from primarysource.m17 import catalogue as m17
 from primarysource.pep import catalogue as pep
 from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
 
-SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC]
+SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, m17.SPEC]
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -54,7 +55,7 @@ def test_share_alike_attribution_travels_in_every_citation_of_pms() -> None:
 
 def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".pod", ".scd", ".tex", ".txt", ".html", ".pdf"}
-    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig")
+    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "m17")
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
     largest = max(p.stat().st_size for n in names for p in (ROOT / "primarysource" / n).rglob("*.py"))
@@ -410,3 +411,60 @@ def test_pms_and_kconfig_and_rpmdocs_import_from_their_own_layouts(tmp_path: Pat
     library = Library(spec, tmp_path / "git")
     library.import_edition(opener=opener_for(served), throttle=no_wait())
     assert "Does things." in library.read("git-x§DESCRIPTION")
+
+
+FIRST_USE: list[tuple[Spec, dict[str, dict[str, bytes]], str]] = [
+    (
+        kconfig.SPEC,
+        {"kbuild": {"kconfig-language.rst": b"=====\nKL\n=====\n\nMenu entries\n------------\n\nx\n"}},
+        "kconfig-language§Menu entries",
+    ),
+    (pep.SPEC, {"peps": {"peps/pep-9999.rst": PEP_9999.encode()}}, "pep:9999§Specification"),
+    (
+        pms.SPEC,
+        {
+            "pms": {
+                "pms.tex": PMS_ROOT.encode(),
+                "intro.tex": b"\\chapter{Intro}\n\nx\n",
+                "app.tex": b"\\chapter{E}\n",
+            }
+        },
+        "pms:1",
+    ),
+    (git.SPEC, {"documentation": {"git-x.adoc": GIT_MAN.encode()}}, "git-x§DESCRIPTION"),
+]
+
+
+@pytest.mark.parametrize("case", FIRST_USE, ids=lambda c: c[0].name)
+def test_a_collection_with_nothing_imported_fetches_its_pin_on_first_use_then_answers_offline_never(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: tuple[Spec, dict[str, dict[str, bytes]], str]
+) -> None:
+    spec, archives, ref = case
+    built, served = rebuilt(spec, archives)
+    seen: list[str] = []
+    library = Library(built, tmp_path, opener=opener_for(served, seen), throttle=no_wait())
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "offline")
+    assert "not imported" in library.status() and seen == []
+    with pytest.raises(LibError, match="is not imported"):
+        library.read(ref)
+    assert seen == []
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    assert library.read(ref)
+    assert library.read(ref) and len(seen) == len(built.trees)
+
+
+def test_debpolicy_first_use_fetches_both_trees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    archives = {
+        "policy": {"policy/index.rst": DEB_INDEX.encode(), "policy/ch-scope.rst": DEB_CH.encode()},
+        "dpkg": {"man/Makefile.am": MAKEFILE.encode(), "man/deb-thing.pod": POD_PAGE.encode()},
+    }
+    spec, served = rebuilt(deb.SPEC, archives)
+    library = Library(spec, tmp_path, opener=opener_for(served), throttle=no_wait())
+    assert "Text." in library.read("deb-thing.5§DESCRIPTION")
+    assert "tree policy:" in library.status() and library.status().count(": imported") == 2
+
+
+@pytest.fixture(autouse=True)
+def _imports_may_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    online_without_network(monkeypatch)

@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from . import config, kernel, store
+from . import config, kernel, store, sync
 from .errors import CvelibError
 from .kernel import Pair
 from .parse import normalize_cve
@@ -45,6 +45,13 @@ def _age_days(when: str | None) -> float | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return (datetime.now(UTC) - parsed).total_seconds() / 86400
+
+
+def _open() -> sqlite3.Connection:
+    """The index to answer from. A first use (no index yet) syncs the small sources first: see `sync.ensure_synced`.
+    `info` opens the index itself and never fetches."""
+    sync.ensure_synced()
+    return store.open_read()
 
 
 def _sources(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
@@ -227,7 +234,7 @@ def _page(
 def read(ref: str, max_tokens: int = 2000) -> dict[str, Any]:
     cve, section, start = _parse_ref(ref)
     budget = _clamp(max_tokens, 200, TOKENS_MAX)
-    conn = store.open_read()
+    conn = _open()
     try:
         sources = _sources(conn)
         records = _records(conn, cve)
@@ -379,12 +386,13 @@ def search(
         raise CvelibError("an empty query matches nothing", "Give search terms, a file path or a CVE id.")
     limit = _clamp(limit, 1, LIMIT_MAX)
     budget = _clamp(max_tokens, 200, TOKENS_MAX)
-    conn = store.open_read()
+    conn = _open()
     try:
         sources = _sources(conn)
         if not (sources.get("cvelist") or sources.get("kernel")):
             raise CvelibError(
-                "no CVE records have been synced",
+                "no CVE records have been synced; a first use fetches only the small KEV and EPSS files",
+                "the CVE List is about 650 MB and the kernel CNA a git clone, so they are fetched only on request",
                 action="primarysource cve sync --source cvelist,kernel",
             )
         if re.fullmatch(r"(?i)CVE-\d{4}-\d{4,}", text):
@@ -484,7 +492,7 @@ def _hit(
 
 def kev(ref: str = "", vendor: str = "", since: str = "", limit: int = 20, start: int = 0) -> dict[str, Any]:
     limit = _clamp(limit, 1, LIMIT_MAX)
-    conn = store.open_read()
+    conn = _open()
     try:
         sources = _sources(conn)
         row = sources.get("kev")
@@ -530,7 +538,7 @@ def kernel_check(ref: str, version: str) -> dict[str, Any]:
     cve = normalize_cve(ref)
     parsed = kernel.parse_version(version)
     caveats = kernel.version_caveats(version)
-    conn = store.open_read()
+    conn = _open()
     try:
         sources = _sources(conn)
         records = _records(conn, cve)
@@ -622,7 +630,7 @@ def kernel_list(
     parsed = kernel.parse_version(version)
     limit = _clamp(limit, 1, LIMIT_MAX)
     budget = _clamp(max_tokens, 200, TOKENS_MAX)
-    conn = store.open_read()
+    conn = _open()
     try:
         sources = _sources(conn)
         if not (sources.get("kernel") and sources["kernel"]["state"] == "ok"):

@@ -1,4 +1,8 @@
-"""Read, outline, search and cite imported Broadband Forum documents. Local files only; nothing here fetches.
+"""Read, outline, search and cite imported Broadband Forum documents.
+
+Only local files are read, with one exception (`_first_use`, `_first_search`): a catalogued document that is not
+imported is fetched the first time it is asked for, and a search with nothing imported fetches the data models,
+unless the network setting is `offline` or the process is read-only.
 
 Two kinds of document share one ref shape, `bbf:<doc>§<section>¶n` (the `bbf:` prefix is optional):
 
@@ -15,26 +19,32 @@ Every result's `unit:` footer says which unit `¶n` counts.
 from __future__ import annotations
 
 import functools
+import importlib.util
 import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from primarysource import budget, cursor
-from primarysource.bbf import datamodel
+from primarysource.bbf import datamodel, importer
 from primarysource.bbf.catalogue import DOC_ID
 from primarysource.bbf.catalogue import catalogue as packaged_catalogue
 from primarysource.bbf.importer import read_record
 from primarysource.c2sp._fetch import sha256
 from primarysource.ecma import _pdf
 from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock
 from primarysource.home import collection_home
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
 from primarysource.render import render
+from primarysource.settings import NetworkDisabled, settings
 
 PREFIX = re.compile(r"^bbf:", re.IGNORECASE)
 MAX_LISTING = 400
+# All catalogued data models together are about 10 MB; a search over nothing fetches them (never a PDF report)
+# when they stay under this, and is otherwise left to the "not imported" error.
+FIRST_SEARCH_MAX_BYTES = 50 * 1024 * 1024
 
 
 def grammar() -> RefGrammar:
@@ -89,12 +99,56 @@ def _doc(ref: Ref) -> str:
     return ref.doc
 
 
+def _first_use(token: str, home: Path) -> None:
+    """Fetch the catalogued data model or report `token` when the network setting allows, so that naming it is enough
+    to read it. A report is a PDF that needs `pypdf` (the `bbf` extra) to be read: without it nothing is fetched. A
+    refused or failed fetch is swallowed and the read fails as it did, naming the import command."""
+    cat = packaged_catalogue()
+    is_model = any(m.id == token for m in cat.models)
+    if not is_model and not any(r.id == token for r in cat.reports):
+        return
+    if not is_model and importlib.util.find_spec("pypdf") is None:
+        return
+    try:
+        settings("bbf").require_network(f"bbf:{token}")
+        with bulk_lock(home, "import"):
+            record = read_record(home)
+            if token in record["models"] or token in record["reports"]:
+                return  # another process fetched it while this one waited for the lock
+            if is_model:
+                importer.import_models(home, [token], cat=cat, fetcher=importer.new_fetcher())
+            else:
+                importer.import_report(home, token, cat=cat, fetcher=importer.new_fetcher())
+    except (NetworkDisabled, LibError, OSError):
+        return
+
+
+def _first_search(home: Path) -> None:
+    """With nothing imported, fetch every catalogued data model (never a report) for a search to read, when the
+    network setting allows and they total no more than `FIRST_SEARCH_MAX_BYTES`. A refusal or failure is swallowed."""
+    cat = packaged_catalogue()
+    if sum(m.size for m in cat.models) > FIRST_SEARCH_MAX_BYTES:
+        return
+    try:
+        settings("bbf").require_network("the Broadband Forum data models")
+        with bulk_lock(home, "import"):
+            record = read_record(home)
+            if record["models"] or record["reports"]:
+                return
+            importer.import_models(home, cat=cat, fetcher=importer.new_fetcher())
+    except (NetworkDisabled, LibError, OSError):
+        return
+
+
 def load(token: str, home: Path | None = None) -> LoadedModel | LoadedReport:
     """Load one installed document by id, verifying the stored file's sha256."""
     home = home or default_home()
     if not DOC_ID.fullmatch(token):
         raise LibError(f"not a Broadband Forum document id: {token!r}", "bbf_docs lists what is catalogued")
     record = read_record(home)
+    if token not in record["models"] and token not in record["reports"]:
+        _first_use(token, home)
+        record = read_record(home)
     if token in record["models"]:
         path = home / "models" / f"{token}.xml"
         try:
@@ -273,12 +327,16 @@ def _documents(doc: str | None, home: Path) -> list[str]:
     record = read_record(home)
     if doc:
         return [doc]
+    if not record["reports"] and not record["models"]:
+        _first_search(home)
+        record = read_record(home)
     ids = [*sorted(record["reports"]), *sorted(record["models"])]
     if not ids:
+        example = packaged_catalogue().models[0].id
         raise LibError(
             "no Broadband Forum documents are imported",
-            "bbf_docs lists the catalogue",
-            "primarysource bbf import-models",
+            f"import one first, e.g. primarysource bbf import-models {example} (bbf_docs lists the catalogue)",
+            f"primarysource bbf import-models {example}",
         )
     return ids
 

@@ -53,6 +53,8 @@ as the standards are. Search them together with `sysvabi_search`, or narrow with
 - gABI: `readers/html.py` converts each page; `<h1>`..`<h3>` become sections numbered by position (`1`, `1.1`),
   tables become Markdown tables, `<pre>` blocks become fences. The old pages' `<a name>` anchors are not kept: an
   anchor is the heading's slug.
+- `import` fetches `riscv` and `arm` freely and the other three trees (`gabi`, `x86-64`, `i386`, whose text states no
+  licence or is all rights reserved) only with `PRIMARYSOURCE_SYSVABI_ACCEPT_TERMS=1`; `docs/terms-gate.md` §7.
 - x86-64 and i386: `pkgdocs/readers/latex.py` follows `\input` from `abi.tex`. Chapters are numbered as the typeset
   document is; appendix chapters are letters (`A.2.1`). The sources' own macros
   (`macros.tex`: register names, `\eightbyte`, `\xARCH`) are expanded, and tables read as one line per row with

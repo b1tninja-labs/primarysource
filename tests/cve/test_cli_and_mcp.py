@@ -23,7 +23,10 @@ def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
     return code, captured.out, captured.err
 
 
-def test_cli_reports_missing_corpus_with_exit_2(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_reports_missing_corpus_with_exit_2(
+    home: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "offline")  # online, a first use would try to fetch KEV and EPSS
     code, _out, err = run(capsys, "search", "anything")
     assert code == 2
     lines = err.splitlines()
@@ -88,7 +91,7 @@ def test_mcp_returns_an_error_with_the_action_without_corpus(home: Path) -> None
         params = StdioServerParameters(
             command=sys.executable,
             args=["-m", "primarysource.cve", "mcp"],
-            env={**os.environ, "CVELIB_HOME": str(home)},
+            env={**os.environ, "CVELIB_HOME": str(home), "PRIMARYSOURCE_NETWORK": "offline"},
         )
         async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
             await session.initialize()

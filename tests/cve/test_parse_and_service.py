@@ -198,7 +198,8 @@ def test_cvelist_delta_targets_stop_at_since() -> None:
     assert sync._delta_targets(log, datetime(2026, 1, 2, tzinfo=UTC)) == ["u1", "u2"]
 
 
-def test_a_download_is_put_in_place_whole_or_not_at_all(tmp_path: Path) -> None:
+def test_a_download_is_put_in_place_whole_or_not_at_all(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")  # a file: URL, so nothing leaves the machine
     source = tmp_path / "in.bin"
     source.write_bytes(b"x" * 5000)
     target = tmp_path / "out" / "baseline.zip"

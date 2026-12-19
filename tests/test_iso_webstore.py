@@ -86,6 +86,31 @@ def test_credentials_from_env_names_the_missing_variable() -> None:
     assert good.password.reveal() == SECRET_PASSPHRASE
 
 
+def test_credentials_from_env_read_the_plain_env_file_names_and_the_prefixed_ones_win() -> None:
+    plain = Credentials.from_env({"ISO_EMAIL": SECRET_NAME, "ISO_PASSWORD": SECRET_PASSPHRASE})
+    assert plain.password.reveal() == SECRET_PASSPHRASE
+    both = Credentials.from_env(
+        {
+            "PRIMARYSOURCE_ISO_USERNAME": SECRET_NAME,
+            "PRIMARYSOURCE_ISO_PASSWORD": SECRET_PASSPHRASE,
+            "ISO_EMAIL": "other",
+            "ISO_PASSWORD": "other",
+        }
+    )
+    assert both.password.reveal() == SECRET_PASSPHRASE
+    with pytest.raises(LibError) as error:
+        Credentials.from_env({"ISO_EMAIL": SECRET_NAME})
+    assert "PRIMARYSOURCE_ISO_PASSWORD" in error.value.message
+
+
+def test_terms_accepted_follows_the_owners_environment_variable() -> None:
+    from primarysource.iso.webstore.auth import terms_accepted
+
+    assert terms_accepted({"PRIMARYSOURCE_ISO_ACCEPT_TERMS": "1"})
+    assert not terms_accepted({})
+    assert not terms_accepted({"PRIMARYSOURCE_ISO_ACCEPT_TERMS": "0"})
+
+
 # --- the session -------------------------------------------------------------------------------------------------
 
 

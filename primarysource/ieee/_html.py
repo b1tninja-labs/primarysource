@@ -45,5 +45,11 @@ POSIX = Profile(
     small_print_centre=True,
     plain_blockquote=True,
     rules=False,
+    scripts=True,
+    scripts_in_code=True,
+    margin_codes=True,
+    emphasis=False,
+    listing_classes=frozenset({"synopsis"}),
+    image_text=(("opt-start.gif", "[Option Start]"), ("opt-end.gif", "[Option End]")),
 )
-"""The Open Group's POSIX pages: five rules on top of `GENERIC` (see `Profile` for what each one does)."""
+"""The Open Group's POSIX pages: their own rules on top of `GENERIC` (see `Profile` for what each one does)."""
