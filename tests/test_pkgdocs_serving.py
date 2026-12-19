@@ -25,13 +25,14 @@ from primarysource.debpolicy import COLLECTION as DEBPOLICY
 from primarysource.dtspec import COLLECTION as DTSPEC
 from primarysource.gitdocs import COLLECTION as GITDOCS
 from primarysource.kconfig import COLLECTION as KCONFIG
+from primarysource.kerneldocs import COLLECTION as KERNELDOCS
 from primarysource.pep import COLLECTION as PEP
 from primarysource.pkgdocs.runtime import Library, make_collection
 from primarysource.pkgdocs.serving import build_server, run
 from primarysource.pms import COLLECTION as PMS
 from primarysource.rpmdocs import COLLECTION as RPMDOCS
 
-COLLECTIONS = [GITDOCS, DEBPOLICY, RPMDOCS, PMS, PEP, KCONFIG, DTSPEC, COMPFMT, CDROM]
+COLLECTIONS = [GITDOCS, DEBPOLICY, RPMDOCS, PMS, PEP, KCONFIG, DTSPEC, COMPFMT, CDROM, KERNELDOCS]
 
 
 @pytest.mark.parametrize("collection", COLLECTIONS, ids=lambda c: c.name)
