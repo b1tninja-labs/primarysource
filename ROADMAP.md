@@ -455,6 +455,21 @@ real-corpus evidence (five OASIS versions, five other pages, their refs) is in `
 | `virtio.stable_labels` | docs/virtio.md | `[part]` | `#<label>` from TeX4ht's cross-reference comments and `#x1-` link targets read the section: `tests/test_virtio.py::test_a_cross_reference_label_is_the_anchor_of_the_heading_it_links_to`, `::test_a_label_ref_reads_the_same_section_after_it_is_renumbered`, `::test_an_in_text_link_target_reads_the_section_that_holds_it`, `::test_a_sphinx_label_beside_a_heading_reads_that_heading`. Gap: a heading nothing links to has no label (36% to 50%) |
 | `virtio.more_qemu_pages` | docs/virtio.md | `[part]` | balloon statistics, PCI IDs and the virtio-fs design page are catalogued. Gap: `vhost-vdpa` is a stub and QEMU's usage how-tos are left out |
 
+## 4f. Catalogue extensions: more drafts and more IANA registries, 2026-12-19
+
+Asked for by the source-gaps scan of 2026-12-19 (the network and crypto groups): projects cite Internet-Drafts and IANA
+registries the catalogues lacked. Addresses only; nothing was fetched or imported, and the tests use invented
+fixtures and a fake transport.
+
+| Obligation | Spec | Status | Where |
+|---|---|---|---|
+| `draft.catalogue_cited` | docs/draft.md | `[ok]` | 18 live drafts cited by tlskit, sshkit, namespy, pkikit, continuous, cryptokit and basilisk are tracked unpinned (no `rev_read`, the revision the datatracker showed in `rev_seen`); drafts that became an RFC, expired or were replaced are not: `tests/test_draft_basics.py::test_the_drafts_the_projects_cite_are_tracked_live_and_unpinned_until_read` |
+| `draft.catalogue_wellformed` | docs/draft.md | `[ok]` | every entry parses, is unique, and a never-read entry has no pin but a `rev_seen`: `tests/test_draft_basics.py::test_the_tracked_catalogue_is_well_formed_and_pins_the_revision_it_read` |
+| `draft.catalogue_pins` | docs/draft.md | `[ ]` | the 18 new drafts have no sha256 pin: a person runs `primarysource draft import --tracked --print-pin` and moves the digests (and `rev_read`) into `tracked.json` |
+| `iana.catalogue_extension` | docs/iana.md | `[ok]` | 12 registries (ssh, SASL, IMAP x4, POP3, SMTP, IPv6, MRT, IDNA, PRECIS) at `https://www.iana.org/assignments/<name>/<name>.xml`, unique, with the consumer named: `tests/test_iana_catalogue_extension.py::test_every_added_registry_has_a_well_formed_unique_iana_address_in_the_assignments_family` |
+| `iana.import_outside_catalogue` | docs/iana.md | `[ok]` | `import` accepts any registry name under `assignments/`: `tests/test_iana_catalogue_extension.py::test_import_accepts_a_registry_outside_the_catalogue` |
+| `iana.real_parse_new` | docs/iana.md | `[ ]` | none of the 12 was imported; the `idna-tables-12.0.0` and `precis-tables-6.3.0` files in particular are unparsed by `iana/model.py` (their layout was not read) |
+
 ## 5. Proposed collections, not started
 
 Licence and placement as group F recorded them (side-session notes, `roadmap-F-reference/SUMMARY.md`, 2026-11-13). (m) means the licence was given from memory and is **unverified**: read it before the collection is built.
