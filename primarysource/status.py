@@ -151,6 +151,12 @@ INDEXED: dict[str, Probe] = {
     "amd": Probe("primarysource amd index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "intel": Probe("primarysource intel index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "smbios": Probe("primarysource smbios index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "arm": Probe(
+        "primarysource arm index",
+        per_file={"mrs/index.sqlite": "primarysource arm mrs index"},
+        orphans={"index.sqlite": _PDFCORPUS_ORPHAN},
+    ),
+    "mips": Probe("primarysource mips index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "pmci": Probe("primarysource pmci index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "dmtfmgmt": Probe("primarysource dmtfmgmt index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "redfish": Probe(

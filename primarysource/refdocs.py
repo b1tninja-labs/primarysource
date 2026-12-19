@@ -108,7 +108,9 @@ class Source:
     read in memory and imported; the pin and the sha256 are those of the archive as downloaded, and nothing is
     unpacked to disk."""
     manual: bool = False
-    """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch."""
+    """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch. A
+    manual source may list no `urls` at all (a document with no address a client may request: `mips`, the Arm
+    manuals); `cite_url` then names the page that describes it, or it has none."""
     restricted: bool = False
     """The host's `robots.txt` disallows this address to automated clients, or the publisher's terms must be accepted
     first (`tcg`): it is requested only when the user has set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`
@@ -121,7 +123,7 @@ class Source:
 
     @property
     def url(self) -> str:
-        return self.cite_url or self.urls[0]
+        return self.cite_url or (self.urls[0] if self.urls else "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,8 +179,12 @@ def parse_sources(text: str) -> SourceList:
         doc_id = entry["doc_id"]
         label = f"source {doc_id!r}"
         urls = entry.get("urls")
-        if not isinstance(urls, list) or not urls or not all(isinstance(u, str) for u in urls):
-            raise LibError(f"{label}: urls must be a non-empty list of strings", "")
+        local_only = bool(entry.get("manual")) and urls == []
+        if not isinstance(urls, list) or not (urls or local_only) or not all(isinstance(u, str) for u in urls):
+            raise LibError(
+                f"{label}: urls must be a non-empty list of strings",
+                "only a `manual` source may give `urls = []`: it is imported with --file",
+            )
         problems = (
             (not _DOC_ID.fullmatch(doc_id), "doc_id must be a lowercase file-safe slug"),
             (entry["format"] not in FORMATS, f"format must be one of {', '.join(FORMATS)}"),
@@ -190,7 +196,7 @@ def parse_sources(text: str) -> SourceList:
                 bool(entry.get("splitter")) and (entry["format"] != "pdf" or entry["splitter"] not in x86docs.NAMES),
                 f"splitter applies to a pdf and is one of {', '.join(x86docs.NAMES)}",
             ),
-            (entry["format"] in ("pdf", "txt") and len(urls) != 1, "a pdf or txt has exactly one url"),
+            (entry["format"] in ("pdf", "txt") and len(urls) != 1 - local_only, "a pdf or txt has exactly one url"),
             (
                 bool(entry.get("sha256")) and not _DIGEST.fullmatch(str(entry.get("sha256"))),
                 "sha256 is 64 hex digits",
@@ -877,7 +883,7 @@ def dropped(home: Path, sources: Sequence[Source]) -> dict[str, Path]:
     found: dict[str, Path] = {}
     for source in sources:
         candidate = home / DROP / drop_name(source)
-        if len(source.urls) == 1 and candidate.is_file():
+        if len(source.urls) <= 1 and candidate.is_file():
             found[source.doc_id] = candidate
     return found
 
@@ -970,6 +976,12 @@ def fetch_sources(
             done(Outcome(source.doc_id, "unchanged", len(known.sections)))
             continue
         try:
+            if not source.urls and source.doc_id not in files:
+                raise LibError(
+                    f"{source.doc_id} has no address to fetch from",
+                    f"import your copy: add --file {source.doc_id}=PATH (or save it as {drop_name(source)} in "
+                    f"{home / DROP})",
+                )
             if source.restricted and source.doc_id not in files:
                 gate = terms.Terms(spec.name, source.publisher)
                 if not terms.accepted(gate):
@@ -984,7 +996,7 @@ def fetch_sources(
                     continue
             bodies: list[bytes] = []
             if source.doc_id in files:
-                if len(source.urls) != 1:
+                if len(source.urls) > 1:
                     raise LibError(f"{source.doc_id} has {len(source.urls)} pages; --file takes one", "")
                 bodies.append(files[source.doc_id].read_bytes())
             else:
@@ -1057,7 +1069,10 @@ def fetch_sources(
                 "sha256": digest,
                 "text_sha256": sha256_bytes(written),
                 "files": {
-                    u: {"sha256": d, "bytes": len(b)} for u, d, b in zip(source.urls, digests, bodies, strict=True)
+                    u: {"sha256": d, "bytes": len(b)}
+                    for u, d, b in zip(
+                        source.urls or (f"file:{files[source.doc_id].name}",), digests, bodies, strict=True
+                    )
                 },
                 "pinned": now,
             }
@@ -1163,7 +1178,7 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
                     + (", manual" if s.manual else "")
                     + (", needs ACCEPT_TERMS" if s.restricted else "")
                 )
-                print(f"{s.doc_id:<22} {s.number}  [{kind}]  {s.url}")
+                print(f"{s.doc_id:<22} {s.number}  [{kind}]  {s.url or '(local import only: --file)'}")
                 print(f"{'':<22} licence: {s.licence}")
             return 0
         files: dict[str, Path] = {}

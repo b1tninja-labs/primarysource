@@ -73,6 +73,13 @@ PLANS: tuple[Plan, ...] = (
         "15 documents (OVF, WS-Management, CIM-RS, CADF, CIMI ...), 18 MB, from dmtf.org; no gate",
     ),
     Plan("smbios", OPEN, (("fetch",),), "1 document (DSP0134), 1.3 MB, from dmtf.org; no gate, no first-use fetch"),
+    Plan(
+        "arm",
+        OPEN,
+        (("fetch",), ("mrs", "fetch")),
+        "13 ABI PDFs (3 MB, CC BY-SA 4.0) from github.com and one 5.8 MB BSD archive from developer.arm.com; "
+        "the 8 Arm manuals are import-only: arm fetch --file DOC_ID=PATH",
+    ),
     Plan("msos", OPEN, (("sync",), ("import",)), "links through go.microsoft.com/fwlink are gated", gate=True),
     # --- gated: every source needs the owner's acceptance --------------------------------------------------------
     Plan("tcg", GATED, (("fetch",),), "single-copy licence, no redistribution; about 58 documents", gate=True),
@@ -108,6 +115,12 @@ PLANS: tuple[Plan, ...] = (
     Plan("can", OWNER, (), "import your PDF: primarysource can import --accept-terms"),
     Plan("sae", OWNER, (), "import your PDFs: primarysource sae import --accept-terms"),
     Plan("dmtf", OWNER, (), "import your PDFs: primarysource dmtf import <folder> --accept-terms"),
+    Plan(
+        "mips",
+        OWNER,
+        (),
+        "import the PDFs you have: primarysource mips fetch --file DOC_ID=PATH (no official copy is fetchable)",
+    ),
     Plan("chm", OWNER, (), "import your .chm files: primarysource chm import"),
     Plan("oid", OWNER, (), "derived from the itu collection's X.660"),
 )
