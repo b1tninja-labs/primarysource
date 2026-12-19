@@ -22,6 +22,7 @@ from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
+from primarysource.uapi import catalogue as uapi
 
 SPECS = [
     git.SPEC,
@@ -34,6 +35,7 @@ SPECS = [
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
+    uapi.SPEC,
 ]
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -82,6 +84,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "compfmt",
         "cdrom",
         "kerneldocs",
+        "uapi",
     )
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
