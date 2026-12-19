@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from pkgdocs_fixture import make_tar, no_wait, online_without_network, opener_for
 
+from primarysource.compfmt import catalogue as compfmt
 from primarysource.debpolicy import catalogue as deb
 from primarysource.dtspec import catalogue as dtspec
 from primarysource.errors import LibError
@@ -21,7 +22,7 @@ from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
 
-SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, m17.SPEC, dtspec.SPEC]
+SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, m17.SPEC, dtspec.SPEC, compfmt.SPEC]
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -41,7 +42,7 @@ def test_every_pin_is_a_full_commit_a_digest_and_an_https_source(spec: Spec) -> 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.name)
 def test_every_collection_declares_a_licence_a_placement_and_loadable_refs(spec: Spec, tmp_path: Path) -> None:
-    assert spec.licence.spdx and spec.licence.redistribute == "layer" and spec.licence.evidence
+    assert spec.licence.spdx and spec.licence.redistribute in {"layer", "volume"} and spec.licence.evidence
     assert spec.prefix == f"{spec.name}_"
     library = Library(spec, tmp_path)
     for example in spec.example_refs:
@@ -56,7 +57,7 @@ def test_share_alike_attribution_travels_in_every_citation_of_pms() -> None:
 
 def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".pod", ".scd", ".tex", ".txt", ".html", ".pdf"}
-    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "m17", "dtspec")
+    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "m17", "dtspec", "compfmt")
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
     largest = max(p.stat().st_size for n in names for p in (ROOT / "primarysource" / n).rglob("*.py"))

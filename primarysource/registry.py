@@ -88,6 +88,7 @@ BUILTIN: dict[str, str] = {
     "itur": "primarysource.itur:COLLECTION [itur]",
     "unicode": "primarysource.unicode:COLLECTION [unicode]",
     "sdkheaders": "primarysource.sdkheaders:COLLECTION",
+    "compfmt": "primarysource.compfmt:COLLECTION",
     "dtspec": "primarysource.dtspec:COLLECTION",
 }
 

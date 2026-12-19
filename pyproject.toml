@@ -50,6 +50,7 @@ pms = []
 m17 = []
 pep = []
 kconfig = []
+compfmt = []
 dtspec = []
 sysvabi = []
 # Software supply-chain specifications (primarysource/supplychain/): pinned git trees, standard library only.

@@ -19,6 +19,7 @@ from pkgdocs_fixture import (
 )
 
 from primarysource import registry
+from primarysource.compfmt import COLLECTION as COMPFMT
 from primarysource.debpolicy import COLLECTION as DEBPOLICY
 from primarysource.dtspec import COLLECTION as DTSPEC
 from primarysource.gitdocs import COLLECTION as GITDOCS
@@ -29,7 +30,7 @@ from primarysource.pkgdocs.serving import build_server, run
 from primarysource.pms import COLLECTION as PMS
 from primarysource.rpmdocs import COLLECTION as RPMDOCS
 
-COLLECTIONS = [GITDOCS, DEBPOLICY, RPMDOCS, PMS, PEP, KCONFIG, DTSPEC]
+COLLECTIONS = [GITDOCS, DEBPOLICY, RPMDOCS, PMS, PEP, KCONFIG, DTSPEC, COMPFMT]
 
 
 @pytest.mark.parametrize("collection", COLLECTIONS, ids=lambda c: c.name)
