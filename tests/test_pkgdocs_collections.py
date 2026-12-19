@@ -11,6 +11,7 @@ from pkgdocs_fixture import make_tar, no_wait, online_without_network, opener_fo
 
 from primarysource.compfmt import catalogue as compfmt
 from primarysource.debpolicy import catalogue as deb
+from primarysource.distdocs import catalogue as distdocs
 from primarysource.dtspec import catalogue as dtspec
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
@@ -38,6 +39,7 @@ SPECS = [
     kerneldocs.SPEC,
     uapi.SPEC,
     systemddocs.SPEC,
+    distdocs.SPEC,
 ]
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -88,6 +90,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "kerneldocs",
         "uapi",
         "systemddocs",
+        "distdocs",
     )
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []

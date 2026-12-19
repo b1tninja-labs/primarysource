@@ -22,6 +22,7 @@ from primarysource import registry
 from primarysource.cdrom import COLLECTION as CDROM
 from primarysource.compfmt import COLLECTION as COMPFMT
 from primarysource.debpolicy import COLLECTION as DEBPOLICY
+from primarysource.distdocs import COLLECTION as DISTDOCS
 from primarysource.dtspec import COLLECTION as DTSPEC
 from primarysource.gitdocs import COLLECTION as GITDOCS
 from primarysource.kconfig import COLLECTION as KCONFIG
@@ -34,7 +35,21 @@ from primarysource.rpmdocs import COLLECTION as RPMDOCS
 from primarysource.systemddocs import COLLECTION as SYSTEMDDOCS
 from primarysource.uapi import COLLECTION as UAPI
 
-COLLECTIONS = [GITDOCS, DEBPOLICY, RPMDOCS, PMS, PEP, KCONFIG, DTSPEC, COMPFMT, CDROM, KERNELDOCS, UAPI, SYSTEMDDOCS]
+COLLECTIONS = [
+    GITDOCS,
+    DEBPOLICY,
+    RPMDOCS,
+    PMS,
+    PEP,
+    KCONFIG,
+    DTSPEC,
+    COMPFMT,
+    CDROM,
+    KERNELDOCS,
+    UAPI,
+    SYSTEMDDOCS,
+    DISTDOCS,
+]
 
 
 @pytest.mark.parametrize("collection", COLLECTIONS, ids=lambda c: c.name)
