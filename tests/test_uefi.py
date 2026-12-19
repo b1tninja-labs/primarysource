@@ -266,6 +266,10 @@ def test_a_heading_with_no_text_names_its_subsections(tmp_path: Path) -> None:
     with pytest.raises(LibError) as parent:
         library.read("uefi-9.9§1", home=tmp_path)
     assert parent.value.hint == "read a subsection: uefi:uefi-9.9§1.1"
+    with pytest.raises(LibError) as cited:
+        library.cite("uefi-9.9§1", home=tmp_path)
+    assert cited.value.message == parent.value.message and cited.value.hint == parent.value.hint
+    assert "e3b0c44298fc1c14" not in cited.value.as_text()
 
 
 def test_a_second_sync_asks_for_nothing_and_index_needs_no_network(tmp_path: Path) -> None:
