@@ -560,3 +560,56 @@ def test_a_version_not_imported_is_imported_when_a_ref_names_it_and_versions_lis
     assert "digest recorded" in listing
     with pytest.raises(LibError):
         library.read("a@v9.9")
+
+
+def test_linuxdoc_records_every_skipped_file_with_its_reason_and_lists_it_without_an_import(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource.pkgdocs.serving import run
+
+    members = {
+        "Documentation/a.rst": b"A\n=\n\nsix words\n",
+        "Documentation/b.rst": b"B\n=\n\nmore words\n",
+        "Documentation/binary.rst": b"\xff\xfe\x00",
+        "Documentation/bad name.rst": b"C\n=\n\nx\n",
+    }
+    spec, served = rebuilt(linuxdoc.SPEC, {"linux": members})
+    library = Library(spec, tmp_path)
+    [report] = library.import_edition(opener=opener_for(served), throttle=no_wait())
+    assert report.skipped_files == {
+        linuxdoc.NOT_TEXT: ["Documentation/binary.rst"],
+        linuxdoc.BAD_ID: ["Documentation/bad name.rst"],
+    }
+    assert report.docs == 2 and report.docs + sum(len(p) for p in report.skipped_files.values()) == 4
+    # read back from the edition's record: no archive, no import, no network
+    again = Library(spec, tmp_path)
+    listing = again.skipped()
+    assert "Documentation/binary.rst  not UTF-8 text" in listing
+    assert "Documentation/bad name.rst  id not a valid document name" in listing
+    assert (
+        "2 documents from 4 selected files; 2 skipped (id not a valid document name: 1, not UTF-8 text: 1)" in listing
+    )
+    assert "unit: 2 skipped files" in listing and "Documentation/a.rst" not in listing
+    assert "binary.rst" not in again.skipped("grammar") and "binary.rst" in again.skipped("utf-8")
+    assert "no skipped file matched that reason" in again.skipped("size")
+    assert "2 documents from 4 selected files; 2 skipped" in again.status()
+    assert "2 documents from 4 selected files; 2 skipped" in again.versions()
+    assert run(spec, ["skipped", "--limit", "1"], again) == 0
+    out = capsys.readouterr().out
+    assert out.count("  id not a valid") + out.count("  not UTF-8") == 1 and "next: start=1" in out
+
+
+def test_an_import_prints_the_included_and_skipped_counts_and_names_the_skipped_paths(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource.pkgdocs.serving import run
+
+    members = {"Documentation/a.rst": b"A\n=\n\nwords\n", "Documentation/binary.rst": b"\xff\xfe"}
+    spec, served = rebuilt(linuxdoc.SPEC, {"linux": members})
+    archive = tmp_path / "linux.tar.gz"
+    archive.write_bytes(served["https://forge.invalid/linux.tar.gz"])
+    library = Library(spec, tmp_path / "home")
+    assert run(spec, ["import", "--tree", "linux", "--archive", str(archive)], library) == 0
+    out = capsys.readouterr().out
+    assert "included 1 documents; skipped by the build 1 selected files" in out
+    assert "Documentation/binary.rst  not UTF-8 text" in out

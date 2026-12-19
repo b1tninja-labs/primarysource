@@ -20,6 +20,8 @@ from primarysource.pkgdocs.runtime import Library, Spec
 from primarysource.scaffold import add_tools
 
 DEFAULT_MAX_TOKENS = 2000
+IMPORT_LISTED = 20
+"""How many skipped paths an import prints; `<collection> skipped` lists the rest."""
 
 
 def build_server(spec: Spec, library: Library | None = None) -> Any:
@@ -51,6 +53,9 @@ def build_server(spec: Spec, library: Library | None = None) -> Any:
     def versions(prefix: str = "", limit: int = 40) -> str:
         return lib.versions(prefix, limit)
 
+    def skipped(reason: str = "", limit: int = 200, start: int = 0, version: str = "") -> str:
+        return lib.skipped(reason, limit=limit, start=start, commit=version or None)
+
     read.__doc__ = (
         f"Read {spec.title} text by ref, cut at block boundaries within max_tokens. A 'next: <ref>' footer line is "
         "the ref that reads the next page: pass it back as ref. '¶n' reads from the nth block. The cite: line is the "
@@ -81,11 +86,20 @@ def build_server(spec: Spec, library: Library | None = None) -> Any:
         "imported. prefix narrows by label (v6.6). Read one with '<doc>@<label>§...'."
     )
 
+    skipped.__doc__ = (
+        "The files of the source this collection selected but left out of the import, one line '<path>  <reason>' "
+        "each, as recorded when the edition was imported (nothing is fetched). reason keeps those whose reason "
+        "contains it; version names an edition (a label or commit prefix). A 'next: start=N' footer line means "
+        "call again with start=N (a 0-based offset)."
+    )
+
     server = MCPServer(f"primarysource-{spec.name}", version=__version__, instructions=spec.instructions)
     annotations = ToolAnnotations(
         read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False
     )
-    tools = (read, outline, search, cite, docs, status) + ((versions,) if spec.list_versions is not None else ())
+    tools = (read, outline, search, cite, docs, status, skipped) + (
+        (versions,) if spec.list_versions is not None else ()
+    )
     add_tools(server, tools, prefix=spec.prefix, annotations=annotations)
     return server
 
@@ -102,6 +116,11 @@ def _parser(spec: Spec) -> argparse.ArgumentParser:
     ver = commands.add_parser("versions", help="the versions: pinned, imported and offered by the source")
     ver.add_argument("prefix", nargs="?", default="")
     ver.add_argument("--limit", type=int, default=40)
+    skp = commands.add_parser("skipped", help="the selected files an import left out, with the reason")
+    skp.add_argument("reason", nargs="?", default="")
+    skp.add_argument("--version", default="", help="an edition: a label or commit prefix")
+    skp.add_argument("--limit", type=int, default=200)
+    skp.add_argument("--start", type=int, default=0)
     docs = commands.add_parser("docs", help="list documents")
     docs.add_argument("prefix", nargs="?", default="")
     docs.add_argument("--limit", type=int, default=200)
@@ -143,17 +162,25 @@ def run(spec: Spec, argv: Sequence[str], library: Library | None = None) -> int:
                 args.tree, args.commit, args.archive, allow_unpinned=args.allow_unpinned
             ):
                 skipped = ", ".join(f"{k}: {v}" for k, v in sorted(report.skipped.items())) or "none"
-                print(
+                pairs = [(path, why) for why, paths in sorted(report.skipped_files.items()) for path in paths]
+                listed = [f"\n    {path}  {why}" for path, why in pairs[:IMPORT_LISTED]]
+                if len(pairs) > IMPORT_LISTED:
+                    listed.append(f"\n    ... {len(pairs) - IMPORT_LISTED} more: primarysource {spec.name} skipped")
+                _write(
                     f"{report.tree} {report.label} {report.commit[:12]}: {report.docs} documents, {report.sections} "
                     f"sections, {report.units} blocks, {report.warnings} reader warnings\n"
                     f"  files sha256 {report.files_sha256} ({'matches the pin' if report.pinned else 'NOT pinned'})\n"
-                    f"  skipped: {skipped}\n  installed at {report.path}"
+                    f"  skipped: {skipped}\n"
+                    f"  included {report.docs} documents; skipped by the build {len(pairs)} selected files"
+                    f"{''.join(listed)}\n  installed at {report.path}\n"
                 )
             return 0
         if args.command == "status":
             text = lib.status()
         elif args.command == "versions":
             text = lib.versions(args.prefix, args.limit)
+        elif args.command == "skipped":
+            text = lib.skipped(args.reason, limit=args.limit, start=args.start, commit=args.version or None)
         elif args.command == "docs":
             text = lib.docs(args.prefix, limit=args.limit, start=args.start)
         elif args.command == "outline":

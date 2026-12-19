@@ -78,6 +78,9 @@ class Build:
     docs: tuple[Doc, ...]
     aliases: Mapping[str, str] = field(default_factory=dict)
     skipped: Mapping[str, int] = field(default_factory=dict)
+    skipped_files: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    """The source paths behind `skipped`, by the same reasons, for a build that can name them. It is recorded in the
+    edition (`edition.json`) so `skipped` can list them later without an import."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +145,7 @@ class Report:
     pinned: bool
     skipped: dict[str, int]
     warnings: int
+    skipped_files: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _norm(text: str) -> str:
@@ -317,6 +321,7 @@ class Library:
             raise LibError(
                 f"the build produced duplicate document ids: {', '.join(repeated)}", "report the collection"
             )
+        skipped_files = {reason: sorted(paths) for reason, paths in built.skipped_files.items() if paths}
         record = {
             "collection": self.spec.name,
             "tree": tree.name,
@@ -332,6 +337,7 @@ class Library:
             "selected_files": len(fetched.files),
             "selected_bytes": fetched.kept_bytes,
             "skipped": {**fetched.skipped, **dict(built.skipped)},
+            "skipped_files": skipped_files,
             "licence": {
                 "spdx": self.spec.licence.spdx,
                 "redistribute": self.spec.licence.redistribute,
@@ -354,6 +360,7 @@ class Library:
             fetched.pinned,
             {**fetched.skipped, **dict(built.skipped)},
             sum(len(d.warnings) for d in built.docs),
+            skipped_files,
         )
 
     # -- ref resolution --------------------------------------------------------------------------------------
@@ -576,6 +583,39 @@ class Library:
             footer["relaxed"] = "no section had every word; these have some of them"
         return render("\n".join(window), footer)
 
+    @staticmethod
+    def _accounting(edition: store.Edition) -> str:
+        """`4,026 documents from 4,518 selected files; 492 skipped (reason: n, ...)`, from the edition's record."""
+        record = edition.record
+        files: dict[str, list[str]] = record.get("skipped_files") or {}
+        count = sum(len(paths) for paths in files.values())
+        text = f"{record.get('docs', '?')} documents from {record.get('selected_files', '?')} selected files"
+        if not files:
+            return text + "; none skipped" if "skipped_files" in record else text + "; skips were not recorded"
+        reasons = ", ".join(f"{reason}: {len(paths)}" for reason, paths in sorted(files.items()))
+        return f"{text}; {count} skipped ({reasons})"
+
+    def skipped(self, reason: str = "", limit: int = 200, start: int = 0, commit: str | None = None) -> str:
+        """The selected files an import left out: one line `<path>  <reason>` each, from the edition's record (no
+        import, no network). `reason` keeps those whose reason contains it; `commit` names an edition (a label or a
+        commit prefix), else the default or newest."""
+        pool = self._by_commit(commit) if commit else self._editions()
+        if commit and not pool:
+            raise LibError(f"no imported edition matches {commit!r}", f"{self.spec.prefix}status lists them")
+        rows: list[str] = []
+        summary: list[str] = []
+        for tree, edition in pool:
+            summary.append(f"{tree.name} {edition.label or edition.commit[:12]}: {self._accounting(edition)}")
+            files: dict[str, list[str]] = edition.record.get("skipped_files") or {}
+            for why, paths in sorted(files.items()):
+                if reason.lower() in why.lower():
+                    rows.extend(f"{path}  {why}" for path in paths)
+        if not rows:
+            body = "\n".join(summary)
+            return render(body + ("\nno skipped file matched that reason" if reason else "\nno skipped files"), {})
+        chosen, nxt = cursor.window(rows, start, limit)
+        return render("\n".join([*summary, *chosen]), {"unit": f"{len(rows)} skipped files", "next": nxt})
+
     def versions(self, prefix: str = "", limit: int = 40) -> str:
         """The versions of this collection: those the catalogue pins, those imported on request (a tag the source
         offers), and, where the source can list them, the newest the source offers. `prefix` narrows by label."""
@@ -593,6 +633,8 @@ class Library:
                     f"  {pin.label} {pin.commit[:12]} {pin.date}: {state}; {digest}"
                     + (" [default]" if position == 0 else "")
                 )
+                if got:
+                    lines.append(f"    {self._accounting(got)}")
             for commit, edition in have.items():
                 if commit not in shown:
                     shown.add(commit)
@@ -600,6 +642,7 @@ class Library:
                     lines.append(
                         f"  {label} {commit[:12]}: imported {edition.record.get('imported', '')}; digest recorded"
                     )
+                    lines.append(f"    {self._accounting(edition)}")
             if self.spec.list_versions is not None:
                 try:
                     offered = [(label, c) for label, c in self.spec.list_versions() if label.startswith(prefix)]
@@ -635,6 +678,8 @@ class Library:
                     else "not imported"
                 )
                 lines.append(f"  {pin.label} {pin.commit[:12]} {pin.date}: {state}")
+                if got:
+                    lines.append(f"    {self._accounting(got)}")
             others = [c[:12] for c in have if c not in {p.commit for p in tree.pins}]
             if others:
                 lines.append(f"  other imported commits: {', '.join(others)}")

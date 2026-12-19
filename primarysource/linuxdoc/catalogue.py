@@ -143,6 +143,10 @@ _SPDX = re.compile(r"SPDX-License-Identifier:\s*([^\n]+)")
 _TAIL = re.compile(r"\s*(\*/|-->)\s*$")
 
 
+BAD_ID = "id not a valid document name"
+NOT_TEXT = "not UTF-8 text"
+
+
 def include(path: str) -> bool:
     return _DOC.fullmatch(path) is not None or _HEADER.fullmatch(path) is not None
 
@@ -170,22 +174,25 @@ def _header(data: bytes, ident: str) -> Doc:
 def build(files: Mapping[str, bytes], pin: Pin) -> Build:
     docs: list[Doc] = []
     skipped: Counter[str] = Counter()
+    paths: dict[str, list[str]] = {}
     for path in sorted(files):
         ident = doc_id(path)
         data = files[path]
         if _ID.fullmatch(ident) is None:
-            skipped["id not a valid document name"] += 1
+            skipped[BAD_ID] += 1
+            paths.setdefault(BAD_ID, []).append(path)
             continue
         try:
             doc = _header(data, ident) if path.endswith(".h") else read_rst(data, ident)
             tag = _SPDX.search(decode(data, path))
         except LibError:
-            skipped["not UTF-8 text"] += 1
+            skipped[NOT_TEXT] += 1
+            paths.setdefault(NOT_TEXT, []).append(path)
             continue
         licence = _TAIL.sub("", tag.group(1)).strip() if tag else "GPL-2.0-only (COPYING, no file tag)"
         digest = hashlib.sha256(data).hexdigest()
         docs.append(doc.with_meta(path=path, licence=licence, sha256=digest))
-    return Build(tuple(docs), {}, skipped)
+    return Build(tuple(docs), {}, skipped, paths)
 
 
 SPEC = Spec(

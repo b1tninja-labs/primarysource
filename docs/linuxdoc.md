@@ -10,7 +10,8 @@ alone; this collection is the whole tree at the older, host-matching tag.
 ```
 primarysource linuxdoc import               # first use does this by itself; one request, about 225 MB, read as a stream
 primarysource linuxdoc search "zero page boot_params"
-primarysource mcp --collection linuxdoc     # linuxdoc_search, linuxdoc_read, linuxdoc_outline, linuxdoc_cite, linuxdoc_docs, linuxdoc_status
+primarysource mcp --collection linuxdoc     # linuxdoc_search, linuxdoc_read, linuxdoc_outline, linuxdoc_cite, linuxdoc_docs, linuxdoc_status, linuxdoc_skipped, linuxdoc_versions
+primarysource linuxdoc skipped              # the selected files an import left out, each with its reason
 ```
 
 ## Source, pin and licence
@@ -68,6 +69,28 @@ primarysource linuxdoc read "arch/x86/boot@v7.3§Memory Layout"      # imports v
   fenced; nothing is preprocessed.
 - Refs: `linuxdoc:arch/x86/boot§The Real-Mode Kernel Header`, `linuxdoc:arch/x86/boot§2`, `linuxdoc:arch/x86/zero-page§0`,
   `linuxdoc:arch/x86/boot@ffc253263a13§15`, `...¶n` the nth block.
+
+## Skipped files: counted, named and recorded
+
+A file the filter selects can still be left out by the build. There are two reasons, both recorded: **`id not a valid
+document name`** (its path cannot form a document id the ref grammar accepts) and **`not UTF-8 text`** (the reader
+refused its bytes). A file over the per-file ceiling is not skipped but refuses the whole import (`LIMITS`), and a file
+the filter does not select is only counted (`not selected`), so those two never appear in the list.
+
+The build returns the paths with the reasons, and the import writes them into the edition's `edition.json`
+(`skipped_files`, beside the counts in `skipped`), so they can be read later with no import, no archive and no network:
+
+```
+primarysource linuxdoc skipped                    # <path>  <reason>, newest default edition, 200 a page
+primarysource linuxdoc skipped "id not a valid"   # only the reasons that contain this text
+primarysource linuxdoc skipped --version v6.6 --start 200
+```
+
+`linuxdoc_skipped(reason, limit, start, version)` is the MCP tool (every `pkgdocs` collection has it; one whose build
+names no paths answers "no skipped files"). `status` and `versions` print one line under each imported edition,
+`4,5xx documents from N selected files; M skipped (reason: n, ...)`, and `import` prints the counts and the first 20
+paths, then points at `skipped`. An edition imported before this was recorded says "skips were not recorded"; import it
+again to get the list.
 
 ## Left out, and not examined
 
