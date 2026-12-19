@@ -30,7 +30,7 @@ filename = "8254x_GBe_SDM.pdf"
 bytes = 2252534
 licence = "Intel copyright; no licence granting redistribution or local indexing was found. Hosted by the MIT 6.828 course site, a third-party copy, not Intel. Behind the terms gate: the owner reads Intel's notice and accepts it before this is fetched. Kept in the user's own home only."
 urls = ["https://pdos.csail.mit.edu/6.828/2020/readings/8254x_GBe_SDM.pdf"]
-sha256 = ""
+sha256 = "aa6ea7ee1484dcd431a7ca67d2ec5151b006ca3bfbe741c98e14e34edaefdb4b"
 note = "A copy hosted by the MIT 6.828 course (pdos.csail.mit.edu), not by Intel; the course page links it as a reading. The list's date is when this entry was written, not the document's revision date, which was not read. The title is the one the file name and the course page give, not read from the PDF itself."
 
 [[source]]
@@ -83,5 +83,5 @@ filename = "[MS-RNDIS].pdf"
 bytes = 829369
 licence = "Microsoft Open Specifications intellectual property notice: copying permitted to develop implementations. The notice text has not been read from the PDF itself, so the document stays behind the terms gate until it has been. Kept in the user's own home only."
 urls = ["https://winprotocoldocs-bhdugrdyduf5h2e4.b02.azurefd.net/WinArchive/%5bMS-RNDIS%5d.pdf"]
-sha256 = ""
+sha256 = "6259ef6138fa93e01ab9b176d3c6b7e903ec8055463108a008354f57c8a363ae"
 note = "Archived: the address is under WinArchive (Microsoft's 'no longer part of the document set'), and answers 308 to winprotocoldoc.z19.web.core.windows.net, which is why both hosts are listed. The existing `openspecs` collection holds only an archive pointer for it, not the text. The list's date is when this entry was written."

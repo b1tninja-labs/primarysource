@@ -66,7 +66,7 @@ def test_the_shipped_source_list_names_four_documents_each_with_an_address_a_fil
         assert source.format == "pdf" and source.filename.endswith(".pdf"), source.doc_id
         assert source.licence and source.publisher and source.size > 0, source.doc_id
         assert source.restricted, source.doc_id  # every one is behind PRIMARYSOURCE_NICDOCS_ACCEPT_TERMS
-        assert source.sha256 == "", source.doc_id  # nothing was fetched, so there is nothing to pin yet
+        assert source.sha256 == "" or len(source.sha256) == 64, source.doc_id  # pinned after the first fetch
         assert urlsplit(source.urls[0]).hostname in listed.hosts, source.doc_id
     assert by_id["intel-8254x-sdm"].size == 2252534 and by_id["intel-82599-ds"].size == 8046017
     assert by_id["amd-am79c970a"].size == 2142319 and by_id["ms-rndis"].size == 829369
@@ -146,6 +146,10 @@ def test_robots_that_is_missing_allows_and_robots_that_cannot_be_read_closes_the
     (outcome,) = _fetch(tmp_path / "b", broken).outcomes
     assert outcome.status == "failed" and "treated as closed" in outcome.note
     assert broken.urls == ["https://docs.example.test/robots.txt"]
+    forbidden = _Transport(robots_error=LibError(f"{URL}: HTTP 403", ""))
+    (outcome,) = _fetch(tmp_path / "c", forbidden).outcomes
+    assert outcome.status == "failed" and "treated as closed" in outcome.note
+    assert forbidden.urls == ["https://docs.example.test/robots.txt"]
 
 
 def test_a_file_of_another_length_than_the_list_records_is_refused_before_anything_is_kept(

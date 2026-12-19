@@ -249,7 +249,8 @@ class Fetcher:
     def _check_robots(self, url: str) -> None:
         """Refuse `url` if its host's `robots.txt` disallows it to this importer (RFC 9309). The file is asked for
         once per host, paced like any request. A 4xx answer other than 429 means no rules; any other failure to
-        read it means the host is treated as closed, as the RFC says."""
+        read it means the host is treated as closed, as the RFC says. 401 and 403 are also treated as closed, stricter
+        than the RFC: a host that refuses the robots.txt request is refusing automated clients."""
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname or ""
         rules = self._rules.get(host)
@@ -261,7 +262,7 @@ class Fetcher:
                 body = self._transport(robots_url, ROBOTS_MAX)
             except LibError as exc:
                 status = re.search(r"HTTP (\d{3})", exc.message)
-                if status is None or not status.group(1).startswith("4") or status.group(1) == "429":
+                if status is None or not status.group(1).startswith("4") or status.group(1) in ("401", "403", "429"):
                     raise LibError(
                         f"{robots_url} could not be read ({exc.message}), so {host} is treated as closed to "
                         "automated clients",
