@@ -66,15 +66,21 @@ def unique(sec_id: str, taken: set[str], suffix: str) -> str:
 
 
 def splitter(name: str) -> Splitter:
-    from primarysource.x86docs import apm, ppr, sdm, smbios
+    from primarysource.x86docs import apm, dmtf, ppr, sdm, smbios
 
-    table: dict[str, Splitter] = {"sdm": sdm.split, "apm": apm.split, "ppr": ppr.split, "smbios": smbios.split}
+    table: dict[str, Splitter] = {
+        "sdm": sdm.split,
+        "apm": apm.split,
+        "ppr": ppr.split,
+        "smbios": smbios.split,
+        "dmtf": dmtf.split,
+    }
     try:
         return table[name]
     except KeyError:
         raise KeyError(f"no splitter named {name!r}") from None
 
 
-NAMES = ("sdm", "apm", "ppr", "smbios")
+NAMES = ("sdm", "apm", "ppr", "smbios", "dmtf")
 RAW = frozenset({"sdm", "smbios"})
 """Splitters that read `pdftotext -raw` pages: the SDM's opcode tables keep each row on one line that way."""

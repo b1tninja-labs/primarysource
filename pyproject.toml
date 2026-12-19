@@ -135,6 +135,9 @@ hvspec = ["pypdf>=5"]
 amd = ["pypdf>=5"]
 intel = ["pypdf>=5"]
 smbios = ["pypdf>=5"]
+redfish = ["pypdf>=5"]
+pmci = ["pypdf>=5"]
+dmtfmgmt = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []

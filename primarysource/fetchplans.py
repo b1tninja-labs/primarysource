@@ -54,6 +54,24 @@ PLANS: tuple[Plan, ...] = (
         gate=True,
     ),
     Plan("intel", OPEN, (("fetch",),), "3 documents, about 27 MB, all behind the terms gate", gate=True),
+    Plan(
+        "redfish",
+        OPEN,
+        (("fetch",), ("schema", "fetch")),
+        "2 PDFs (8 MB) and 2 ZIPs (DSP8010 74 MB, DSP8011 3 MB) from www.dmtf.org; no gate, no first-use fetch",
+    ),
+    Plan(
+        "pmci",
+        OPEN,
+        (("fetch",),),
+        "29 documents (MCTP, PLDM, SPDM, NC-SI), 16 MB, from dmtf.org; no gate, no first-use fetch",
+    ),
+    Plan(
+        "dmtfmgmt",
+        OPEN,
+        (("fetch",),),
+        "15 documents (OVF, WS-Management, CIM-RS, CADF, CIMI ...), 18 MB, from dmtf.org; no gate",
+    ),
     Plan("smbios", OPEN, (("fetch",),), "1 document (DSP0134), 1.3 MB, from dmtf.org; no gate, no first-use fetch"),
     Plan("msos", OPEN, (("sync",), ("import",)), "links through go.microsoft.com/fwlink are gated", gate=True),
     # --- gated: every source needs the owner's acceptance --------------------------------------------------------
