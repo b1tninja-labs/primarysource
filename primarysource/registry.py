@@ -88,6 +88,7 @@ BUILTIN: dict[str, str] = {
     "itur": "primarysource.itur:COLLECTION [itur]",
     "unicode": "primarysource.unicode:COLLECTION [unicode]",
     "sdkheaders": "primarysource.sdkheaders:COLLECTION",
+    "dtspec": "primarysource.dtspec:COLLECTION",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")
