@@ -70,12 +70,43 @@ primarysource linuxdoc read "arch/x86/boot@v7.3§Memory Layout"      # imports v
 - Refs: `linuxdoc:arch/x86/boot§The Real-Mode Kernel Header`, `linuxdoc:arch/x86/boot§2`, `linuxdoc:arch/x86/zero-page§0`,
   `linuxdoc:arch/x86/boot@ffc253263a13§15`, `...¶n` the nth block.
 
+## Ids for paths the ref grammar cannot spell
+
+The ref grammar (`DOC_PATTERN` in `pkgdocs/runtime.py`, a document id before the optional `@commit`) is a letter or digit
+followed by letters, digits and `. _ / + -`; `§ # ¶ :` and whitespace separate the parts of a ref, and `@` starts the
+commit. So a path was refused if it held a space, `,`, `(`, `)`, `=`, `#`, `:`, `%`, any non-ASCII character or any other
+character outside that set, or began with `.`, `_`, `-`, `+` or `/`; and a path with `@` was worse, because the old check
+accepted `foo@bar` and a ref then read it as document `foo` at edition `bar`, so that document could never be read. A
+first import skipped 492 selected files this way (the list was not kept, and no installed edition was at hand to
+re-measure it: the next import has none left for this reason, and `skipped` lists any that remain).
+
+Decision: **escape, do not skip.** The collection's `doc_pattern` is the grammar plus `%XX` (`ID_PATTERN`), and `build` writes
+each character it cannot hold as `%` and the two upper-case hex digits of each UTF-8 byte; a leading character that is not
+a letter or digit is escaped too, and `%` itself is `%25`:
+
+| path | id |
+|---|---|
+| `Documentation/foo bar.rst` | `foo%20bar` |
+| `Documentation/_private.rst` | `%5Fprivate` |
+| `Documentation/x@y1.rst` | `x%40y1` |
+| `Documentation/100%.rst` | `100%25` |
+| `Documentation/Café notes.txt` | `Caf%C3%A9%20notes.txt` |
+
+- **Reversible and collision-free:** `%` is always escaped, so decoding is unambiguous (`unescape_id`) and two paths never
+  share an id. The path stays in the document's metadata (`path`), and `docs`, `outline` and `cite` show the escaped id.
+- **No existing id changes:** a path made only of allowed characters is its own id (`escape_id` returns it unchanged), and an
+  escaped id has a `%` that no unescaped id can have. The one exception is an id with `@`, which could not be read before.
+- Hex digits are accepted in either case in a ref; the id is stored upper-case. `%23` in the *section* part of a ref still
+  means `#` as before; it is not touched in the id.
+- It fits the grammar: `DOC_PATTERN` is unchanged for every other collection; only `linuxdoc` sets `doc_pattern`.
+
 ## Skipped files: counted, named and recorded
 
-A file the filter selects can still be left out by the build. There are two reasons, both recorded: **`id not a valid
-document name`** (its path cannot form a document id the ref grammar accepts) and **`not UTF-8 text`** (the reader
-refused its bytes). A file over the per-file ceiling is not skipped but refuses the whole import (`LIMITS`), and a file
-the filter does not select is only counted (`not selected`), so those two never appear in the list.
+A file the filter selects can still be left out by the build, for one of two reasons, both recorded: **`not UTF-8
+text`** (the reader refused its bytes) and **`id not a valid document name`**, which since the escape below holds only a
+path that is not Unicode (a tar member name that was not UTF-8). A file over the per-file ceiling is not skipped but
+refuses the whole import (`LIMITS`), and a file the filter does not select is only counted (`not selected`), so those
+two never appear in the list.
 
 The build returns the paths with the reasons, and the import writes them into the edition's `edition.json`
 (`skipped_files`, beside the counts in `skipped`), so they can be read later with no import, no archive and no network:
@@ -96,8 +127,8 @@ again to get the list.
 
 - **Devicetree bindings (`.yaml`), images, scripts, sample code and every other non-text file** of `Documentation/`: the
   filter takes `.rst` and `.txt` only.
-- **492 selected files whose names the document-id grammar cannot hold** (skipped and counted by the import). Which
-  they are was not listed; the characters the grammar allows are letters, digits and `. _ / + -`.
+- Nothing selected is left out for its name any more (see below); the 492 files the first import skipped for it should be
+  served by the next import (not yet run: it is a 225 MB download).
 - **Headers other than the x86 uapi/asm and e820 ones.** Which other headers the documents cite when they define a layout
   was not scanned for; `include/uapi/` and the other architectures are not included.
 - **Cross-references.** `include::`, `:ref:` and links in the reStructuredText are not resolved; the reader keeps their text.

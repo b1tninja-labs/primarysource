@@ -13,7 +13,10 @@ Source, placement and pin (see `docs/linuxdoc.md`):
   recorded as its licence, else `GPL-2.0-only (COPYING, no file tag)`; the uapi headers carry the syscall note;
 - a document's id is its path without `Documentation/` and without `.rst` (`arch/x86/boot`); a `.txt` document keeps
   its extension (`arch/x86/mtrr.txt`) so it cannot collide with an `.rst`; a header keeps its full path
-  (`arch/x86/include/uapi/asm/bootparam.h`). Each document records its path and the sha256 of its source bytes;
+  (`arch/x86/include/uapi/asm/bootparam.h`). A path character the ref grammar does not allow in an id (anything but
+  `A-Za-z0-9 . _ / + -`, and a first character that is not a letter or digit) is written `%XX` per UTF-8 byte, and
+  `%` itself `%25` (`escape_id`, reversed by `unescape_id`), so every selected path has an id and an id that needed
+  no escape is the plain path. Each document records its path and the sha256 of its source bytes;
 - placement is **layer**, as for `kconfig`.
 
 Left out: devicetree bindings (`.yaml`), images, scripts, sample code and other non-text files.
@@ -32,7 +35,7 @@ from primarysource.pkgdocs.fetch import Source
 from primarysource.pkgdocs.model import Doc
 from primarysource.pkgdocs.readers._common import Builder, decode
 from primarysource.pkgdocs.readers.rst import read_rst
-from primarysource.pkgdocs.runtime import DOC_PATTERN, Build, Licence, Pin, Spec, TreeSpec
+from primarysource.pkgdocs.runtime import Build, Licence, Pin, Spec, TreeSpec
 
 COMMIT = "ffc253263a1375a65fa6c9f62a893e9767fbebfa"
 
@@ -138,12 +141,21 @@ LICENCE = Licence(
 
 _DOC = re.compile(r"Documentation/.+\.(?:rst|txt)")
 _HEADER = re.compile(r"arch/x86/include/uapi/asm/[a-z0-9_]+\.h|arch/x86/include/asm/e820/types\.h")
-_ID = re.compile(DOC_PATTERN)
+_PLAIN = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/+-")
+_ALNUM = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+ID_PATTERN = r"(?:[A-Za-z0-9]|%[0-9A-Fa-f]{2})(?:[A-Za-z0-9._/+-]|%[0-9A-Fa-f]{2})*"
+"""The spelling of a document id in a ref: `DOC_PATTERN`'s characters plus `%XX` (before the optional `@commit`).
+Without the escape, `Documentation/foo@bar.rst` gave the id `foo@bar`, which a ref reads as document `foo` at
+edition `bar`."""
+_ID = re.compile(ID_PATTERN)
+_ESCAPE = re.compile(rb"%([0-9A-Fa-f]{2})")
 _SPDX = re.compile(r"SPDX-License-Identifier:\s*([^\n]+)")
 _TAIL = re.compile(r"\s*(\*/|-->)\s*$")
 
 
 BAD_ID = "id not a valid document name"
+"""Left only for a path that is not Unicode (a lone surrogate from a member name that was not UTF-8): every other path
+has an escaped id."""
 NOT_TEXT = "not UTF-8 text"
 
 
@@ -157,6 +169,25 @@ def doc_id(path: str) -> str:
         rest = path[len("Documentation/") :]
         return rest[: -len(".rst")] if rest.endswith(".rst") else rest
     return path
+
+
+def escape_id(ident: str) -> str:
+    """`ident` with every byte the id grammar cannot hold as `%XX` (upper-case hex, UTF-8 bytes, `%` as `%25`), and
+    a first character that is not a letter or digit escaped too. An id made only of allowed characters is returned
+    unchanged, so escaping never moves a document that already had a servable id. Raises `UnicodeEncodeError` for
+    text that is not Unicode (a lone surrogate)."""
+    out: list[str] = []
+    for position, char in enumerate(ident):
+        if char in (_ALNUM if position == 0 else _PLAIN):
+            out.append(char)
+        else:
+            out.extend(f"%{byte:02X}" for byte in char.encode("utf-8"))
+    return "".join(out)
+
+
+def unescape_id(ident: str) -> str:
+    """The inverse of `escape_id`: `%XX` back to the byte, the bytes read as UTF-8."""
+    return _ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), ident.encode("ascii")).decode("utf-8")
 
 
 def _header(data: bytes, ident: str) -> Doc:
@@ -176,8 +207,11 @@ def build(files: Mapping[str, bytes], pin: Pin) -> Build:
     skipped: Counter[str] = Counter()
     paths: dict[str, list[str]] = {}
     for path in sorted(files):
-        ident = doc_id(path)
         data = files[path]
+        try:
+            ident = escape_id(doc_id(path))
+        except UnicodeEncodeError:
+            ident = ""
         if _ID.fullmatch(ident) is None:
             skipped[BAD_ID] += 1
             paths.setdefault(BAD_ID, []).append(path)
@@ -210,6 +244,7 @@ SPEC = Spec(
         ),
     ),
     auto_import=True,
+    doc_pattern=ID_PATTERN,
     resolve_pin=resolve_pin,
     list_versions=list_versions,
     instructions=(
@@ -218,7 +253,8 @@ SPEC = Spec(
         "admin-guide, driver-api, ...) and the headers that define a layout (arch/x86/include/uapi/asm/bootparam.h, "
         "e820/types.h), from the user's imported copy. Loop: linuxdoc_search('<words>') -> "
         "linuxdoc_outline('arch/x86/boot') -> linuxdoc_read('<ref>'). A document id is its path without "
-        "Documentation/ and without .rst; a .txt or .h document keeps its extension. A section is an id (2.1), an "
+        "Documentation/ and without .rst; a .txt or .h document keeps its extension; a character outside "
+        "A-Za-z0-9._/+- is written %XX (a space is %20). A section is an id (2.1), an "
         "anchor, a heading or a unique part of one. Each document records its source path and sha256."
     ),
     example_refs=("linuxdoc:arch/x86/boot§The Real-Mode Kernel Header", "linuxdoc:virt/hyperv/vmbus"),

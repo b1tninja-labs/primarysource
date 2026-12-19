@@ -484,6 +484,7 @@ def test_linuxdoc_builds_rst_text_and_header_documents_with_path_licence_and_sha
         ),
         "Documentation/bad name.rst": b"x\n",
         "Documentation/arch/x86/zero-page.rst": b"\xff",
+        "Documentation/lone\udcff.rst": b"x\n",
     }
     build = linuxdoc.build(files, linuxdoc.PIN)
     docs = {d.id: d for d in build.docs}
@@ -491,6 +492,7 @@ def test_linuxdoc_builds_rst_text_and_header_documents_with_path_licence_and_sha
         "arch/x86/boot",
         "x86/mtrr.txt",
         "arch/x86/include/uapi/asm/bootparam.h",
+        "bad%20name",
     }
     boot = docs["arch/x86/boot"]
     assert boot.meta["path"] == "Documentation/arch/x86/boot.rst"
@@ -500,7 +502,12 @@ def test_linuxdoc_builds_rst_text_and_header_documents_with_path_licence_and_sha
     assert header.meta["licence"] == "GPL-2.0 WITH Linux-syscall-note"
     assert any("struct setup_header" in u for s in header.sections for u in s.units)
     assert docs["x86/mtrr.txt"].meta["licence"] == "GPL-2.0-only (COPYING, no file tag)"
+    assert docs["bad%20name"].meta["path"] == "Documentation/bad name.rst"
     assert dict(build.skipped) == {"id not a valid document name": 1, "not UTF-8 text": 1}
+    assert dict(build.skipped_files) == {
+        "id not a valid document name": ["Documentation/lone\udcff.rst"],
+        "not UTF-8 text": ["Documentation/arch/x86/zero-page.rst"],
+    }
 
 
 def test_linuxdoc_versions_are_tags_resolved_from_the_source_and_sorted_newest_first(
@@ -571,24 +578,19 @@ def test_linuxdoc_records_every_skipped_file_with_its_reason_and_lists_it_withou
         "Documentation/a.rst": b"A\n=\n\nsix words\n",
         "Documentation/b.rst": b"B\n=\n\nmore words\n",
         "Documentation/binary.rst": b"\xff\xfe\x00",
-        "Documentation/bad name.rst": b"C\n=\n\nx\n",
+        "Documentation/more binary.txt": b"\xff",
     }
     spec, served = rebuilt(linuxdoc.SPEC, {"linux": members})
     library = Library(spec, tmp_path)
     [report] = library.import_edition(opener=opener_for(served), throttle=no_wait())
-    assert report.skipped_files == {
-        linuxdoc.NOT_TEXT: ["Documentation/binary.rst"],
-        linuxdoc.BAD_ID: ["Documentation/bad name.rst"],
-    }
+    assert report.skipped_files == {linuxdoc.NOT_TEXT: ["Documentation/binary.rst", "Documentation/more binary.txt"]}
     assert report.docs == 2 and report.docs + sum(len(p) for p in report.skipped_files.values()) == 4
     # read back from the edition's record: no archive, no import, no network
     again = Library(spec, tmp_path)
     listing = again.skipped()
     assert "Documentation/binary.rst  not UTF-8 text" in listing
-    assert "Documentation/bad name.rst  id not a valid document name" in listing
-    assert (
-        "2 documents from 4 selected files; 2 skipped (id not a valid document name: 1, not UTF-8 text: 1)" in listing
-    )
+    assert "Documentation/more binary.txt  not UTF-8 text" in listing
+    assert "2 documents from 4 selected files; 2 skipped (not UTF-8 text: 2)" in listing
     assert "unit: 2 skipped files" in listing and "Documentation/a.rst" not in listing
     assert "binary.rst" not in again.skipped("grammar") and "binary.rst" in again.skipped("utf-8")
     assert "no skipped file matched that reason" in again.skipped("size")
@@ -596,7 +598,7 @@ def test_linuxdoc_records_every_skipped_file_with_its_reason_and_lists_it_withou
     assert "2 documents from 4 selected files; 2 skipped" in again.versions()
     assert run(spec, ["skipped", "--limit", "1"], again) == 0
     out = capsys.readouterr().out
-    assert out.count("  id not a valid") + out.count("  not UTF-8") == 1 and "next: start=1" in out
+    assert out.count("  not UTF-8 text") == 1 and "next: start=1" in out
 
 
 def test_an_import_prints_the_included_and_skipped_counts_and_names_the_skipped_paths(
@@ -613,3 +615,61 @@ def test_an_import_prints_the_included_and_skipped_counts_and_names_the_skipped_
     out = capsys.readouterr().out
     assert "included 1 documents; skipped by the build 1 selected files" in out
     assert "Documentation/binary.rst  not UTF-8 text" in out
+
+
+OFFENDERS = {
+    "Documentation/foo bar.rst": "foo%20bar",
+    "Documentation/Caf\u00e9 notes.txt": "Caf%C3%A9%20notes.txt",
+    "Documentation/_private.rst": "%5Fprivate",
+    "Documentation/.hidden.rst": "%2Ehidden",
+    "Documentation/x@y1.rst": "x%40y1",
+    "Documentation/100%.rst": "100%25",
+    "Documentation/a,b(c)=d.rst": "a%2Cb%28c%29%3Dd",
+    "Documentation/hash#1.rst": "hash%231",
+    "Documentation/a:b.rst": "a%3Ab",
+    "Documentation/a%20b.rst": "a%2520b",
+}
+PLAIN = {
+    "Documentation/dir/-dash.rst": "dir/-dash",
+    "Documentation/9lives.rst": "9lives",
+    "Documentation/c++/Notes_1-2.v3.rst": "c++/Notes_1-2.v3",
+    "Documentation/UPPER.txt": "UPPER.txt",
+}
+
+
+def test_linuxdoc_escapes_the_characters_the_id_grammar_cannot_hold_and_leaves_every_other_id_alone() -> None:
+    from primarysource.pkgdocs.runtime import DOC_PATTERN
+
+    for path, want in {**OFFENDERS, **PLAIN}.items():
+        ident = linuxdoc.escape_id(linuxdoc.doc_id(path))
+        assert ident == want, path
+        assert linuxdoc.unescape_id(ident) == linuxdoc.doc_id(path)  # reversible
+        assert re.fullmatch(linuxdoc.ID_PATTERN, ident)
+    for path in PLAIN:  # an id that was already servable is the id it always was
+        assert linuxdoc.escape_id(linuxdoc.doc_id(path)) == linuxdoc.doc_id(path)
+        assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/+-]*", linuxdoc.doc_id(path))
+    for path in OFFENDERS:  # what the id grammar refused before, apart from `@y1`, which it misread as a commit
+        plain = re.fullmatch(DOC_PATTERN, linuxdoc.doc_id(path))
+        assert plain is None or "@" in linuxdoc.doc_id(path), path
+    assert len(set(map(linuxdoc.escape_id, map(linuxdoc.doc_id, OFFENDERS)))) == len(OFFENDERS)  # injective
+    assert linuxdoc.escape_id("arch/x86/include/uapi/asm/bootparam.h") == "arch/x86/include/uapi/asm/bootparam.h"
+
+
+def test_linuxdoc_serves_a_document_whose_path_needed_an_escape_by_its_escaped_id(tmp_path: Path) -> None:
+    members = {path: f"Title {n}\n==========\n\nwords about item{n}\n".encode() for n, path in enumerate(OFFENDERS)}
+    members["Documentation/plain.rst"] = b"Plain\n=====\n\nplain words\n"
+    spec, served = rebuilt(linuxdoc.SPEC, {"linux": members})
+    library = Library(spec, tmp_path)
+    [report] = library.import_edition(opener=opener_for(served), throttle=no_wait())
+    assert report.docs == len(members) and not report.skipped_files
+    for n, (path, ident) in enumerate(OFFENDERS.items()):
+        text = library.read(f"linuxdoc:{ident}§Title {n}")
+        assert f"words about item{n}" in text, path
+        assert "cite: " in text
+        edition = library._editions()[0][1]
+        assert edition.entries[ident].meta["path"] == path  # the escape maps back to the source file
+    assert "plain words" in library.read("plain§Plain")
+    assert "words about item0" in library.read("foo%20bar@v6.6§Title 0")
+    assert "foo%20bar" in library.docs("foo")
+    assert "item1" in library.search("item1")
+    assert library.skipped().endswith("no skipped files\n")
