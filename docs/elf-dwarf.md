@@ -105,6 +105,15 @@ contents. `elf-tis-1-2` has unnumbered headings, so its sections are its pages. 
 `dwarf2` are sections `app1`, `app2`, ..., and an index, licence or contents printed after the last heading is a
 section of its own (`index`, `gfdl`, `contents`).
 
+A table the PDF floats to the top of the next page used to be filed under the heading that follows the text naming it
+(`x86-64-psabi§3.6.2` held one line and the register table sat in §3.7). When a page is nothing but a captioned table,
+the previous page names its number above a heading and not below it, the table's lines are moved up in front of that
+heading (`refdocs.lift_floated_tables`; same line count, the order of the lines differs from the PDF). Only
+`x86-64-psabi` §3.6.2 and `i386-psabi` §2.4.2 matched; a table that shares its page with prose (`dwarf5` Tables 5.1,
+6.1 and 6.4 sit at the top of a page above running text) cannot be cut safely and stays where the PDF puts it. A
+document imported with table sidecars (`tables = true`) is not reordered, because the sidecars are keyed by line.
+Re-run `fetch --force` to apply it to an installed copy.
+
 ## Not fetched, and why
 
 - The Linux Standard Base core pages on `refspecs.linuxfoundation.org` (`.eh_frame`, `.eh_frame_hdr`, the `DW_EH_PE_*`

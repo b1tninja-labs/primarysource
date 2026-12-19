@@ -554,6 +554,91 @@ def split_tail(pages: Sequence[str], sections: Sequence[Section]) -> list[Sectio
     return sorted([*cut, *new], key=lambda s: s.start_line)
 
 
+# A table the PDF floats to the top of the next page lands after the heading that follows the text introducing it
+# (`Table 3.36 outlines ...` under one heading, the table under the next). Only a page that is nothing but the table
+# is moved: where text follows a table on its page, where the table ends is not decidable.
+_FLOAT_CAPTION = re.compile(r"(?:Table|Figure)\s+(\d{1,2}(?:\.\d{1,3}){0,3}|[A-Z](?:\.\d{1,3}){1,3})\s*:\s*\S")
+_REFERENCE = re.compile(r"\b(?:Table|Figure)\s+(\d{1,2}(?:\.\d+)*|[A-Z](?:\.\d+)+)")
+_PAGE_NUMBER = re.compile(r"\s*\d{1,4}\s*")
+_FOOTER_LINES = 2
+"""How many non-blank lines a page may print after its page number (the running footer)."""
+
+
+def _is_prose(line: str) -> bool:
+    return len(line.split()) >= 8 and "   " not in line.strip()
+
+
+def _mentions(text: str, label: str, labels: set[str]) -> bool:
+    """Whether `text` names the table or figure `label`. A footnote mark glues itself to the number
+    (`Table 3.3635`), so up to two extra digits count unless they make another caption's number."""
+    for number in _REFERENCE.findall(text):
+        rest = number[len(label) :]
+        if number == label or (
+            number.startswith(label) and rest.isdigit() and len(rest) <= 2 and number not in labels
+        ):
+            return True
+    return False
+
+
+def _whole_page_table(page: list[str]) -> tuple[int, int, str] | None:
+    """(caption line index, the blank line after the table's last row, the caption's number) when `page` opens with a
+    caption (below a running title, if it prints one) and holds nothing but that table and its footer, else None."""
+    lines = [n for n, line in enumerate(page) if line.strip()]
+    for top in lines[:_PAGE_TOP]:
+        caption = _FLOAT_CAPTION.match(_words(page[top]))
+        if caption is not None:
+            break
+    else:
+        return None
+    numbers = [n for n in lines if _PAGE_NUMBER.fullmatch(page[n])]
+    if not numbers or len([n for n in lines if n > numbers[-1]]) > _FOOTER_LINES:
+        return None
+    body = [n for n in lines if top <= n < numbers[-1]]
+    if len(body) < 2 or any(_is_prose(page[n]) for n in body[1:]):
+        return None
+    return top, body[-1] + 1, caption[1]
+
+
+def lift_floated_tables(pages: Sequence[str], sections: Sequence[Section]) -> list[str]:
+    """`pages` with each floated table moved up to the heading it was floated past.
+
+    A page that is only a table (caption first, then rows, then the page number) is cut out and put in front of the
+    heading of the section it fell into, when the page before names the caption's number above that heading and not
+    below it. Anything that does not match in every part is left where the PDF has it."""
+    pieces = [page.split("\n") for page in pages]
+    starts: list[int] = []
+    first = 1
+    for piece in pieces:
+        starts.append(first)
+        first += len(piece)
+    labels = {m[1] for page in pages for line in page.split("\n") if (m := _FLOAT_CAPTION.match(_words(line)))}
+    ordered = sorted(sections, key=lambda s: s.start_line)
+    moved = False
+    last = -2
+    for index in range(1, len(pieces)):
+        found = _whole_page_table(pieces[index])
+        if found is None or index == last + 1:
+            continue
+        top, end, label = found
+        caption = starts[index] + top
+        at = next((k for k, s in enumerate(ordered) if s.start_line <= caption <= s.end_line), 0)
+        heading = ordered[at].start_line
+        if at == 0 or not starts[index - 1] <= heading < starts[index]:
+            continue
+        local = heading - starts[index - 1]
+        above = max(ordered[at - 1].start_line - starts[index - 1], 0)
+        previous = pieces[index - 1]
+        if not _mentions("\n".join(previous[above:local]), label, labels):
+            continue
+        if _mentions("\n".join(previous[local:]), label, labels):
+            continue
+        pieces[index - 1] = previous[:local] + pieces[index][top : end + 1] + previous[local:]
+        pieces[index] = pieces[index][:top] + pieces[index][end + 1 :]
+        moved = True
+        last = index
+    return ["\n".join(piece) for piece in pieces] if moved else list(pages)
+
+
 def _page_sections(pages: Sequence[str]) -> list[Section]:
     """One section a page, headed by its first line (the running title, where the document prints one)."""
     sections: list[Section] = []
@@ -566,28 +651,45 @@ def _page_sections(pages: Sequence[str]) -> list[Section]:
     return sections
 
 
+def _numbered_sections(text: str, line_count: int) -> list[Section]:
+    from primarysource.pdfcorpus.split import split_sections
+
+    seen: set[str] = set()
+    sections: list[Section] = []
+    for section in split_sections(text):
+        if section.id not in seen and section.end_line <= line_count:
+            seen.add(section.id)
+            sections.append(section)
+    return sections
+
+
 def pdf_to_text(
-    path: Path, margin_numbers: bool = False, by_page: bool = False
+    path: Path, margin_numbers: bool = False, by_page: bool = False, lift_tables: bool = False
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
     With `margin_numbers` the line numbers printed in the left margin are removed (`strip_margin_numbers`).
-    `by_page` is for a document whose headings are unnumbered, where numbered steps would be taken for them."""
+    `by_page` is for a document whose headings are unnumbered, where numbered steps would be taken for them.
+    `lift_tables` puts a table the PDF floated to the next page back where its text introduces it
+    (`lift_floated_tables`); it changes the order of the lines, so a document whose table sidecars are keyed by
+    them (`tables`) does not use it."""
     from primarysource.pdfcorpus.pages import read_pages
-    from primarysource.pdfcorpus.split import split_sections
 
     pages, extractor, _created = read_pages(path)
     if margin_numbers:
         pages = [strip_margin_numbers(page) for page in pages]
-    text = "\n".join(pages)
-    lines = text.split("\n")
-    seen: set[str] = set()
-    sections: list[Section] = []
-    for section in [] if by_page else split_sections(text):
-        if section.id not in seen and section.end_line <= len(lines):
-            seen.add(section.id)
-            sections.append(section)
-    sections = split_tail(pages, recover_sections(lines, sections)) if sections else _page_sections(pages)
+    for attempt in range(2):
+        lines = "\n".join(pages).split("\n")
+        sections = [] if by_page else _numbered_sections("\n".join(pages), len(lines))
+        if sections:
+            sections = recover_sections(lines, sections)
+        if attempt or not (lift_tables and sections):
+            break
+        lifted = lift_floated_tables(pages, sections)
+        if lifted == list(pages):
+            break
+        pages = lifted
+    sections = split_tail(pages, sections) if sections else _page_sections(pages)
     return lines, sections, len(pages), extractor
 
 
@@ -865,7 +967,9 @@ def fetch_sources(
                 # Extracted from a side file: the stored PDF is replaced only by one that could be imported.
                 part = home / "raw" / f"{source.doc_id}.pdf.part"
                 atomic_write(part, bodies[0])
-                lines, sections, pages, extractor = pdf_to_text(part, source.margin_numbers, source.by_page)
+                lines, sections, pages, extractor = pdf_to_text(
+                    part, source.margin_numbers, source.by_page, not source.tables
+                )
                 if source.tables:
                     _write_tables(root, source.doc_id, part, lines)
             elif source.format == "txt":
