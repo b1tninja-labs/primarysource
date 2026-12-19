@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import copy
+import dataclasses
 import json
 import shutil
 from collections.abc import Callable
@@ -641,3 +642,18 @@ def test_down_weighting_never_hides_a_hit(mutable_corpus: Path) -> None:
     loaded = load_corpus(mutable_corpus)
     fts.build(loaded)
     assert _hits(tools.search(loaded, "marmot")) == ["old§index"]
+
+
+def test_blended_search_and_a_lower_superseded_weight_are_opt_in(mutable_corpus: Path) -> None:
+    # Section 1 holds both query words; section 2 only the rare one, under the better heading.
+    _add_document(
+        mutable_corpus, "doc", "marmot burrow\nmarmot\n", "final", [("1", "Notes"), ("2", "Marmot")], first=True
+    )
+    plain = load_corpus(mutable_corpus)
+    assert not plain.blend_search and plain.superseded_weight == 0.6
+    blended = _load(dataclasses.replace(SPEC, blend_search=True, superseded_weight=0.3), mutable_corpus)
+    assert blended.blend_search and blended.superseded_weight == 0.3
+    fts.build(blended)
+    assert "doc§1" in _hits(tools.search(blended, "marmot burrow"))
+    assert "doc§2" in _hits(tools.search(blended, "marmot burrow"))  # a partial match is ranked, not dropped
+    assert _hits(tools.search(plain, "marmot burrow")) == ["doc§1"]  # without the option only whole matches

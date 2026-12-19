@@ -144,7 +144,16 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
     conn = fts.open_index(corpus)
     try:
         old = [d.doc_id for d in corpus.documents if d.status.lower() == "superseded"]
-        result = fts.search(conn, query, doc_id=only, limit=limit, start=start, superseded=old)
+        result = fts.search(
+            conn,
+            query,
+            doc_id=only,
+            limit=limit,
+            start=start,
+            superseded=old,
+            superseded_weight=corpus.superseded_weight,
+            blend=corpus.blend_search,
+        )
     finally:
         conn.close()
     if not result.hits:

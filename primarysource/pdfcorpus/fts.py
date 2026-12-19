@@ -120,20 +120,22 @@ def search(
     limit: int = 8,
     start: int = 0,
     superseded: Collection[str] = (),
+    superseded_weight: float = SUPERSEDED,
+    blend: bool = False,
 ) -> index.SearchResult:
     """`index.search` with this collection's ranking, optionally within one document.
 
-    A section of a document named in `superseded` scores `SUPERSEDED` times what it would, and a back-matter section
-    (id `index`) `BACK_MATTER` times: a current body section ranks above an equally good one of an older edition or
-    of the index, which lists every term and explains none.
+    A section of a document named in `superseded` scores `superseded_weight` times what it would, and a
+    back-matter section (id `index`) `BACK_MATTER` times: a current body section ranks above an equally good
+    one of an older edition or of the index, which lists every term and explains none.
     """
     old = frozenset(superseded)
 
     def adjust(hit: index.Hit, _query: str) -> float:
-        factor = SUPERSEDED if hit.doc_id in old else 1.0
+        factor = superseded_weight if hit.doc_id in old else 1.0
         return factor * (BACK_MATTER if hit.section_id.lower() in BACK_MATTER_IDS else 1.0)
 
-    ranking = replace(RANKING, adjust=adjust)
+    ranking = replace(RANKING, adjust=adjust, blend=blend or RANKING.blend)
     return index.search(conn, query, ranking=ranking, limit=limit, start=start, doc_id=doc_id)
 
 
