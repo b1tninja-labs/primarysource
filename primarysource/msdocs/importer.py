@@ -6,9 +6,9 @@ A Learn page is asked for with `Accept: text/markdown`, which Learn answers with
 `download.microsoft.com` serves the Word file as it is, and
 `raw.githubusercontent.com` a repository's markdown at the commit named in the address.
 
-**Terms.** Microsoft's own pages and the Authenticode document are fetched only when the owner has set
-`PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1` (`catalogue.TERMS`); without it they are `held`, not fetched and not an error.
-The `pdb-rs` pages are MIT licensed and need nothing.
+**Terms.** The Authenticode document, whose own licence asks for permission, is fetched only when the owner has set
+`PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1` (`catalogue.TERMS`); without it it is `held`, not fetched and not an error.
+Learn pages and the MIT-licensed `pdb-rs` pages need nothing.
 
 **Pins.** `install.json` records each document's sha256 as first fetched. Learn pages are edited in place, so a later
 fetch whose bytes differ is reported `changed` and refused unless `repin` is set; a citation should not move silently.
@@ -101,17 +101,19 @@ def fetch(
     progress: Callable[[Outcome], None] | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> list[Outcome]:
-    record = store.read_record(home)
-    docs = record["documents"]
+    docs = store.read_record(home)["documents"]
     outcomes: list[Outcome] = []
+    # a value that is neither a yes nor a no is an error before anything is fetched, not partway through
+    agreed = terms.accepted(catalogue.TERMS, environ) if any(e.restricted for e in entries) else True
     for entry in entries:
-        if entry.restricted and not terms.accepted(catalogue.TERMS, environ):
+        if entry.restricted and not agreed:
             outcomes.append(Outcome(entry.id, "held", note=f"set {catalogue.TERMS.variable}=1 to fetch it"))
             continue
         try:
             outcome = _one(home, entry, fetcher, docs, force, repin, now().date().isoformat())
             if outcome.status == "imported":
-                store.write_record(home, record)  # at once, so a run that dies keeps what it finished
+                # at once, so a run that dies keeps what it finished; merged into the record on disk now
+                store.record_documents(home, {entry.id: docs[entry.id]})
         except LibError as exc:
             outcome = Outcome(entry.id, "failed", note=exc.message)
         except OSError as exc:
@@ -152,6 +154,7 @@ def reparse(home: Path) -> list[Outcome]:
     """Convert the stored files again with no request (after a change to the extractor)."""
     record = store.read_record(home)
     out: list[Outcome] = []
+    converted: set[str] = set()
     for doc, have in sorted(record["documents"].items()):
         entry = catalogue.find(doc)
         path = store.raw_path(home, doc, str(have["kind"]))
@@ -172,6 +175,7 @@ def reparse(home: Path) -> list[Outcome]:
         have["sections"] = len(found.topics)
         have["title"], have["status"], have["note"] = entry.title, entry.status, entry.note
         out.append(Outcome(doc, "imported", len(found.topics)))
-    store.write_record(home, record)
+        converted.add(doc)
+    store.record_documents(home, {doc: have for doc, have in record["documents"].items() if doc in converted})
     store.rebuild_index(home)
     return out

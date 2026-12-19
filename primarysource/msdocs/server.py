@@ -1,7 +1,9 @@
 """MCP server of the msdocs collection: `primarysource mcp --collection msdocs`. Imports `mcp` when this module loads.
 
-Every tool reads the stored extractions and the index only; none writes or fetches (`primarysource msdocs fetch`
-does that).
+Every tool reads the stored extractions and the index, except that a page of an automatic family
+(`autofetch.FAMILIES`) is downloaded into the home the first time it is read, outlined, cited or named in a search, so
+the tools are not read-only and may reach the network (`PRIMARYSOURCE_MSDOCS_NETWORK=offline` stops that).
+`primarysource msdocs fetch` loads everything else.
 """
 
 from __future__ import annotations
@@ -23,7 +25,8 @@ _INSTRUCTIONS = (
     "(a section by its Learn anchor slug, or the slug's unique beginning, e.g. '§appendix-a'), '...¶3' (from its 3rd "
     "block). msdocs_info lists each document with its date and status and what was searched for and not found "
     "(for instance the CHPE metadata layout has no Microsoft page); check it before quoting. The Authenticode PE "
-    "document is a 2008 v1.0: the PE format page is newer."
+    "document is a 2008 v1.0: the PE format page is newer. A page of the Hypervisor, PDB and CodeView families "
+    "is downloaded the first time you read it."
 )
 
 
@@ -63,6 +66,6 @@ add_tools(
     (read, search, outline, cite, info),
     prefix="msdocs_",
     annotations=ToolAnnotations(
-        read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False
+        read_only_hint=False, idempotent_hint=True, destructive_hint=False, open_world_hint=True
     ),
 )

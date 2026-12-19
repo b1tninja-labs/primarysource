@@ -773,3 +773,56 @@ def test_the_pdb_and_codeview_families_fetch_on_first_use(home: Path, monkeypatc
         autofetch, "FETCHER", lambda: Fetcher(catalogue.HOSTS, site, min_interval=0, collection="msdocs")
     )
     assert "Invented." in library.read("msdocs:codeview-s_pub", home=home) and site.asked == [entry.url]
+
+
+def test_a_family_fetch_holds_the_authenticode_document_and_fetches_the_rest(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(catalogue.TERMS.variable)
+    assert main(["fetch", "--family", "pe", "--dry-run"]) == 0
+    said = capsys.readouterr().out
+    assert "pe-format" in said.split("held:")[0] and "authenticode-pe" not in said.split("held:")[0]
+    docx = catalogue.find("authenticode-pe")
+    assert docx is not None
+    for flags in ({"force": True}, {"repin": True}, {"force": True, "repin": True}):
+        assert _fetch(home, [docx], Site({}), **flags)[0].status == "held"
+    monkeypatch.setattr(autofetch, "ENABLED", True)
+    autofetch.ensure("authenticode-pe", home)
+    assert not store.read_record(home)["documents"]
+
+
+def test_a_bad_terms_value_fails_before_anything_is_fetched(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    free, docx = catalogue.find("pdb-msf"), catalogue.find("authenticode-pe")
+    assert free is not None and docx is not None
+    site = Site({free.url: b"# Zebra\n\nStripes.\n"})
+    with pytest.raises(LibError, match="not a yes or a no"):
+        _fetch(home, [free, docx], site, environ={catalogue.TERMS.variable: "maybe"})
+    assert site.asked == [] and not store.read_record(home)["documents"]
+
+
+def _known(doc: str) -> catalogue.Entry:
+    entry = catalogue.find(doc)
+    assert entry is not None
+    return entry
+
+
+def test_a_page_recorded_meanwhile_survives_a_bulk_fetch_and_a_reparse(home: Path) -> None:
+    first, second, other = (_known(d) for d in ("pdb-msf", "pdb-msfz", "codeview-s_pub"))
+    page = b"# Zebra\n\nStripes.\n"
+
+    class Racing(Site):
+        def __call__(self, url: str, max_bytes: int) -> bytes:
+            if url == second.url:  # a first-use fetch of another page lands while the bulk run is between pages
+                _fetch(home, [other], Site({other.url: page}))
+            return super().__call__(url, max_bytes)
+
+    _fetch(home, [first, second], Racing({first.url: page, second.url: page}))
+    assert set(store.read_record(home)["documents"]) == {"pdb-msf", "pdb-msfz", "codeview-s_pub"}
+    assert {o.doc for o in importer.reparse(home)} == {"pdb-msf", "pdb-msfz", "codeview-s_pub"}
+    assert set(store.read_record(home)["documents"]) == {"pdb-msf", "pdb-msfz", "codeview-s_pub"}
+
+
+def test_every_document_that_disagrees_with_files_is_catalogued_and_says_what() -> None:
+    assert len(catalogue.DISAGREES) >= 20
+    known = {e.id for e in catalogue.ENTRIES}
+    assert set(catalogue.DISAGREES) <= known and all(len(v) > 20 for v in catalogue.DISAGREES.values())
