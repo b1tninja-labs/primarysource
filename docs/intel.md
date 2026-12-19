@@ -40,7 +40,7 @@ SDM change document. The 4-volume and 10-volume sets repeat the combined file.
 so a heading counts only on a page of its chapter, and a contents page opens a `front-N` section. Volume 2 is cut at each
 instruction heading: `sdm§vol2.MOV`, `sdm§vol2.MOVZX`, 905 of them; a second page for a mnemonic gets its title
 (`vol2.MOV-move-to-from-control-registers`). The text is `pdftotext -raw`, not `-layout`: in `-layout` text the
-description column of an opcode table drifts against its rows, while `-raw` keeps each row on one line.
+description column of an opcode table drifts against its rows, while `-raw` keeps each row on one line. The table sidecars (`tables = true`) are keyed to the layout text, so they are off for the SDM.
 
 ## Asked and answered from the index (2026-12-19)
 

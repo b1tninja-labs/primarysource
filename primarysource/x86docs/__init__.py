@@ -1,4 +1,4 @@
-"""Section parsers for the x86 architecture manuals (the `amd` and `intel` collections).
+"""Section parsers for the x86 architecture manuals (the `amd` and `intel` collections) and the SMBIOS specification.
 
 The shared splitter (`primarysource.pdfcorpus.split`) numbers sections from a document's own `1.2.3 Title`
 headings. That fails on these manuals in two ways: a combined manual restarts chapter numbers in every volume (the
@@ -66,15 +66,15 @@ def unique(sec_id: str, taken: set[str], suffix: str) -> str:
 
 
 def splitter(name: str) -> Splitter:
-    from primarysource.x86docs import apm, ppr, sdm
+    from primarysource.x86docs import apm, ppr, sdm, smbios
 
-    table: dict[str, Splitter] = {"sdm": sdm.split, "apm": apm.split, "ppr": ppr.split}
+    table: dict[str, Splitter] = {"sdm": sdm.split, "apm": apm.split, "ppr": ppr.split, "smbios": smbios.split}
     try:
         return table[name]
     except KeyError:
         raise KeyError(f"no splitter named {name!r}") from None
 
 
-NAMES = ("sdm", "apm", "ppr")
-RAW = frozenset({"sdm"})
+NAMES = ("sdm", "apm", "ppr", "smbios")
+RAW = frozenset({"sdm", "smbios"})
 """Splitters that read `pdftotext -raw` pages: the SDM's opcode tables keep each row on one line that way."""

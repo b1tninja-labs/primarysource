@@ -150,6 +150,7 @@ INDEXED: dict[str, Probe] = {
     "hvspec": Probe("primarysource hvspec index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "amd": Probe("primarysource amd index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "intel": Probe("primarysource intel index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "smbios": Probe("primarysource smbios index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }
@@ -159,6 +160,7 @@ NO_INDEX: dict[str, str] = {
     "oid": "reads the imported itu, iso and iec documents directly; no index of its own",
     "cavp": "a JSON catalogue (index.json) with its own schema number, not the core index",
     "usbids": "reads the imported usb.ids file directly; no search index",
+    "pciids": "reads the imported pci.ids file directly; no search index",
     "draft": "reads its own stored drafts and tracked list; no core index",
     "bbf": "reads its imported data-model files directly; no search index",
     "ecma": "reads its extracted PDFs directly; no search index",

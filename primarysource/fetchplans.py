@@ -31,6 +31,7 @@ PLANS: tuple[Plan, ...] = (
     Plan("cfr", OPEN, (("import",),), "US government work, 20 MB", once=True),
     Plan("cavp", OPEN, (("fetch",),), "NIST works, credit line", once=True),
     Plan("usbids", OPEN, (("import",),), "GPL-2+ or BSD-3-Clause, 730 KB"),
+    Plan("pciids", OPEN, (("import",),), "GPL-2+ or BSD-3-Clause, 1.7 MB (380 KB gzipped)"),
     Plan("iana", OPEN, (("import", "--all"),), "CC0, one request per registry"),
     Plan("draft", OPEN, (("import", "--tracked"),), "IETF Trust TLP for drafts after 2015-03-25", once=True),
     Plan("ecma", OPEN, (("fetch",), ("sync",)), "copying allowed with the notice kept; about 2.5 minutes"),
@@ -53,6 +54,7 @@ PLANS: tuple[Plan, ...] = (
         gate=True,
     ),
     Plan("intel", OPEN, (("fetch",),), "3 documents, about 27 MB, all behind the terms gate", gate=True),
+    Plan("smbios", OPEN, (("fetch",),), "1 document (DSP0134), 1.3 MB, from dmtf.org; no gate, no first-use fetch"),
     Plan("msos", OPEN, (("sync",), ("import",)), "links through go.microsoft.com/fwlink are gated", gate=True),
     # --- gated: every source needs the owner's acceptance --------------------------------------------------------
     Plan("tcg", GATED, (("fetch",),), "single-copy licence, no redistribution; about 58 documents", gate=True),
