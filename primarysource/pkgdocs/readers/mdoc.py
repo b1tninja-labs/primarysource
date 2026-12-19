@@ -34,6 +34,7 @@ _FLAGS = frozenset({"-nosplit", "-split"})
 _CALLABLE = _PLAIN | _ENCLOSE.keys() | _CLOSE.keys() | {"Fl", "Nm", "Xr", "Fn"}
 _NO_SPACE_BEFORE = frozenset([".", ",", ":", ";", ")", "]", "?", "!"])
 _NO_SPACE_AFTER = frozenset(["(", "["])
+_GLUE = "\0"  # `.Ns`: no space between its neighbours
 
 
 def _join(words: list[str]) -> str:
@@ -42,7 +43,10 @@ def _join(words: list[str]) -> str:
     for word in words:
         if not word:
             continue
-        if out and not glue and word not in _NO_SPACE_BEFORE:
+        if word == _GLUE:
+            glue = True
+            continue
+        if out and not glue and not (set(word) <= _NO_SPACE_BEFORE and "..." not in word):  # `).` closes as `)`
             out += " "
         out += word
         glue = word in _NO_SPACE_AFTER
@@ -77,6 +81,10 @@ def _render(args: list[str], name: str, unknown: set[str]) -> str:
             while i < len(args) and args[i] not in _CALLABLE and args[i] not in _NO_SPACE_BEFORE | {"|"}:
                 words.append("-" + unescape(args[i], unknown))
                 i += 1
+        elif arg == "Ns":
+            words.append(_GLUE)
+        elif arg == "Ar" and (i >= len(args) or args[i] in _CALLABLE or args[i] in _NO_SPACE_BEFORE | {"|"}):
+            words.append("file ...")  # what mdoc(7) prints for a bare `.Ar`
         elif arg == "Nm":
             if i < len(args) and args[i] not in _CALLABLE and args[i] not in _NO_SPACE_BEFORE:
                 words.append(unescape(args[i], unknown))
@@ -110,6 +118,7 @@ def read_mdoc(data: bytes, doc_id: str) -> Doc:
     words: list[str] = []
     display: list[str] | None = None
     headed = False
+    synopsis = False  # where `.In`, a return type and a function each stand on a line of their own
     prototype: list[str] = []  # an open `.Fo` function: its name, then its arguments
 
     def flush() -> None:
@@ -139,12 +148,16 @@ def read_mdoc(data: bytes, doc_id: str) -> Doc:
         if macro in ("Sh", "Ss"):
             flush()
             headed = True
-            builder.heading(1 if macro == "Sh" else 2, _render(args, name, unknown))
+            heading = _render(args, name, unknown)
+            if macro == "Sh":
+                synopsis = heading == "SYNOPSIS"
+            builder.heading(1 if macro == "Sh" else 2, heading)
         elif macro == "Dt" and args:
             title = f"{args[0].lower()}({args[1]})" if len(args) > 1 else args[0].lower()
         elif macro == "Nm" and not name and args:
             name = args[0]
             words.append(name)
+            words.append(_render(args[1:], name, unknown))
         elif macro == "Nd":
             purpose = _render(args, name, unknown)
             words.extend(["-", purpose])
@@ -156,15 +169,17 @@ def read_mdoc(data: bytes, doc_id: str) -> Doc:
         elif macro == "In" and args:
             flush()
             words.append(f"#include <{args[0]}>")
+            if synopsis:
+                flush()
         elif macro == "Fo" and args:
-            flush()
             prototype = [args[0]]
         elif macro == "Fa" and prototype:
             prototype.append(" ".join(unescape(a, unknown) for a in args))
         elif macro == "Fc" and prototype:
             words.append(f"{prototype[0]}({', '.join(prototype[1:])})")
             prototype = []
-            flush()
+            if synopsis:
+                flush()
         elif macro == "Ex":
             words.append(f"The {name} utility exits 0 on success, and >0 if an error occurs.")
         elif macro == "Rv":
@@ -178,11 +193,15 @@ def read_mdoc(data: bytes, doc_id: str) -> Doc:
             flush()
             display = []
         elif macro not in _SKIP:
+            if synopsis and macro in ("Ft", "Nm"):  # each is the start of a line of the synopsis
+                flush()
             if macro not in _CALLABLE and macro not in _OPEN:
                 unknown.add(f"unknown macro .{macro}")
                 words.append(_render(args, name, unknown))
             else:
                 words.append(_render([macro, *args], name, unknown))
+            if synopsis and macro == "Fn":
+                flush()
     flush()
     if not headed:
         raise LibError(f"{doc_id}: no .Sh section; this is not an mdoc page", "check the source file")

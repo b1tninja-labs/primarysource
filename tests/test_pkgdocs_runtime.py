@@ -335,6 +335,41 @@ def test_other_commits_are_listed_by_status_and_not_hidden(tmp_path: Path) -> No
     assert library.read("alpha§1.1")
 
 
+def test_search_over_several_editions_takes_turns_and_prefers_sections_with_every_word(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library = installed_library(tmp_path)
+    ((tree, edition),) = library._editions()
+    monkeypatch.setattr(library, "_editions", lambda: [(tree, edition), (tree, edition)])
+
+    def answers(*results: tuple[list[tuple[str, float]], bool]) -> None:
+        queue = iter(results)
+
+        def fake(*args: object, **kwargs: object) -> tuple[list[index.Hit], bool]:
+            rows, relaxed = next(queue)
+            return [index.Hit("alpha", section, "title", "words", score) for section, score in rows], relaxed
+
+        monkeypatch.setattr(index, "search", fake)
+
+    def sections(text: str) -> list[str]:
+        return [line.split("§")[1].split(":")[0] for line in text.split("\n\n")[0].splitlines()]
+
+    # the second index scores on a smaller scale: its best hit still comes before the first index's second
+    answers(([("1", 9.0), ("1.1", 8.0)], False), ([("1.2", 0.5)], False))
+    assert sections(library.search("x")) == ["1", "1.2", "1.1"]
+    # windows follow on without a skip or a repeat
+    both = ([("1", 9.0), ("1.1", 8.0)], False), ([("1.2", 0.5)], False)
+    answers(*both)
+    first = sections(library.search("x", limit=2))
+    answers(*both)
+    assert first + sections(library.search("x", limit=2, start=2)) == ["1", "1.2", "1.1"]
+    answers(([("1", 9.0)], True), ([("1.2", 0.5)], False))
+    found = library.search("x")
+    assert sections(found) == ["1.2"] and not footer(found, "relaxed")
+    answers(([("1", 9.0)], True), ([], False))
+    assert footer(library.search("x"), "relaxed")
+
+
 # -- first use: asking for something fetches the pinned edition when nothing is installed -------------------------
 
 

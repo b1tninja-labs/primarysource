@@ -41,7 +41,7 @@ def import_tree(
 
 def main(argv: Sequence[str]) -> int:
     args = list(argv)
-    if not args or args[0] != "import" or _option(args, "--archive") is not None:
+    if not args or args[0] != "import" or _option(args, "--archive") is not None or {"-h", "--help"} & set(args):
         return run(SPEC, args)
     only = _option(args, "--tree")
     if only is not None and only not in sources.TREES:

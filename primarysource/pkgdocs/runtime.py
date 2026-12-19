@@ -582,19 +582,20 @@ class Library:
         """Sections matching the words of `query`, best first, one line each with the ref that reads it."""
         if start < 0 or limit < 1:
             raise LibError(f"start is a 0-based offset and limit positive (got {start}, {limit})", "")
-        scored: list[tuple[float, str]] = []
-        relaxed = False
+        # Each edition has its own index, and scores from two indexes do not compare: the editions take turns, each
+        # in its own order. As within one index, partial matches count only when no edition has every word.
+        ranked: list[tuple[bool, int, float, str]] = []
         for _, edition in self._editions():
             hits, was_relaxed = index.search(
                 edition.index_path, query, limit=start + limit + 1, doc_prefix=doc_prefix
             )
-            relaxed = relaxed or was_relaxed
-            for hit in hits:
+            for rank, hit in enumerate(hits):
                 doc = edition.entries[hit.doc]
                 ref = f"{self.spec.name}:{hit.doc}@{edition.commit[:12]}§{hit.section}"
-                scored.append((hit.score, f"{ref}: {doc.title} / {hit.title} -- {hit.snippet}"))
-        scored.sort(key=lambda row: -row[0])
-        window, nxt = cursor.window([line for _, line in scored], start, limit)
+                ranked.append((was_relaxed, rank, -hit.score, f"{ref}: {doc.title} / {hit.title} -- {hit.snippet}"))
+        relaxed = all(row[0] for row in ranked)
+        lines = [row[3] for row in sorted(ranked, key=lambda row: row[:3]) if row[0] == relaxed]
+        window, nxt = cursor.window(lines, start, limit)
         if not window:
             return render("no sections matched", {})
         footer: dict[str, str] = {"next": nxt}
