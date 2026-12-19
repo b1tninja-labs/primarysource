@@ -158,6 +158,7 @@ NO_INDEX: dict[str, str] = {
     "oid": "reads the imported itu, iso and iec documents directly; no index of its own",
     "cavp": "a JSON catalogue (index.json) with its own schema number, not the core index",
     "usbids": "reads the imported usb.ids file directly; no search index",
+    "ethertypes": "reads the imported eth.txt and ieee-802-numbers.txt files directly; no search index",
     "draft": "reads its own stored drafts and tracked list; no core index",
     "bbf": "reads its imported data-model files directly; no search index",
     "ecma": "reads its extracted PDFs directly; no search index",

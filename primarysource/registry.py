@@ -40,6 +40,7 @@ BUILTIN: dict[str, str] = {
     "iana": "primarysource.iana:COLLECTION [iana]",
     "cavp": "primarysource.cavp:COLLECTION",
     "usbids": "primarysource.usbids:COLLECTION",
+    "ethertypes": "primarysource.ethertypes:COLLECTION",
     "draft": "primarysource.draft.collection:COLLECTION [draft]",
     "c2sp": "primarysource.c2sp:C2SP",
     "bbf": "primarysource.bbf:BBF [bbf]",
