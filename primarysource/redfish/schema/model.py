@@ -23,11 +23,22 @@ MAX_DEPTH = 5
 """How deep a property path is followed; a type that contains itself (a `Links` property that links to its own
 kind) stops here as well as at the cycle check."""
 _REF = re.compile(
-    r"^(?:https?://redfish\.dmtf\.org/schemas/v1/(?P<file>[A-Za-z0-9_-]+?)(?:\.v\d+_\d+_\d+)?\.json)?"
+    r"^(?:https?://redfish\.dmtf\.org/schemas/(?:swordfish/)?v1/(?P<file>[A-Za-z0-9_-]+?)(?:\.v\d+_\d+_\d+)?\.json)?"
     r"#/definitions/(?P<name>.+)$"
 )
+_LINK_TEXT = "shall contain a link to"
+"""What a property's own `longDescription` says when it is a link (`This property shall contain a link to a resource
+collection of type ...`): the test for a reference to a schema the bundle does not hold (Swordfish's)."""
 _ODATA_ID = "@odata.id"
-_SKIP = ("@odata.", "@Redfish.", "@Message.")
+
+_KEY = re.compile(r"^(?P<name>[A-Za-z0-9_-]+?)(?:\.(?P<version>v\d+_\d+_\d+))?$")
+
+
+def split_key(key: str) -> tuple[str, str]:
+    """(schema name, version) of a schema key: `ComputerSystem.v1_5_0` is `("ComputerSystem", "v1_5_0")`, a bare name
+    has an empty version, meaning the latest."""
+    found = _KEY.match(key)
+    return (found["name"], found["version"] or "") if found else (key, "")
 
 
 class Schemas(Protocol):
@@ -49,6 +60,7 @@ class EnumValue:
     long_description: str = ""
     version_added: str = ""
     deprecated: str = ""
+    version_deprecated: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +80,9 @@ class Member:
     deprecated: str = ""
     units: str = ""
     limits: str = ""
+    write_only: bool = False
+    excerpt: str = ""
+    """`copy` (a copy of another resource's property, for `excerpt`), `copy only`, or `excerpt`."""
     values: tuple[EnumValue, ...] = ()
     values_from: str = ""
     """The definition the enumeration was found in, as `Resource.ResetType`, when it is not this property's own."""
@@ -85,6 +100,8 @@ class Action:
     long_description: str = ""
     version_added: str = ""
     parameters: tuple[Member, ...] = ()
+    definition: str = ""
+    """The name of the type that defines the action (`Reset`), which a schema's type list must not repeat."""
 
 
 @dataclass(slots=True)
@@ -145,6 +162,8 @@ def resolve(schemas: Schemas, body: Mapping[str, Any], here: str, depth: int = 0
         found = _lookup(schemas, schema, name)
         if found is None:
             out.schema, out.name = schema, name
+            if _LINK_TEXT in str(body.get("longDescription", "")) or "/swordfish/" in ref:
+                out.link = name
             return out
         if name == "idRef":
             return Resolved(found, schema, name, link="resource")
@@ -163,6 +182,29 @@ def resolve(schemas: Schemas, body: Mapping[str, Any], here: str, depth: int = 0
     if isinstance(types, list) and "null" in types:
         out.nullable = True
     return out
+
+
+def _annotation(key: str) -> bool:
+    """An OData annotation (`@odata.id`, `Chassis@odata.count`), which every resource has and is not worth a line;
+    a collection's `Members@odata.count` and `Members@odata.nextLink` are the ones a client reads, so they stay. The
+    Redfish and message annotations a schema declares (`@Redfish.Settings`, `@Message.ExtendedInfo`) are properties
+    a client must know of, and stay."""
+    if key.startswith("Members@odata."):
+        return False
+    return "@odata." in key
+
+
+def object_body(body: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The object a definition describes: the definition itself, or for a collection (whose definition is `anyOf` an
+    `idRef` and the object) the object option."""
+    if isinstance(body.get("properties"), dict):
+        return body
+    options = body.get("anyOf")
+    if isinstance(options, list):
+        for option in options:
+            if isinstance(option, dict) and isinstance(option.get("properties"), dict):
+                return option
+    return body
 
 
 def _is_id_ref(option: Mapping[str, Any]) -> bool:
@@ -202,11 +244,22 @@ def enum_values(body: Mapping[str, Any]) -> tuple[EnumValue, ...]:
     long = body.get("enumLongDescriptions") or {}
     added = body.get("enumVersionAdded") or {}
     dep = body.get("enumDeprecated") or {}
+    dep_in = body.get("enumVersionDeprecated") or {}
     return tuple(
-        EnumValue(str(v), text(short.get(v)), text(long.get(v)), text(added.get(v)), text(dep.get(v)))
+        EnumValue(
+            str(v), text(short.get(v)), text(long.get(v)), text(added.get(v)), text(dep.get(v)), text(dep_in.get(v))
+        )
         for v in values
         if v is not None
     )
+
+
+def _excerpt(body: Mapping[str, Any]) -> str:
+    if body.get("excerptCopyOnly") is True:
+        return "copy only"
+    if body.get("excerptCopy"):
+        return "copy"
+    return "excerpt" if body.get("excerpt") else ""
 
 
 def member(
@@ -246,8 +299,8 @@ def member(
     return Member(
         name=name,
         type=label,
-        description=text(body.get("description")) or text(inner.get("description")),
-        long_description=text(body.get("longDescription")) or text(inner.get("longDescription")),
+        description=text(body.get("description")) or text(object_body(inner).get("description")),
+        long_description=text(body.get("longDescription")) or text(object_body(inner).get("longDescription")),
         readonly=readonly if isinstance(readonly, bool) else None,
         required=required,
         required_on_create=on_create,
@@ -257,6 +310,8 @@ def member(
         deprecated=text(body.get("deprecated")),
         units=text(body.get("units")),
         limits=_limits(inner) or _limits(body),
+        write_only=body.get("writeOnly") is True,
+        excerpt=_excerpt(body),
         values=values,
         values_from=where,
         children=children,
@@ -266,16 +321,17 @@ def member(
 
 def members(schemas: Schemas, node: Node) -> tuple[Member, ...]:
     """The properties a definition declares, in the order the file gives them, without the `@odata.*` annotations."""
-    body = _lookup(schemas, node.schema, node.name)
-    if body is None:
+    found = _lookup(schemas, node.schema, node.name)
+    if found is None:
         return ()
+    body = object_body(found)
     props = body.get("properties")
     if not isinstance(props, dict):
         return ()
     return tuple(
         member(schemas, key, value, node.schema, body)
         for key, value in props.items()
-        if isinstance(value, dict) and not key.startswith(_SKIP) and key != "Actions"
+        if isinstance(value, dict) and not _annotation(key) and key != "Actions"
     )
 
 
@@ -299,7 +355,7 @@ def actions(schemas: Schemas, node: Node) -> tuple[Action, ...]:
         found = _lookup(schemas, *target) if target else None
         schema_name, _, short = key[1:].partition(".")
         if found is None:
-            out.append(Action(short or key[1:], schema_name))
+            out.append(Action(short or key[1:], schema_name, definition=target[1] if target else ""))
             continue
         params = found.get("parameters")
         required = {k for k, v in (params or {}).items() if isinstance(v, dict) and v.get("requiredParameter")}
@@ -316,6 +372,7 @@ def actions(schemas: Schemas, node: Node) -> tuple[Action, ...]:
                 text(found.get("longDescription")),
                 text(found.get("versionAdded") or value.get("versionAdded")),
                 parameters,
+                target[1] if target else "",
             )
         )
     return tuple(out)
@@ -339,14 +396,19 @@ def walk(schemas: Schemas, root: Node, prefix: str = "") -> Iterator[tuple[str, 
 
 
 def find(schemas: Schemas, root: Node, path: str) -> Member | None:
-    """The member at a dotted `path` below `root`, following types into other schema files as needed."""
+    """The member at a dotted `path` below `root`, following types into other schema files as needed. A property
+    name may itself hold a dot (`@Message.ExtendedInfo`), so the longest member name that starts the rest of the
+    path is taken."""
     node: Node | None = root
     found: Member | None = None
-    for part in path.split("."):
+    rest = path
+    while rest:
         if node is None:
             return None
-        found = next((m for m in members(schemas, node) if m.name == part), None)
-        if found is None:
+        options = [m for m in members(schemas, node) if rest == m.name or (m.name and rest.startswith(m.name + "."))]
+        if not options:
             return None
+        found = max(options, key=lambda m: len(m.name))
+        rest = rest[len(found.name) + 1 :]
         node = found.children
     return found

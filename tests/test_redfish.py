@@ -103,7 +103,8 @@ def test_the_collection_declares_its_prefix_and_server() -> None:
 def test_a_resource_reads_with_its_required_properties_and_a_line_per_property(home: Path) -> None:
     text = library.read("Widget", home=home)
     assert text.startswith("Widget: a Redfish schema, latest version Widget.v1_2_0")
-    assert "Release 9999.1 of bundle dsp8010." in text and "Versions: v1_0_0 to v1_2_0 (4 files)." in text
+    assert "Last changed in release 9999.1 of bundle dsp8010." in text
+    assert "Versions: v1_0_0 to v1_2_0 (4 files)" in text
     assert "Required (Redfish.Required): @odata.id, Id, Name" in text
     assert "Gloss: integer [read-write, nullable, added v1_1_0, units percent, minimum 0] - How shiny" in text
     assert "Id: string [read-only, required (Redfish.Required)] - The identifier." in text
@@ -145,7 +146,7 @@ def test_a_link_names_the_resource_it_points_at_and_a_collection_stays_a_resourc
 
 def test_an_action_reads_with_its_parameters_and_their_allowed_values(home: Path) -> None:
     text = library.read("Widget§Actions.Twirl", home=home)
-    assert "POST <Widget URI>/Actions/Widget.Twirl" in text
+    assert "<Widget URI>/Actions/Widget.Twirl" in text
     assert "Parameter Turns: integer [required]" in text.replace("required (Redfish.Required)", "required")
     assert "Parameter Way: enum TurnDirection" in text and "Left: Turn to the left." in text
     with pytest.raises(LibError, match="has no action Spin") as err:
@@ -181,7 +182,7 @@ def test_search_finds_properties_enumeration_values_actions_and_messages(home: P
 
 def test_docs_lists_each_schema_with_its_latest_version_and_each_registry(home: Path) -> None:
     text = library.docs(home=home)
-    assert "redfish-schema:Widget  v1_2_0  (dsp8010)" in text and "redfish-schema:Toy.registry  1.10.0" in text
+    assert "redfish-schema:Widget  v1_2_0  [" in text and "redfish-schema:Toy.registry  1.10.0  [registry" in text
     assert "Common" in library.docs("comm", home=home)
 
 

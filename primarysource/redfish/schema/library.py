@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -12,8 +13,8 @@ from primarysource.errors import LibError
 from primarysource.model import span_hash
 from primarysource.redfish import paths
 from primarysource.redfish.schema import model, render
-from primarysource.redfish.schema.refs import GRAMMAR, PREFIX
-from primarysource.redfish.schema.store import FETCH, INDEX_FILE, OVERVIEW, REBUILD, Store
+from primarysource.redfish.schema.refs import GRAMMAR, PREFIX, split_doc
+from primarysource.redfish.schema.store import FETCH, INDEX_FILE, OVERVIEW, REBUILD, SchemaFiles, Store
 from primarysource.render import render as render_text
 
 UNIT = "block"
@@ -66,28 +67,40 @@ def _schema_name(token: str, held: dict[str, object]) -> str:
     return found
 
 
+def _version_hint(files: SchemaFiles) -> str:
+    return "its versions are: " + ", ".join(render.minor_series(files))
+
+
 def _locate(ref_text: str, store: Store) -> tuple[Found, int | None]:
     ref = GRAMMAR.parse(ref_text)
     assert ref.doc is not None  # noqa: S101 - the grammar refuses a ref without one
-    if ref.doc.endswith(".registry"):
-        prefix = ref.doc.removesuffix(".registry")
+    name, version, registry = split_doc(ref.doc)
+    if registry:
         known = {p: p for p in store.registries()}
-        prefix = _schema_name(prefix, dict(known))
-        body, version, bundle_id = store.registry(prefix)
-        label = f"{prefix} message registry {version}"
+        prefix = _schema_name(name, dict(known))
+        body, got, bundle_id = store.registry(prefix, version)
+        label = f"{prefix} message registry {got}"
+        scope = f"{prefix}.registry" + (f"@{got}" if version else "")
+        versions = tuple(store.registry_versions(prefix))
         if ref.section is None:
-            return Found(ref.doc, "", render.registry_overview(body, version, bundle_id), label, bundle_id), ref.para
+            return Found(
+                scope, "", render.registry_overview(body, got, bundle_id, versions), label, bundle_id
+            ), ref.para
         value = body["Messages"].get(ref.section)
         if not isinstance(value, dict):
             raise LibError(f"{prefix} has no message {ref.section}", f"schema_read('{prefix}.registry') lists them")
-        return Found(ref.doc, ref.section, render.message(prefix, ref.section, value), label, bundle_id), ref.para
+        return Found(scope, ref.section, render.message(prefix, ref.section, value, got), label, bundle_id), ref.para
     held = store.schemas()
-    name = _schema_name(ref.doc, dict(held))
+    name = _schema_name(name, dict(held))
     bundle_id, files = held[name]
-    label = f"{name}.{files.latest[0]}" if files.latest else name
+    key = f"{name}.{version}" if version else name
+    if version and not store.version_member(key):
+        raise LibError(f"{name} has no version {version}", _version_hint(files))
+    chosen = version or (files.latest[0] if files.latest else "")
+    label = f"{name}.{chosen}" if chosen else name
     if ref.section is None:
-        return Found(name, "", render.overview(store, name, bundle_id, files), label, bundle_id), ref.para
-    main = store.main_definition(name)
+        return Found(key, "", render.overview(store, key, bundle_id, files), label, bundle_id), ref.para
+    main = store.main_definition(key)
     section = ref.section
     if section.startswith("Actions."):
         wanted = section.partition(".")[2]
@@ -95,18 +108,18 @@ def _locate(ref_text: str, store: Store) -> tuple[Found, int | None]:
         if action is None:
             names = ", ".join(a.name for a in model.actions(store, main)) or "none"
             raise LibError(f"{name} has no action {wanted}", f"its actions are: {names}")
-        return Found(name, section, render.action_blocks(store, name, action), label, bundle_id), ref.para
+        return Found(key, section, render.action_blocks(store, key, action), label, bundle_id), ref.para
     item = model.find(store, main, section)
     if item is not None:
-        return Found(name, section, render.member_blocks(store, name, section, item), label, bundle_id), ref.para
+        return Found(key, section, render.member_blocks(store, key, section, item), label, bundle_id), ref.para
     first, _, rest = section.partition(".")
-    if first in (store.definitions(name) or {}):
-        node = model.Node(name, first)
+    if first in (store.definitions(key) or {}):
+        node = model.Node(key, first)
         if not rest:
-            return Found(name, section, render.definition_blocks(store, node), label, bundle_id), ref.para
+            return Found(key, section, render.definition_blocks(store, node), label, bundle_id), ref.para
         item = model.find(store, node, rest)
         if item is not None:
-            return Found(name, section, render.member_blocks(store, name, section, item), label, bundle_id), ref.para
+            return Found(key, section, render.member_blocks(store, key, section, item), label, bundle_id), ref.para
     top = ", ".join(m.name for m in model.members(store, main))
     raise LibError(f"{name} has no property, action or type {section}", f"its properties are: {top}")
 
@@ -151,6 +164,105 @@ def cite(ref_text: str, home: Path | None = None) -> str:
         return render_text(scope, footer)
 
 
+_WORD = re.compile(r"[A-Za-z0-9_]+")
+CORE: dict[str, float] = {
+    "ComputerSystem": 2.0,
+    "Chassis": 1.7,
+    "Manager": 1.7,
+    "ServiceRoot": 1.6,
+    "UpdateService": 1.5,
+    "Base": 1.5,
+    "Resource": 1.4,
+    **dict.fromkeys(
+        (
+            "SoftwareInventory",
+            "EventService",
+            "EventDestination",
+            "TelemetryService",
+            "MetricReport",
+            "SessionService",
+            "Session",
+            "AccountService",
+            "ManagerAccount",
+            "Task",
+            "TaskService",
+            "VirtualMedia",
+            "SecureBoot",
+            "Processor",
+            "Memory",
+            "Storage",
+            "Drive",
+            "EthernetInterface",
+            "NetworkInterface",
+            "Bios",
+            "LogService",
+            "LogEntry",
+            "Message",
+        ),
+        1.3,
+    ),
+}
+"""The schemas a question about a server or its BMC is most often about, and how strongly each leads on a tie:
+`PowerState` leads with ComputerSystem rather than Outlet."""
+ALIASES: dict[str, tuple[str, ...]] = {
+    "server": ("ComputerSystem",),
+    "machine": ("ComputerSystem",),
+    "host": ("ComputerSystem",),
+    "computer": ("ComputerSystem",),
+    "vm": ("ComputerSystem",),
+    "bmc": ("Manager",),
+    "iso": ("VirtualMedia",),
+    "cdrom": ("VirtualMedia",),
+    "mount": ("VirtualMedia", "InsertMedia"),
+    "eject": ("VirtualMedia", "EjectMedia"),
+    "firmware": ("UpdateService", "SoftwareInventory"),
+    "flash": ("UpdateService",),
+    "user": ("ManagerAccount",),
+    "login": ("Session", "SessionService"),
+    "password": ("ManagerAccount",),
+    "subscription": ("EventDestination",),
+    "telemetry": ("TelemetryService", "MetricReport"),
+    "reboot": ("Reset",),
+    "restart": ("Reset",),
+    "shutdown": ("Reset",),
+    "poweroff": ("Reset",),
+}
+"""Plain words a person uses for what the schemas name differently: each leads the sections it points at, so
+`reset the server` finds `ComputerSystem.Actions.Reset`."""
+
+
+def adjust(hit: index.Hit, query: str) -> float:
+    """A factor for a hit's BM25 score: a section named for a word of the query (`Reset` for `reset the server`,
+    `Boot.BootSourceOverrideTarget` for `BootSourceOverrideTarget`) leads, a schema named in the query or by a plain
+    word for it (ALIASES) leads its own sections, a core resource leads a rarely read one, and a shared type's
+    section follows the property that uses it."""
+    words = {w.casefold() for w in _WORD.findall(query)}
+    named = set(words)
+    for word in words:
+        named.update(a.casefold() for a in ALIASES.get(word, ()))
+    factor = 1.0
+    schema = hit.doc_id.removesuffix(".registry")
+    tail = ""
+    if hit.section_id != OVERVIEW:
+        parts = [p.casefold() for p in hit.section_id.split(".")]
+        tail = parts[-1]
+        if tail in named:
+            factor *= 3.0
+        elif any(p in named for p in parts):
+            factor *= 1.5
+    elif schema.casefold() in named:
+        factor *= 3.0
+    if schema.casefold() in named:
+        factor *= 1.5
+    factor *= CORE.get(schema, 1.0)
+    if hit.title.endswith(" (type)") and tail not in words:
+        factor *= 0.8
+    return factor
+
+
+RANKING = index.Ranking(adjust=adjust, blend=True, candidates=SEARCH_WINDOW)
+
+
 def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, home: Path | None = None) -> str:
     home = home or default_home()
     with _use(home):
@@ -160,7 +272,7 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
     except LibError as exc:
         raise LibError(exc.message, "", f"run: {REBUILD}") from exc
     try:
-        found = index.search(conn, query, limit=SEARCH_WINDOW)
+        found = index.search(conn, query, ranking=RANKING, limit=SEARCH_WINDOW)
     finally:
         conn.close()
     wanted = doc.removeprefix(PREFIX).casefold() if doc else None
@@ -177,25 +289,76 @@ def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, 
     )
 
 
+def _overviews(home: Path) -> dict[str, str]:
+    """The overview text of every schema and registry in the index, by document id; empty when there is no index."""
+    try:
+        conn = index.open_read(home / INDEX_FILE, rebuild_command=REBUILD)
+    except LibError:
+        return {}
+    try:
+        rows = conn.execute("SELECT doc_id, body FROM sections WHERE section_id = ?", (OVERVIEW,)).fetchall()
+    finally:
+        conn.close()
+    return {str(doc): str(body) for doc, body in rows}
+
+
+def _first_sentence(text: str, limit: int = 140) -> str:
+    one = " ".join(text.split())
+    cut = one.find(". ")
+    one = one[: cut + 1] if cut > 0 else one
+    return one if len(one) <= limit else one[: limit - 3].rstrip() + "..."
+
+
+def _kind(name: str, overview: str) -> str:
+    if name.endswith(".registry"):
+        found = re.search(r"(\d+) messages\.", overview)
+        return f"registry, {found[1]} messages" if found else "registry"
+    if name.endswith("Collection"):
+        return "collection"
+    return "resource" if "\nURIs: " in overview else "shared types"
+
+
+def _summary(overview: str) -> str:
+    for line in overview.split("\n")[1:]:
+        if line.startswith(("Last changed", "Versions:", "Release ", "Name: ")):
+            continue
+        return _first_sentence(line.partition(": ")[2] if line.startswith("Description: ") else line)
+    return ""
+
+
 def docs(filter: str = "", start: int = 0, limit: int = 100, home: Path | None = None) -> str:  # noqa: A002
-    """The schemas and registries whose name contains `filter`, each with its latest version."""
+    """The schemas and registries whose name or summary contains `filter`, each with its latest version, its kind
+    (resource, collection, shared types, registry), how many versions are held and what it describes."""
     with _use(home) as store:
         want = filter.casefold()
-        rows = [
-            f"{PREFIX}{n}  {f.latest[0] if f.latest else 'unversioned'}  ({b})"
-            for n, (b, f) in sorted(store.schemas().items())
-            if want in n.casefold()
-        ]
+        held = store.schemas()
         registries = store.registries()
         entries = store.record["bundles"]
-    rows += [
-        f"{PREFIX}{p}.registry  {v}  ({b})"
-        for p, (b, _m, v) in registries.items()
-        if want in f"{p}.registry".casefold()
-    ]
-    if not rows:
+        counts = {p: len(store.registry_versions(p)) for p in registries}
+    summaries = _overviews(home or default_home())
+    rows: list[tuple[bool, str]] = []
+
+    def add(label: str, version: str, bundle: str, many: int) -> None:
+        about = summaries.get(label, "")
+        extra = f", {many} versions" if many > 1 else ""
+        line = f"{PREFIX}{label}  {version}  [{_kind(label, about)}{extra}] ({bundle})"
+        line += f" - {_summary(about)}" if about else ""
+        rows.append((want in label.casefold(), line if not want or want in line.casefold() else ""))
+
+    for n, (b, f) in sorted(held.items()):
+        add(n, f.latest[0] if f.latest else "unversioned", b, len(f.versions))
+    for p, (b, _m, v) in registries.items():
+        add(f"{p}.registry", v, b, counts[p])
+    named = sorted(
+        (line for by_name, line in rows if by_name and line), key=lambda ln: not ln.startswith(f"{PREFIX}{filter}")
+    )
+    described = [line for by_name, line in rows if not by_name and line]
+    shown_rows = named + described
+    if not shown_rows:
         return render_text("no matches", {})
-    shown, nxt = cursor.window(rows, start, limit)
+    shown, nxt = cursor.window(shown_rows, start, limit)
     bundles = ", ".join(f"{e['number']} {e['version']}" for _b, e in sorted(entries.items()))
-    head = f"Redfish schemas and registries ({bundles}): {len(rows)}" + (f" containing {filter!r}" if filter else "")
+    head = f"Redfish schemas and registries ({bundles}): {len(shown_rows)}" + (
+        f" containing {filter!r}" if filter else ""
+    )
     return render_text("\n".join([head, *shown]), {"next": nxt})

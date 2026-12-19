@@ -19,11 +19,16 @@ SPEC = CorpusSpec(
         "documents: search('<words>') -> read('<doc_id>§<section>') -> cite('<doc_id>§<section>'); a section is its "
         "printed number (dsp0266§...). For a resource's properties, types, enumerations and versions use "
         "schema_search('<words>') and schema_read('<Resource>') (e.g. ComputerSystem, or ComputerSystem§Boot, or "
-        "ComputerSystem#Reset for an action). Check the version with info/schema_docs before quoting: properties "
-        "are added in each release and every property names the schema version that added it. A missing corpus or "
+        "ComputerSystem§Actions.Reset for an action); a resource read gives its URIs, the HTTP methods its schema "
+        "allows, its links and its actions. schema_read('ComputerSystem.v1_5_0§Boot') reads an older version "
+        "(the `@odata.type` form), 'Base.registry@1.15.0§Success' an older registry. Check the version with "
+        "info/schema_docs before quoting: properties are added in each release and every property names the schema "
+        "version that added it. A table in the two documents is read as dsp0266§table-3 where the document has one "
+        "(the section text interleaves its columns). A missing corpus or "
         "index is an error whose 'action:' line is the command to run (`primarysource redfish fetch`, "
         "`primarysource redfish schema fetch`)."
     ),
     cite_example="Redfish Specification (DSP0266) §7",
     ref_prefix="redfish:",
+    blend_search=True,
 )

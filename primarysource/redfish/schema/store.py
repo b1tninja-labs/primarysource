@@ -92,6 +92,7 @@ class Store:
         self._files: dict[str, dict[str, SchemaFiles]] = {}
         self._json: dict[tuple[str, str], Any] = {}
         self._defs: dict[str, Mapping[str, Any] | None] = {}
+        self._spec: dict[str, str] | None = None
 
     def close(self) -> None:
         """Let go of the open ZIPs (a fetch replaces them, and Windows refuses while one is open). What was read
@@ -179,37 +180,100 @@ class Store:
                 out[name] = (bundle_id, files)
         return out
 
-    def definitions(self, name: str) -> Mapping[str, Any] | None:
-        """The definitions of schema `name`: the unversioned file's, over which the latest version's are laid."""
-        if name not in self._defs:
+    def version_member(self, key: str) -> str:
+        """The ZIP member of version `key` names (`ComputerSystem.v1_5_0`), the latest for a bare name, or empty."""
+        name, version = model.split_key(key)
+        held = self.schemas().get(name)
+        if held is None:
+            return ""
+        if not version:
+            return held[1].latest[1] if held[1].latest else ""
+        return next((path for v, path in held[1].versions if v == version), "")
+
+    def definitions(self, key: str) -> Mapping[str, Any] | None:
+        """The definitions of schema `key` (a name, or `Name.vX_Y_Z`): the unversioned file's, over which the chosen
+        version's (by default the latest's) are laid. None when no such schema or version is held."""
+        if key not in self._defs:
             merged: dict[str, Any] | None = None
+            name, version = model.split_key(key)
             held = self.schemas().get(name)
-            if held is not None:
+            chosen = self.version_member(key)
+            if held is not None and not (version and not chosen):
                 bundle_id, files = held
                 merged = {}
-                for member in (files.root, files.latest[1] if files.latest else ""):
+                for member in (files.root, chosen):
                     if member:
                         body = self.load(bundle_id, member)
                         merged.update(body.get("definitions") or {})
-            self._defs[name] = merged
-        return self._defs[name]
+            self._defs[key] = merged
+        return self._defs[key]
 
-    def main_definition(self, name: str) -> model.Node:
+    def main_definition(self, key: str) -> model.Node:
         """The definition that is the resource itself: the one named for the schema, or the one with `@odata.id`."""
-        defs = self.definitions(name) or {}
+        name = model.split_key(key)[0]
+        defs = self.definitions(key) or {}
         if name in defs:
-            return model.Node(name, name)
-        for key, body in defs.items():
-            props = body.get("properties") if isinstance(body, dict) else None
-            if isinstance(props, dict) and "@odata.id" in props:
-                return model.Node(name, key)
-        return model.Node(name, name)
-
-    def release(self, name: str) -> str:
+            return model.Node(key, name)
+        member = self.version_member(key)
         held = self.schemas().get(name)
-        if held is None or held[1].latest is None:
+        top = self.load(held[0], member).get("$ref") if held is not None and member else None
+        if isinstance(top, str) and top.startswith("#/definitions/") and top.removeprefix("#/definitions/") in defs:
+            return model.Node(key, top.removeprefix("#/definitions/"))
+        for found, body in defs.items():
+            props = model.object_body(body).get("properties") if isinstance(body, dict) else None
+            if isinstance(props, dict) and "@odata.id" in props:
+                return model.Node(key, found)
+        return model.Node(key, name)
+
+    def capabilities(self, name: str) -> dict[str, Any]:
+        """What the unversioned file says of the resource as a whole: `uris` (and `urisDeprecated`), and whether a
+        client may `insertable` (POST to the collection), `updatable` (PATCH, PUT) or `deletable` (DELETE) it. Empty
+        for a schema that is not a resource. These sit on the unversioned definition, which a version's own
+        definition replaces in `definitions`, so they are read from the file itself."""
+        held = self.schemas().get(model.split_key(name)[0])
+        if held is None or not held[1].root:
+            return {}
+        defs = self.load(held[0], held[1].root).get("definitions") or {}
+        main = defs.get(model.split_key(name)[0])
+        if not isinstance(main, dict):
+            return {}
+        return {k: main[k] for k in ("uris", "urisDeprecated", "insertable", "updatable", "deletable") if k in main}
+
+    def spec_sections(self, name: str) -> str:
+        """Where DSP0268 describes the resource `name`, as `dsp0268§6.28 (6.28.1 Description, 6.28.2 URIs, ...)`, read
+        from the imported specification's section list; empty when the specification is not imported or has no
+        chapter for it. DSP0268 numbers its resources alphabetically, so the number is found, not remembered."""
+        if self._spec is None:
+            self._spec = {}
+            try:
+                loaded = json.loads((self.home.parent / "corpus" / "index.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                loaded = {}
+            documents = loaded.get("documents") if isinstance(loaded, dict) else None
+            for document in documents if isinstance(documents, list) else []:
+                if not isinstance(document, dict) or document.get("doc_id") != "dsp0268":
+                    continue
+                rows = [r for r in document.get("sections", []) if isinstance(r, dict)]
+                for row in rows:
+                    found = re.fullmatch(r"6\.\d+", str(row.get("id")))
+                    title = re.match(r"([A-Za-z0-9]+) \d+\.\d+\.\d+", str(row.get("heading")))
+                    if found and title and title[1] not in self._spec:
+                        children = [
+                            f"{r['id']} {str(r['heading']).split('  ')[0].strip()}"
+                            for r in rows
+                            if re.fullmatch(re.escape(str(row["id"])) + r"\.\d+", str(r.get("id")))
+                        ]
+                        self._spec[title[1]] = (
+                            f"dsp0268§{row['id']} ({', '.join(children)})" if children else f"dsp0268§{row['id']}"
+                        )
+        return self._spec.get(model.split_key(name)[0], "")
+
+    def release(self, key: str) -> str:
+        member = self.version_member(key)
+        held = self.schemas().get(model.split_key(key)[0])
+        if held is None or not member:
             return ""
-        body = self.load(held[0], held[1].latest[1])
+        body = self.load(held[0], member)
         return str(body.get("release") or "")
 
     # --- registries -------------------------------------------------------------------------------------------
@@ -229,12 +293,33 @@ class Store:
                     found[match["name"]] = (key, bundle_id, member, version)
         return {name: (b, m, v) for name, (_k, b, m, v) in sorted(found.items())}
 
-    def registry(self, prefix: str) -> tuple[dict[str, Any], str, str]:
-        """(the registry's JSON, version, bundle id) for the latest of `prefix`."""
+    def registry_versions(self, prefix: str) -> dict[str, tuple[str, str]]:
+        """Every version of registry `prefix` held, oldest first: version -> (bundle id, member)."""
+        found: dict[tuple[int, ...], tuple[str, str, str]] = {}
+        for bundle_id in self.kinds("registry"):
+            for member in self.archive(bundle_id).namelist():
+                match = _REGISTRY_FILE.match(member)
+                if match is None or match["name"] != prefix:
+                    continue
+                key = (int(match["major"]), int(match["minor"]), int(match["patch"]))
+                found[key] = (".".join(str(n) for n in key), bundle_id, member)
+        return {version: (bundle_id, member) for _k, (version, bundle_id, member) in sorted(found.items())}
+
+    def registry(self, prefix: str, version: str = "") -> tuple[dict[str, Any], str, str]:
+        """(the registry's JSON, version, bundle id) for `version` of `prefix`, by default the latest."""
         held = self.registries().get(prefix)
         if held is None:
             raise LibError(f"no message registry {prefix} is imported", "schema_docs('.registry') lists them")
-        bundle_id, member, version = held
+        bundle_id, member, latest = held
+        version = version or latest
+        if version != latest:
+            versions = self.registry_versions(prefix)
+            if version not in versions:
+                raise LibError(
+                    f"{prefix} has no version {version}",
+                    "its versions are: " + ", ".join(versions),
+                )
+            bundle_id, member = versions[version]
         body = self.load(bundle_id, member)
         if not isinstance(body, dict) or not isinstance(body.get("Messages"), dict):
             raise LibError(f"{member} is not a message registry", "")
@@ -253,11 +338,16 @@ class Store:
             if not _DOC.fullmatch(prefix):
                 continue
             body, version, bundle_id = self.registry(prefix)
+            versions = tuple(self.registry_versions(prefix))
             sections = [
-                Section(OVERVIEW, f"{prefix} message registry", render.registry_overview(body, version, bundle_id))
+                Section(
+                    OVERVIEW,
+                    f"{prefix} message registry",
+                    render.registry_overview(body, version, bundle_id, versions),
+                )
             ]
             sections += [
-                Section(key, f"{prefix}.{key}", render.message(prefix, key, value), 2)
+                Section(key, f"{prefix}.{key}", render.message(prefix, key, value, version), 2)
                 for key, value in body["Messages"].items()
                 if isinstance(value, dict)
             ]
@@ -273,7 +363,8 @@ class Store:
                 reached.add(item.children.name)
             if item.values_from.startswith(f"{name}."):
                 reached.add(item.values_from.partition(".")[2])
-        for action in model.actions(self, main):
+        held = model.actions(self, main)
+        for action in held:
             sections.append(
                 Section(
                     f"Actions.{action.name}",
@@ -282,12 +373,13 @@ class Store:
                     2,
                 )
             )
+        action_types = {a.definition for a in held}
         for key, body in (self.definitions(name) or {}).items():
-            if key in reached or not isinstance(body, dict) or not _DOC.fullmatch(key):
+            if key in reached or key in action_types or not isinstance(body, dict) or not _DOC.fullmatch(key):
                 continue
-            if "enum" in body or isinstance(body.get("properties"), dict):
+            if "enum" in body or isinstance(model.object_body(body).get("properties"), dict):
                 sections.append(
-                    Section(key, f"{name}.{key}", render.definition_blocks(self, model.Node(name, key)), 2)
+                    Section(key, f"{name}.{key} (type)", render.definition_blocks(self, model.Node(name, key)), 2)
                 )
         version = files.latest[0] if files.latest else "unversioned"
         return Document(name, f"{name} ({version})", Unit.BLOCK, tuple(sections))

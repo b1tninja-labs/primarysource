@@ -14,16 +14,19 @@ mcp = SERVER.mcp
 
 def schema_read(ref: str, max_tokens: int = 2000) -> str:
     """Read a Redfish resource, one of its properties or actions, a shared type, or a registry message, cut at block
-    boundaries within max_tokens. ref: '<Resource>' (properties, required properties, actions, versions) |
-    'ComputerSystem§Boot.BootSourceOverrideEnabled' | '<Resource>§Actions.<Name>' (an action and the allowed values
-    of its parameters) | '<Prefix>.registry§<Message>'. A 'next: <ref>' footer line reads the next page."""
+    boundaries within max_tokens. ref: '<Resource>' (URIs, allowed HTTP methods, properties, links, required
+    properties, actions, versions) | 'ComputerSystem§Boot.BootSourceOverrideEnabled' | '<Resource>§Actions.<Name>'
+    (an action and the allowed values of its parameters) | '<Prefix>.registry§<Message>' (the MessageId, text and
+    arguments). A version is part of the first word: 'ComputerSystem.v1_5_0§Boot' (the `@odata.type` form) or
+    'Base.registry@1.15.0'; without one the latest is read. A 'next: <ref>' footer line reads the next page."""
     return library.read(ref, max_tokens=max_tokens)
 
 
 def schema_search(query: str, doc: str | None = None, limit: int = 10, start: int = 0) -> str:
     """Find resources, properties, enumeration values, actions and registry messages containing the query words, one
-    line per hit (a ref to pass to schema_read). doc restricts to one schema ('ComputerSystem') or registry
-    ('Base.registry')."""
+    line per hit (a ref to pass to schema_read), of the latest version of each. A property name finds that property
+    (the core resources first); plain words ('reset the server', 'mount an ISO') find the action or resource.
+    doc restricts to one schema ('ComputerSystem') or registry ('Base.registry')."""
     return library.search(query, doc=doc, limit=limit, start=start)
 
 
@@ -33,7 +36,8 @@ def schema_cite(ref: str) -> str:
 
 
 def schema_docs(filter: str = "", start: int = 0, limit: int = 100) -> str:  # noqa: A002 - the tool's argument name
-    """The schemas and message registries imported whose name contains filter, each with its latest version."""
+    """The schemas and message registries imported whose name or summary contains filter, each with its latest
+    version, kind (resource, collection, shared types, registry), how many versions are held and what it describes."""
     return library.docs(filter, start=start, limit=limit)
 
 

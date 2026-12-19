@@ -208,7 +208,8 @@ def parse(data: bytes, limits: Limits | None = None) -> PciIds:
 
 
 _VENDOR_REF = re.compile(r"(?P<v>[0-9a-f]{4})(?::(?P<d>[0-9a-f]{4})(?::(?P<sv>[0-9a-f]{4}):(?P<sd>[0-9a-f]{4}))?)?")
-_CLASS_REF = re.compile(r"class(?P<path>(?:/[0-9a-f]{2}){1,3})")
+_CLASS_REF = re.compile(r"class[/:](?P<path>[0-9a-f]{2}(?:/[0-9a-f]{2}){0,2}|[0-9a-f]{4}|[0-9a-f]{6})")
+_HEX_PREFIX = re.compile(r"0x(?=[0-9a-f])")
 
 
 def format_ref(section: str, key: tuple[str, ...]) -> str:
@@ -221,17 +222,23 @@ def format_ref(section: str, key: tuple[str, ...]) -> str:
 
 def parse_ref(text: str) -> tuple[str, tuple[str, ...]]:
     """`pciids:8086:1237`, `8086:1237`, `pciids:class/06/04` -> (section, ids). Raises `LibError` on anything
-    else: a string that names nothing is refused, never guessed at."""
+    else: a string that names nothing is refused, never guessed at. Upper case, a `0x` before each id
+    (`pciids:0x1AF4:0x1041`) and square brackets (`[8086:1237]`, as `lspci -nn` prints) are accepted, and a class
+    may be written as its bytes together (`pciids:class/0c0330`, `class/0x0c03`)."""
     cleaned = text.strip().lower()
     if len(cleaned) > 64:
         raise LibError("not a pciids ref: too long", "")
-    cleaned = cleaned.removeprefix("pciids:")
+    cleaned = _HEX_PREFIX.sub("", cleaned).removeprefix("pciids:").strip("[]")
     if (m := _VENDOR_REF.fullmatch(cleaned)) is not None:
         return "vendor", tuple(g for g in (m["v"], m["d"], m["sv"], m["sd"]) if g)
     if (m := _CLASS_REF.fullmatch(cleaned)) is not None:
-        return "class", tuple(m["path"].split("/")[1:])
+        path = m["path"]
+        if "/" in path:
+            return "class", tuple(path.split("/"))
+        return "class", tuple(path[at : at + 2] for at in range(0, len(path), 2))
     raise LibError(
         f"not a pciids ref: {text!r}",
-        "expected pciids:<vid>[:<did>[:<subvid>:<subdid>]] (four hex digits each) "
-        "or pciids:class/<cc>[/<sub>[/<prog-if>]]",
+        "expected pciids:<vid>[:<did>[:<subvid>:<subdid>]] (four hex digits each, 0x optional) "
+        "or pciids:class/<cc>[/<sub>[/<prog-if>]] (or pciids:class/<cc><sub><prog-if> as one hex number); "
+        "pciids_decode takes a 'vvvv:dddd' pair or a class code written any way",
     )

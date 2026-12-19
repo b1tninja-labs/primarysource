@@ -5,6 +5,7 @@ primarysource pciids sections
 primarysource pciids lookup <ref> [--max-tokens N]
 primarysource pciids search <text> [--section S] [--limit N] [--start N]
 primarysource pciids classify <class> [subclass [prog-if]]
+primarysource pciids decode <vvvv:dddd [ssss:ssss] | vvvv | class code>
 """
 
 from __future__ import annotations
@@ -37,6 +38,8 @@ def _parser() -> argparse.ArgumentParser:
     classify.add_argument("base_class")
     classify.add_argument("subclass", nargs="?")
     classify.add_argument("prog_if", nargs="?")
+    decode = commands.add_parser("decode", help="name vendor, device, subsystem or class code in one answer")
+    decode.add_argument("ids", nargs="+", help="vvvv:dddd [ssss:ssss], a vendor id, or a six-digit class code")
     return parser
 
 
@@ -59,6 +62,8 @@ def main(argv: Sequence[str]) -> int:
             return _run(tools.lookup(args.ref, max_tokens=args.max_tokens))
         if args.command == "search":
             return _run(tools.search(args.text, section=args.section, limit=args.limit, start=args.start))
+        if args.command == "decode":
+            return _run(tools.decode(" ".join(args.ids)))
         return _run(tools.classify(args.base_class, args.subclass, args.prog_if))
     except LibError as exc:
         print(exc.as_text(), file=sys.stderr)
