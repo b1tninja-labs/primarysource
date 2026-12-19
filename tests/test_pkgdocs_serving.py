@@ -31,9 +31,10 @@ from primarysource.pkgdocs.runtime import Library, make_collection
 from primarysource.pkgdocs.serving import build_server, run
 from primarysource.pms import COLLECTION as PMS
 from primarysource.rpmdocs import COLLECTION as RPMDOCS
+from primarysource.systemddocs import COLLECTION as SYSTEMDDOCS
 from primarysource.uapi import COLLECTION as UAPI
 
-COLLECTIONS = [GITDOCS, DEBPOLICY, RPMDOCS, PMS, PEP, KCONFIG, DTSPEC, COMPFMT, CDROM, KERNELDOCS, UAPI]
+COLLECTIONS = [GITDOCS, DEBPOLICY, RPMDOCS, PMS, PEP, KCONFIG, DTSPEC, COMPFMT, CDROM, KERNELDOCS, UAPI, SYSTEMDDOCS]
 
 
 @pytest.mark.parametrize("collection", COLLECTIONS, ids=lambda c: c.name)
