@@ -44,6 +44,13 @@ PLANS: tuple[Plan, ...] = (
         "elf", OPEN, (("fetch",),), "8 sources are gated: --accept-terms adds them; 1 s between requests", gate=True
     ),
     Plan("dwarf", OPEN, (("fetch",),), "2 sources are gated; 60 s between requests, about 9 minutes", gate=True),
+    Plan(
+        "nicdocs",
+        OPEN,
+        (("fetch",),),
+        "4 PDFs, about 13 MB, all behind the terms gate; reads robots.txt, 5 s apart",
+        gate=True,
+    ),
     Plan("card", OPEN, (("fetch",),), "1 source (GlobalPlatform) is gated", gate=True),
     Plan("msos", OPEN, (("sync",), ("import",)), "links through go.microsoft.com/fwlink are gated", gate=True),
     # --- gated: every source needs the owner's acceptance --------------------------------------------------------

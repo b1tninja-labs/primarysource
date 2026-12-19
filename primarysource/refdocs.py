@@ -90,6 +90,11 @@ class Source:
     licence: str
     publisher: str
     sha256: str = ""
+    size: int = 0
+    """The file's length in bytes where the list records it (`bytes = ...`); a fetch of another length is refused
+    before anything is kept. 0 means not recorded."""
+    filename: str = ""
+    """The file's name as the publisher serves it, where the list records it (informational)."""
     note: str = ""
     margin_numbers: bool = False
     by_page: bool = False
@@ -120,6 +125,9 @@ class SourceList:
     sources: tuple[Source, ...]
     interval: float = 1.0
     """Seconds between requests, from `interval = ...` in the list (a slow host can be given more)."""
+    robots: bool = False
+    """`robots = true` in the list: each host's `robots.txt` is read before its first request and a disallowed
+    address is refused."""
 
 
 def _page_name(url: str) -> str:
@@ -181,6 +189,10 @@ def parse_sources(text: str) -> SourceList:
                 "sha256 is 64 hex digits",
             ),
             (any(s.doc_id == doc_id for s in sources), "duplicate doc_id"),
+            (
+                "bytes" in entry and (not isinstance(entry["bytes"], int) or entry["bytes"] < 1),
+                "bytes is a positive integer",
+            ),
         )
         for bad, message in problems:
             if bad:
@@ -205,6 +217,8 @@ def parse_sources(text: str) -> SourceList:
                 licence=entry["licence"],
                 publisher=entry["publisher"],
                 sha256=str(entry.get("sha256", "")),
+                size=int(entry.get("bytes", 0)),
+                filename=str(entry.get("filename", "")),
                 note=str(entry.get("note", "")),
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 by_page=bool(entry.get("by_page", False)),
@@ -219,7 +233,12 @@ def parse_sources(text: str) -> SourceList:
     interval = float(data.get("interval", 1.0))
     if interval < 1.0:
         raise LibError(f"interval {interval} is under the 1 second floor", "")
-    return SourceList(tuple(sorted(hosts)), tuple(sources), interval)
+    return SourceList(
+        tuple(sorted(hosts)),
+        tuple(sources),
+        interval,
+        robots=bool(data.get("robots", False)),
+    )
 
 
 def load_sources(path: Path) -> SourceList:
@@ -230,9 +249,13 @@ def load_sources(path: Path) -> SourceList:
 
 
 def new_fetcher(
-    hosts: Sequence[str], collection: str, transport: Transport | None = None, interval: float = 1.0
+    hosts: Sequence[str],
+    collection: str,
+    transport: Transport | None = None,
+    interval: float = 1.0,
+    robots: bool = False,
 ) -> Fetcher:
-    return Fetcher(hosts, transport, min_interval=interval, collection=collection)
+    return Fetcher(hosts, transport, min_interval=interval, collection=collection, robots=robots)
 
 
 # --- HTML -------------------------------------------------------------------------------------------------------
@@ -947,6 +970,11 @@ def fetch_sources(
                 )
             if source.format == "pdf" and not bodies[0].startswith(b"%PDF-"):
                 raise LibError(f"{source.url} is not a PDF", "the publisher may have moved it; nothing was written")
+            if source.size and source.doc_id not in files and len(bodies[0]) != source.size:
+                raise LibError(
+                    f"{source.url} is {len(bodies[0])} bytes, not the {source.size} that sources.toml records",
+                    "the publisher replaced the file; nothing was written. Check it, then update sources.toml",
+                )
             digests = [sha256_bytes(b) for b in bodies]
             digest = combined_digest(source.urls, digests)
             if source.sha256 and source.sha256 != digest:
@@ -1021,7 +1049,7 @@ def fetch_sources(
             atomic_write(home / PINS, (json.dumps(pins, indent=1) + "\n").encode("utf-8"))
             write_index(root / "index.json", sorted(documents.values(), key=lambda d: d.doc_id))
             atomic_write(root / INSTALL_RECORD, (json.dumps(record, indent=1) + "\n").encode("utf-8"))
-            note = f"{extractor}, sha256 {digest[:12]}"
+            note = f"{extractor}, sha256 {digest if not source.sha256 else digest[:12]}"
             used = files.get(source.doc_id)
             if used is not None and used.parent == home / DROP:
                 used.unlink()  # drop/ is an inbox: a file left there would override the network for ever after
@@ -1063,7 +1091,7 @@ def autofetch(spec: CorpusSpec, sources_file: Path, home: Path, transport: Trans
         return
     listed = load_sources(sources_file)
     chosen = [s for s in select(listed.sources, []) if not s.restricted]
-    fetcher = new_fetcher(listed.hosts, spec.name, transport, interval=listed.interval)
+    fetcher = new_fetcher(listed.hosts, spec.name, transport, interval=listed.interval, robots=listed.robots)
     report = fetch_sources(spec, chosen, fetcher, home=home)
     failed = [o for o in report.outcomes if o.status in ("failed", "changed")]
     if failed and len(failed) == len(report.outcomes):
@@ -1126,7 +1154,7 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
         else:
             chosen = select(listed.sources, [])
             chosen += [s for s in listed.sources if s.manual and s.doc_id in files]
-        fetcher = new_fetcher(listed.hosts, spec.name, interval=listed.interval)
+        fetcher = new_fetcher(listed.hosts, spec.name, interval=listed.interval, robots=listed.robots)
 
         def show(outcome: Outcome) -> None:
             print(

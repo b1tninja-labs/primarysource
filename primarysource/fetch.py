@@ -27,6 +27,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import urllib.robotparser
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ from primarysource.settings import require_network
 
 __all__ = [
     "MIN_INTERVAL",
+    "ROBOTS_TOKEN",
     "PART_LOCK_STALE_SECONDS",
     "TIMEOUT",
     "USER_AGENT",
@@ -62,6 +64,9 @@ Transport = Callable[[str, int], bytes]
 MIN_INTERVAL = 1.0
 TIMEOUT = 60.0
 USER_AGENT = "primarysource-importer (+https://github.com/b1tninja-labs/primarysource)"
+ROBOTS_TOKEN = "primarysource-importer"  # noqa: S105 - a robots.txt product token, not a secret
+"""The product token of `USER_AGENT`, which a `robots.txt` group names."""
+ROBOTS_MAX = 512 * 1024
 PART_LOCK_STALE_SECONDS = 3600.0
 """A `.part.lock` is touched on every chunk, so one untouched this long belongs to a download that died."""
 
@@ -216,7 +221,10 @@ class Fetcher:
         legacy_app: str | None = None,
         environ: Mapping[str, str] | None = None,
         check: Callable[[str], None] | None = None,
+        robots: bool = False,
     ) -> None:
+        self._robots = robots
+        self._rules: dict[str, urllib.robotparser.RobotFileParser] = {}
         self._hosts = tuple(hosts)
         self._check = check or (lambda url: check_url(url, self._hosts))
         self._transport = transport or urllib_transport(self._hosts)
@@ -230,16 +238,53 @@ class Fetcher:
         self._last: float | None = None
         self.requests = 0
 
-    def _begin(self, url: str) -> None:
-        """Check the URL and the settings, then wait out the interval and count the request."""
-        self._check(url)
-        require_network(url, self._collection, self._legacy_app, self._environ)
+    def _pace(self) -> None:
         if self._last is not None:
             wait = self._last + self._interval - self._clock()
             if wait > 0:
                 self._sleep(wait)
         self._last = self._clock()
         self.requests += 1
+
+    def _check_robots(self, url: str) -> None:
+        """Refuse `url` if its host's `robots.txt` disallows it to this importer (RFC 9309). The file is asked for
+        once per host, paced like any request. A 4xx answer other than 429 means no rules; any other failure to
+        read it means the host is treated as closed, as the RFC says."""
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname or ""
+        rules = self._rules.get(host)
+        if rules is None:
+            robots_url = f"https://{host}/robots.txt"
+            rules = urllib.robotparser.RobotFileParser()
+            self._pace()
+            try:
+                body = self._transport(robots_url, ROBOTS_MAX)
+            except LibError as exc:
+                status = re.search(r"HTTP (\d{3})", exc.message)
+                if status is None or not status.group(1).startswith("4") or status.group(1) == "429":
+                    raise LibError(
+                        f"{robots_url} could not be read ({exc.message}), so {host} is treated as closed to "
+                        "automated clients",
+                        "retry later, or import the file by hand with --file",
+                    ) from exc
+                rules.parse([])
+            else:
+                rules.parse(body[:ROBOTS_MAX].decode("utf-8", errors="replace").splitlines())
+            self._rules[host] = rules
+        if not rules.can_fetch(ROBOTS_TOKEN, url):
+            raise LibError(
+                f"{host}'s robots.txt disallows {parts.path or '/'} to {ROBOTS_TOKEN}",
+                "nothing was requested; save the file from a browser and import it with --file",
+            )
+
+    def _begin(self, url: str) -> None:
+        """Check the URL and the settings (and `robots.txt` when asked), then wait out the interval and count the
+        request."""
+        self._check(url)
+        require_network(url, self._collection, self._legacy_app, self._environ)
+        if self._robots:
+            self._check_robots(url)
+        self._pace()
 
     def get(self, url: str, max_bytes: int) -> bytes:
         """The body of `url`, or a `LibError` if it is not allowed, fails, or is larger than `max_bytes`."""

@@ -1,0 +1,87 @@
+# Ethernet controller documents: what the `nicdocs` collection fetches, one file each.
+# A source has no `sha256` yet: nothing has been fetched. `bytes` is the length the publisher's file was reported to have; a
+# fetch of another length is refused. The first fetch prints the full sha256 of each file; the owner reads it, then pins it
+# here as `sha256 = "..."` (fetch refuses other bytes afterwards) or, until then, relies on `pins.json`, which records the
+# first digest and refuses a later change without --repin. Every source is behind the terms gate. `robots = true` makes
+# fetch read each host's robots.txt before its first request and refuse an address it disallows. No document text is kept
+# in this repository.
+interval = 5
+robots = true
+hosts = [
+    "pdos.csail.mit.edu",
+    "cdrdv2-public.intel.com",
+    "www.amd.com",
+    "winprotocoldocs-bhdugrdyduf5h2e4.b02.azurefd.net",
+    "winprotocoldoc.z19.web.core.windows.net",
+]
+
+[[source]]
+doc_id = "intel-8254x-sdm"
+number = "8254x SDM"
+title = "PCI/PCI-X Family of Gigabit Ethernet Controllers Software Developer's Manual (8254x)"
+version = "Revision not read from the file (the file name is 8254x_GBe_SDM.pdf)"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+restricted = true
+tables = true
+filename = "8254x_GBe_SDM.pdf"
+bytes = 2252534
+licence = "Intel copyright; no licence granting redistribution or local indexing was found. Hosted by the MIT 6.828 course site, a third-party copy, not Intel. Behind the terms gate: the owner reads Intel's notice and accepts it before this is fetched. Kept in the user's own home only."
+urls = ["https://pdos.csail.mit.edu/6.828/2020/readings/8254x_GBe_SDM.pdf"]
+sha256 = ""
+note = "A copy hosted by the MIT 6.828 course (pdos.csail.mit.edu), not by Intel; the course page links it as a reading. The list's date is when this entry was written, not the document's revision date, which was not read. The title is the one the file name and the course page give, not read from the PDF itself."
+
+[[source]]
+doc_id = "intel-82599-ds"
+number = "82599 Datasheet"
+title = "Intel 82599 10 GbE Controller Datasheet"
+version = "File name says rev3_5; Intel's download page says v3.4 (discrepancy, see note)"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+restricted = true
+tables = true
+filename = "331520_Intel\u00ae 82599 10 GbE Controller Datasheet_rev3_5.pdf"
+bytes = 8046017
+licence = "Intel copyright; Intel.com Terms of Use apply (informational, non-commercial personal use; its bar on bots and bulk download of the site is why the list names one file and paces the request). The terms text was not re-read for this entry. Behind the terms gate. Kept in the user's own home only."
+urls = ["https://cdrdv2-public.intel.com/331520/331520_Intel%C2%AE%2082599%2010%20GbE%20Controller%20Datasheet_rev3_5.pdf"]
+sha256 = ""
+note = "Revision discrepancy: the file name on Intel's download service says rev3_5 and Intel's page for document 331520 says v3.4. Neither was read from the PDF; the title page of the fetched file decides, and `version` here should be corrected after the first fetch. The list's date is when this entry was written."
+
+[[source]]
+doc_id = "amd-am79c970a"
+number = "21510"
+title = "Am79C970A PCnet-PCI II datasheet (AMD publication 21510)"
+version = "Revision not read from the file (the file name is 21510.pdf)"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+restricted = true
+tables = true
+filename = "21510.pdf"
+bytes = 2142319
+licence = "AMD copyright; the file is in AMD's archived technical documents. AMD's terms were not read and no licence for local indexing was found. Behind the terms gate: the owner reads AMD's notice and accepts it before this is fetched. Kept in the user's own home only."
+urls = ["https://www.amd.com/content/dam/amd/en/documents/archived-tech-docs/datasheets/21510.pdf"]
+sha256 = ""
+note = "An archived datasheet of a 1990s part (the PCnet family that VMware's emulated vlance and QEMU's pcnet follow). The title is inferred from the part number and publication number, not read from the PDF. The list's date is when this entry was written."
+
+[[source]]
+doc_id = "ms-rndis"
+number = "MS-RNDIS"
+title = "[MS-RNDIS]: Remote Network Driver Interface Specification (RNDIS) Protocol"
+version = "Revision unknown: the WinArchive copy states none in its address; the file was not read"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Microsoft Corporation"
+restricted = true
+filename = "[MS-RNDIS].pdf"
+bytes = 829369
+licence = "Microsoft Open Specifications intellectual property notice: copying permitted to develop implementations. The notice text has not been read from the PDF itself, so the document stays behind the terms gate until it has been. Kept in the user's own home only."
+urls = ["https://winprotocoldocs-bhdugrdyduf5h2e4.b02.azurefd.net/WinArchive/%5bMS-RNDIS%5d.pdf"]
+sha256 = ""
+note = "Archived: the address is under WinArchive (Microsoft's 'no longer part of the document set'), and answers 308 to winprotocoldoc.z19.web.core.windows.net, which is why both hosts are listed. The existing `openspecs` collection holds only an archive pointer for it, not the text. The list's date is when this entry was written."
