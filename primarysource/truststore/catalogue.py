@@ -37,7 +37,7 @@ LICENCE = Licence(
     attribution=(
         "per document: Apple Security headers (c) Apple Inc. (APSL-2.0); p11-kit (BSD-3-Clause); "
         "Debian ca-certificates (GPL-2.0-or-later); FreeBSD (BSD-2-Clause); NetBSD (BSD-2-Clause); "
-        "OpenBSD (ISC and the OpenSSL-style licence in each page); OpenSSL (Apache-2.0); "
+        "OpenBSD (ISC, and the OpenSSL licence on SSL_CTX_load_verify_locations); OpenSSL (Apache-2.0); "
         "openSUSE ca-certificates (GPL-2.0-or-later); Arch ca-certificates (GPL-2.0-or-later); "
         "Fedora Quick Docs (CC-BY-SA-3.0)"
     ),
@@ -56,6 +56,8 @@ _LICENCES = {
     "arch": "GPL-2.0-or-later",
     "fedora": "CC-BY-SA-3.0",
 }
+# a page whose own notice differs from its tree's: OpenBSD's copy of an OpenSSL page keeps the OpenSSL licence
+_PATH_LICENCES = {"lib/libssl/man/SSL_CTX_load_verify_locations.3": "OpenSSL"}
 
 
 def _plain(data: bytes, doc_id: str, title: str) -> Doc:
@@ -119,7 +121,7 @@ def _build(tree: str) -> Callable[[Mapping[str, bytes], Pin], Build]:
         docs: list[Doc] = []
         for path in sorted(files):
             doc = _document(tree, path, files[path])
-            docs.append(doc.with_meta(path=path, licence=_LICENCES[tree]))
+            docs.append(doc.with_meta(path=path, licence=_PATH_LICENCES.get(path, _LICENCES[tree])))
         if not docs:
             raise LibError(f"no {tree} file was read", "the source layout may have changed")
         return Build(tuple(docs), {}, Counter())

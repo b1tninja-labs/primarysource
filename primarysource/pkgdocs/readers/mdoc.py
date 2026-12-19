@@ -46,7 +46,7 @@ def _join(words: list[str]) -> str:
         if word == _GLUE:
             glue = True
             continue
-        if out and not glue and not set(word) <= _NO_SPACE_BEFORE:  # `).` closes as `)` does
+        if out and not glue and not (set(word) <= _NO_SPACE_BEFORE and "..." not in word):  # `).` closes as `)`
             out += " "
         out += word
         glue = word in _NO_SPACE_AFTER
@@ -193,7 +193,7 @@ def read_mdoc(data: bytes, doc_id: str) -> Doc:
             flush()
             display = []
         elif macro not in _SKIP:
-            if synopsis and macro == "Ft":
+            if synopsis and macro in ("Ft", "Nm"):  # each is the start of a line of the synopsis
                 flush()
             if macro not in _CALLABLE and macro not in _OPEN:
                 unknown.add(f"unknown macro .{macro}")

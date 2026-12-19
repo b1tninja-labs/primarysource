@@ -356,6 +356,12 @@ def test_search_over_several_editions_takes_turns_and_prefers_sections_with_ever
     # the second index scores on a smaller scale: its best hit still comes before the first index's second
     answers(([("1", 9.0), ("1.1", 8.0)], False), ([("1.2", 0.5)], False))
     assert sections(library.search("x")) == ["1", "1.2", "1.1"]
+    # windows follow on without a skip or a repeat
+    both = ([("1", 9.0), ("1.1", 8.0)], False), ([("1.2", 0.5)], False)
+    answers(*both)
+    first = sections(library.search("x", limit=2))
+    answers(*both)
+    assert first + sections(library.search("x", limit=2, start=2)) == ["1", "1.2", "1.1"]
     answers(([("1", 9.0)], True), ([("1.2", 0.5)], False))
     found = library.search("x")
     assert sections(found) == ["1.2"] and not footer(found, "relaxed")

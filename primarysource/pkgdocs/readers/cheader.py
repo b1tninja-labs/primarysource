@@ -41,14 +41,29 @@ def _paragraphs(comment: str) -> list[str]:
     return blocks
 
 
+def _balanced(lines: list[str]) -> list[str]:
+    """`lines` keeping the guards of each `#if` that is closed in them, and no other: a comment inside a branch cuts
+    the branch in two, and a lone `#else` or `#endif` says nothing."""
+    open_at: list[int] = []
+    drop: set[int] = set()
+    for index, line in enumerate(lines):
+        word = _GUARD.match(line.strip())
+        if not word:
+            continue
+        if word[1].startswith("if"):
+            open_at.append(index)
+        elif not open_at:
+            drop.add(index)
+        elif word[1] == "endif":
+            open_at.pop()
+    drop.update(open_at)
+    return [line for index, line in enumerate(lines) if index not in drop]
+
+
 def _declarations(code: str) -> str:
     """`code` without guards and includes; empty when nothing is declared."""
-    branched = _BRANCH.search(code) is not None
-    kept = [
-        line.rstrip()
-        for line in code.split("\n")
-        if not _NOISE.match(line.strip()) and (branched or not _GUARD.match(line.strip()))
-    ]
+    lines = [line.rstrip() for line in code.split("\n") if not _NOISE.match(line.strip())]
+    kept = _balanced(lines) if _BRANCH.search(code) else [line for line in lines if not _GUARD.match(line.strip())]
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip("\n")
     if all(line.strip().startswith("#define _") or not line.strip() for line in kept):
         return ""

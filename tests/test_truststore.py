@@ -313,3 +313,32 @@ def test_single_page_trees_are_fetched_from_their_own_hosts_and_read() -> None:
         doc = catalogue._document(tree, path, page)
         assert doc.id == doc_id and doc.sections
         assert catalogue._include(tree)(path) and not catalogue._include(tree)("other")
+
+
+def test_an_ellipsis_keeps_its_space_and_a_comment_inside_a_branch_leaves_no_stray_guard() -> None:
+    page = b".Dt X 1\n.Os\n.Sh NAME\n.Nm x\n.Sh SYNOPSIS\n.Nm\n.Op Fl a\n.Ar file ...\n.Nm\n.Ic list\n"
+    assert dict((s.title, s.units) for s in read_mdoc(page, "x").sections)["SYNOPSIS"] == (
+        "x [-a] file ...",
+        "x list",
+    )
+    header = b"""/*
+ * Overview.
+ */
+#if NEW
+/*! @function A */
+void A(void);
+#else
+/*! @function B */
+void B(void);
+#endif
+"""
+    codes = [s.units[-1] for s in read_cheader(header, "H").sections if s.title in ("A", "B")]
+    assert codes == ["```\nvoid A(void);\n```", "```\nvoid B(void);\n```"]
+
+
+def test_a_page_with_its_own_notice_records_that_licence(tmp_path: Path) -> None:
+    files = {path: b".Dt X 3\n.Os\n.Sh NAME\n.Nm x\n" for path in sources.FILES["openbsd"][2]}
+    build = catalogue.SPEC.trees[sources.TREES.index("openbsd")].build
+    built = build(files, catalogue.SPEC.trees[sources.TREES.index("openbsd")].pins[0])
+    licences = {d.meta["path"].rsplit("/", 1)[-1]: d.meta["licence"] for d in built.docs}
+    assert licences["SSL_CTX_load_verify_locations.3"] == "OpenSSL" and licences["tls_load_file.3"] == "ISC"
