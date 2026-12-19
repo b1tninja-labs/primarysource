@@ -22,6 +22,13 @@ PLANS: tuple[Plan, ...] = (
     Plan("pep", OPEN, (("import",),), "CC0 or public domain, 7 MB", once=True),
     Plan("kconfig", OPEN, (("import",),), "GPL-2.0, 57 KB", once=True),
     Plan("linuxhv", OPEN, (("import",),), "GPL-2.0; also fetches on first use", once=True),
+    Plan(
+        "qemuspecs",
+        OPEN,
+        (("fetch",),),
+        "GPL; git, two requests, a few hundred KB; also fetches on first use",
+        once=True,
+    ),
     Plan("man", OPEN, (("import",),), "Linux man-pages, per-page licences, 2.8 MB", once=True),
     Plan("plan9", OPEN, (("import",),), "MIT; 68 MB downloaded for 3 MB of text", once=True),
     Plan("dotnet", OPEN, (("import",),), "MIT, six small files", once=True),

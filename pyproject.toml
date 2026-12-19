@@ -52,6 +52,8 @@ kconfig = []
 linuxhv = []
 # `versions` lists the kernel tags over the git protocol (aiogit, MIT, one dependency: aiohttp).
 linuxdoc = ["aiogit>=0.2"]
+# QEMU docs/specs at a tag, branch or commit: the standard library and the `git` program.
+qemuspecs = []
 sysvabi = []
 truststore = []
 plan9 = []
