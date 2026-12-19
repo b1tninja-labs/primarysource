@@ -14,6 +14,9 @@
                       [--exclude-collection NAME ...] [--only-tools search,read,cite]
                       [--transport http] [--host H] [--port P] [--allowed-host H] [--read-only]
     primarysource rfc <command> ...                 the collection's own commands (sync, index, status, ...)
+    primarysource fetch [<collection> ...] [--all] [--list] [--dry-run] [--again] [--accept-terms]
+                                                    run several collections' own download commands in turn
+                                                    (primarysource/fetchall.py)
     primarysource <collection> <command> ... --accept-terms
                                                     for this run only, accept the terms of that collection's
                                                     publisher, as PRIMARYSOURCE_<COLLECTION>_ACCEPT_TERMS=1 does
@@ -333,6 +336,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _run_ref_command(entry, rest[0], rest[1], rest[2:])
             result = entry(rest)
             return int(result or 0)
+        if args_in and args_in[0] == "fetch":
+            from primarysource import fetchall
+
+            return fetchall.main(args_in[1:])
         if args_in and args_in[0] == "validate":
             from primarysource import validate
 
