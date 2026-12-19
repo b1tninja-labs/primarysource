@@ -45,9 +45,24 @@ transfer syntax (chapter numbers inferred from the HTML file names).
 `drafts.htm` lists one final draft per SAM, SPC and SBC project; the project pages list every revision. Sizes are the
 byte counts `drafts.htm` prints. **Access, measured:** `https://www.t10.org/cgi-bin/ac.pl?t=f&f=<file>.pdf` answers
 HEAD and GET with an HTML "File Access Monitor" page (7,694 bytes, no PDF), which asks for a guest-access form or a
-T10 member password before it serves a file. `primarysource t10 fetch` therefore refuses every draft, and it will not
-fill in that form. `robots.txt` on `www.t10.org` is HTTP 404. To get the files, fill in the guest form in a browser
-yourself, save the PDFs under the names below, and run `primarysource t10 import <folder> --accept-terms`.
+T10 member password before it serves a file. `primarysource t10 fetch` refuses a draft until the owner supplies the form's
+values (below); it never invents a person. `robots.txt` on `www.t10.org` is HTTP 404. T10's INCITS Guest Notification (t10.org/incits_guest.htm) lets guests read most T10 documents after signing in and
+agreeing. The fetcher completes that form only from **your own** values, in the environment or `.env`:
+
+```
+PRIMARYSOURCE_T10_ACCEPT_TERMS=1
+PRIMARYSOURCE_T10_ACCEPT_GUEST_NOTIFICATION=1     # ticks "I agree to the INCITS Guest Notification"
+PRIMARYSOURCE_T10_GUEST_FIRST_NAME=...            # required
+PRIMARYSOURCE_T10_GUEST_LAST_NAME=...             # required
+PRIMARYSOURCE_T10_GUEST_ORG=...                   # required
+PRIMARYSOURCE_T10_GUEST_EMAIL=...                 # required
+PRIMARYSOURCE_T10_GUEST_HONORIFIC=  PRIMARYSOURCE_T10_GUEST_PHONE=     # optional
+```
+
+The form is submitted only with `--yes` (one POST, then the file is requested with the cookie T10 sets); the values
+are never printed or written to `sources.json`. The form flow is tested against a scripted fake only: it has not
+been run against t10.org. Or fill in the form in a browser, save the PDFs under the names below, and run
+`primarysource t10 import <folder> --accept-terms`.
 
 | File | Size (bytes) | Standard it became |
 |---|---|---|

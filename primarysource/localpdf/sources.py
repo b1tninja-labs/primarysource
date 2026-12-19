@@ -12,6 +12,27 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True, slots=True)
+class GuestForm:
+    """A publisher's own guest-access form, completed by the owner's details and the owner's agreement.
+
+    The tool never invents a person: every value in `personal` comes from the environment variable named beside it,
+    a required one that is unset is an error naming the variable, and the checkbox is ticked only when `agree_env`
+    says yes. `marker` is text of the form page, so a different page is never mistaken for it. `notice_url` is the
+    agreement the owner accepts by setting `agree_env`.
+    """
+
+    action: str
+    marker: str
+    fixed: tuple[tuple[str, str], ...]
+    """Hidden fields; `{file}` is replaced by the source's file name."""
+    personal: tuple[tuple[str, str, bool], ...]
+    """(form field, environment variable, required)."""
+    agree_field: str
+    agree_env: str
+    notice_url: str
+
+
+@dataclass(frozen=True, slots=True)
 class Source:
     """One document a collection knows how to ask a publisher for.
 
@@ -27,5 +48,7 @@ class Source:
     url: str | None = None
     refusal: str = ""
     """Non-empty: why this document is never fetched, in words for the owner (it is the error text)."""
+    form: GuestForm | None = None
+    """The guest-access form the publisher puts in front of the file, when it has one and allows guests."""
     terms_note: str = ""
     """What the publisher's page says about reuse, as the collection's author read it; shown before a download."""

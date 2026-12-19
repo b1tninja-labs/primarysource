@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 
 from primarysource.localpdf import LocalPdfSpec, LocalRefs
-from primarysource.localpdf.sources import Source
+from primarysource.localpdf.sources import GuestForm, Source
 from primarysource.localpdf.spec import DocId
 from primarysource.model import Unit
 from primarysource.registry import Collection
@@ -70,11 +70,30 @@ def name_file(name: str, digest: str) -> DocId | None:
 
 
 _NOTICE = (
-    "t10.org/drafts.htm says only T10 members may access the working drafts; on 2026-12-19 the address answered "
-    "with a guest-registration form instead of a PDF, which this tool refuses to fill in"
+    "t10.org/drafts.htm says only T10 members may access the working drafts, and INCITS lets guests read most "
+    "T10 documents after a sign-in and agreement; the address answers with that guest form (2026-12-19), which "
+    "is completed only from your own PRIMARYSOURCE_T10_GUEST_* variables and your agreement variable"
 )
 HOST = "www.t10.org"
 DRAFT_URL = "https://www.t10.org/cgi-bin/ac.pl?t=f&f={file}"
+GUEST_FORM = GuestForm(
+    action="https://www.t10.org/cgi-bin/ac.pl",
+    marker='name="VisitorAgree"',
+    fixed=(("Seq", "1"), ("t", "f"), ("f", "{file}")),
+    personal=(
+        ("Honorific", "PRIMARYSOURCE_T10_GUEST_HONORIFIC", False),
+        ("FirstN", "PRIMARYSOURCE_T10_GUEST_FIRST_NAME", True),
+        ("LastN", "PRIMARYSOURCE_T10_GUEST_LAST_NAME", True),
+        ("Org", "PRIMARYSOURCE_T10_GUEST_ORG", True),
+        ("Em", "PRIMARYSOURCE_T10_GUEST_EMAIL", True),
+        ("Ph", "PRIMARYSOURCE_T10_GUEST_PHONE", False),
+    ),
+    agree_field="VisitorAgree",
+    agree_env="PRIMARYSOURCE_T10_ACCEPT_GUEST_NOTIFICATION",
+    notice_url="https://www.t10.org/incits_guest.htm",
+)
+"""T10's File Access Monitor (read 2026-12-19): guests may sign in with a name, organization and email and agree to
+the INCITS Guest Notification. The owner supplies every value; nothing is invented."""
 SPEC = LocalPdfSpec(
     name="t10",
     title="T10 SCSI standards (SAM, SPC, SBC)",
@@ -94,6 +113,7 @@ SPEC = LocalPdfSpec(
             file_name=f"{family}{number}r{rev}.pdf",
             label=f"{family.upper()}-{number} draft r{rev}",
             hosts=(HOST,),
+            form=GUEST_FORM,
             url=DRAFT_URL.format(file=f"{family}{number}r{rev}.pdf"),
             terms_note=_NOTICE,
         )

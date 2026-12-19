@@ -452,3 +452,125 @@ def test_a_redirected_head_stays_a_head() -> None:
     assert new is not None and new.get_method() == "HEAD"
     with pytest.raises(LibError, match="refusing"):
         guard.redirect_request(first, io.BytesIO(b""), 302, "Found", HTTPMessage(), "https://evil.example/x.pdf")
+
+
+FORM_PAGE = b'<html><form method="post"><input type="checkbox" name="VisitorAgree"></form></html>'
+GUEST = {
+    "PRIMARYSOURCE_T10_ACCEPT_TERMS": "1",
+    "PRIMARYSOURCE_T10_GUEST_FIRST_NAME": "Ada",
+    "PRIMARYSOURCE_T10_GUEST_LAST_NAME": "Invented",
+    "PRIMARYSOURCE_T10_GUEST_ORG": "Example Org",
+    "PRIMARYSOURCE_T10_GUEST_EMAIL": "ada@example.invalid",
+    "PRIMARYSOURCE_T10_ACCEPT_GUEST_NOTIFICATION": "1",
+}
+
+
+class Guest:
+    """T10's form as a state machine: the file is a page until the form is posted, then a PDF."""
+
+    def __init__(self, *, accepts: bool = True) -> None:
+        self.posted: list[bytes] = []
+        self.accepts = accepts
+
+    def signed(self) -> bool:
+        return bool(self.posted) and self.accepts
+
+    def net(self) -> Net:
+        def head() -> Reply:
+            return (
+                reply(200, PDF, final=T10_URL)()
+                if self.signed()
+                else reply(200, FORM_PAGE, ctype="text/html", final=T10_URL)()
+            )
+
+        def get() -> Reply:
+            return (
+                reply(200, PDF, final=T10_URL)()
+                if self.signed()
+                else reply(200, FORM_PAGE, ctype="text/html", final=T10_URL)()
+            )
+
+        return t10_net(**{f"HEAD {T10_URL}": head, f"GET {T10_URL}": get})
+
+    def post(self, url: str, data: bytes) -> Reply:
+        assert url == "https://www.t10.org/cgi-bin/ac.pl"
+        self.posted.append(data)
+        return Reply(200, {"content-type": "text/html"}, url, io.BytesIO(b"ok"))
+
+
+def guest_fetch(home: Path, guest: Guest, env: dict[str, str], *, yes: bool = True) -> list[str]:
+    out: list[str] = []
+    download.run_fetch(
+        T10,
+        home,
+        "sam-5-r21",
+        yes=yes,
+        opener=guest.net(),
+        poster=guest.post,
+        pacer=pacer()[0],
+        out=out.append,
+        environ=env,
+    )
+    return out
+
+
+def test_the_guest_form_is_completed_from_the_owners_own_variables_and_the_pdf_is_stored(tmp_path: Path) -> None:
+    guest = Guest()
+    out = guest_fetch(tmp_path, guest, GUEST)
+    assert len(guest.posted) == 1
+    body = guest.posted[0].decode("ascii")
+    for expected in ("FirstN=Ada", "LastN=Invented", "Org=Example+Org", "VisitorAgree=on", "f=sam5r21.pdf", "Seq=1"):
+        assert expected in body
+    assert (tmp_path / "sam5r21.pdf").read_bytes() == PDF
+    everything = "\n".join(out) + (tmp_path / download.MANIFEST).read_text(encoding="utf-8")
+    assert "Ada" not in everything and "example.invalid" not in everything  # the details are never echoed or stored
+    assert "sam-5-r21" in read_record(tmp_path)["documents"]
+
+
+@pytest.mark.parametrize(
+    ("drop", "match"),
+    [
+        ("PRIMARYSOURCE_T10_GUEST_EMAIL", "PRIMARYSOURCE_T10_GUEST_EMAIL"),
+        ("PRIMARYSOURCE_T10_GUEST_FIRST_NAME", "FIRST_NAME"),
+        ("PRIMARYSOURCE_T10_ACCEPT_GUEST_NOTIFICATION", "guest notice"),
+    ],
+)
+def test_nothing_is_sent_without_the_owners_details_and_agreement(tmp_path: Path, drop: str, match: str) -> None:
+    guest = Guest()
+    env = {k: v for k, v in GUEST.items() if k != drop}
+    with pytest.raises(LibError, match=match):
+        guest_fetch(tmp_path, guest, env)
+    assert guest.posted == [] and not (tmp_path / "sam5r21.pdf").exists()
+
+
+def test_the_form_is_not_submitted_without_yes(tmp_path: Path) -> None:
+    guest = Guest()
+    with pytest.raises(LibError, match="explicit yes"):
+        guest_fetch(tmp_path, guest, GUEST, yes=False)
+    assert guest.posted == []
+
+
+def test_a_page_that_is_not_the_guest_form_is_still_a_wall(tmp_path: Path) -> None:
+    guest = Guest()
+    other = lambda: reply(200, b"<html>members only, enter your password</html>", ctype="text/html", final=T10_URL)()  # noqa: E731
+    opener = t10_net(**{f"HEAD {T10_URL}": other, f"GET {T10_URL}": other})
+    with pytest.raises(LibError, match="not a PDF"):
+        download.run_fetch(
+            T10,
+            tmp_path,
+            "sam-5-r21",
+            yes=True,
+            opener=opener,
+            poster=guest.post,
+            pacer=pacer()[0],
+            out=lambda _t: None,
+            environ=GUEST,
+        )
+    assert guest.posted == []
+
+
+def test_a_form_that_does_not_grant_access_is_refused_after_one_post(tmp_path: Path) -> None:
+    guest = Guest(accepts=False)
+    with pytest.raises(LibError, match="not a PDF"):
+        guest_fetch(tmp_path, guest, GUEST)
+    assert len(guest.posted) == 1 and not (tmp_path / "sam5r21.pdf").exists()

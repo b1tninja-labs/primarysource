@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import http.cookiejar
 import json
 import os
 import re
@@ -43,7 +44,7 @@ from primarysource.errors import LibError
 from primarysource.fetch import MIN_INTERVAL, TIMEOUT, USER_AGENT, _Guard, check_url
 from primarysource.fsutil import atomic_write, bulk_lock
 from primarysource.localpdf import store
-from primarysource.localpdf.sources import Source
+from primarysource.localpdf.sources import GuestForm, Source
 from primarysource.localpdf.spec import LocalPdfSpec
 from primarysource.settings import require_network
 
@@ -86,6 +87,8 @@ class Reply:
 
 Opener = Callable[[str, str], Reply]
 """(method, url) -> a reply. A 4xx or 5xx is a reply with that status, not an exception."""
+Poster = Callable[[str, bytes], Reply]
+"""(url, form-encoded body) -> a reply, sharing the opener's cookies."""
 
 
 class _KeepMethod(_Guard):
@@ -101,23 +104,40 @@ class _KeepMethod(_Guard):
 
 
 def urllib_opener(hosts: tuple[str, ...]) -> Opener:
-    """The real opener: urllib over https, every redirect checked against `hosts`, no cookies, no credentials."""
-    director = urllib.request.build_opener(_KeepMethod(hosts))
+    """The real opener: urllib over https, every redirect checked against `hosts`, no credentials."""
+    return urllib_session(hosts)[0]
+
+
+def urllib_session(hosts: tuple[str, ...]) -> tuple[Opener, Poster]:
+    """An opener and a poster that share one in-memory cookie jar (a guest sign-in is a cookie); nothing is saved."""
+    jar = http.cookiejar.CookieJar()
+    director = urllib.request.build_opener(_KeepMethod(hosts), urllib.request.HTTPCookieProcessor(jar))
+
+    def post(url: str, data: bytes) -> Reply:
+        check_url(url, hosts)
+        request = urllib.request.Request(  # noqa: S310
+            url, data=data, method="POST", headers={"User-Agent": USER_AGENT}
+        )
+        return _send(director, request, url)
 
     def open_url(method: str, url: str) -> Reply:
         check_url(url, hosts)
         request = urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT})  # noqa: S310
-        try:
-            response = director.open(request, timeout=TIMEOUT)
-        except urllib.error.HTTPError as exc:
-            headers = {k.lower(): v for k, v in (exc.headers or {}).items()}
-            return Reply(exc.code, headers, url, exc)
-        except (urllib.error.URLError, OSError) as exc:
-            raise LibError(f"{url}: {exc}", "check the network and try again") from exc
-        headers = {k.lower(): v for k, v in response.headers.items()}
-        return Reply(int(response.status), headers, str(response.geturl()), response)
+        return _send(director, request, url)
 
-    return open_url
+    return open_url, post
+
+
+def _send(director: urllib.request.OpenerDirector, request: urllib.request.Request, url: str) -> Reply:
+    try:
+        response = director.open(request, timeout=TIMEOUT)
+    except urllib.error.HTTPError as exc:
+        headers = {k.lower(): v for k, v in (exc.headers or {}).items()}
+        return Reply(exc.code, headers, url, exc)
+    except (urllib.error.URLError, OSError) as exc:
+        raise LibError(f"{url}: {exc}", "check the network and try again") from exc
+    headers = {k.lower(): v for k, v in response.headers.items()}
+    return Reply(int(response.status), headers, str(response.geturl()), response)
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,12 +221,88 @@ def _robots_allows(opener: Opener, pacer: Pacer, url: str) -> None:
         raise LibError(f"{robots} forbids fetching {url}", "this tool obeys robots.txt; get the file in a browser")
 
 
-def preflight(name: str, source: Source, url: str, opener: Opener, pacer: Pacer) -> Preflight:
+class GuestSignIn:
+    """The publisher's guest form, completed once from the owner's own environment variables.
+
+    Used only when a `HEAD` answers with a page instead of a PDF and the source has a `GuestForm`: the page is read
+    and must carry the form's marker; the owner's details and agreement are then read from `environ` (never
+    invented, never printed, never written to the manifest); the owner must have said `--yes`; one POST follows.
+    """
+
+    def __init__(
+        self, form: GuestForm, poster: Poster, environ: Mapping[str, str], yes: bool, file_name: str
+    ) -> None:
+        self._form, self._poster, self._environ, self._yes, self._file = form, poster, environ, yes, file_name
+        self.sent = False
+
+    def _value(self, variable: str) -> str:
+        return (self._environ.get(variable) or "").strip()
+
+    def sign_in(self, opener: Opener, pacer: Pacer, url: str, out: Callable[[str], None]) -> bool:
+        form = self._form
+        if self.sent:
+            return False
+        pacer.wait()
+        page = opener("GET", url)
+        with page.body:
+            text = page.body.read(65536).decode("utf-8", "replace")
+        if form.marker not in text:
+            return False
+        missing = [var for _f, var, needed in form.personal if needed and not self._value(var)]
+        if missing:
+            raise LibError(
+                "the publisher asks for a guest sign-in and these of your details are not set: " + ", ".join(missing),
+                "set them (environment or .env) to your own details: this tool never invents a person",
+            )
+        if self._value(form.agree_env).lower() not in terms.ACCEPT:
+            raise LibError(
+                f"the publisher asks you to agree to its guest notice ({form.notice_url}): {form.agree_env} is unset",
+                f"read the notice; if you agree, set {form.agree_env}=1",
+            )
+        sent = [field for field, var, _n in form.personal if self._value(var)]
+        out(f"  the publisher asks for a guest sign-in; your own details ({', '.join(sent)}) go to {form.action}")
+        if not self._yes:
+            raise LibError(
+                "nothing was sent: submitting your details needs your explicit yes",
+                "run the same command with --yes",
+            )
+        fields = [(k, v.replace("{file}", self._file)) for k, v in form.fixed]
+        fields += [(field, self._value(var)) for field, var, _n in form.personal if self._value(var)]
+        fields.append((form.agree_field, "on"))
+        pacer.wait()
+        reply = self._poster(form.action, urllib.parse.urlencode(fields).encode("ascii"))
+        reply.body.close()
+        if reply.status >= 400:
+            raise LibError(
+                f"{form.action}: HTTP {reply.status}", "the guest form was not accepted; nothing was stored"
+            )
+        self.sent = True
+        return True
+
+
+def preflight(
+    name: str,
+    source: Source,
+    url: str,
+    opener: Opener,
+    pacer: Pacer,
+    guest: GuestSignIn | None = None,
+    out: Callable[[str], None] = lambda _text: None,
+) -> Preflight:
     """Read robots.txt, then `HEAD` the URL. Refuse a wall; report the size and type of a PDF."""
     _robots_allows(opener, pacer, url)
     pacer.wait()
     reply = opener("HEAD", url)
     reply.body.close()
+    if (
+        guest is not None
+        and reply.status == 200
+        and reply.headers.get("content-type", "").lower().startswith("text/html")
+        and guest.sign_in(opener, pacer, url, out)
+    ):
+        pacer.wait()
+        reply = opener("HEAD", url)
+        reply.body.close()
     final = urllib.parse.urlsplit(reply.final_url)
     check_url(reply.final_url, source.hosts)
     if reply.status in (401, 402, 403, 407):
@@ -322,6 +418,10 @@ def listing(spec: LocalPdfSpec) -> str:
     return "\n".join(rows)
 
 
+def _no_post(url: str, data: bytes) -> Reply:
+    raise LibError(f"{url}: no way to submit a form was supplied", "")
+
+
 def _stdout(text: str) -> None:
     sys.stdout.write(text + "\n")
 
@@ -334,6 +434,7 @@ def run_fetch(
     url: str | None = None,
     yes: bool = False,
     opener: Opener | None = None,
+    poster: Poster | None = None,
     pacer: Pacer | None = None,
     interactive: bool | None = None,
     ask: Callable[[str], str] = input,
@@ -347,6 +448,9 @@ def run_fetch(
     terms.require_accepted(spec.terms, home, f"the {spec.name} fetch", environ)
     source, chosen = resolve(spec, key, url)
     require_network(chosen, spec.name, None, environ)
+    if opener is None:
+        opener, real_poster = urllib_session(source.hosts)
+        poster = poster or real_poster
     with _locked(home):
         return _fetch_locked(
             spec,
@@ -354,7 +458,8 @@ def run_fetch(
             source,
             chosen,
             yes,
-            opener or urllib_opener(source.hosts),
+            opener,
+            poster or _no_post,
             pacer or Pacer(),
             interactive,
             ask,
@@ -370,6 +475,7 @@ def _fetch_locked(
     chosen: str,
     yes: bool,
     opener: Opener,
+    poster: Poster,
     pacer: Pacer,
     interactive: bool | None,
     ask: Callable[[str], str],
@@ -383,7 +489,12 @@ def _fetch_locked(
             f"it may be your own copy: primarysource {spec.name} import, or move it away and fetch again",
         )
     _manifest(home)
-    pre = preflight(spec.name, source, chosen, opener, pacer)
+    guest = (
+        GuestSignIn(source.form, poster, os.environ if environ is None else environ, yes, source.file_name)
+        if source.form is not None
+        else None
+    )
+    pre = preflight(spec.name, source, chosen, opener, pacer, guest, out)
     out(describe(source, chosen, pre))
     if not yes:
         tty = sys.stdin.isatty() if interactive is None else interactive
