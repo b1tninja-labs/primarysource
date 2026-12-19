@@ -151,6 +151,7 @@ INDEXED: dict[str, Probe] = {
     "nicdocs": Probe("primarysource nicdocs index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "nicsrc": Probe("primarysource nicsrc index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }
 
 NO_INDEX: dict[str, str] = {

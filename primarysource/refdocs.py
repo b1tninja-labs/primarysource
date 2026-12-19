@@ -51,7 +51,7 @@ MAX_PAGE = 8 * 1024 * 1024
 MAX_PDF = 128 * 1024 * 1024
 PINS = "pins.json"
 INSTALL_RECORD = "install.json"
-FORMATS = ("pdf", "html", "txt")
+FORMATS = ("pdf", "html", "txt", "c")
 STATUSES = ("final", "draft", "superseded")
 _DOC_ID = re.compile(r"[a-z0-9][a-z0-9._-]*")
 _DATE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -184,6 +184,7 @@ def parse_sources(text: str) -> SourceList:
             (not _DATE.fullmatch(entry["date"]), "date must be YYYY-MM"),
             (any(not u.startswith("https://") for u in urls), "every url must be https"),
             (entry["format"] in ("pdf", "txt") and len(urls) != 1, "a pdf or txt has exactly one url"),
+            (entry["format"] == "c" and len(urls) != 1, "a C file has exactly one url"),
             (
                 bool(entry.get("sha256")) and not _DIGEST.fullmatch(str(entry.get("sha256"))),
                 "sha256 is 64 hex digits",
@@ -277,6 +278,10 @@ _NOT_A_SCRIPT = re.compile(
     """,
     re.VERBOSE,
 )
+
+
+def _plain_fetcher(listed: SourceList, collection: str) -> Fetcher:
+    return new_fetcher(listed.hosts, collection, interval=listed.interval, robots=listed.robots)
 
 
 def keep_marks_plain(markup: str) -> str:
@@ -1003,6 +1008,13 @@ def fetch_sources(
             elif source.format == "txt":
                 lines, sections = text_to_sections(bodies[0].decode("utf-8", errors="replace"))
                 extractor, pages = "text reader", 1
+            elif source.format == "c":
+                from primarysource.readers.csource import c_to_text, spdx_tag
+
+                text = bodies[0].decode("utf-8", errors="replace")
+                lines, sections = c_to_text(text)
+                extractor = f"C source reader, SPDX {spdx_tag(text) or 'none'}"
+                pages = 1
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
                 pairs = list(zip(source.urls, texts, strict=True))
@@ -1103,7 +1115,14 @@ def autofetch(spec: CorpusSpec, sources_file: Path, home: Path, transport: Trans
         )
 
 
-def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: Path, home: Path) -> int:
+def run_cli(
+    prog: str,
+    argv: Sequence[str],
+    *,
+    spec: CorpusSpec,
+    sources_file: Path,
+    home: Path,
+) -> int:
     """`primarysource <collection> {list,fetch,index}`: what `elf` and `dwarf` share."""
     import argparse
     import sys
@@ -1154,7 +1173,7 @@ def run_cli(prog: str, argv: Sequence[str], *, spec: CorpusSpec, sources_file: P
         else:
             chosen = select(listed.sources, [])
             chosen += [s for s in listed.sources if s.manual and s.doc_id in files]
-        fetcher = new_fetcher(listed.hosts, spec.name, interval=listed.interval, robots=listed.robots)
+        fetcher = _plain_fetcher(listed, spec.name)
 
         def show(outcome: Outcome) -> None:
             print(

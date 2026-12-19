@@ -78,6 +78,7 @@ BUILTIN: dict[str, str] = {
     "dotnet": "primarysource.dotnet:COLLECTION",
     "elf": "primarysource.elf:COLLECTION [elf]",
     "dwarf": "primarysource.dwarf:COLLECTION [dwarf]",
+    "nicsrc": "primarysource.nicsrc:COLLECTION [nicsrc]",
     "tcg": "primarysource.tcg:COLLECTION [tcg]",
     "card": "primarysource.card:COLLECTION [card]",
     "hvspec": "primarysource.hvspec:COLLECTION [hvspec]",

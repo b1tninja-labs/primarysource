@@ -129,6 +129,9 @@ msdocs = []
 # at import; the HTML ones are read with the standard library.
 elf = ["pypdf>=5"]
 dwarf = ["pypdf>=5"]
+# Linux kernel NIC driver source and docs (primarysource/nicsrc/): C and HTML read with the standard library, so the extra
+# names the collection.
+nicsrc = []
 tcg = ["pypdf>=5"]
 card = ["pypdf>=5"]
 hvspec = ["pypdf>=5"]
