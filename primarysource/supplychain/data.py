@@ -640,4 +640,14 @@ DATA: dict[str, tuple[str, str, str, tuple[tuple[str, int, str], ...]]] = {
             ("rekor-v2-spec.md", 16788, "5d97ed3d123af15538cb64ef3d4abf6b07cb4a87"),
         ),
     ),
+    "tuf": (
+        "theupdateframework/specification",
+        "d4cb70582ba507b9265672792c0fc8a5f390b851",
+        "2026-10-08",
+        (
+            ("LICENSE.md", 16129, "1ad0319cab673441dd40e9a756e8ee72b0ee3198"),
+            ("governance/04-license.md", 679, "518e9f589d570504faa0ff35e0d1642df8241bb9"),
+            ("tuf-spec.md", 76283, "8b0a5710229bc0085b3df6047457aafb1458ec2a"),
+        ),
+    ),
 }

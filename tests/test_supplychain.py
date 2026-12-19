@@ -159,8 +159,8 @@ def _library(tmp_path: Path) -> SupplyLibrary:
 # -- the catalogue ------------------------------------------------------------------------------------------------
 
 
-def test_the_catalogue_pins_eight_trees_to_full_commits_and_every_file_to_a_blob_sha() -> None:
-    assert list(TREES) == ["spdx3", "spdx3-narr", "spdx2", "intoto", "slsa", "dsse", "oci-image", "sigstore"]
+def test_the_catalogue_pins_nine_trees_to_full_commits_and_every_file_to_a_blob_sha() -> None:
+    assert list(TREES) == ["spdx3", "spdx3-narr", "spdx2", "intoto", "slsa", "dsse", "oci-image", "sigstore", "tuf"]
     counts = {name: len(info.files) for name, info in TREES.items()}
     assert counts == {
         "spdx3": 285,
@@ -171,6 +171,7 @@ def test_the_catalogue_pins_eight_trees_to_full_commits_and_every_file_to_a_blob
         "dsse": 6,
         "oci-image": 21,
         "sigstore": 6,
+        "tuf": 3,
     }
     for info in TREES.values():
         assert re.fullmatch(r"[0-9a-f]{40}", info.commit)
@@ -178,25 +179,48 @@ def test_the_catalogue_pins_eight_trees_to_full_commits_and_every_file_to_a_blob
         for entry in info.files:
             assert re.fullmatch(r"[0-9a-f]{40}", entry.blob) and entry.size >= 0
             assert not entry.path.startswith("/") and ".." not in entry.path.split("/") and "\\" not in entry.path
-    assert sum(i.total_bytes for i in TREES.values()) == 1_474_906
+    assert sum(i.total_bytes for i in TREES.values()) == 1_567_997
 
 
 def test_document_ids_are_unique_across_the_collection_and_drop_the_markdown_suffix() -> None:
     ids = [doc_id(i.name, f.path) for i in TREES.values() for f in i.files]
-    assert len(ids) == len(set(ids)) == 428
+    assert len(ids) == len(set(ids)) == 431
     assert doc_id("intoto", "spec/v1/statement.md") == "intoto/spec/v1/statement"
     assert doc_id("oci-image", "schema/defs.json") == "oci-image/schema/defs.json"
     assert doc_id("slsa", "LICENSE.md") == "slsa/LICENSE"
+    assert doc_id("tuf", "tuf-spec.md") == "tuf/tuf-spec"
 
 
 def test_each_tree_names_its_licence_and_the_attribution_licences_require_a_credit() -> None:
     needs = {n for n, i in TREES.items() if i.licence.credit_required}
-    assert needs == {"spdx3", "spdx3-narr", "spdx2", "slsa", "sigstore"}
+    assert needs == {"spdx3", "spdx3-narr", "spdx2", "slsa", "sigstore", "tuf"}
     for name, info in TREES.items():
         assert info.licence.evidence and info.licence.spdx
         assert info.repo in info.credit() and info.commit[:12] in info.credit() and info.label in info.credit()
         assert ("Community-Spec-1.0" in info.licence.spdx or "CC-BY-3.0" in info.licence.spdx) == (name in needs)
     assert TREES["spdx3"].route == "archive" and {i.route for n, i in TREES.items() if n != "spdx3"} == {"raw"}
+
+
+def test_the_tuf_tree_is_the_v1_0_37_specification_and_its_licence_files_at_the_tag_commit() -> None:
+    info = TREES["tuf"]
+    assert info.repo == "theupdateframework/specification" and info.label == "v1.0.37" and info.route == "raw"
+    assert info.commit == "d4cb70582ba507b9265672792c0fc8a5f390b851" and info.date == "2026-10-08"
+    assert {f.path: f.size for f in info.files} == {
+        "LICENSE.md": 16129,
+        "governance/04-license.md": 679,
+        "tuf-spec.md": 76283,
+    }
+    assert info.licence.spdx == "Community-Spec-1.0" and info.licence.credit_required
+    assert info.licence.evidence.startswith("governance/04-license.md")
+    assert info.credit() == (
+        "The Update Framework Specification, version 1.0.37, the TUF Working Group (The Update Framework, a Cloud "
+        "Native Computing Foundation project); retrieved from github.com/theupdateframework/specification at "
+        "v1.0.37 (d4cb70582ba5)"
+    )
+    # LICENSE.md is the same blob as spdx/spdx-3-model's License.md: the Community Specification License 1.0 text
+    assert {f.blob for f in info.files if f.path == "LICENSE.md"} == {
+        f.blob for f in TREES["spdx3"].files if f.path == "License.md"
+    }
 
 
 def test_every_url_the_catalogue_can_produce_is_on_the_two_allowed_hosts() -> None:
