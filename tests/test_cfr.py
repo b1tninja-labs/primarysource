@@ -275,6 +275,6 @@ def test_the_command_line_imports_a_saved_file_and_reads(
 def test_the_server_serves_the_prefixed_tools_and_status_knows_the_index(tmp_path: Path) -> None:
     server = build_server(SPEC, _imported(tmp_path))
     tools = {t.name for t in asyncio.run(server.list_tools())}
-    assert tools == {f"cfr_{n}" for n in ("read", "outline", "search", "cite", "docs", "status")}
+    assert tools == {f"cfr_{n}" for n in ("read", "outline", "search", "cite", "docs", "status", "skipped")}
     assert "An emu may call." in str(asyncio.run(server.call_tool("cfr_read", {"ref": "97.901(a)"})))
     assert INDEXED["cfr"].rebuild == "primarysource cfr import"
