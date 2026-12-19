@@ -45,6 +45,14 @@ PLANS: tuple[Plan, ...] = (
     ),
     Plan("dwarf", OPEN, (("fetch",),), "2 sources are gated; 60 s between requests, about 9 minutes", gate=True),
     Plan("card", OPEN, (("fetch",),), "1 source (GlobalPlatform) is gated", gate=True),
+    Plan(
+        "amd",
+        OPEN,
+        (("fetch",),),
+        "15 files, about 110 MB (the PPR zip is read 7 times), all behind the terms gate",
+        gate=True,
+    ),
+    Plan("intel", OPEN, (("fetch",),), "3 documents, about 27 MB, all behind the terms gate", gate=True),
     Plan("msos", OPEN, (("sync",), ("import",)), "links through go.microsoft.com/fwlink are gated", gate=True),
     # --- gated: every source needs the owner's acceptance --------------------------------------------------------
     Plan("tcg", GATED, (("fetch",),), "single-copy licence, no redistribution; about 58 documents", gate=True),

@@ -148,6 +148,8 @@ INDEXED: dict[str, Probe] = {
     "tcg": Probe("primarysource tcg index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "card": Probe("primarysource card index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "hvspec": Probe("primarysource hvspec index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "amd": Probe("primarysource amd index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "intel": Probe("primarysource intel index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "itur": Probe("primarysource itur index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
 }

@@ -1,0 +1,53 @@
+# Intel architecture documents: what the `intel` collection fetches, from Intel's download service only.
+# Each document is pinned by sha256 (computed from the file as first fetched 2026-12-19); `fetch` refuses other bytes. No document text is kept in this repository.
+# getContent/<id> redirects to cdrdv2-public.intel.com, so both hosts are listed.
+interval = 1
+hosts = ["cdrdv2.intel.com", "cdrdv2-public.intel.com"]
+
+[[source]]
+doc_id = "sdm"
+number = "SDM 325462"
+title = "Intel 64 and IA-32 Architectures Software Developer's Manual, Combined Volumes 1, 2A-2D, 3A-3D and 4"
+version = "Order number 325462, version 093 (the file is 325462-093-sdm-vol-1-2abcd-3abcd-4.pdf)"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+splitter = "sdm"
+tables = true
+restricted = true
+licence = "Intel.com Terms of Use section 8.1 (read 2026-12-19): Documents may be used for informational, non-commercial personal use with the copyright notice kept, not posted on a network computer, not modified; section 4.1 bars bots, scraping and bulk download of the site. A free download, no click-through. Behind the terms gate: the owner accepts these terms before it is fetched. Kept in the user's own home only."
+urls = ["https://cdrdv2.intel.com/v1/dl/getContent/671200"]
+sha256 = "a4a62e6a7ba11a76c7753a195b825087306812aac39b930973f9168ee599f321"
+note = "Intel's page states all content is identical across the combined, 4-volume and 10-volume sets; only the combined file is fetched."
+
+[[source]]
+doc_id = "topology-enumeration"
+number = "Topology Enumeration"
+title = "Intel 64 Architecture Processor Topology Enumeration"
+version = "Technical paper, no revision stated in the file name"
+date = "2023-01"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+tables = true
+restricted = true
+licence = "Intel.com Terms of Use section 8.1 (read 2026-12-19): Documents may be used for informational, non-commercial personal use with the copyright notice kept, not posted on a network computer, not modified; section 4.1 bars bots, scraping and bulk download of the site. A free download, no click-through. Behind the terms gate: the owner accepts these terms before it is fetched. Kept in the user's own home only."
+urls = ["https://cdrdv2.intel.com/v1/dl/getContent/775917"]
+sha256 = "0753cfac42104b615d7a56d71ce023ee050b80c62315656097fa2ef39aed5394"
+note = "CPUID leaves 0BH and 1FH and APIC ids; the date is approximate (the file carries none) and is the page's id, not a measured revision date."
+
+[[source]]
+doc_id = "cpuid-passthrough"
+number = "356709"
+title = "Intel CPUID Passthrough Virtualization Considerations"
+version = "Document 356709, Revision 003"
+date = "2024-01"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+tables = true
+restricted = true
+licence = "Intel.com Terms of Use section 8.1 (read 2026-12-19): Documents may be used for informational, non-commercial personal use with the copyright notice kept, not posted on a network computer, not modified; section 4.1 bars bots, scraping and bulk download of the site. A free download, no click-through. Behind the terms gate: the owner accepts these terms before it is fetched. Kept in the user's own home only."
+urls = ["https://cdrdv2.intel.com/v1/dl/getContent/864718"]
+sha256 = "89ebef84aacce95b1efecefc719b52cba69882b6ed7e0b6045f0652998b3bc5b"
