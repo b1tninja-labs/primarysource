@@ -1,11 +1,12 @@
-"""T10 SCSI standards (SAM, SPC, SBC), from the owner's own copies of the PDFs.
+"""T10 SCSI standards (SAM, SPC, SBC): the owner's own PDFs, and the working drafts T10 serves as PDFs.
 
 A local-only volume on `primarysource.localpdf`, behind the terms-acknowledgement gate. The approved standards are
-INCITS publications sold through ANSI and the INCITS store; T10's working drafts (`drafts.htm`) carry a notice that
-only T10 members may access them, so the collection lists them as never fetched. The project pages
-(`t10.org/members/w_<project>.htm`) list each draft revision with its size, which `docs/storage-protocol-sources.md`
-records. `primarysource t10 fetch` therefore explains instead of downloading; `primarysource t10 import` takes the
-PDF the owner holds. No T10 text is in this repository.
+INCITS publications sold through ANSI and the INCITS store, so they are only ever imported from the owner's copy.
+`drafts.htm` says only T10 members may access the working drafts, while the project pages
+(`t10.org/members/w_<project>.htm`) state no access rule; `primarysource t10 fetch <key> --yes` therefore asks the
+publisher first (robots.txt, then a HEAD) and downloads only when it answers with a PDF, refusing any sign-in or
+membership answer. A draft is stored under its revision (`sam-5-r21`) and labelled a draft. No T10 text is in this
+repository.
 """
 
 from __future__ import annotations
@@ -68,11 +69,12 @@ def name_file(name: str, digest: str) -> DocId | None:
     return DocId(doc, doc, f"{family.upper()}-{number} r{rev.lower()} (draft)", FAMILIES[family])
 
 
-_MEMBERS = (
-    "t10.org/drafts.htm says only T10 members may access the working drafts, and the approved standards are sold "
-    "by INCITS (ANSI webstore and the INCITS store that t10.org/pubs.htm links to); this tool does not fetch them"
+_NOTICE = (
+    "t10.org/drafts.htm says only T10 members may access the working drafts; on 2026-12-19 the address answered "
+    "with a guest-registration form instead of a PDF, which this tool refuses to fill in"
 )
-
+HOST = "www.t10.org"
+DRAFT_URL = "https://www.t10.org/cgi-bin/ac.pl?t=f&f={file}"
 SPEC = LocalPdfSpec(
     name="t10",
     title="T10 SCSI standards (SAM, SPC, SBC)",
@@ -91,15 +93,26 @@ SPEC = LocalPdfSpec(
             key=f"{family}-{number}-r{rev}",
             file_name=f"{family}{number}r{rev}.pdf",
             label=f"{family.upper()}-{number} draft r{rev}",
-            refusal=_MEMBERS,
+            hosts=(HOST,),
+            url=DRAFT_URL.format(file=f"{family}{number}r{rev}.pdf"),
+            terms_note=_NOTICE,
         )
         for family, number, rev in (
+            ("sam", 2, "24"),
+            ("sam", 4, "14"),
             ("sam", 5, "21"),
             ("sam", 6, "08"),
+            ("spc", 2, "20"),
+            ("spc", 3, "23"),
+            ("spc", 4, "37"),
             ("spc", 5, "22"),
             ("spc", 6, "13"),
+            ("spc", 7, "05"),
+            ("sbc", 2, "16"),
+            ("sbc", 3, "36"),
             ("sbc", 4, "22"),
             ("sbc", 5, "08"),
+            ("sbc", 6, "02"),
         )
     ),
 )

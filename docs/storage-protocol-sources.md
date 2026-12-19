@@ -40,28 +40,41 @@ that apply. It holds no document text.
 Chapters that matter to `msrpckit`: 11 connection-oriented protocol machines, 12 PDU encodings, 14 NDR
 transfer syntax (chapter numbers inferred from the HTML file names).
 
-## T10 final drafts, from the project pages (read 2026-12-19, nothing downloaded)
+## T10 final drafts (read 2026-12-19)
 
-`t10.org/members/w_<project>.htm` lists every revision with its size in bytes; the links go through
-`https://www.t10.org/cgi-bin/ac.pl?t=f&f=<file>.pdf`. The project pages state no access rule; `drafts.htm` says only
-T10 members may access the working drafts. Whether the CGI serves a non-member is **not known**: nothing was
-requested. `robots.txt` on `www.t10.org` is HTTP 404.
+`drafts.htm` lists one final draft per SAM, SPC and SBC project; the project pages list every revision. Sizes are the
+byte counts `drafts.htm` prints. **Access, measured:** `https://www.t10.org/cgi-bin/ac.pl?t=f&f=<file>.pdf` answers
+HEAD and GET with an HTML "File Access Monitor" page (7,694 bytes, no PDF), which asks for a guest-access form or a
+T10 member password before it serves a file. `primarysource t10 fetch` therefore refuses every draft, and it will not
+fill in that form. `robots.txt` on `www.t10.org` is HTTP 404. To get the files, fill in the guest form in a browser
+yourself, save the PDFs under the names below, and run `primarysource t10 import <folder> --accept-terms`.
 
-| Project | Standard | Last draft listed | Size (bytes) |
-|---|---|---|---|
-| SAM-5 | INCITS 515-2016 | `sam5r21.pdf` (2015/07/22) | 1,782,764 |
-| SAM-6 | INCITS 546-2021 | `sam6r08.pdf` (2021/05/29) | 1,378,653 |
-| SPC-5 | INCITS 502-2019 | `spc5r22.pdf` (2019/04/19) | 19,736,385 |
-| SPC-6 | INCITS 566-2025 | `spc6r13.pdf` (2024/05/12) | 3,805,768 |
-| SBC-4 | INCITS 506-2021 | `sbc4r22.pdf` (2020/09/15) | 5,103,904 |
-| SBC-5 | INCITS 571-2025 | `sbc5r08.pdf` (2024/09/11) | 5,182,648 |
+| File | Size (bytes) | Standard it became |
+|---|---|---|
+| `sam2r24.pdf` | 913,781 | SAM-2 |
+| `sam4r14.pdf` | 1,261,479 | SAM-4 |
+| `sam5r21.pdf` | 1,782,764 | INCITS 515 (SAM-5) |
+| `sam6r08.pdf` | 1,378,653 | INCITS 546 (SAM-6) |
+| `spc2r20.pdf` | 5,572,469 | SPC-2 |
+| `spc3r23.pdf` | 3,044,469 | SPC-3 |
+| `spc4r37.pdf` | 4,269,360 | INCITS 513 (SPC-4) |
+| `spc5r22.pdf` | 19,736,385 | INCITS 502 (SPC-5) |
+| `spc6r13.pdf` | 3,805,768 | INCITS 566 (SPC-6) |
+| `spc7r05.pdf` | 5,801,115 | in development |
+| `sbc2r16.pdf` | 1,170,146 | SBC-2 |
+| `sbc3r36.pdf` | 2,853,983 | INCITS 514 (SBC-3) |
+| `sbc4r22.pdf` | 5,103,904 | INCITS 506 (SBC-4) |
+| `sbc5r08.pdf` | 5,182,648 | INCITS 571 (SBC-5) |
+| `sbc6r02.pdf` | 4,781,643 | in development |
+
+The approved standards are sold through ANSI and the INCITS store and are never fetched.
 
 ## Commands
 
 `primarysource c706 fetch` and `primarysource t10 fetch` list their sources. A fetch needs the terms accepted
 (`--accept-terms` or the `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` variable), checks `robots.txt`, sends one `HEAD`, prints
 file, URL and size, and downloads nothing without `--yes` (or an interactive yes). A login, registration, paywall or
-non-PDF answer is refused and explained. The T10 sources are marked never-fetched until the owner decides; the C706
+non-PDF answer is refused and explained. The T10 sources are enabled but T10's server answers with a registration form, which the tool refuses; the C706
 source has no verified URL, so `--url` must be an address taken from the publisher's page. Each result is recorded in
 `sources.json` in the collection's home (URL, UTC time, size, sha256). Importing your own copy:
 `primarysource t10 import <file> --accept-terms`.

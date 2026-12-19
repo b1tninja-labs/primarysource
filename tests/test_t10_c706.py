@@ -111,17 +111,78 @@ def test_c706_names_the_publishers_document_number_only() -> None:
     assert c706_name("c7060.pdf", "") is None and c706_name("dce.pdf", "") is None
 
 
-def test_t10_sources_are_listed_and_every_one_is_refused_without_a_request(tmp_path: Path) -> None:
+T10_URL = "https://www.t10.org/cgi-bin/ac.pl?t=f&f=sam5r21.pdf"
+
+
+def t10_net(**routes: Callable[[], Reply]) -> Net:
+    base: dict[tuple[str, str], Callable[[], Reply]] = {
+        ("GET", "https://www.t10.org/robots.txt"): reply(
+            404, ctype="text/plain", final="https://www.t10.org/robots.txt"
+        ),
+        ("HEAD", T10_URL): reply(200, PDF, final=T10_URL),
+        ("GET", T10_URL): reply(200, PDF, final=T10_URL),
+    }
+    for key, value in routes.items():
+        method, url = key.split(" ", 1)
+        base[(method, url)] = value
+    return Net(base, [])
+
+
+def test_t10_lists_its_six_drafts_with_their_public_addresses(tmp_path: Path) -> None:
     listed: list[str] = []
     assert download.run_fetch(T10, tmp_path, None, out=listed.append) == 0
-    assert "sam5r21.pdf" in listed[0] and "never fetched" in listed[0]
-    opener = Net({}, [])
-    with pytest.raises(LibError, match="members") as raised:
+    for name in ("sam5r21", "sam6r08", "spc5r22", "spc6r13", "sbc4r22", "sbc5r08"):
+        assert f"f={name}.pdf" in listed[0]
+
+
+def test_t10_shows_the_members_notice_and_downloads_nothing_without_yes(tmp_path: Path) -> None:
+    opener, out = t10_net(), list[str]()
+    with pytest.raises(LibError, match="explicit yes"):
         download.run_fetch(
-            T10, tmp_path, "sam-5-r21", opener=opener, yes=True, environ={"PRIMARYSOURCE_T10_ACCEPT_TERMS": "1"}
+            T10,
+            tmp_path,
+            "sam-5-r21",
+            opener=opener,
+            pacer=pacer()[0],
+            interactive=False,
+            out=out.append,
+            environ={"PRIMARYSOURCE_T10_ACCEPT_TERMS": "1"},
         )
-    assert "t10 import" in raised.value.as_text() and opener.calls == []
-    assert not (tmp_path / "sam5r21.pdf").exists()
+    assert "members" in "\n".join(out) and ("GET", T10_URL) not in opener.calls
+
+
+def test_t10_members_only_answers_are_refused_and_a_public_pdf_is_stored_as_a_draft(tmp_path: Path) -> None:
+    env = {"PRIMARYSOURCE_T10_ACCEPT_TERMS": "1"}
+    for refused in (
+        reply(403, b"", ctype="text/html", final=T10_URL),
+        reply(200, b"<html>", ctype="text/html", final=T10_URL),
+    ):
+        with pytest.raises(LibError) as raised:
+            download.run_fetch(
+                T10,
+                tmp_path / "a",
+                "sam-5-r21",
+                yes=True,
+                opener=t10_net(**{f"HEAD {T10_URL}": refused}),
+                pacer=pacer()[0],
+                out=lambda _t: None,
+                environ=env,
+            )
+        assert "t10 import" in raised.value.as_text()
+    assert not (tmp_path / "a" / "sam5r21.pdf").exists()
+    code = download.run_fetch(
+        T10,
+        tmp_path / "b",
+        "sam-5-r21",
+        yes=True,
+        opener=t10_net(),
+        pacer=pacer()[0],
+        out=lambda _t: None,
+        environ=env,
+    )
+    assert code == 0
+    docs = read_record(tmp_path / "b")["documents"]
+    assert list(docs) == ["sam-5-r21"] and "draft" in docs["sam-5-r21"]["label"]
 
 
 def test_the_terms_gate_comes_before_any_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
