@@ -162,3 +162,16 @@ The mirror is at `D:\reference\sdkheaders\git\ms-webauthn-git\<commit>\`
 (placed there from the verified scratch copy, no second request). Reading goes through it:
 `primarysource sdkheaders import "<that folder>" --label ms-webauthn-git-ef82c157125a` (the terms variable is the owner's;
 it is not set on this machine). The three headers import; the `.idl` and the Markdown stay in the mirror as files.
+
+### 7.4 Following the tip: no pin to manage (the owner's instruction, 2026-12-20)
+
+`primarysource sdkheaders mirror ms-webauthn-git --yes [--import]` always works from the **newest** commit of the
+branch: one `ls-remote`, and if that revision is already in `git/ms-webauthn-git/<commit>/` nothing else is requested
+(`already mirrored`); otherwise the whole repository is fetched into a folder of its own, so older revisions stay.
+`current.json` beside them names the newest revision, its date and the one before it, and the command prints
+`was <previous>` when the tip moved. Nothing has to be named or imported by hand: `--import` reads the mirrored revision as
+version `ms-webauthn-git-<commit12>` and `docs` shows `at revision <full commit>` on it, so every read says which
+revision it came from. The per-revision digest in `gitpins.json` is an internal check (a revision mirrored twice, or
+`--commit` for a held one, must give the same bytes); the catalogue no longer carries one, and the owner never types it.
+`--commit SHA` still holds a source to one revision when a comparison needs it. The `--import` step is still behind the
+terms variable, which is the owner's.

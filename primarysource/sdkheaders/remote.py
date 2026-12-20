@@ -124,7 +124,7 @@ def listing() -> str:
 
     for git in gitmirror.GIT_SOURCES:
         lines += [
-            f"  {git.id}  [git, aiogit, not pinned]  {git.title}",
+            f"  {git.id}  [git, aiogit, follows the branch tip]  {git.title}",
             f"      {git.url} ({git.branch})",
             f"      terms: {git.terms}",
         ]

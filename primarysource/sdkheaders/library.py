@@ -369,7 +369,8 @@ def docs(home: Path | None = None, environ: Mapping[str, str] | None = None) -> 
     )
     acknowledged = terms.recorded(record)
     lines = [
-        f"{version}  {entry['files']} headers, {entry['declarations']} declarations from {entry['folder']} "
+        f"{version}  {entry['files']} headers, {entry['declarations']} declarations from {entry['folder']}"
+        f"{' at revision ' + entry['revision'] if entry.get('revision') else ''} "
         f"(imported {entry['imported']}; terms acknowledged {acknowledged[version]})"
         for version, entry in sorted(versions.items(), key=lambda item: store.version_key(item[0]))
     ]

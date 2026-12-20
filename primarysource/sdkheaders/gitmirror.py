@@ -31,6 +31,7 @@ from primarysource.pkgdocs import aiogitfetch, fetch
 
 SHA = re.compile(r"[0-9a-f]{40}")
 GIT_PINS_FILE = "gitpins.json"
+CURRENT_FILE = "current.json"
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
 """The ceiling on all the files together; a larger repository path list is refused, not downloaded."""
 MAX_MEMBER_BYTES = 2 * 1024 * 1024
@@ -51,7 +52,7 @@ class GitSource:
     """The files to read; empty means the whole repository (every file of the commit, within the ceiling)."""
     terms: str
     commit: str = ""
-    """The pinned commit, when one has been read; `mirror` uses it unless `--commit` says otherwise."""
+    """A commit to hold to instead of following the branch; empty (the default) follows the tip."""
     manifest_sha256: str = ""
 
 
@@ -62,8 +63,6 @@ WEBAUTHN = GitSource(
     branch="master",
     paths=(),
     terms="MIT, Copyright (c) Microsoft Corporation (its LICENSE at the pinned commit, read 2026-12-20)",
-    commit="ef82c157125a0490e05f6ea82a7adb1b8e1bad08",
-    manifest_sha256="e57fce0edb5b2554a7fa431f1c7b5a5340f986514c4f6adddcf704c80bc2bc71",
 )
 GIT_SOURCES: tuple[GitSource, ...] = (WEBAUTHN,)
 
@@ -204,6 +203,33 @@ async def _fetch_repository(url: str, commit: str, limits: fetch.Limits, work: P
     return files, date
 
 
+@dataclass(frozen=True, slots=True)
+class Mirrored:
+    """A mirror run: the folder, the revision it holds and the one it replaced as the newest."""
+
+    folder: Path
+    commit: str
+    date: str
+    digest: str
+    fetched: bool
+    """False when the branch tip was already mirrored and nothing but the ref list was requested."""
+    previous: str = ""
+    """The commit that was the newest before this run, empty at the first."""
+
+    @property
+    def label(self) -> str:
+        return f"{self.folder.parent.name}-{self.commit[:12]}"
+
+
+def current(home: Path, source: GitSource) -> dict[str, object]:
+    """The newest mirrored revision of `source`: `{"commit": ..., "date": ...}`, empty when none."""
+    try:
+        loaded = json.loads((home / "git" / source.id / CURRENT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
 def mirror(
     source: GitSource,
     home: Path,
@@ -213,8 +239,12 @@ def mirror(
     resolver: Resolver | None = None,
     reader: Reader | None = None,
     environ: Mapping[str, str] | None = None,
-) -> tuple[Path, str, str]:
-    """(folder, commit, manifest sha256): the files written to `<home>/git/<id>/<commit>/`. Makes the requests."""
+) -> Mirrored:
+    """Bring `<home>/git/<id>/<commit>/` up to the tip of the source's branch (or the named `commit`).
+
+    There is no pin to import: the tip is followed. Each revision is kept in its own folder under its own commit, the
+    newest is recorded in `current.json` with the one before it, and a revision already mirrored is not fetched
+    again (only the ref list is asked for). A commit that is mirrored twice must give the same digest."""
     chosen = check_paths(paths or source.paths)
     commit = commit or source.commit
     settings.settings("sdkheaders", environ=environ).require_network(f"the files of {source.url}")
@@ -227,24 +257,41 @@ def mirror(
             raise LibError(
                 f"{source.url} has no branch {source.branch!r}", "pass --commit with a full commit instead"
             )
-    files, date = (reader or default_reader(source.url))(source.url, commit, chosen)
-    digest = manifest_digest(files)
+    folder = home / "git" / source.id / commit
     pins = _pins(home)
     key = f"{source.id}@{commit}:{','.join(sorted(chosen)) or '*'}"
     known = pins.get(key)
-    if not known and commit == source.commit and source.manifest_sha256 and chosen == source.paths:
-        known = {"manifest_sha256": source.manifest_sha256}
-    if known and known.get("manifest_sha256") != digest:
+    before = str(current(home, source).get("commit", ""))
+    if known and folder.is_dir():
+        _remember(home, source, commit, str(known.get("date", "")), before)
+        return Mirrored(folder, commit, str(known.get("date", "")), str(known["manifest_sha256"]), False, before)
+    files, date = (reader or default_reader(source.url))(source.url, commit, chosen)
+    digest = manifest_digest(files)
+    if (
+        source.manifest_sha256
+        and commit == source.commit
+        and chosen == source.paths
+        and digest != source.manifest_sha256
+    ):
         raise LibError(
-            f"{key}: the files have manifest sha256 {digest}, not the {known.get('manifest_sha256')} recorded",
-            "nothing was kept; a commit never changes, so the source or the download was altered",
+            f"{key}: the files have manifest sha256 {digest}, not the {source.manifest_sha256} the catalogue pins",
+            "nothing was kept; a pinned commit never changes, so the source or the download was altered",
         )
-    folder = home / "git" / source.id / commit
     for name, data in files.items():
         atomic_write(folder / name, data)
     pins[key] = {"url": source.url, "commit": commit, "date": date, "paths": list(chosen), "manifest_sha256": digest}
     atomic_write(home / GIT_PINS_FILE, (json.dumps(pins, indent=2, sort_keys=True) + "\n").encode())
-    return folder, commit, digest
+    _remember(home, source, commit, date, before)
+    return Mirrored(folder, commit, date, digest, True, before)
+
+
+def _remember(home: Path, source: GitSource, commit: str, date: str, before: str) -> None:
+    record = {"commit": commit, "date": date, "previous": before if before != commit else _previous(home, source)}
+    atomic_write(home / "git" / source.id / CURRENT_FILE, (json.dumps(record, indent=2) + "\n").encode())
+
+
+def _previous(home: Path, source: GitSource) -> str:
+    return str(current(home, source).get("previous", ""))
 
 
 def _pins(home: Path) -> dict[str, dict[str, object]]:

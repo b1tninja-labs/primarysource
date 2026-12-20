@@ -279,9 +279,11 @@ def import_folder(
     version: str = "",
     only: Sequence[str] = (),
     everything: bool = False,
+    revision: str = "",
     environ: Mapping[str, str] | None = None,
 ) -> ImportResult:
-    """Read every header under `folder` as `version` (by default the number in the folder's path)."""
+    """Read every header under `folder` as `version` (by default the number in the folder's path). `revision` is
+    the source's own revision (a git commit) and is recorded and shown with the version."""
     terms.require_accepted(TERMS, home, "the sdkheaders import", environ)
     if not folder.is_dir():
         raise LibError(f"{folder} is not a folder", "pass the SDK's or WDK's Include folder", IMPORT_COMMAND)
@@ -294,11 +296,19 @@ def import_folder(
     files = header_files(folder, only, everything)
     if not files:
         raise LibError(f"no .h files under {folder}", "check the folder and any --only pattern")
-    return import_entries(home, folder_entries(files), version=version, origin=str(folder.resolve()), environ=environ)
+    return import_entries(
+        home, folder_entries(files), version=version, origin=str(folder.resolve()), revision=revision, environ=environ
+    )
 
 
 def import_entries(
-    home: Path, entries: Sequence[Entry], *, version: str, origin: str, environ: Mapping[str, str] | None = None
+    home: Path,
+    entries: Sequence[Entry],
+    *,
+    version: str,
+    origin: str,
+    revision: str = "",
+    environ: Mapping[str, str] | None = None,
 ) -> ImportResult:
     terms.require_accepted(TERMS, home, "the sdkheaders import", environ)
     if not _LABEL.fullmatch(version):
@@ -337,6 +347,7 @@ def import_entries(
     record["collection"] = "sdkheaders"
     record["versions"][version] = {
         "folder": origin,
+        **({"revision": revision} if revision else {}),
         "files": stored,
         "declarations": declared,
         "manifest_sha256": manifest.hexdigest(),

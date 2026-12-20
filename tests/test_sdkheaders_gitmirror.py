@@ -44,7 +44,8 @@ def test_a_path_that_climbs_or_is_absolute_is_refused() -> None:
 
 def test_a_branch_is_resolved_to_a_commit_and_the_files_are_kept_with_a_manifest(tmp_path: Path) -> None:
     fake = Fake()
-    folder, commit, digest = gitmirror.mirror(SOURCE, tmp_path, resolver=fake.resolve, reader=fake.read, environ={})
+    done = gitmirror.mirror(SOURCE, tmp_path, resolver=fake.resolve, reader=fake.read, environ={})
+    folder, commit, digest = done.folder, done.commit, done.digest
     assert commit == COMMIT and (folder / "gadget.h").read_bytes() == BODY
     assert fake.calls == ["ls-remote https://git.invalid/gadget.git", f"read {COMMIT} gadget.h"]
     assert gitmirror._pins(tmp_path)[f"gadget-git@{COMMIT}:gadget.h"]["manifest_sha256"] == digest
@@ -66,15 +67,23 @@ def test_a_missing_branch_stops_without_reading_files(tmp_path: Path) -> None:
     assert len(fake.calls) == 1
 
 
-def test_a_second_mirror_of_a_commit_with_different_bytes_is_refused(tmp_path: Path) -> None:
+def test_a_revision_already_mirrored_is_not_fetched_again_and_only_the_ref_list_is_asked_for(tmp_path: Path) -> None:
     fake = Fake()
-    gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, reader=fake.read, environ={})
+    first = gitmirror.mirror(SOURCE, tmp_path, resolver=fake.resolve, reader=fake.read, environ={})
+    again = gitmirror.mirror(SOURCE, tmp_path, resolver=fake.resolve, reader=fake.read, environ={})
+    assert (first.fetched, again.fetched) == (True, False)
+    assert [c.split()[0] for c in fake.calls] == ["ls-remote", "read", "ls-remote"]
 
-    def altered(url: str, commit: str, paths: Sequence[str]) -> tuple[dict[str, bytes], str]:
-        return {p: BODY + b"//x\n" for p in paths}, ""
 
-    with pytest.raises(LibError, match="recorded"):
-        gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, reader=altered, environ={})
+def test_following_the_tip_keeps_each_revision_and_knows_the_one_before(tmp_path: Path) -> None:
+    fake = Fake()
+    first = gitmirror.mirror(SOURCE, tmp_path, resolver=fake.resolve, reader=fake.read, environ={})
+    moved = {"refs/heads/trunk": "c" * 40}
+    second = gitmirror.mirror(SOURCE, tmp_path, resolver=lambda _: moved, reader=fake.read, environ={})
+    assert (second.previous, second.commit) == (COMMIT, "c" * 40)
+    assert first.folder.is_dir() and second.folder.is_dir() and first.folder != second.folder
+    assert gitmirror.current(tmp_path, SOURCE)["commit"] == "c" * 40
+    assert second.label == "gadget-git-" + "c" * 12
 
 
 def test_the_network_setting_stops_a_mirror_before_any_request(tmp_path: Path) -> None:
@@ -92,9 +101,8 @@ def test_the_listing_names_the_git_source_and_the_mirrored_folder_imports(
     assert "ms-webauthn-git" in remote.listing()
     monkeypatch.setenv("PRIMARYSOURCE_SDKHEADERS_ACCEPT_TERMS", "1")
     fake = Fake()
-    folder, commit, _ = gitmirror.mirror(
-        SOURCE, tmp_path / "home", reader=fake.read, resolver=fake.resolve, environ={}
-    )
+    mirrored = gitmirror.mirror(SOURCE, tmp_path / "home", reader=fake.read, resolver=fake.resolve, environ={})
+    folder, commit = mirrored.folder, mirrored.commit
     done = store.import_folder(tmp_path / "home", folder, version=f"gadget-{commit[:12]}")
     assert (done.files, done.declarations) == (1, 2)
 
@@ -102,7 +110,7 @@ def test_the_listing_names_the_git_source_and_the_mirrored_folder_imports(
 def test_a_pinned_source_refuses_bytes_that_differ_from_its_catalogue_digest(tmp_path: Path) -> None:
     pinned = gitmirror.GitSource("p", "t", SOURCE.url, "trunk", ("gadget.h",), "", COMMIT, "0" * 64)
     fake = Fake()
-    with pytest.raises(LibError, match="recorded"):
+    with pytest.raises(LibError, match="catalogue pins"):
         gitmirror.mirror(pinned, tmp_path, reader=fake.read, environ={})
     assert fake.calls == [f"read {COMMIT} gadget.h"]  # no ref listing: the pinned commit is used
 
@@ -123,6 +131,6 @@ def test_a_source_with_no_paths_mirrors_the_whole_repository_and_says_so(tmp_pat
         seen.append(paths)
         return {"a.h": BODY, "docs/LICENSE": b"MIT", "sub/dir/b.idl": b"x"}, ""
 
-    folder, _, _ = gitmirror.mirror(whole, tmp_path, commit=COMMIT, reader=everything, environ={})
+    folder = gitmirror.mirror(whole, tmp_path, commit=COMMIT, reader=everything, environ={}).folder
     assert seen == [()] and (folder / "docs" / "LICENSE").read_bytes() == b"MIT"
     assert f"whole@{COMMIT}:*" in gitmirror._pins(tmp_path)

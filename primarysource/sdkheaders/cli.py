@@ -4,7 +4,7 @@ primarysource sdkheaders import FOLDER [--only PATTERN ...] [--label VERSION] [-
 primarysource sdkheaders import-archive FILE --label VERSION [--prefix DIR] [--only PATTERN ...]
 primarysource sdkheaders sources
 primarysource sdkheaders fetch ID [--yes] [--first] [--max-bytes N]
-primarysource sdkheaders mirror ID [--commit SHA] [--path FILE ...] [--yes]
+primarysource sdkheaders mirror ID [--commit SHA] [--path FILE ...] [--yes] [--import]
 primarysource sdkheaders index
 primarysource sdkheaders docs
 primarysource sdkheaders outline <header> [--start N] [--limit N]
@@ -53,6 +53,9 @@ def _parser() -> argparse.ArgumentParser:
     mirror.add_argument("source")
     mirror.add_argument("--commit", default="", help="a full commit (default: the tip of the source's branch)")
     mirror.add_argument("--path", action="append", default=[], help="a file in the repository; repeatable")
+    mirror.add_argument(
+        "--import", dest="import_", action="store_true", help="import the mirrored revision (the gate applies)"
+    )
     mirror.add_argument("--yes", action="store_true", help="make the requests (without it nothing is contacted)")
     commands.add_parser("index", help="rebuild the search index from what is imported")
     commands.add_parser("docs", help="what is imported")
@@ -89,11 +92,19 @@ def _run(args: argparse.Namespace, home: Path) -> int:
         git = gitmirror.by_id(args.source)
         if not args.yes:
             return _out(gitmirror.plan(git, args.path, args.commit))
-        folder, commit, digest = gitmirror.mirror(git, home, paths=args.path, commit=args.commit)
-        return _out(
-            f"mirrored {git.id} at {commit} into {folder} (manifest sha256 {digest}); "
-            f"import it with: primarysource sdkheaders import {folder} --label {git.id}-{commit[:12]}"
+        mirrored = gitmirror.mirror(git, home, paths=args.path, commit=args.commit)
+        moved = (
+            f", was {mirrored.previous[:12]}" if mirrored.previous and mirrored.previous != mirrored.commit else ""
         )
+        say = "mirrored" if mirrored.fetched else "already mirrored"
+        line = f"{say} {git.id} at revision {mirrored.commit} ({mirrored.date}){moved}: {mirrored.folder}"
+        if not args.import_:
+            return _out(f"{line}\nread it with: primarysource sdkheaders mirror {git.id} --yes --import")
+        terms.require_accepted(store.TERMS, home, "the sdkheaders import")
+        with bulk_lock(home, "import"):
+            imported = store.import_folder(home, mirrored.folder, version=mirrored.label, revision=mirrored.commit)
+        count = f"{imported.declarations} declarations from {imported.files} headers"
+        return _out(f"{line}\nimported {count} as {imported.version}")
     if args.command == "fetch":
         source = remote.by_id(args.source)
         fetcher = remote.make_fetcher(source)
