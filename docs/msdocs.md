@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp, hyperv-sockets
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms

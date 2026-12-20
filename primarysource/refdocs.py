@@ -1147,8 +1147,6 @@ def fetch_sources(
             if spec.terms is not None:
                 terms.record_acceptance(spec.terms, record, [source.doc_id])
             changed = True
-            if spec.terms is not None:
-                terms.record_acceptance(spec.terms, record, [source.doc_id])
             # Written as it goes, so an interrupted run keeps what it fetched.
             atomic_write(home / PINS, (json.dumps(pins, indent=1) + "\n").encode("utf-8"))
             # The record (with the terms acknowledgement) goes before the index: a run cut off between the two

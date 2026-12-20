@@ -573,8 +573,6 @@ def test_linuxdoc_versions_are_tags_resolved_from_the_source_and_sorted_newest_f
 def test_a_version_not_imported_is_imported_when_a_ref_names_it_and_versions_lists_what_is_there(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from primarysource.pkgdocs import runtime
-
     new, other = "d" * 40, "e" * 40
     monkeypatch.setattr(linuxdoc, "tags", lambda: {"v6.6": linuxdoc.COMMIT, "v7.3": new, "v7.2": other})
     spec, served = rebuilt(linuxdoc.SPEC, {"linux": {"Documentation/a.rst": b"A\n=\n\nsix words\n"}})
@@ -587,14 +585,8 @@ def test_a_version_not_imported_is_imported_when_a_ref_names_it_and_versions_lis
         return replace(pin, sources=(replace(pin.sources[0], url=url),))
 
     spec = replace(spec, resolve_pin=dynamic)
-    original = runtime.Library.import_edition
-
-    def with_site(self: Library, *args: object, **kw: object) -> object:
-        return original(self, *args, opener=opener_for(served), throttle=no_wait(), **kw)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(runtime.Library, "import_edition", with_site)
     monkeypatch.setenv("PRIMARYSOURCE_LINUXDOC_NETWORK", "auto")
-    library = Library(spec, tmp_path)
+    library = Library(spec, tmp_path, opener=opener_for(served), throttle=no_wait())
     assert "six words" in library.read("a")  # the default edition, imported on first use
     text = library.read("a@v7.3")  # a version named in a ref is imported then
     assert "seven words" in text

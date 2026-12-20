@@ -291,10 +291,12 @@ class Library:
         if config.read_only or config.network == "offline":
             return False
         if version is None:
-            self.import_edition()
+            with bulk_lock(self.base(""), "import"):
+                if not self._any_installed():  # another process may have fetched while the lock was held
+                    self.import_edition(opener=self._opener, throttle=self._throttle)
             return True
         try:
-            self.import_edition(commit=version)
+            self.import_edition(commit=version, opener=self._opener, throttle=self._throttle)
         except LibError as exc:
             if "is not one pinned edition" in exc.message or "is not a version" in exc.message:
                 return False
