@@ -29,6 +29,13 @@ PLANS: tuple[Plan, ...] = (
         "GPL; git, two requests, a few hundred KB; also fetches on first use",
         once=True,
     ),
+    Plan(
+        "multiboot",
+        OPEN,
+        (("import",),),
+        "copying-permission notice; git, two requests, ~60 KB; needs aiogit; also fetches on first use",
+        once=True,
+    ),
     Plan("man", OPEN, (("import",),), "Linux man-pages, per-page licences, 2.8 MB", once=True),
     Plan("plan9", OPEN, (("import",),), "MIT; 68 MB downloaded for 3 MB of text", once=True),
     Plan("dotnet", OPEN, (("import",),), "MIT, six small files", once=True),
@@ -39,6 +46,13 @@ PLANS: tuple[Plan, ...] = (
     Plan("cavp", OPEN, (("fetch",),), "NIST works, credit line", once=True),
     Plan("usbids", OPEN, (("import",),), "GPL-2+ or BSD-3-Clause, 730 KB"),
     Plan("pciids", OPEN, (("import",),), "GPL-2+ or BSD-3-Clause, 1.7 MB (380 KB gzipped)"),
+    Plan(
+        "ethertypes",
+        OPEN,
+        (("import",),),
+        "IANA ieee-802-numbers.txt open; IEEE eth.txt (1.9 MB) is gated; robots.txt read first, paced",
+        gate=True,
+    ),
     Plan("iana", OPEN, (("import", "--all"),), "CC0, one request per registry"),
     Plan("draft", OPEN, (("import", "--tracked"),), "IETF Trust TLP for drafts after 2015-03-25", once=True),
     Plan("ecma", OPEN, (("fetch",), ("sync",)), "copying allowed with the notice kept; about 2.5 minutes"),
@@ -52,6 +66,20 @@ PLANS: tuple[Plan, ...] = (
         "elf", OPEN, (("fetch",),), "8 sources are gated: --accept-terms adds them; 1 s between requests", gate=True
     ),
     Plan("dwarf", OPEN, (("fetch",),), "2 sources are gated; 60 s between requests, about 9 minutes", gate=True),
+    Plan(
+        "nicdocs",
+        OPEN,
+        (("fetch",),),
+        "5 PDFs, about 24 MB, all behind the terms gate; reads robots.txt, 5 s apart",
+        gate=True,
+    ),
+    Plan(
+        "nicsrc",
+        OPEN,
+        (("fetch",),),
+        "6 kernel C files at the v7.3 commit and 2 docs.kernel.org guides, about 270 KB, GPL-2.0, no gate; "
+        "reads robots.txt, 3 s apart",
+    ),
     Plan("card", OPEN, (("fetch",),), "1 source (GlobalPlatform) is gated", gate=True),
     Plan(
         "amd",

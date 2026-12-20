@@ -51,7 +51,7 @@ MAX_PAGE = 8 * 1024 * 1024
 MAX_PDF = 128 * 1024 * 1024
 PINS = "pins.json"
 INSTALL_RECORD = "install.json"
-FORMATS = ("pdf", "html", "txt")
+FORMATS = ("pdf", "html", "txt", "c")
 STATUSES = ("final", "draft", "superseded")
 _DOC_ID = re.compile(r"[a-z0-9][a-z0-9._-]*")
 _DATE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -90,6 +90,11 @@ class Source:
     licence: str
     publisher: str
     sha256: str = ""
+    size: int = 0
+    """The file's length in bytes where the list records it (`bytes = ...`); a fetch of another length is refused
+    before anything is kept. 0 means not recorded."""
+    filename: str = ""
+    """The file's name as the publisher serves it, where the list records it (informational)."""
     note: str = ""
     margin_numbers: bool = False
     by_page: bool = False
@@ -139,6 +144,12 @@ class SourceList:
     sources: tuple[Source, ...]
     interval: float = 1.0
     """Seconds between requests, from `interval = ...` in the list (a slow host can be given more)."""
+    robots_open: tuple[str, ...] = ()
+    """`robots_open = [hosts]`: hosts whose unreadable robots.txt counts as no rules, on the owner's
+    explicit instruction (a readable robots.txt that disallows the path still refuses it)."""
+    robots: bool = False
+    """`robots = true` in the list: each host's `robots.txt` is read before its first request and a disallowed
+    address is refused."""
 
 
 def _page_name(url: str) -> str:
@@ -204,11 +215,16 @@ def parse_sources(text: str) -> SourceList:
                 f"splitter applies to a pdf and is one of {', '.join(x86docs.NAMES)}",
             ),
             (entry["format"] in ("pdf", "txt") and len(urls) != 1 - local_only, "a pdf or txt has exactly one url"),
+            (entry["format"] == "c" and len(urls) != 1, "a C file has exactly one url"),
             (
                 bool(entry.get("sha256")) and not _DIGEST.fullmatch(str(entry.get("sha256"))),
                 "sha256 is 64 hex digits",
             ),
             (any(s.doc_id == doc_id for s in sources), "duplicate doc_id"),
+            (
+                "bytes" in entry and (not isinstance(entry["bytes"], int) or entry["bytes"] < 1),
+                "bytes is a positive integer",
+            ),
         )
         for bad, message in problems:
             if bad:
@@ -233,6 +249,8 @@ def parse_sources(text: str) -> SourceList:
                 licence=entry["licence"],
                 publisher=entry["publisher"],
                 sha256=str(entry.get("sha256", "")),
+                size=int(entry.get("bytes", 0)),
+                filename=str(entry.get("filename", "")),
                 note=str(entry.get("note", "")),
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 by_page=bool(entry.get("by_page", False)),
@@ -253,7 +271,13 @@ def parse_sources(text: str) -> SourceList:
     interval = float(data.get("interval", 1.0))
     if interval < 1.0:
         raise LibError(f"interval {interval} is under the 1 second floor", "")
-    return SourceList(tuple(sorted(hosts)), tuple(sources), interval)
+    return SourceList(
+        tuple(sorted(hosts)),
+        tuple(sources),
+        interval,
+        robots=bool(data.get("robots", False)),
+        robots_open=tuple(str(h) for h in data.get("robots_open", ())),
+    )
 
 
 def load_sources(path: Path) -> SourceList:
@@ -264,9 +288,16 @@ def load_sources(path: Path) -> SourceList:
 
 
 def new_fetcher(
-    hosts: Sequence[str], collection: str, transport: Transport | None = None, interval: float = 1.0
+    hosts: Sequence[str],
+    collection: str,
+    transport: Transport | None = None,
+    interval: float = 1.0,
+    robots: bool = False,
+    robots_open: Sequence[str] = (),
 ) -> Fetcher:
-    return Fetcher(hosts, transport, min_interval=interval, collection=collection)
+    return Fetcher(
+        hosts, transport, min_interval=interval, collection=collection, robots=robots, robots_open=robots_open
+    )
 
 
 # --- HTML -------------------------------------------------------------------------------------------------------
@@ -294,6 +325,12 @@ _NOT_A_SCRIPT = re.compile(
     """,
     re.VERBOSE,
 )
+
+
+def _plain_fetcher(listed: SourceList, collection: str) -> Fetcher:
+    return new_fetcher(
+        listed.hosts, collection, interval=listed.interval, robots=listed.robots, robots_open=listed.robots_open
+    )
 
 
 def keep_marks_plain(markup: str) -> str:
@@ -1078,6 +1115,11 @@ def fetch_sources(
             )
             if source.format == "pdf" and not payload.startswith(b"%PDF-"):
                 raise LibError(f"{source.url} is not a PDF", "the publisher may have moved it; nothing was written")
+            if source.size and source.doc_id not in files and len(bodies[0]) != source.size:
+                raise LibError(
+                    f"{source.url} is {len(bodies[0])} bytes, not the {source.size} that sources.toml records",
+                    "the publisher replaced the file; nothing was written. Check it, then update sources.toml",
+                )
             digests = [sha256_bytes(b) for b in bodies]
             digest = combined_digest(source.urls, digests)
             if source.sha256 and source.sha256 != digest:
@@ -1113,6 +1155,13 @@ def fetch_sources(
             elif source.format == "txt":
                 lines, sections = text_to_sections(bodies[0].decode("utf-8", errors="replace"))
                 extractor, pages = "text reader", 1
+            elif source.format == "c":
+                from primarysource.readers.csource import c_to_text, spdx_tag
+
+                text = bodies[0].decode("utf-8", errors="replace")
+                lines, sections = c_to_text(text)
+                extractor = f"C source reader, SPDX {spdx_tag(text) or 'none'}"
+                pages = 1
             else:
                 texts = [b.decode("utf-8", errors="replace") for b in bodies]
                 pairs = list(zip(source.urls, texts, strict=True))
@@ -1166,7 +1215,9 @@ def fetch_sources(
             # leaves a document that is not indexed, so it is fetched again, never one indexed and unreadable.
             atomic_write(root / INSTALL_RECORD, (json.dumps(record, indent=1) + "\n").encode("utf-8"))
             write_index(root / "index.json", sorted(documents.values(), key=lambda d: d.doc_id))
-            note = f"{extractor}, sha256 {digest[:12]}" + (f", {packed}" if packed else "")
+            note = f"{extractor}, sha256 {digest if not source.sha256 else digest[:12]}" + (
+                f", {packed}" if packed else ""
+            )
             used = files.get(source.doc_id)
             if used is not None and used.parent == home / DROP:
                 used.unlink()  # drop/ is an inbox: a file left there would override the network for ever after
@@ -1206,7 +1257,14 @@ def autofetch(spec: CorpusSpec, sources_file: Path, home: Path, transport: Trans
         return
     listed = load_sources(sources_file)
     chosen = [s for s in select(listed.sources, []) if not s.restricted]
-    fetcher = new_fetcher(listed.hosts, spec.name, transport, interval=listed.interval)
+    fetcher = new_fetcher(
+        listed.hosts,
+        spec.name,
+        transport,
+        interval=listed.interval,
+        robots=listed.robots,
+        robots_open=listed.robots_open,
+    )
     report = fetch_sources(spec, chosen, fetcher, home=home)
     failed = [o for o in report.outcomes if o.status in ("failed", "changed")]
     if failed and len(failed) == len(report.outcomes):
@@ -1270,10 +1328,19 @@ def run_cli(
     commands.add_parser("list", help="show the documents this collection fetches, with version, status and licence")
     fetch = commands.add_parser("fetch", help="download, pin, extract and index the documents")
     fetch.add_argument("doc_ids", nargs="*", help="only these documents (default: all)")
-    fetch.add_argument("--force", action="store_true", help="fetch again what is already imported")
+    fetch.add_argument(
+        "--force",
+        action="store_true",
+        help="fetch and split again what is already imported; this is the way to re-split after a splitter change "
+        "(`index` does not). To use a copy you have: --force --file DOC_ID=PATH",
+    )
     fetch.add_argument("--repin", action="store_true", help="accept a document whose sha256 differs from its pin")
     fetch.add_argument("--file", action="append", default=[], metavar="DOC_ID=PATH", help="use a copy you have")
-    commands.add_parser("index", help="rebuild the search index from the imported text")
+    commands.add_parser(
+        "index",
+        help="rebuild only the full-text search index from the sections already stored; it does not re-split "
+        "or re-extract anything (to re-split, run `fetch --force`, with --file DOC_ID=PATH for a copy you have)",
+    )
     commands.add_parser("verify", help="recheck what is imported against the pins and the source list")
     if with_status:
         commands.add_parser("status", help="what is listed, imported and pinned, and each licence")
@@ -1318,7 +1385,7 @@ def run_cli(
         else:
             chosen = select(listed.sources, [])
             chosen += [s for s in listed.sources if s.manual and s.doc_id in files]
-        fetcher = new_fetcher(listed.hosts, spec.name, interval=listed.interval)
+        fetcher = _plain_fetcher(listed, spec.name)
 
         def show(outcome: Outcome) -> None:
             print(

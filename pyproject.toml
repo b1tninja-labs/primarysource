@@ -39,6 +39,7 @@ ieee = ["pypdf>=5"]
 iana = []
 cavp = []
 usbids = []
+ethertypes = []
 pciids = []
 draft = []
 c2sp = []
@@ -56,6 +57,8 @@ linuxhv = []
 linuxdoc = ["aiogit>=0.2"]
 # QEMU docs/specs at a tag, branch or commit: the standard library and the `git` program.
 qemuspecs = []
+# The Multiboot Specification from GRUB's git repository: aiogit (MIT) speaks the git protocol, no git program.
+multiboot = ["aiogit>=0.2"]
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
 distdocs = []
@@ -145,12 +148,16 @@ sdkheaders = []
 # at import; the HTML ones are read with the standard library.
 elf = ["pypdf>=5"]
 dwarf = ["pypdf>=5"]
+# Linux kernel NIC driver source and docs (primarysource/nicsrc/): C and HTML read with the standard library, so the extra
+# names the collection.
+nicsrc = []
 # Unicode Technical Standards and Reports (primarysource/unicode/): HTML read with the standard library, so the extra
 # names the collection.
 unicode = []
 tcg = ["pypdf>=5"]
 card = ["pypdf>=5"]
 hvspec = ["pypdf>=5"]
+nicdocs = ["pypdf>=5"]
 amd = ["pypdf>=5"]
 intel = ["pypdf>=5"]
 smbios = ["pypdf>=5"]
