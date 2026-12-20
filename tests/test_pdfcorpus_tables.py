@@ -77,6 +77,16 @@ def test_captions_are_found_with_their_pages_and_contents_rows_and_citations_are
     assert (first.raw_start, first.raw_end) == (3, 8)  # the whole raw page, from the form feed's line
 
 
+def test_a_caption_at_the_foot_of_a_page_takes_the_next_page_of_raw_text_too() -> None:
+    layout = "1. A\nProse.\n\fTable 7. Modes\n\nGizmo Manual | (c) Owner\n\n6. Page 9\n\f Value Name\n 0 Bare\n"
+    raw = "1. A\nProse.\n\fTable 7. Modes\nGizmo Manual | (c) Owner\n\fValue Name\n0 Bare\n"
+    (found,) = tables.find_tables(layout, raw)
+    assert (found.raw_start, found.raw_end) == (3, 6)  # the caption's page and the page that holds the rows
+    own = "\fTable 7. Modes\nValue Name\n0 Bare\n1 Sv32x4\n\fMore prose\n"
+    (found,) = tables.find_tables(own, "\fTable 7. Modes\n0 Bare\n1 Sv32x4\n\fMore\n")
+    assert found.raw_end == 3  # rows follow the caption on its own page: the next page is not added
+
+
 def test_sidecars_hold_the_raw_rows_a_table_reader_should_use(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -14,7 +14,8 @@ per corpus, also names the `pdftotext` each text came from):
 - `<doc_id>.tables.json`, `{"raw_file": ..., "tables": [{"number", "title", "page", "layout_start", "layout_end",
   "raw_start", "raw_end"}]}`, 1-based inclusive line ranges. A table's layout range runs to the line before the next
   caption or to the end of its page; the raw range is the whole page (a table that continues on the next page is
-  followed by the next entry's page, not merged).
+  followed by the next entry's page, not merged). A caption with nothing but running-foot lines after it is at the
+  foot of its page, so its raw range also covers the next page, where the body is).
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ _CAPTION = re.compile(
 )
 _LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
 _MAX_TITLE = 160
+_FOOT_LINES = 2  # running foot lines (document title, section and page number) after a caption at a page foot
 
 
 @dataclasses.dataclass(frozen=True)
@@ -102,6 +104,9 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
         if k + 1 < len(found) and found[k + 1][1] == page_index:
             end = found[k + 1][0] - 1
         raw_start, raw_end = raw_ranges[min(page_index, len(raw_ranges) - 1)]
+        foot = [text for text in layout[at_line:end] if text.strip()]
+        if len(foot) <= _FOOT_LINES and page_index + 1 < len(raw_ranges):
+            raw_end = raw_ranges[page_index + 1][1]  # the caption ends its page: the body is on the next one
         regions.append(TableRegion(number, title, page_index + 1, at_line, end, raw_start, raw_end))
     return regions
 
