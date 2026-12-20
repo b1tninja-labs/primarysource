@@ -186,6 +186,7 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
             superseded=old,
             superseded_weight=corpus.superseded_weight,
             blend=corpus.blend_search,
+            adjust=corpus.rank_adjust,
         )
     finally:
         conn.close()

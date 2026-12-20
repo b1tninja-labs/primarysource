@@ -26,4 +26,5 @@ SPEC = CorpusSpec(
     ),
     cite_example="MIPS32 Architecture for Programmers Vol. II, ADD",
     ref_prefix="mips:",
+    blend_search=True,
 )

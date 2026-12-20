@@ -139,6 +139,7 @@ def search(
     superseded: Collection[str] = (),
     superseded_weight: float = SUPERSEDED,
     blend: bool = False,
+    adjust: index.RankAdjust | None = None,
 ) -> index.SearchResult:
     """`index.search` with this collection's ranking, optionally within one document.
 
@@ -149,7 +150,7 @@ def search(
     """
     old = frozenset(superseded)
 
-    def adjust(hit: index.Hit, _query: str) -> float:
+    def shared(hit: index.Hit, query_text: str) -> float:
         factor = superseded_weight if hit.doc_id in old else 1.0
         section = hit.section_id.lower()
         back = (
@@ -157,9 +158,9 @@ def search(
             or section.endswith(".index")
             or section.startswith(BACK_MATTER_PREFIXES.get(hit.doc_id, ()))
         )
-        return factor * (BACK_MATTER if back else 1.0)
+        return factor * (BACK_MATTER if back else 1.0) * (adjust(hit, query_text) if adjust else 1.0)
 
-    ranking = replace(RANKING, adjust=adjust, blend=blend or RANKING.blend)
+    ranking = replace(RANKING, adjust=shared, blend=blend or RANKING.blend)
     return index.search(conn, query, ranking=ranking, limit=limit, start=start, doc_id=doc_id)
 
 
