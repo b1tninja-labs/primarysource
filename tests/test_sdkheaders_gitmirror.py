@@ -47,7 +47,7 @@ def test_a_branch_is_resolved_to_a_commit_and_the_files_are_kept_with_a_manifest
     folder, commit, digest = gitmirror.mirror(SOURCE, tmp_path, resolver=fake.resolve, reader=fake.read, environ={})
     assert commit == COMMIT and (folder / "gadget.h").read_bytes() == BODY
     assert fake.calls == ["ls-remote https://git.invalid/gadget.git", f"read {COMMIT} gadget.h"]
-    assert gitmirror._pins(tmp_path)[f"gadget-git@{COMMIT}"]["manifest_sha256"] == digest
+    assert gitmirror._pins(tmp_path)[f"gadget-git@{COMMIT}:gadget.h"]["manifest_sha256"] == digest
 
 
 def test_a_given_commit_skips_the_ref_listing(tmp_path: Path) -> None:
@@ -105,3 +105,10 @@ def test_a_pinned_source_refuses_bytes_that_differ_from_its_catalogue_digest(tmp
     with pytest.raises(LibError, match="recorded"):
         gitmirror.mirror(pinned, tmp_path, reader=fake.read, environ={})
     assert fake.calls == [f"read {COMMIT} gadget.h"]  # no ref listing: the pinned commit is used
+
+
+def test_a_second_set_of_files_of_the_same_commit_has_its_own_digest(tmp_path: Path) -> None:
+    fake = Fake()
+    gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, reader=fake.read, environ={})
+    gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, paths=["other.h"], reader=fake.read, environ={})
+    assert sorted(gitmirror._pins(tmp_path)) == [f"gadget-git@{COMMIT}:gadget.h", f"gadget-git@{COMMIT}:other.h"]

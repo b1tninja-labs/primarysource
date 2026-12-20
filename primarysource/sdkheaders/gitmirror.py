@@ -156,7 +156,7 @@ def mirror(
     files, date = (reader or default_reader(source.url))(source.url, commit, chosen)
     digest = manifest_digest(files)
     pins = _pins(home)
-    key = f"{source.id}@{commit}"
+    key = f"{source.id}@{commit}:{','.join(sorted(chosen))}"
     known = pins.get(key)
     if not known and commit == source.commit and source.manifest_sha256 and chosen == source.paths:
         known = {"manifest_sha256": source.manifest_sha256}

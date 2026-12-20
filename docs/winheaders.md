@@ -134,3 +134,17 @@ typedefs, 12 macros, 2 enums), the ones listed are `EXPERIMENTAL_*` plugin-authe
 the GitHub copy has none the SDK lacks. So the SDK header is the superset; the GitHub copy is the stable subset with a
 licence and a commit id. The files were written under a scratch home, not the owner's collection home; rerun
 `mirror ms-webauthn-git --yes` (the pin is in the catalogue and is enforced) to put them there.
+
+### 7.2 The plugin headers, same commit (owner's yes, 2026-12-20) and a correction to §7.1
+
+`webauthnplugin.h` (22,681 bytes, 69 declarations) and `pluginauthenticator.h` (8,593 bytes, 36) at `ef82c157`; manifest
+sha256 `a478bc919da91cfdebb13c42eb042933fb4c9e5b2aba90eb296a25ec9a52435e` over those two paths (the digest is per path
+set: `gitpins.json` keys are `<id>@<commit>:<paths>`). Compared by symbol name with the installed 26100 copies: the
+GitHub commit has the plugin API **without the `EXPERIMENTAL_` prefix** (`WebAuthNPluginAddAuthenticator2`,
+`WEBAUTHN_PLUGIN_USER_VERIFICATION_REQUEST_2`, ...), where the 26100 SDK has `EXPERIMENTAL_WebAuthNPluginAddAuthenticator2`
+and so on, and the GitHub `pluginauthenticator.h` has 36 declarations to the SDK's 56 (the SDK's extra 20 are the
+`EXPERIMENTAL_IPluginAuthenticator` interface). So §7.1's "the SDK header is the superset" holds for `webauthn.h` only
+by name: the 63 `EXPERIMENTAL_*` symbols it has beyond the GitHub copy were renamed and moved into the GitHub
+`webauthnplugin.h`. **The GitHub commit is the newer of the two for the plugin API; the installed SDK 10.0.26100.0 is
+the older, `EXPERIMENTAL_` form.** Which one a given Windows build exports is a question about that build's DLL, not
+about either header.
