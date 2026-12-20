@@ -36,7 +36,7 @@ table of contents first. `openspecs` already serves MS-RDPEWA's own text.
 | Source | What it holds | Pin | Terms, as read | Status |
 |---|---|---|---|---|
 | The owner's installed Windows SDK (`C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0`, measured present; no `km`, so no WDK) | every `um`, `shared`, `ucrt` header, incl. the three WebAuthn ones above | the version folder; per-file and manifest sha256 recorded by `import` | `Licenses\10.0.26100.0\sdk_license.rtf`, read 2026-12-20 (text identical to the `10.0.28000.0` licence in the same folder): the SDK may be installed and used "to design, develop and test your programs that run on a Microsoft operating system"; the "Distributable Code" is limited to object code listed in REDIST.TXT files, so **headers are not redistributable**; the restrictions include "publish the software for others to copy" and making more copies than the agreement specifies. | **No network.** Needs only `PRIMARYSOURCE_SDKHEADERS_ACCEPT_TERMS`, which only the owner sets. |
-| `microsoft/webauthn` on GitHub (`webauthn.h` at a chosen commit) | the header and its version history | none yet: a commit has not been chosen (needs a request) | **not read.** The repository's `LICENSE` was not fetched, and a licence is not guessed. | `ms-webauthn` in `remote.py`, unpinned. |
+| `microsoft/webauthn` on GitHub (`webauthn.h` at a chosen commit) | the header and its version history | **commit `ef82c157125a0490e05f6ea82a7adb1b8e1bad08`** (master, 2026-06-18), manifest sha256 `7489ec5e255163a5c0d6493e23b6e305d5113c678a9e77b1b63da1835b825a99` over `webauthn.h` and `LICENSE` | **MIT**, "Copyright (c) Microsoft Corporation" (its `LICENSE` at that commit, read 2026-12-20): use, copy, modify, publish, distribute allowed with the notice kept. | mirrored 2026-12-20 with `mirror ms-webauthn-git` (§7); the raw-HTTP `ms-webauthn` row in `remote.py` stays unpinned and unused. |
 | NuGet `Microsoft.Windows.SDK.CPP` | the SDK headers as a package (a zip) | none: no version chosen | **not read.** The package's `.nuspec` names its licence; read it from the downloaded package. Do not assume it equals the SDK licence above. | `nuget-sdk-cpp`, unpinned. |
 | NuGet `Microsoft.Windows.WDK.x64` | WDK headers (`km`, `shared`, `um`) | none | **not read**; the WDK has its own licence. None of the WDK is installed here. | `nuget-wdk`, unpinned. |
 
@@ -122,3 +122,15 @@ previewed: 4 MiB in all, 2 MiB a file. Files land in `<home>/git/ms-webauthn-git
 then reads them like any header. Like the other git collections, this does not read `robots.txt`: smart-HTTP is the
 protocol's own endpoint, not a crawl. The repository's licence is unread; the first `--path LICENSE` (or its real name)
 read is how it gets read.
+
+### 7.1 First run, 2026-12-20 (owner's yes: github.com/microsoft/webauthn, `webauthn.h` and `LICENSE`)
+
+`ls-remote` gave `master` = `ef82c157125a0490e05f6ea82a7adb1b8e1bad08`; a trees-only fetch listed the root (`.gitignore`,
+`LICENSE`, `README.md`, `SECURITY.md`, `pluginauthenticator.h`, `pluginauthenticator.idl`, `webauthn.h`,
+`webauthnplugin.h`); the two approved files came to 56,077 and 1,162 bytes. The other three headers were not fetched
+(not approved). Compared in memory with the installed SDK's `webauthn.h`: both define `WEBAUTHN_API_CURRENT_VERSION` as
+`WEBAUTHN_API_VERSION_9`; the SDK copy declares 63 symbols the GitHub copy does not (23 functions, 13 structs, 13
+typedefs, 12 macros, 2 enums), the ones listed are `EXPERIMENTAL_*` plugin-authenticator and CTAP-CBOR declarations, and
+the GitHub copy has none the SDK lacks. So the SDK header is the superset; the GitHub copy is the stable subset with a
+licence and a commit id. The files were written under a scratch home, not the owner's collection home; rerun
+`mirror ms-webauthn-git --yes` (the pin is in the catalogue and is enforced) to put them there.

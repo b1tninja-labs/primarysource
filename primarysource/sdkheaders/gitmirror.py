@@ -44,6 +44,9 @@ class GitSource:
     branch: str
     paths: tuple[str, ...]
     terms: str
+    commit: str = ""
+    """The pinned commit, when one has been read; `mirror` uses it unless `--commit` says otherwise."""
+    manifest_sha256: str = ""
 
 
 WEBAUTHN = GitSource(
@@ -51,8 +54,10 @@ WEBAUTHN = GitSource(
     title="microsoft/webauthn: webauthn.h at a pinned commit, read over the git protocol",
     url="https://github.com/microsoft/webauthn.git",
     branch="master",
-    paths=("webauthn.h",),
-    terms="not read: the licence file has not been read; name it with --path to read it",
+    paths=("webauthn.h", "LICENSE"),
+    terms="MIT, Copyright (c) Microsoft Corporation (its LICENSE at the pinned commit, read 2026-12-20)",
+    commit="ef82c157125a0490e05f6ea82a7adb1b8e1bad08",
+    manifest_sha256="7489ec5e255163a5c0d6493e23b6e305d5113c678a9e77b1b63da1835b825a99",
 )
 GIT_SOURCES: tuple[GitSource, ...] = (WEBAUTHN,)
 
@@ -81,6 +86,7 @@ def check_paths(paths: Sequence[str]) -> tuple[str, ...]:
 
 def plan(source: GitSource, paths: Sequence[str], commit: str = "") -> str:
     """What `mirror --yes` would request. Contacts nobody."""
+    commit = commit or source.commit
     chosen = check_paths(paths or source.paths)
     steps = [] if commit else [f"1. ls-remote of {source.url} (refs/heads/{source.branch}) to find its commit"]
     steps += [
@@ -136,6 +142,7 @@ def mirror(
 ) -> tuple[Path, str, str]:
     """(folder, commit, manifest sha256): the files written to `<home>/git/<id>/<commit>/`. Makes the requests."""
     chosen = check_paths(paths or source.paths)
+    commit = commit or source.commit
     settings.settings("sdkheaders", environ=environ).require_network(f"the files of {source.url}")
     if commit and not SHA.fullmatch(commit):
         raise LibError(f"{commit!r} is not a full 40-digit commit", "name the commit in full, lower case")
@@ -151,6 +158,8 @@ def mirror(
     pins = _pins(home)
     key = f"{source.id}@{commit}"
     known = pins.get(key)
+    if not known and commit == source.commit and source.manifest_sha256 and chosen == source.paths:
+        known = {"manifest_sha256": source.manifest_sha256}
     if known and known.get("manifest_sha256") != digest:
         raise LibError(
             f"{key}: the files have manifest sha256 {digest}, not the {known.get('manifest_sha256')} recorded",

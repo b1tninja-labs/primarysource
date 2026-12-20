@@ -97,3 +97,11 @@ def test_the_listing_names_the_git_source_and_the_mirrored_folder_imports(
     )
     done = store.import_folder(tmp_path / "home", folder, version=f"gadget-{commit[:12]}")
     assert (done.files, done.declarations) == (1, 2)
+
+
+def test_a_pinned_source_refuses_bytes_that_differ_from_its_catalogue_digest(tmp_path: Path) -> None:
+    pinned = gitmirror.GitSource("p", "t", SOURCE.url, "trunk", ("gadget.h",), "", COMMIT, "0" * 64)
+    fake = Fake()
+    with pytest.raises(LibError, match="recorded"):
+        gitmirror.mirror(pinned, tmp_path, reader=fake.read, environ={})
+    assert fake.calls == [f"read {COMMIT} gadget.h"]  # no ref listing: the pinned commit is used
