@@ -115,11 +115,19 @@ HPET, 22 for the IOAPIC; ids `1.0` become `1`, and a heading's own number is not
 On for `vt-d`, `tdx-module`, `tdx-1.0`, `pch-100-vol2`, `pch-200-vol2`, `82c54`, `ioapic-82093aa`, `hpet-1.0a` and `mp-spec-1.4`: each
 `§table-N` read was compared with `pdftotext -layout` of the page it names (vt-d 3 and 28, tdx-1.0 2.1, tdx-module 1.4, pch 5-2,
 1-1, 4-1, 2-1, mp-spec 4-14, 5-1, ioapic 5, hpet 3, 82c54 1) and returns the captioned table; a table that continues over pages
-(the PCH register summaries) is read from its first page, where the first caption is. **Left off: `m48t86`**, whose contents list
-ends `Pack. Mech. Data 24` with no dot leader, so Tables 16 and 18 are found on page 4 (the contents) and `§table-16` would
-return that page, not the package drawing on page 24. `8259a`, `pc16550d` and `tl16c550c` have no `Table N` captions, so a sidecar
+(the PCH register summaries) is read from its first page, where the first caption is. **`m48t86` is on too** (2026-12-20): its contents list ends `Pack. Mech. Data24` and `Data. . . 26` with no usable leader, so
+Tables 16 and 18 were first found on page 4. `tables.find_tables` now drops a caption that a later page repeats once its
+trailing page number is taken off (a contents row), so `§table-16` and `§table-18` read pages 24 and 26. `8259a`, `pc16550d` and `tl16c550c` have no `Table N` captions, so a sidecar
 would be empty. Shared changes for this: `_CAPTION` also takes a title that begins with a width (`32-Bit`) and a comma after the
 number; `refdocs._write_tables` reads a `-raw` splitter's pages as the splitter cleaned them. Tests: `tests/test_pdfcorpus_tables.py`.
+
+### Re-check, 2026-12-20 (72 invented developer questions, top five, expected section by hand)
+
+54 hit before, 59 after. Two root causes: a contents list outranked the body (`mp-spec-1.4§contents`, `m48t86§table-of-contents`
+now rank at half weight with the index), and document titles lacked the names a developer types (`UART`, `RTC`, `CMOS`,
+`MC146818`, `IOAPIC`, `PIC`, `MP`): the titles in the source list now carry them. The 13 left are queries with a word that
+no section holds (`SP/EN`, `femtoseconds` is spelled `femptoseconds` in the HPET text, `spec`) and PCH sections that
+describe the same legacy device.
 
 ### Gaps that no splitter can close
 

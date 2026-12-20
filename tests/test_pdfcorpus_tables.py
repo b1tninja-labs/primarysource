@@ -223,3 +223,24 @@ def test_a_raw_text_document_has_its_captions_found_in_the_pages_its_splitter_cl
     assert wanted == [True]  # the stored text of this splitter is -raw
     found = tables.load_tables(tmp_path / "tables", "d-1")
     assert [(t.number, t.page) for t in found] == [("7", 2), ("8", 2)]
+
+
+def test_a_contents_row_without_a_leader_is_not_the_caption_a_later_page_repeats() -> None:
+    """An invented contents list ends `Data24` and `Data. . . 26`: a page number with no usable leader."""
+    layout = (
+        "Contents\n"
+        "Table 2. Widget Timing. . . . . . . . . . . . . . . . . . . 7\n"
+        "Table 16. Gizmo Package, Mech. Data24\n"
+        "Table 18. Sprocket Housing, Mech. Data. . . 26\n"
+        "\fTable 2. Widget Timing\nName Min\n"
+        "\fTable 16. Gizmo Package, Mech. Data\nA 1.0\n"
+        "\fTable 18. Sprocket Housing, Mech. Data\nB 2.0\n"
+    )
+    found = tables.find_tables(layout, layout)
+    assert [(t.number, t.page) for t in found] == [("2", 2), ("16", 3), ("18", 4)]
+
+
+def test_a_caption_that_ends_in_a_number_is_kept_when_nothing_repeats_it() -> None:
+    layout = "\fTable 5. Registers 0-7\nName\nTable 6. Port 80\nName\n\fTable 5. Registers 0-7\nName\n"
+    found = tables.find_tables(layout, layout)
+    assert [(t.number, t.page) for t in found] == [("5", 1), ("6", 1), ("5", 2)]

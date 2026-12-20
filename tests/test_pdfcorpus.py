@@ -637,6 +637,18 @@ def test_an_index_section_ranks_below_an_equal_body_section(mutable_corpus: Path
     assert _hits(tools.search(loaded, "marmot")) == ["book§3", "book§index"]
 
 
+def test_a_contents_list_ranks_below_an_equal_body_section(mutable_corpus: Path) -> None:
+    text = "alpine marmot burrow\nalpine marmot burrow\n"
+    sections = [("contents", "Notes"), ("3", "Notes")]
+    _add_document(mutable_corpus, "book", text, "final", sections, first=True)
+    toc = [("table-of-contents", "Notes"), ("4", "Notes")]
+    _add_document(mutable_corpus, "sheet", text, "final", toc, first=True)
+    loaded = load_corpus(mutable_corpus)
+    fts.build(loaded)
+    assert _hits(tools.search(loaded, "marmot", doc="book")) == ["book§3", "book§contents"]
+    assert _hits(tools.search(loaded, "marmot", doc="sheet")) == ["sheet§4", "sheet§table-of-contents"]
+
+
 def test_down_weighting_never_hides_a_hit(mutable_corpus: Path) -> None:
     _add_document(mutable_corpus, "old", "marmot\n", "superseded", [("index", "Index")], first=True)
     loaded = load_corpus(mutable_corpus)

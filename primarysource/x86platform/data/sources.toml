@@ -113,7 +113,7 @@ note = "Not fetched, though robots.txt allows it: ti.com's terms of use forbid a
 [[source]]
 doc_id = "ioapic-82093aa"
 number = "82093AA"
-title = "82093AA I/O Advanced Programmable Interrupt Controller (I/O APIC) Datasheet"
+title = "82093AA I/O Advanced Programmable Interrupt Controller (I/O APIC, IOAPIC) Datasheet"
 version = "Order Number 290566-001, May 1996 (marked PRELIMINARY)"
 date = "1996-05"
 status = "final"
@@ -131,7 +131,7 @@ note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be 
 [[source]]
 doc_id = "mp-spec-1.4"
 number = "MPSPEC-1.4"
-title = "Intel MultiProcessor Specification, Version 1.4"
+title = "Intel MultiProcessor Specification (MP spec, MP tables), Version 1.4"
 version = "Version 1.4, May 1997"
 date = "1997-05"
 status = "final"
@@ -149,7 +149,7 @@ note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be 
 [[source]]
 doc_id = "8259a"
 number = "8259A"
-title = "8259A Programmable Interrupt Controller Datasheet"
+title = "8259A Programmable Interrupt Controller (PIC, 8259) Datasheet"
 version = "Order Number 231468-003, December 1988"
 date = "1988-12"
 status = "final"
@@ -184,7 +184,7 @@ note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be 
 [[source]]
 doc_id = "pc16550d"
 number = "PC16550D"
-title = "PC16550D Universal Asynchronous Receiver/Transmitter with FIFOs"
+title = "PC16550D Universal Asynchronous Receiver/Transmitter (UART, 16550) with FIFOs"
 version = "June 1995 (TL/C/8652)"
 date = "1995-06"
 status = "final"
@@ -198,15 +198,15 @@ urls = ["https://pdos.csail.mit.edu/6.828/2018/readings/hardware/PC16550D.pdf"]
 sha256 = "4d6b3c2f74f013e416be87cccf8d68b0e1858872e2b4bfcf8e5a2b9b3920e49a"
 note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be the National Semiconductor PC16550D datasheet (the 16550 register set, line status and FIFO control). Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
 
-# `tables` is left off here: its contents list ends `Pack. Mech. Data 24` with no dot leader, so Tables 16 and 18 would be read from the contents page.
 [[source]]
 doc_id = "m48t86"
 number = "M48T86"
-title = "M48T86 PC Real-Time Clock Datasheet"
+title = "M48T86 PC Real-Time Clock (RTC, CMOS) Datasheet, a stand-in for the MC146818"
 version = "April 2004 (revision history from March 1999)"
 date = "2004-04"
 status = "final"
 format = "pdf"
+tables = true
 publisher = "STMicroelectronics"
 splitter = "datasheet"
 manual = false
