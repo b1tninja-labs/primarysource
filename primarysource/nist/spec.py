@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from primarysource.nist.paths import corpus_dir
@@ -73,6 +73,31 @@ def publication_standing(document: Document, defaults: Mapping[str, str]) -> str
     return warning(reading, (reading, Edition(current, 1)))
 
 
+_PINNED = re.compile(r"/usnistgov/oscal-content/([0-9a-f]{40})/")
+
+
+def oscal_provenance(document: Document) -> str:
+    """The pinned commit an OSCAL catalogue was rendered from; empty for a PDF.
+
+    The number of an OSCAL entry names the revision ("800-53 Rev. 5") but not the catalogue release, which changes
+    between commits of oscal-content. The commit says which one was quoted.
+    """
+    m = _PINNED.search(document.url)
+    return f"oscal-content {m[1][:12]}" if m else ""
+
+
+def printed_byte_flags(document: Document, lines: Sequence[str], first: int) -> str:
+    """A warning for an SP 800-73 APDU among `lines` whose printed lengths disagree with its printed bytes."""
+    if not document.doc_id.startswith("sp800-73"):
+        return ""
+    from primarysource.nist.ingest.apdu_check import find_mismatches
+
+    found = find_mismatches("\n".join(lines), first=first)
+    if not found:
+        return ""
+    return "the printed bytes disagree and are served as printed: " + ", ".join(m.describe() for m in found)
+
+
 SPEC = CorpusSpec(
     name="nist",
     server_name="nistlib",
@@ -87,4 +112,6 @@ SPEC = CorpusSpec(
     read_defaults=_read_defaults,
     alias=publication_name,
     standing=publication_standing,
+    provenance=oscal_provenance,
+    flags=printed_byte_flags,
 )

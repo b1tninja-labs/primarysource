@@ -254,7 +254,7 @@ def test_run_from_file_indexes_and_the_server_can_cite_a_control(
     assert oscal.run(tmp_path, {"syn-oscal": catalog_file}, []) == 0
     corpus = load_corpus(tmp_path / "corpus")
     assert (
-        cite(corpus, "syn-oscal", "xx-1.1").splitlines()[0] == "SYN 1 (OSCAL) §xx-1.1"
+        cite(corpus, "syn-oscal", "xx-1.1").splitlines()[0] == f"SYN 1 (OSCAL) §xx-1.1 (oscal-content {'c' * 12})"
     )
     assert "Enhancement text." in read(corpus, "syn-oscal", "xx-1.1")
 

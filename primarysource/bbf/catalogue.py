@@ -37,13 +37,22 @@ class Terms:
 
 @dataclass(frozen=True, slots=True)
 class Model:
-    """One data-model XML file at the pinned commit."""
+    """One data-model XML file at the pinned commit.
+
+    An empty `sha256` means the file's own digest is not pinned: it was catalogued from the publisher's pages without
+    being downloaded, so only the commit fixes its content and `size` is an upper bound read from a rounded figure.
+    The importer records the digest it computed on first import; a maintainer step replaces both with exact values.
+    """
 
     id: str
     path: str
     title: str
     size: int
     sha256: str
+
+    @property
+    def pinned(self) -> bool:
+        return bool(self.sha256)
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +122,8 @@ def parse_catalogue(raw: dict[str, Any]) -> Catalogue:
     )
     entries: list[Model | Report] = [*models, *reports]
     for entry in entries:
-        if not DOC_ID.fullmatch(entry.id) or not SHA256.fullmatch(entry.sha256):
+        unpinned_model = isinstance(entry, Model) and not entry.sha256
+        if not DOC_ID.fullmatch(entry.id) or not (unpinned_model or SHA256.fullmatch(entry.sha256)):
             raise ValueError(f"catalogue entry {entry.id!r} is malformed")
     for model in models:
         if model.path != f"{model.id}.xml":

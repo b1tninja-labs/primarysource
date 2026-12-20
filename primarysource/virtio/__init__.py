@@ -20,7 +20,7 @@ from primarysource.virtio.refs import GRAMMAR
 
 COLLECTION = Collection(
     name="virtio",
-    title="OASIS VIRTIO specification (1.0 to 1.4), vhost-user and virtio-fs design documents, fetched by the user",
+    title="OASIS VIRTIO specification (1.0 to 1.4), vhost-user and virtio-fs design documents, fetched on first use",
     prefix="virtio_",
     unit=Unit.BLOCK,
     grammar=GRAMMAR,

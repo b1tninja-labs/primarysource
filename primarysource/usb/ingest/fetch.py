@@ -12,10 +12,13 @@ from primarysource.usb.paths import (
 )
 
 import argparse
+import io
 import os
 import sys
 import urllib.error
 import urllib.request
+import zipfile
+import zlib
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -31,19 +34,21 @@ from primarysource.usb.models import Document
 from primarysource.usb.spec import SPEC
 from primarysource.errors import LibError
 from primarysource.pdfcorpus.fts import build_after_fetch
-from primarysource.pdfcorpus.ingest import after_split
+from primarysource.pdfcorpus.ingest import after_split, split_with_outline
+from primarysource.pdfcorpus.split import sequence_errors
 
 USER_AGENT = "usblib-fetch/0.1 (corpus fetcher; one request per listed URL)"
 TIMEOUT_SECONDS = 120
 MAX_BYTES = 200 * 1024 * 1024
+_ZIP = b"PK\x03\x04"
 
 
 class FetchError(RuntimeError):
     """Raised when one document cannot be fetched or verified."""
 
 
-def download(url: str, *, timeout: float = TIMEOUT_SECONDS) -> bytes:
-    """GET ``url`` and return the body, which must look like a PDF."""
+def download(url: str, *, timeout: float = TIMEOUT_SECONDS, magic: bytes = b"%PDF-") -> bytes:
+    """GET ``url`` and return the body, which must start with ``magic`` (a PDF unless said otherwise)."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
@@ -52,9 +57,33 @@ def download(url: str, *, timeout: float = TIMEOUT_SECONDS) -> bytes:
         raise FetchError(f"download failed for {url}: {error}") from error
     if len(body) > MAX_BYTES:
         raise FetchError(f"{url}: larger than {MAX_BYTES} bytes, refusing")
-    if not body.startswith(b"%PDF-"):
-        raise FetchError(f"{url}: response is not a PDF")
+    if not body.startswith(magic):
+        raise FetchError(f"{url}: response is not a {'zip' if magic == _ZIP else 'PDF'}")
     return body
+
+
+def zip_member(source: Source, archive: bytes) -> bytes:
+    """The PDF named ``source.member`` inside ``archive``: by its full path, else by its file name. The name must
+    pick exactly one file. Nothing is unpacked to disk."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+            files = [i for i in zf.infolist() if not i.is_dir()]
+            found = [i for i in files if i.filename == source.member] or [
+                i for i in files if i.filename.rsplit("/", 1)[-1] == source.member
+            ]
+            if len(found) != 1:
+                raise FetchError(f"{source.doc_id}: the zip has {len(found)} files named {source.member!r}, not one")
+            with zf.open(found[0]) as handle:
+                data = handle.read(MAX_BYTES + 1)
+    except FetchError:
+        raise
+    except (zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError) as error:
+        raise FetchError(f"{source.doc_id}: cannot read the zip: {error}") from error
+    if len(data) > MAX_BYTES:
+        raise FetchError(f"{source.doc_id}: {source.member!r} is larger than {MAX_BYTES} bytes, refusing")
+    if not data.startswith(b"%PDF-"):
+        raise FetchError(f"{source.doc_id}: {source.member!r} is not a PDF")
+    return data
 
 
 def check_digest(doc_id: str, actual: str, expected: str) -> None:
@@ -79,6 +108,8 @@ def obtain_pdf(source: Source, corpus: Path, recorded: str, from_file: Path | No
     pdf = corpus / f"{source.doc_id}.pdf"
     if from_file is not None:
         data = from_file.read_bytes()
+        if source.member and data.startswith(_ZIP):
+            data = zip_member(source, data)
         if not data.startswith(b"%PDF-"):
             raise FetchError(f"{source.doc_id}: {from_file} is not a PDF")
         digest = sha256_bytes(data)
@@ -90,7 +121,7 @@ def obtain_pdf(source: Source, corpus: Path, recorded: str, from_file: Path | No
         digest = sha256_file(pdf)
         if not recorded or digest == recorded:
             return digest
-    data = download(source.url)
+    data = zip_member(source, download(source.url, magic=_ZIP)) if source.member else download(source.url)
     digest = sha256_bytes(data)
     check_digest(source.doc_id, digest, recorded)
     _store(pdf, data)
@@ -102,7 +133,9 @@ def build_document(source: Source, corpus: Path, digest: str, *, refuse_below: f
     text = extract_text(corpus / f"{source.doc_id}.pdf")
     text_name = f"{source.doc_id}.txt"
     (corpus / text_name).write_text(text, encoding="utf-8", newline="")
-    sections = split_sections(text)
+    sections = split_with_outline(corpus / f"{source.doc_id}.pdf", text, split_sections)
+    for problem in sequence_errors(sections):
+        print(f"warning: {source.doc_id}: section ids out of order: {problem}", file=sys.stderr)
     pdf = corpus / f"{source.doc_id}.pdf"
     after_split(corpus, source.doc_id, pdf, text, sections, refuse_below=refuse_below)
     return Document(

@@ -2,9 +2,9 @@
 
 Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802`, `sdkheaders` and `unicode` collections (`unicode`
 through `CorpusSpec.terms`, which gates its import, every read and the index rebuild; `docs/unicode.md`), and the variable
-also gates `elf`, `dwarf` and `msos` fetches (those collections' docs), `dmtf`'s import, `datasets`' terms and the
-unlicensed trees of `sysvabi` (section 7) and the downloads of `uefi`, `bluetooth`, `itur`, `msdocs` and
-`openspecs` (section 8).
+also gates `elf`, `dwarf`, `msos` and `msdocs` fetches (`msdocs` only for the Authenticode document, whose licence asks
+for permission) (those collections' docs), `dmtf`'s import, `datasets`' terms and the unlicensed trees of `sysvabi`
+(section 7) and the downloads of `uefi`, `bluetooth`, `itur` and `openspecs` (section 8).
 It is meant for `autosar` later. The code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the
 gate tests in `tests/test_gm.py` and `tests/test_can.py`.
 
@@ -25,6 +25,13 @@ of the publisher's terms. This package cannot check it and does not try:
 Per collection: `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` (`PRIMARYSOURCE_GM_ACCEPT_TERMS`,
 `PRIMARYSOURCE_CAN_ACCEPT_TERMS`). The general `PRIMARYSOURCE_ACCEPT_TERMS` is not read: an assertion about one
 publisher's files must not cover another's.
+
+The same assertion can be made for one run on the command line: `primarysource <collection> <command> ...
+--accept-terms` (`primarysource can import --accept-terms`, `primarysource elf fetch --accept-terms`). It is
+what the variable would say for that collection and no other, it lasts until the command ends, and it writes
+nothing, so a later read, or the MCP server, still needs the variable (or the owner's answer to the server's
+question). Without a collection named first there is nothing for the flag to apply to; the variable remains the
+way to accept for good.
 
 | Value | Meaning |
 |---|---|
@@ -134,7 +141,8 @@ their text) are gated; `riscv` (CC-BY-4.0) and `arm` (CC-BY-SA-4.0) are not.
 - This is a fetch gate only, like `elf` and `dwarf`: it records nothing in `install.json` and does not gate reads, so a
   copy fetched before the gate existed keeps working.
 - `openssh` (2026-12-19) gates every tree the same way: the `PROTOCOL*` files state no licence (`docs/openssh.md` section 3).
-- `uefi`, `bluetooth`, `itur`, `msdocs` and `openspecs` were listed here as not gated; section 8 gates them.
+- `uefi`, `bluetooth`, `itur`, `msdocs` and `openspecs` were listed here as not gated; section 8 gates `uefi`, `bluetooth`, `itur` and
+  `openspecs`. `msdocs` is gated for its Authenticode document only (`docs/msdocs.md` §10), by its own code.
 
 ## 8. A fetch gate on a collection's download commands (2026-12-16)
 
@@ -148,15 +156,14 @@ collection's own command line runs, so a refused download makes no request and c
 | `uefi` | `fetch`, `sync` | `index`, `docs`, `outline`, `read`, `search`, `cite` |
 | `bluetooth` | `catalogue`, `fetch` (not `--dry-run`) | `list`, `index` |
 | `itur` | `fetch` | `list`, `index`, `verify` |
-| `msdocs` | `fetch` | `reparse`, `index`, `info`, `outline`, `read`, `search`, `cite` |
 | `openspecs` | `fetch`, `sync` | `index`, `clean`, `repair`, `docs`, `outline`, `read`, `search`, `cite` |
 
 - It is a fetch gate only, like `elf` and `dwarf` and `sysvabi`: nothing is recorded in `install.json` and reads are not
   gated, so what is already imported keeps being served. Without the variable, an owner who wants a fresh copy is told
   which variable to set; with it, the download proceeds as before.
-- No agent sets the variable (section 1). The `.env` of the owner gets these five lines only from the owner:
-  `PRIMARYSOURCE_UEFI_ACCEPT_TERMS`, `PRIMARYSOURCE_BLUETOOTH_ACCEPT_TERMS`, `PRIMARYSOURCE_ITUR_ACCEPT_TERMS`,
-  `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS` and `PRIMARYSOURCE_OPENSPECS_ACCEPT_TERMS`.
+- No agent sets the variable (section 1). The `.env` of the owner gets these four lines only from the owner:
+  `PRIMARYSOURCE_UEFI_ACCEPT_TERMS`, `PRIMARYSOURCE_BLUETOOTH_ACCEPT_TERMS`, `PRIMARYSOURCE_ITUR_ACCEPT_TERMS` and
+  `PRIMARYSOURCE_OPENSPECS_ACCEPT_TERMS`.
 - A collection joins the table by adding a `FetchGate`; one whose own code already calls `Terms(...)` (`gm`, `can`,
   `sae`, `ieee802`, `dmtf`, `tcg`, `elf`, `dwarf`, `msos`) or `Spec.gated_trees` (`sysvabi`) does not need to.
 

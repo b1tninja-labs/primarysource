@@ -1,0 +1,95 @@
+# Microsoft Hypervisor specifications: documents the `hvspec` collection fetches, from Microsoft's repository only.
+# Each is pinned by sha256 (computed from the file as downloaded 2026-12-17); `fetch` refuses any other bytes.
+# See primarysource/elf/data/sources.toml for the field meanings. No document text is kept in this repository.
+interval = 1
+hosts = ["raw.githubusercontent.com", "media.githubusercontent.com"]
+
+[[source]]
+doc_id = "tlfs-6.0b"
+number = "TLFS 6.0b"
+title = "Hypervisor Top Level Functional Specification"
+version = "Version 6.0b (Windows Server 2019, Revision B), released February 2020"
+date = "2020-02"
+status = "final"
+format = "pdf"
+publisher = "Microsoft Corporation"
+tables = true
+licence = "the document's own page 1: provided under the Microsoft Open Specification Promise (no licence to Microsoft's patents, trademarks or copyrights beyond it) and 'You may copy and use this document for your internal, reference purposes'; a free download from Microsoft's public GitHub repository, no click-through (read 2026-12-17). Kept in the user's own home only."
+urls = ["https://github.com/MicrosoftDocs/Virtualization-Documentation/raw/live/tlfs/Hypervisor%20Top%20Level%20Functional%20Specification%20v6.0b.pdf"]
+sha256 = "858642504c86ed80b141862048b6d1327c0fe5237b666e4cbe41fb351faee92c"
+note = "The last PDF Microsoft published. Its landing page on Learn says no new TLFS PDFs will be published and that the Learn pages (msdocs family tlfs) are the main reference."
+
+[[source]]
+doc_id = "tlfs-5.0c"
+number = "TLFS 5.0c"
+title = "Hypervisor Top Level Functional Specification"
+version = "Version 5.0c (Windows Server 2016, Revision C), released July 2018"
+date = "2018-07"
+status = "superseded"
+format = "pdf"
+publisher = "Microsoft Corporation"
+tables = true
+licence = "the document's own page 1: provided under the Microsoft Open Specification Promise (no licence to Microsoft's patents, trademarks or copyrights beyond it) and 'You may copy and use this document for your internal, reference purposes'; a free download from Microsoft's public GitHub repository, no click-through (read 2026-12-17). Kept in the user's own home only."
+urls = ["https://github.com/MicrosoftDocs/Virtualization-Documentation/raw/live/tlfs/Hypervisor%20Top%20Level%20Functional%20Specification%20v5.0C.pdf"]
+sha256 = "dba5ad35fd697afab7c4edb137331b01f493b33f01aa0cde1a07cf2509f73873"
+note = "Superseded by 6.0b."
+
+[[source]]
+doc_id = "tlfs-4.0b"
+number = "TLFS 4.0b"
+title = "Hypervisor Top-Level Functional Specification: Windows Server 2012 R2"
+version = "Version 4.0b, released August 8, 2013"
+date = "2013-08"
+status = "superseded"
+format = "pdf"
+publisher = "Microsoft Corporation"
+tables = true
+licence = "the document's own page 1: provided under the Microsoft Open Specification Promise (no licence to Microsoft's patents, trademarks or copyrights beyond it) and 'You may copy and use this document for your internal, reference purposes'; a free download from Microsoft's public GitHub repository, no click-through (read 2026-12-17). Kept in the user's own home only."
+urls = ["https://github.com/MicrosoftDocs/Virtualization-Documentation/raw/live/tlfs/Hypervisor%20Top%20Level%20Functional%20Specification%20v4.0b.pdf"]
+sha256 = "615b6d9f716c1ef9ba5fe271d8a1f1494d7a9ad57cf97f8017ab989df9de1e93"
+note = "Superseded by 5.0c."
+
+[[source]]
+doc_id = "tlfs-3.0"
+number = "TLFS 3.0a"
+title = "Hypervisor Top-Level Functional Specification: Windows Server 2012"
+version = "Version 3.0a, released August 8, 2012 (Microsoft's page calls the file v3.0)"
+date = "2012-08"
+status = "superseded"
+format = "pdf"
+publisher = "Microsoft Corporation"
+tables = true
+licence = "the document's own page 1: provided under the Microsoft Open Specification Promise (no licence to Microsoft's patents, trademarks or copyrights beyond it) and 'You may copy and use this document for your internal, reference purposes'; a free download from Microsoft's public GitHub repository, no click-through (read 2026-12-17). Kept in the user's own home only."
+urls = ["https://github.com/MicrosoftDocs/Virtualization-Documentation/raw/live/tlfs/Hypervisor%20Top%20Level%20Functional%20Specification%20v3.0.pdf"]
+sha256 = "6d6d2ff351c3dcd07e6b7b5f13c054bde5509b3e19dce4de01bc954f5a6cbcf2"
+note = "Superseded by 4.0b."
+
+[[source]]
+doc_id = "tlfs-2.0"
+number = "TLFS 2.0A"
+title = "Hypervisor Top-Level Functional Specification: Windows Server 2008 R2"
+version = "Version 2.0A, May 2012 (Microsoft's page calls the file v2.0)"
+date = "2012-05"
+status = "superseded"
+format = "pdf"
+publisher = "Microsoft Corporation"
+tables = true
+licence = "the document's own page 1: provided under the Microsoft Open Specification Promise (no licence to Microsoft's patents, trademarks or copyrights beyond it) and 'You may copy and use this document for your internal, reference purposes'; a free download from Microsoft's public GitHub repository, no click-through (read 2026-12-17). Kept in the user's own home only."
+urls = ["https://github.com/MicrosoftDocs/Virtualization-Documentation/raw/live/tlfs/Hypervisor%20Top%20Level%20Functional%20Specification%20v2.0.pdf"]
+sha256 = "bede196ac33cbd485da47e8d0ea6c3c3867e5351b68c88148397d9a3403c2e4a"
+note = "Superseded by 3.0a. Microsoft's landing page links this file at a path (live/master/tlfs/) that answers with an HTML page; the file is at live/tlfs/ like the others, which is the address used here."
+
+[[source]]
+doc_id = "hv1-requirements"
+number = "HV#1 requirements"
+title = "Requirements for Implementing the Microsoft Hypervisor Interface"
+version = "June 13, 2012 (first publication; applies to Windows 8 and Windows Server 2012)"
+date = "2012-06"
+status = "final"
+format = "pdf"
+publisher = "Microsoft Corporation"
+tables = true
+licence = "the document's own disclaimer: provided as-is, no legal rights to any Microsoft intellectual property, 'You may copy and use this document for your internal, reference purposes'; a free download from Microsoft's public GitHub repository (read 2026-12-17). Kept in the user's own home only."
+urls = ["https://github.com/MicrosoftDocs/Virtualization-Documentation/raw/live/tlfs/Requirements%20for%20Implementing%20the%20Microsoft%20Hypervisor%20Interface.pdf"]
+sha256 = "7602819ce9df065457dca126b253beb35effb8ebc1ab94a83347e1ed5dbfc6b7"
+note = "The minimal set of hypervisor interfaces a third-party hypervisor must implement to claim the HV#1 interface. It was written against the TLFS of its time, so check an interface against tlfs-6.0b or the Learn pages before relying on it."
