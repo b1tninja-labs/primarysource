@@ -246,8 +246,10 @@ def _confidence(notes: tuple[str, ...]) -> str:
     said = []
     if any(n.startswith("computed:") for n in notes):
         said.append("the computed value is primarysource's evaluation, not text of the header")
-    if any(n.startswith(("fields", "returns:", "parameters")) for n in notes):
-        said.append("fields, returns and parameters are primarysource's reading of the declaration, not header text")
+    if any(n.startswith(("fields", "methods", "returns:", "parameters")) for n in notes):
+        said.append(
+            "fields, methods, returns and parameters are primarysource's reading of the declaration, not header text"
+        )
     return "; ".join(said)
 
 

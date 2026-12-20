@@ -15,7 +15,10 @@ from dataclasses import dataclass
 from primarysource.sdkheaders.parse import strip_comments
 
 _IDENT = r"[A-Za-z_]\w*"
-_ANNOTATION = re.compile(r"\b_[A-Za-z][A-Za-z0-9]*_\w*(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?")
+_ANNOTATION = re.compile(
+    r"\b(?:_[A-Za-z][A-Za-z0-9]*_\w*|__RPC_\w+|__(?:in|out|inout|deref|ecount|bcount|reserved)\w*)"
+    r"(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?"
+)
 _LINKAGE = re.compile(
     r"\b(?:WINAPI|NTAPI|APIENTRY|CALLBACK|STDMETHODCALLTYPE|__stdcall|__cdecl|__fastcall|__declspec\s*\([^)]*\)"
     r"|DECLSPEC_\w+(?:\([^)]*\))?|[A-Z][A-Z0-9]*_API|EXTERN_C|NTSYSAPI|NTSYSCALLAPI)\b"
@@ -35,6 +38,8 @@ class Field:
     array: tuple[str, ...] = ()
     bits: str = ""
     annotations: tuple[str, ...] = ()
+    conditions: tuple[str, ...] = ()
+    """The `#if` conditions the field sits under inside its structure, outermost first."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +47,7 @@ class Description:
     returns: str = ""
     parameters: tuple[Field, ...] = ()
     fields: tuple[Field, ...] = ()
+    methods: tuple[Field, ...] = ()
     linkage: tuple[str, ...] = ()
     unresolved: tuple[str, ...] = ()
     """Names this reader did not evaluate: a macro in an array bound or bit width."""
@@ -123,28 +129,110 @@ def _mentions(fields: list[Field]) -> tuple[str, ...]:
     return tuple(names)
 
 
+_MARKER = re.compile("\x01(.*?)\x02", re.DOTALL)
+_METHOD = re.compile(
+    rf"\bvirtual\b(?P<head>[^(]*?)\b(?P<name>{_IDENT})\s*\((?P<args>.*)\)\s*(?:const\s*)?=\s*0\s*$", re.DOTALL
+)
+
+
+def _tagged(code: list[str]) -> str:
+    """The code with each preprocessor line (its continuations joined) turned into a marker, kept in place."""
+    out: list[str] = []
+    at = 0
+    while at < len(code):
+        if code[at].lstrip().startswith("#"):
+            end = at
+            while code[end].rstrip().endswith("\\") and end + 1 < len(code):
+                end += 1
+            logical = " ".join(c.rstrip().removesuffix("\\") for c in code[at : end + 1])
+            out.append("\x01" + " ".join(logical.split()) + "\x02")
+            at = end + 1
+        else:
+            out.append(code[at])
+            at += 1
+    return "\n".join(out)
+
+
+def _apply(stack: list[str], text: str) -> None:
+    """Update the `#if` stack for one marker; other directives change nothing."""
+    found = re.match(r"#\s*(\w+)\s*(.*)", text)
+    if not found:
+        return
+    word, rest = found[1], found[2].strip()
+    if word in ("if", "ifdef", "ifndef"):
+        stack.append(f"#{word} {rest}")
+    elif word in ("elif", "else") and stack:
+        stack[-1] = f"{stack[-1].split(' -> ')[0]} -> #{word} {rest}".rstrip()
+    elif word == "endif" and stack:
+        stack.pop()
+
+
+def _walk(body: str, stack: list[str], path: str) -> list[Field]:
+    """The fields of one aggregate body, a nested aggregate flattened with its path (`<union>.<struct>.Name`,
+    `Inner.Name`), each under the `#if` conditions it sat in. Both sides of an `#if` are read."""
+    found: list[Field] = []
+    for part in _split(body, ";"):
+        first = part.find("{")
+        if first >= 0 and part.rfind("}") > first and "(" not in part[:first]:
+            for marker in _MARKER.findall(part[:first]):
+                _apply(stack, marker)
+            words = _MARKER.sub(" ", part[:first]).split()
+            word = next((w for w in words if w in ("struct", "union")), "struct")
+            tail = part[part.rfind("}") + 1 :]
+            for marker in _MARKER.findall(tail):
+                _apply(stack, marker)
+            name = " ".join(_MARKER.sub(" ", tail).split())
+            declarator = re.sub(r"\[[^\]]*\]", "", name).strip(" *")
+            segment = declarator if declarator else f"<{word}>"
+            found.extend(_walk(part[first + 1 : part.rfind("}")], stack, f"{path}{segment}."))
+            continue
+        for marker in _MARKER.findall(part):
+            _apply(stack, marker)
+        text = " ".join(_MARKER.sub(" ", part).split())
+        if not text or text.strip("{} ") == "" or re.fullmatch(r"\[[^\]]*\]", text):
+            continue  # nothing, a stray brace, or an IDL attribute such as `[default]` on its own
+        declared = _declare(text)
+        field = declared if declared else Field("(unparsed)", text)
+        found.append(
+            Field(
+                field.type,
+                f"{path}{field.name}",
+                field.array,
+                field.bits,
+                field.annotations,
+                tuple(c for c in stack if c),
+            )
+        )
+    return found
+
+
+def _method(part: str) -> Field | None:
+    """One pure virtual method of a COM interface as a `Field`: its return type, name and parameter text."""
+    found = _METHOD.search(" ".join(part.split()))
+    if found is None:
+        return None
+    head, _ = _annotations(_LINKAGE.sub(" ", found["head"]))
+    params = [d for d in (_declare(p) for p in _split(found["args"], ",")) if d is not None]
+    shown = ", ".join(f"{d.type} {d.name}".strip() + "".join(f"[{a}]" for a in d.array) for d in params)
+    notes = tuple(a for d in params for a in d.annotations)
+    return Field(head.strip(), f"{found['name']}({shown})", annotations=notes)
+
+
 def describe(kind: str, name: str, lines: list[str]) -> Description:
     """What `kind` `name` declares, from its own `lines` (the leading comment may be among them)."""
     code, _ = strip_comments(lines)
     text = "\n".join(line for line in code if not line.lstrip().startswith("#"))
     linkage = tuple(dict.fromkeys(" ".join(m.group().split()) for m in _LINKAGE.finditer(text)))
     if kind in ("struct", "union"):
-        body = _body(text)
+        tagged = _tagged(code)
+        body = _body(tagged)
         if body is None:
             return Description(linkage=linkage)
-        fields: list[Field] = []
-        for part in _split(body, ";"):
-            if not part.strip():
-                continue
-            nested = _body(part)
-            if nested is not None:  # a nested aggregate: the declarator after its closing brace names the field
-                tail = part[part.rfind("}") + 1 :]
-                words = part[: part.find("{")].split()
-                fields.append(Field(" ".join(words[:1]) + " { ... }", " ".join(tail.split()) or "(anonymous)"))
-                continue
-            declared = _declare(part)
-            fields.append(declared if declared else Field("(unparsed)", " ".join(part.split())))
+        fields = list(_walk(body, [], ""))
         return Description(fields=tuple(fields), linkage=linkage, unresolved=_mentions(fields))
+    if kind == "interface":
+        methods = [m for m in (_method(part) for part in _split(_body(text) or "", ";")) if m is not None]
+        return Description(methods=tuple(methods), linkage=linkage, unresolved=_mentions(methods))
     if kind in ("function", "typedef"):
         parts = _function_parts(text)
         if parts is None:
@@ -166,10 +254,13 @@ def render(description: Description) -> list[str]:
     def one(item: Field) -> str:
         shown = f"{item.type} {item.name}".strip()
         shown += "".join(f"[{a}]" for a in item.array) + (f" : {item.bits}" if item.bits else "")
-        return shown + (f"  ({'; '.join(item.annotations)})" if item.annotations else "")
+        shown += f"  ({'; '.join(item.annotations)})" if item.annotations else ""
+        return shown + (f"  [under: {' / '.join(item.conditions)}]" if item.conditions else "")
 
     if description.fields:
         notes.append(f"fields ({len(description.fields)}): " + " | ".join(one(f) for f in description.fields))
+    if description.methods:
+        notes.append(f"methods ({len(description.methods)}): " + " | ".join(one(m) for m in description.methods))
     if description.parameters or description.returns:
         notes.append(f"returns: {description.returns or '(none read)'}")
         notes.append(
@@ -177,8 +268,12 @@ def render(description: Description) -> list[str]:
             if description.parameters
             else "parameters: none (void or empty list)"
         )
-    if description.fields or description.parameters:
-        seen = [a for item in (*description.fields, *description.parameters) for a in item.annotations]
+    if description.fields or description.parameters or description.methods:
+        seen = [
+            a
+            for item in (*description.fields, *description.parameters, *description.methods)
+            for a in item.annotations
+        ]
         skipped = [*dict.fromkeys(seen), *description.linkage]
         left = f"not interpreted: {', '.join(skipped)}" if skipped else ""
         if description.unresolved:

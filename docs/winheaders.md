@@ -99,3 +99,11 @@ them needs the owner's yes for the listing request. Not run: a full import of th
 3. To see the new tools in other sessions, the primarysource MCP server must run this branch: install it
    (`pip install -e .` from this worktree, or merge the branch and reinstall) and restart the server. The tool names
    are unchanged (`sdkheaders_read`, `_search`, `_outline`, `_cite`, `_docs`); the new notes appear in `_read`.
+
+## 6. Measured on the installed SDK, 2026-12-20 (parse in memory, nothing stored, the gate untouched)
+
+`um` and `shared` of 10.0.26100.0: 1,756 headers, 427,877 declarations, 14 s, no exception, no field or parameter
+left `(unparsed)`. A structure under `#if` now lists the fields of both sides, each with its conditions; a nested
+anonymous aggregate is flattened as `<union>.<struct>.Name`; a COM interface lists its pure virtual methods; an IDL
+`[default]` on its own is not a field. The extras `sdkheaders-sdk`, `sdkheaders-wdk` and `sdkheaders-webauthn` name the
+sources (standard library only).

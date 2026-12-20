@@ -50,13 +50,22 @@ BOOL WINAPI GadgetReady(void);
 
 def test_a_structure_gives_its_fields_with_arrays_and_bit_widths() -> None:
     fields = {f.name: f for f in describe("struct", "_GADGET_OPTIONS", GADGET.splitlines()[4:17]).fields}
-    assert list(fields) == ["dwVersion", "pwszName", "rgbSalt", "rgbPair", "fFlags", "Inner", "pfnCallback"]
+    assert list(fields) == [
+        "dwVersion",
+        "pwszName",
+        "rgbSalt",
+        "rgbPair",
+        "fFlags",
+        "Inner.a",
+        "Inner.b",
+        "pfnCallback",
+    ]
     assert fields["dwVersion"].type == "DWORD"
     assert fields["pwszName"].annotations == ("_Field_z_",)
     assert fields["rgbSalt"].array == ("GADGET_NAME_MAX",)
     assert fields["rgbPair"].array == ("2", "4")
     assert fields["fFlags"].bits == "3"
-    assert fields["Inner"].type == "struct { ... }"
+    assert fields["Inner.b"].type == "DWORD"
     assert fields["pfnCallback"].type.startswith("VOID (*pfnCallback)")
 
 
@@ -107,9 +116,9 @@ def test_read_shows_the_notes_under_the_header_text_and_marks_them_as_a_reading(
     assert "_In_opt_ PCGADGET_OPTIONS pOptions," in text
     assert "returns: HRESULT" in text
     assert "parameters (4):" in text
-    assert "confidence: fields, returns and parameters are primarysource's reading" in text
+    assert "confidence: fields, methods, returns and parameters are primarysource's reading" in text
     structure = library.read("sdkheaders:gadget.h§_GADGET_OPTIONS", home=home)
-    assert "fields (7):" in structure
+    assert "fields (8):" in structure
     assert "rgbSalt[GADGET_NAME_MAX]" in structure
 
 
@@ -117,3 +126,62 @@ def test_the_span_hash_ignores_the_notes(home: Path) -> None:
     text = library.read("sdkheaders:gadget.h§GadgetReady", home=home)
     assert "returns: BOOL" in text
     assert "span:" in text
+
+
+LAYERED = """\
+typedef struct _GADGET_FLAGS {
+    union {
+        struct {
+            UINT Base : 1;
+#if (GADGET_VERSION >= 2)
+            UINT Extra : 1;
+            UINT Spare : 30;
+#else
+            UINT Spare : 31;
+#endif
+        };
+        UINT Value;
+    };
+    [default] ;
+} GADGET_FLAGS;
+"""
+
+VTABLE = """\
+MIDL_INTERFACE("00000000-0000-0000-0000-000000000000")
+IGadget : public IUnknown
+{
+public:
+    virtual HRESULT STDMETHODCALLTYPE Open(
+        /* [in] */ __RPC__in PCGADGET_REQUEST request,
+        /* [out] */ __RPC__deref_out_opt PGADGET_RESPONSE *response) = 0;
+    virtual HRESULT STDMETHODCALLTYPE Close( void) = 0;
+};
+"""
+
+
+def test_a_nested_anonymous_aggregate_is_flattened_and_both_sides_of_an_if_are_kept_with_their_conditions() -> None:
+    fields = describe("struct", "_GADGET_FLAGS", LAYERED.splitlines()).fields
+    names = [f.name for f in fields]
+    assert names == [
+        "<union>.<struct>.Base",
+        "<union>.<struct>.Extra",
+        "<union>.<struct>.Spare",
+        "<union>.<struct>.Spare",
+        "<union>.Value",
+    ]
+    assert fields[0].conditions == ()
+    assert fields[2].conditions == ("#if (GADGET_VERSION >= 2)",)
+    assert fields[3].conditions == ("#if (GADGET_VERSION >= 2) -> #else",)
+    assert fields[4].conditions == ()
+    assert "[under: #if (GADGET_VERSION >= 2) -> #else]" in "\n".join(
+        render(describe("struct", "S", LAYERED.splitlines()))
+    )
+
+
+def test_a_com_interface_gives_its_methods_and_a_bare_idl_attribute_is_not_a_field() -> None:
+    methods = describe("interface", "IGadget", VTABLE.splitlines()).methods
+    assert [m.name.split("(")[0] for m in methods] == ["Open", "Close"]
+    assert methods[0].type == "HRESULT"
+    assert "PGADGET_RESPONSE * response" in methods[0].name
+    assert "__RPC__in" in methods[0].annotations[0]
+    assert all(f.type != "(unparsed)" for f in describe("struct", "S", LAYERED.splitlines()).fields)
