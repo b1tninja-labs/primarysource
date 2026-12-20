@@ -30,6 +30,7 @@ from primarysource.errors import LibError
 from primarysource.fsutil import atomic_write, replace
 from primarysource.home import collection_home
 from primarysource.model import Document, Section, Unit
+from primarysource.sdkheaders import structure
 from primarysource.sdkheaders.parse import Declaration, parse
 
 TERMS = terms.Terms("sdkheaders", "Microsoft", None)
@@ -55,7 +56,15 @@ _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS names(version TEXT, name TEXT, doc TEXT, section TEXT, role TEXT, line INTEGER, "
     "body TEXT, params TEXT)",
     "CREATE INDEX IF NOT EXISTS names_name ON names(version, name)",
+    # what a declaration lists inside itself: a structure's fields, a function's parameters, an interface's methods
+    "CREATE TABLE IF NOT EXISTS members(version TEXT, name TEXT, doc TEXT, section TEXT, role TEXT, type TEXT)",
+    "CREATE INDEX IF NOT EXISTS members_name ON members(version, name)",
+    "CREATE INDEX IF NOT EXISTS members_section ON members(version, doc, section)",
+    # which declarations mention a name in a type (or, for a macro, in its body): the cross-reference
+    "CREATE TABLE IF NOT EXISTS uses(version TEXT, name TEXT, doc TEXT, section TEXT, role TEXT, "
+    "PRIMARY KEY(version, name, doc, section, role)) WITHOUT ROWID",
 )
+_TABLES = ("files", "decls", "names", "members", "uses")
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +156,65 @@ def _name_rows(version: str, doc: str, section: str, d: Declaration) -> Iterator
         yield (version, member.name, doc, section, "member", member.line, expression, None)
 
 
+_IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+_NOT_A_TYPE_NAME = frozenset(
+    {"struct", "union", "enum", "const", "volatile", "unsigned", "signed", "void", "int", "char", "short", "long"}
+    | {"float", "double", "__int64", "__ptr64", "__ptr32", "extern", "static", "inline", "typedef", "virtual"}
+)
+_ANNOTATED = re.compile(r"^_+[A-Za-z]+_")
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|_+")
+HUNGARIAN = frozenset(
+    {"p", "pp", "pb", "pc", "pv", "pw", "pwsz", "psz", "lp", "lpsz", "lpcsz", "cb", "cch", "cx", "cy", "dw", "rg"}
+    | {"rgb", "rgdw", "sz", "wsz", "pfn", "fn", "h", "b", "f", "n", "w", "l", "u", "c", "i", "ul", "us", "ll", "ph"}
+)
+"""Leading lower-case notation (`pb`, `cb`, `dw`, `pwsz`): dropped from a word list when something follows it, so
+`dwVersion` is found by `version`. The identifier itself stays in the text and is searched as written."""
+
+
+def identifier_words(name: str) -> tuple[str, ...]:
+    """The words of an identifier: `pbClientDataJSON` is client, data, json; `WEBAUTHN_CLIENT_DATA` is its parts."""
+    pieces = [piece for piece in _CAMEL.split(name) if piece]
+    if len(pieces) > 1 and pieces[0] in HUNGARIAN and name[len(pieces[0]) : len(pieces[0]) + 1].isupper():
+        pieces = pieces[1:]
+    return tuple(dict.fromkeys(piece.lower() for piece in pieces if len(piece) > 1))
+
+
+def _type_names(text: str, exclude: frozenset[str]) -> Iterator[str]:
+    for found in _IDENTIFIER.findall(text):
+        if found not in _NOT_A_TYPE_NAME and found not in exclude and not _ANNOTATED.match(found):
+            yield found
+
+
+def _member_rows(
+    version: str, doc: str, section: str, d: Declaration, lines: Sequence[str]
+) -> Iterator[tuple[Any, ...]]:
+    """(members rows, uses rows) of one declaration, as two kinds of tuple tagged by their length."""
+    if d.kind == "macro":
+        own = frozenset(d.params or ())
+        for name in dict.fromkeys(_type_names(d.body, own | {d.name})):
+            yield (version, name, doc, section, "macro")
+        return
+    if d.kind not in ("struct", "union", "interface", "function", "typedef"):
+        return
+    try:
+        described = structure.describe(d.kind, d.name, list(lines[d.first - 1 : d.last]))
+    except (ValueError, IndexError, RecursionError):  # the reader of a shape must not stop an import
+        return
+    items = (
+        *(("field", f) for f in described.fields),
+        *(("param", f) for f in described.parameters),
+        *(("method", f) for f in described.methods),
+    )
+    names = frozenset(f.name.rsplit(".", 1)[-1] for _, f in items)
+    for role, item in items:
+        yield (version, item.name.rsplit(".", 1)[-1], doc, section, role, item.type)
+        if "(*" not in item.type and "(" not in item.type:
+            for used in dict.fromkeys(_type_names(item.type, names | {d.name})):
+                yield (version, used, doc, section, role)
+    for used in dict.fromkeys(_type_names(described.returns, names | {d.name})):
+        yield (version, used, doc, section, "return")
+
+
 def _store_file(conn: sqlite3.Connection, version: str, doc: str, path: Path, data: bytes) -> int:
     text = decode(data)
     declarations = parse(text)
@@ -162,8 +230,12 @@ def _store_file(conn: sqlite3.Connection, version: str, doc: str, path: Path, da
             for ord_, (section, d) in enumerate(zip(ids, declarations, strict=True))
         ],
     )
+    source = text.splitlines()
     for section, d in zip(ids, declarations, strict=True):
         conn.executemany("INSERT INTO names VALUES (?, ?, ?, ?, ?, ?, ?, ?)", _name_rows(version, doc, section, d))
+        rows = list(_member_rows(version, doc, section, d, source))
+        conn.executemany("INSERT INTO members VALUES (?, ?, ?, ?, ?, ?)", [r for r in rows if len(r) == 6])
+        conn.executemany("INSERT OR IGNORE INTO uses VALUES (?, ?, ?, ?, ?)", [r for r in rows if len(r) == 5])
     return len(declarations)
 
 
@@ -182,17 +254,40 @@ def units(lines: Sequence[str]) -> tuple[str, ...]:
     return tuple(b for b in blocks if b)
 
 
+WORDS_MARK = "words:"
+
+
+def _word_block(name: str, members: Sequence[str]) -> str:
+    """The words of a declaration's own name and of what it lists, for the index only. `read` never shows this."""
+    words: dict[str, None] = {}
+    for identifier in (name, *members):
+        for word in identifier_words(identifier):
+            words[word] = None
+    return f"{WORDS_MARK} " + " ".join(words) if words else ""
+
+
 def _documents(conn: sqlite3.Connection) -> Iterator[Document]:
+    """Each header as a document of its declarations. The title is the name and the words of the name; a last block
+    of words (the name's, the fields', the parameters', the methods') lets `client data` find `pbClientDataJSON`."""
     for version, doc, text in conn.execute("SELECT version, doc, text FROM files ORDER BY version, doc").fetchall():
         lines = text.split("\n")
-        sections = tuple(
-            Section(section, name, units(lines[first - 1 : last]))
-            for section, name, first, last in conn.execute(
-                "SELECT section, name, first, last FROM decls WHERE version = ? AND doc = ? ORDER BY ord",
-                (version, doc),
-            )
-        )
-        yield Document(f"{doc}@{version}", doc, Unit.BLOCK, sections)
+        listed: dict[str, list[str]] = {}
+        try:
+            for section, name in conn.execute(
+                "SELECT section, name FROM members WHERE version = ? AND doc = ?", (version, doc)
+            ):
+                listed.setdefault(section, []).append(name)
+        except sqlite3.OperationalError:  # an import from before members were recorded
+            listed = {}
+        sections = []
+        for section, name, first, last in conn.execute(
+            "SELECT section, name, first, last FROM decls WHERE version = ? AND doc = ? ORDER BY ord", (version, doc)
+        ):
+            blocks = units(lines[first - 1 : last])
+            words = _word_block(name, listed.get(section, ()))
+            title = " ".join([name, *identifier_words(name)]) if identifier_words(name) != (name.lower(),) else name
+            sections.append(Section(section, title, (*blocks, *([words] if words else []))))
+        yield Document(f"{doc}@{version}", doc, Unit.BLOCK, tuple(sections))
 
 
 def rebuild_index(home: Path, environ: Mapping[str, str] | None = None) -> int:
@@ -320,7 +415,7 @@ def import_entries(
             with conn:
                 for statement in _SCHEMA:
                     conn.execute(statement)
-                for table in ("files", "decls", "names"):
+                for table in _TABLES:
                     conn.execute(f"DELETE FROM {table} WHERE version = ?", (version,))  # noqa: S608 - fixed names
                 for entry in entries:
                     if entry.size > MAX_FILE_BYTES:

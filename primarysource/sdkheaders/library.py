@@ -17,13 +17,14 @@ from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from primarysource import budget, cursor, index, terms
 from primarysource.errors import LibError
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
 from primarysource.render import render
-from primarysource.sdkheaders import store, structure, values
+from primarysource.sdkheaders import packing, store, structure, values
 
 DOC_PATTERN = r"[0-9A-Za-z_][0-9A-Za-z_./+-]*?\.h(?:@[0-9A-Za-z][0-9A-Za-z._-]*)?"
 SECTION_PATTERN = r"(?:enum@\d+|[A-Za-z_]\w*)(?:~\d+)?"
@@ -73,6 +74,8 @@ class _Context:
     conn: sqlite3.Connection
     version: str
     defaulted: bool
+    recorded: bool = True
+    """False for an import before members and uses were recorded: search skips them, xref asks to re-import."""
 
 
 @contextmanager
@@ -90,7 +93,8 @@ def _open(what: str, version: str | None, home: Path | None, environ: Mapping[st
     terms.require_served(store.TERMS, record, [chosen], home, what, store.IMPORT_COMMAND, environ)
     conn = sqlite3.connect(f"{(home / store.DATABASE).resolve().as_uri()}?mode=ro", uri=True)
     with closing(conn):
-        yield _Context(conn, chosen, version is None and len(have) > 1)
+        recorded = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'uses'").fetchone() is not None
+        yield _Context(conn, chosen, version is None and len(have) > 1, recorded)
 
 
 def _split_doc(doc: str | None) -> tuple[str | None, str | None]:
@@ -195,6 +199,21 @@ def _computed(context: _Context, found: Found, asked: str) -> str:
     return "" if value is None else f"computed: {name} = {values.format_value(value)}"
 
 
+def _members_named(context: _Context, name: str, doc: str | None, limit: int) -> list[tuple[str, str, str, str]]:
+    """(header, declaration, role, type) of the fields, parameters and methods called `name`. `name` is matched as
+    written: a field is not found by the words of its name (the index does that)."""
+    if not context.recorded:
+        return []
+    where = "" if doc is None else " AND doc = ?"
+    args: tuple[Any, ...] = (context.version, name, *(() if doc is None else (doc,)), limit)
+    rows = context.conn.execute(
+        f"SELECT doc, section, role, type FROM members WHERE version = ? AND name = ?{where} "  # noqa: S608
+        "ORDER BY doc, section LIMIT ?",
+        args,
+    )
+    return [(str(a), str(b), str(c), str(d)) for a, b, c, d in rows]
+
+
 def _cite_text(context: _Context, doc: str, first: int, last: int, name: str = "") -> str:
     lines = f"line {first}" if first == last else f"lines {first}-{last}"
     return f"{doc}, header of version {context.version}, {lines}{f' ({name})' if name else ''}"
@@ -228,6 +247,8 @@ def _select(context: _Context, ref: Ref, doc: str | None, ref_text: str) -> _Sel
         if computed:
             notes.append(computed)
         notes.extend(structure.render(structure.describe(found.kind, found.name, lines)))
+        if found.kind in ("struct", "union", "typedef"):
+            notes.extend(packing.notes(_text(context, doc), found.first))
     else:
         if doc is None:
             raise LibError(f"{ref_text}: the ref names no header and no name", "e.g. sdkheaders:usb.h§URB")
@@ -250,6 +271,8 @@ def _confidence(notes: tuple[str, ...]) -> str:
         said.append(
             "fields, methods, returns and parameters are primarysource's reading of the declaration, not header text"
         )
+    if any(n.startswith("packing:") for n in notes):
+        said.append("packing is the directive found above the declaration, not applied and not a size")
     return "; ".join(said)
 
 
@@ -334,6 +357,11 @@ def search(
         exact = _declarations(context, query.strip(), header) if _BARE_NAME.fullmatch(query.strip()) else []
         lines = [f"sdkheaders:{f.doc}§{f.section}  {f.kind} {f.name} (declares it)" for f in exact]
         named = {(f.doc, f.section) for f in exact}
+        if _BARE_NAME.fullmatch(query.strip()):
+            for found_in, section, role, type_ in _members_named(context, query.strip(), header, start + limit + 1):
+                if (found_in, section) not in named:
+                    named.add((found_in, section))
+                    lines.append(f"sdkheaders:{found_in}§{section}  {role} {query.strip()}: {type_}".rstrip(": "))
         suffix = f"@{context.version}"
         conn = index.open_read(home / store.INDEX_FILE, rebuild_command=store.REBUILD_COMMAND)
         with closing(conn):
@@ -354,6 +382,59 @@ def search(
         "defaulted": "true" if defaulted else "",
     }
     return render("\n".join(shown), footer)
+
+
+def xref(
+    name: str,
+    version: str | None = None,
+    limit: int = 20,
+    start: int = 0,
+    home: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Where `name` is declared, which fields, parameters and methods carry that name, and which declarations name
+    it in a type (or, for a macro, in a body): the headers that depend on it, grouped by header."""
+    name = name.strip()
+    if not _BARE_NAME.fullmatch(name) or "~" in name:
+        raise LibError(f"{name!r} is not a symbol name", "pass one identifier, e.g. WEBAUTHN_CLIENT_DATA")
+    with _open(f"a sdkheaders xref of {name}", version, home, environ) as context:
+        if not context.recorded:
+            raise LibError(
+                "this import predates the cross-reference tables", "import the headers again", store.IMPORT_COMMAND
+            )
+        declared = _declarations(context, name, None)
+        carried = context.conn.execute(
+            "SELECT role, COUNT(*), COUNT(DISTINCT doc) FROM members WHERE version = ? AND name = ? GROUP BY role",
+            (context.version, name),
+        ).fetchall()
+        used = context.conn.execute(
+            "SELECT doc, section, role FROM uses WHERE version = ? AND name = ? ORDER BY doc, section",
+            (context.version, name),
+        ).fetchall()
+        defaulted = context.defaulted
+    if not (declared or carried or used):
+        raise LibError(f"{name} is not declared or used in {context.version}", "sdkheaders_search finds names")
+    lines = [f"declared: sdkheaders:{f.doc}§{f.section}  {f.kind} {f.name}" for f in declared]
+    lines += [
+        f"carried: {n} {role} entries named {name} in {d} header(s) (search '{name}' lists them)"
+        for role, n, d in carried
+    ]
+    by_doc: dict[str, list[tuple[str, str]]] = {}
+    for doc, section, role in used:
+        by_doc.setdefault(str(doc), []).append((str(section), str(role)))
+    if used:
+        lines.append(f"used by {len(used)} declaration(s) in {len(by_doc)} header(s):")
+    for doc, entries in by_doc.items():
+        shown = ", ".join(f"{section} ({role})" for section, role in entries[:6])
+        more = f", and {len(entries) - 6} more" if len(entries) > 6 else ""
+        lines.append(f"  {doc} [{len(entries)}]: {shown}{more}")
+    window, nxt = cursor.window(lines, start, limit)
+    footer = {
+        "confidence": "uses are primarysource's reading of type text and macro bodies, not a preprocessed reference",
+        "next": nxt,
+        "defaulted": "true" if defaulted else "",
+    }
+    return render("\n".join(window), footer)
 
 
 def docs(home: Path | None = None, environ: Mapping[str, str] | None = None) -> str:

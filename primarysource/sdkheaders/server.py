@@ -17,7 +17,8 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructi
 
 INSTRUCTIONS = (
     "Declarations from the user's installed Windows SDK/WDK C headers: IOCTL and control codes, constants, "
-    "structures, enums, prototypes, GUIDs. Loop: sdkheaders_search('<name or words>') -> sdkheaders_read('<ref>'). "
+    "structures, enums, prototypes, GUIDs. Loop: sdkheaders_search('<name or words>') -> sdkheaders_read('<ref>'); "
+    "sdkheaders_xref('<name>') lists where a symbol is declared and used. "
     "Refs: 'sdkheaders:usbioctl.h§IOCTL_INTERNAL_USB_RESET_PORT', 'sdkheaders:usb.h:120-140', or a bare name. "
     "'computed:' lines are evaluated by primarysource from the expression shown; they are not header text. 'under:' "
     "lines name the #if conditions a declaration sits in. Every tool refuses until the owner has set "
@@ -40,6 +41,12 @@ def sdkheaders_search(
     return library.search(query, doc=doc, version=version, limit=limit, start=start)
 
 
+def sdkheaders_xref(name: str, version: str | None = None, limit: int = 20, start: int = 0) -> str:
+    """Cross-reference of one symbol: where it is declared, the fields/parameters/methods that carry the name, and
+    the declarations (by header) that name it in a type or macro body. 'next: start=N' means call again."""
+    return library.xref(name, version=version, limit=limit, start=start)
+
+
 def sdkheaders_outline(doc: str, start: int = 0, limit: int = 200) -> str:
     """A header's declarations in order, each with its kind, ref and lines."""
     return library.outline(doc, start=start, limit=limit)
@@ -58,7 +65,7 @@ def sdkheaders_docs() -> str:
 server = MCPServer("primarysource-sdkheaders", version=__version__, instructions=INSTRUCTIONS)
 add_tools(
     server,
-    [sdkheaders_read, sdkheaders_search, sdkheaders_outline, sdkheaders_cite, sdkheaders_docs],
+    [sdkheaders_read, sdkheaders_search, sdkheaders_xref, sdkheaders_outline, sdkheaders_cite, sdkheaders_docs],
     prefix="sdkheaders_",
     annotations=READ_ONLY,
 )

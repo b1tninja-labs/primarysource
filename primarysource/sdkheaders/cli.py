@@ -9,6 +9,7 @@ primarysource sdkheaders docs
 primarysource sdkheaders outline <header> [--start N] [--limit N]
 primarysource sdkheaders read <ref> [--max-tokens N]
 primarysource sdkheaders search <query> [--doc HEADER] [--label VERSION] [--limit N] [--start N]
+primarysource sdkheaders xref <name> [--label VERSION] [--limit N] [--start N]
 primarysource sdkheaders cite <ref>
 
 Each command passes the gate first; the import checks it before the home folder or its lock is created.
@@ -61,6 +62,11 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--label")
     search.add_argument("--limit", type=int, default=10)
     search.add_argument("--start", type=int, default=0)
+    xr = commands.add_parser("xref", help="where a symbol is declared, carried as a field or parameter, and used")
+    xr.add_argument("name")
+    xr.add_argument("--label")
+    xr.add_argument("--limit", type=int, default=20)
+    xr.add_argument("--start", type=int, default=0)
     commands.add_parser("cite", help="the citation for a ref").add_argument("ref")
     return parser
 
@@ -105,6 +111,8 @@ def _run(args: argparse.Namespace, home: Path) -> int:
         return _out(library.read(args.ref, max_tokens=args.max_tokens))
     if args.command == "search":
         return _out(library.search(args.query, doc=args.doc, version=args.label, limit=args.limit, start=args.start))
+    if args.command == "xref":
+        return _out(library.xref(args.name, version=args.label, limit=args.limit, start=args.start))
     return _out(library.cite(args.ref))
 
 
