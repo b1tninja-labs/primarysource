@@ -58,3 +58,14 @@ the digests of the tar and the gzip to `<home>/tianocore/<tree>/<commit>/edition
 `tianocore:dsc/3_edk_ii_dsc_file_format/39_pcd_sections§1.2` (`§1.2` is the document's own ordinal id: `[PcdsFixedAtBuild]`
 section 3.9.2). The printed number is part of the heading's text, so `§3.9` alone is a partial match and is refused
 when it matches several sections; `§3.9.2 [PcdsFixedAtBuild] Section` or `§1.2` names one.
+
+## First use
+
+With nothing imported, the first command or tool that reads data (`docs`, `outline`, `read`, `search`, `cite`)
+fetches the pinned edition itself (every pinned tree: every specification repository and the whole `tianocore/edk2` archive, the large one (not measured here; the fetch refuses a download over 150 MB compressed)) and then answers, so a fresh machine needs only
+`pip install "primarysource[tianocore,mcp]"`. `status` and `--help` never fetch. The fetch is the same pinned,
+digest-checked import as `primarysource tianocore import`, made under the library's import lock so two processes do
+not both download; the pinned edition is the only one fetched, so a ref naming a commit the pin does not cover
+(`@<commit>`) fetches nothing. If the fetch fails or is refused, the "not imported" error is given as it was.
+`PRIMARYSOURCE_NETWORK=offline` or `PRIMARYSOURCE_TIANOCORE_NETWORK=offline` (a read-only process implies it)
+turns it off, and `primarysource tianocore import` stays the explicit command. 

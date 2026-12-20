@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 import types
 from collections.abc import Iterator
 
 import pytest
 
-from primarysource import registry
+from primarysource import cli, registry
 from primarysource.errors import LibError
 from primarysource.model import Unit
 from primarysource.refs import Ref, RefGrammar
@@ -113,3 +114,46 @@ def test_a_collection_may_bring_its_own_ref_parser() -> None:
     assert collection.grammar.format(ref) == "demo:1d6b:0002"
     with pytest.raises(LibError):
         collection.grammar.parse("other:1")
+
+
+@pytest.mark.parametrize("name", sorted(registry.BUILTIN))
+def test_every_builtin_collection_registers_what_the_core_needs_to_serve_it(name: str) -> None:
+    pytest.importorskip("mcp")
+    try:
+        collection = load(name)
+        server = cli.collection_server(collection)
+        command = registry.attribute(collection, collection.cli, "command line")
+    except LibError as exc:
+        pytest.skip(exc.message)  # its extra is not installed
+    assert collection.name == name and collection.title and isinstance(collection.unit, Unit)
+    assert server._tool_manager.list_tools() and callable(command)
+    with pytest.raises(LibError):
+        collection.grammar.parse("")
+
+
+def test_the_core_imports_no_collection() -> None:
+    code = (
+        "import sys\n"
+        "from primarysource import cli, registry, scaffold\n"
+        "registry.available()\n"
+        "print(sorted(t.split(':')[0] for t in registry.BUILTIN.values() if t.split(':')[0] in sys.modules))\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)  # noqa: S603
+    assert done.stdout.strip() == "[]"
+
+
+def test_an_installed_package_registers_a_collection_by_entry_point(
+    monkeypatch: pytest.MonkeyPatch, demo_module: str
+) -> None:
+    point = types.SimpleNamespace(name="demo", value=f"{demo_module}:COLLECTION [extra]", dist=None)
+    asked: list[str] = []
+
+    def entry_points(*, group: str) -> list[object]:
+        asked.append(group)
+        return [point]
+
+    monkeypatch.setattr(registry, "entry_points", entry_points)
+    monkeypatch.setattr(registry, "BUILTIN", {})
+    assert available() == ("demo",)
+    assert load("demo") is DEMO
+    assert set(asked) == {registry.ENTRY_POINT_GROUP}

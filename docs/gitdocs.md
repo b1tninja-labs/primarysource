@@ -64,3 +64,14 @@ digest matches the pin, 1.3 s. The test suite never touches the network: `tests/
 - Plain-text `CodingGuidelines`, `SubmittingPatches`; `.adoco` generated includes.
 - Manual-page section for a page is read from its title `name(N)`; `git.adoc` and non-man documents have none.
 - The git tree hash of `Documentation/` is not checked against the commit (needs `gitobj`; see `docs/pkgdocs.md`).
+
+## First use
+
+With nothing imported, the first command or tool that reads data (`docs`, `outline`, `read`, `search`, `cite`)
+fetches the pinned edition itself (about 2 MB) and then answers, so a fresh machine needs only
+`pip install "primarysource[gitdocs,mcp]"`. `status` and `--help` never fetch. The fetch is the same pinned,
+digest-checked import as `primarysource gitdocs import`, made under the library's import lock so two processes do
+not both download; the pinned edition is the only one fetched, so a ref naming a commit the pin does not cover
+(`@<commit>`) fetches nothing. If the fetch fails or is refused, the "not imported" error is given as it was.
+`PRIMARYSOURCE_NETWORK=offline` or `PRIMARYSOURCE_GITDOCS_NETWORK=offline` (a read-only process implies it)
+turns it off, and `primarysource gitdocs import` stays the explicit command. 

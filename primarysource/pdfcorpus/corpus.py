@@ -5,10 +5,11 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.pdfcorpus.models import Document, Section
 
@@ -47,6 +48,8 @@ class Corpus:
     provenance: Callable[[Document], str] | None = None
     blend_search: bool = False
     superseded_weight: float = 0.6
+    flags: Callable[[Document, Sequence[str], int], str] | None = None
+    pinned_refs: bool = False
 
     def unprefixed(self, text: str) -> str:
         """`text` without the collection's ref prefix (`gm:`), if it has one."""
@@ -126,6 +129,26 @@ def _parse_document(where: str, raw: object) -> Document:
     return Document(sections=sections, **values)
 
 
+def _require_acknowledged(spec: CorpusSpec, root: Path, doc_ids: list[str]) -> None:
+    """The gate for a collection with `spec.terms`: the owner's variable says yes and `install.json` records an
+    acknowledgement for every document in the index (an index built outside the gated import is refused)."""
+    if spec.terms is None:
+        return
+    terms.require_accepted(spec.terms, root, f"reading the {spec.name} collection")
+    try:
+        record = json.loads((root / "install.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = {}
+    terms.require_served(
+        spec.terms,
+        record if isinstance(record, dict) else {},
+        doc_ids,
+        root,
+        f"reading the {spec.name} collection",
+        spec.fetch_command,
+    )
+
+
 def load_corpus(spec: CorpusSpec, root: Path | None = None) -> Corpus:
     """Read and validate the index; raise ``CorpusError`` whose `action` is the fetch command."""
     root = spec.corpus_dir() if root is None else root
@@ -157,6 +180,8 @@ def load_corpus(spec: CorpusSpec, root: Path | None = None) -> Corpus:
     dup = sorted({i for i in ids if ids.count(i) > 1})
     if dup:
         raise CorpusError(f"{index}: duplicate doc_id(s) {', '.join(dup)}", action=fetch)
+    if spec.terms is not None:
+        _require_acknowledged(spec, root, ids)
     defaults = spec.read_defaults(root) if spec.read_defaults is not None else {}
     return Corpus(
         root=root,
@@ -172,4 +197,6 @@ def load_corpus(spec: CorpusSpec, root: Path | None = None) -> Corpus:
         provenance=spec.provenance,
         blend_search=spec.blend_search,
         superseded_weight=spec.superseded_weight,
+        flags=spec.flags,
+        pinned_refs=spec.pinned_refs,
     )

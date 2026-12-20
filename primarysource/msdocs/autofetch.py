@@ -9,7 +9,7 @@ owner's home (`docs/msdocs.md` §3), and `pdb-rs` is MIT, so no acceptance varia
 needs one, the Authenticode file, is not in an automatic family.
 
 A search with no `doc` covers only what is imported: fetching 193 pages would take about seven minutes, so that is
-`primarysource msdocs fetch --family tlfs --family whp --family hyperv-sockets`, and likewise `--family pdb
+`primarysource msdocs fetch --family tlfs --family whp --family hyperv-guest`, and likewise `--family pdb
 --family codeview`.
 
 `PRIMARYSOURCE_MSDOCS_NETWORK=offline` (or `PRIMARYSOURCE_NETWORK=offline`, or a read-only process) switches this
@@ -26,7 +26,7 @@ from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
 from primarysource.msdocs import catalogue, importer, store
 
-FAMILIES = frozenset({"tlfs", "whp", "hyperv-sockets", "pdb", "codeview"})
+FAMILIES = frozenset({"tlfs", "whp", "hyperv-guest", "pdb", "codeview"})
 ENABLED = True
 """False switches the first-use fetch off for the process (tests that must never reach the network)."""
 FETCHER: Callable[[], Fetcher] | None = None

@@ -53,6 +53,7 @@ SPEC = LocalPdfSpec(
         "PRIMARYSOURCE_DMTF_ACCEPT_TERMS; the error says what to do."
     ),
     ref_example="dmtf:DSP0004-2.8.0§5.2¶2",
+    owner_download="dmtf.org",
     front_matter=True,
 )
 

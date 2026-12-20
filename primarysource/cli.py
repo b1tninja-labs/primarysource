@@ -5,11 +5,13 @@
     primarysource status [<collection> ...] [--json] [--upstream]
                                                     which local indexes are current, stale or missing, and the
                                                     command that rebuilds each; exit 0 current, 1 stale, 2 unchecked
-    primarysource validate <collection> [--list] [--verbose]
+    primarysource validate <collection> [--list] [--verbose] [--save-baseline]
                                                     rerun the collection's scripts/<collection>_*.py
-    primarysource search <collection> <query>       the collection's own search, read and cite tools,
-    primarysource read <collection> <ref>           run from the command line
-    primarysource cite <collection> <ref>
+    primarysource search <collection> <query> [--<argument> <value> ...]
+    primarysource read <collection> <ref> [--<argument> <value> ...]
+    primarysource cite <collection> <ref> [--<argument> <value> ...]
+                                                    the collection's own tool of that name; each option is one
+                                                    of its arguments (`--limit 3`, `--max-tokens 500`)
     primarysource mcp --collection rfc [--collection nist ...] [--bare-names]
                       [--exclude-collection NAME ...] [--only-tools search,read,cite]
                       [--transport http] [--host H] [--port P] [--allowed-host H] [--read-only]
@@ -44,15 +46,17 @@ import inspect
 import io
 import os
 import sys
-from collections.abc import Callable, Sequence
+import types
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Union, get_args, get_origin
 
 from primarysource import autoserve, registry, scaffold, serve, terms
 from primarysource.console import utf8_console
 from primarysource.envfile import load_env
 from primarysource.errors import LibError
+from primarysource.home import collection_home
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -70,6 +74,7 @@ def _parser() -> argparse.ArgumentParser:
         help="openspecs: also fetch Learn's tables of contents (network, 1 request a second) and diff the catalogue",
     )
     commands.add_parser("validate", help="rerun a collection's validation scripts and report agreement")
+    commands.add_parser("manual", help="sources you fetch yourself: list, show, fetch (politely) or add a saved file")
     for verb, what in (("search", "query"), ("read", "ref"), ("cite", "ref")):
         tool = commands.add_parser(verb, help=f"run a collection's own {verb} tool and print its result")
         tool.add_argument("collection", help="a collection name, as `primarysource collections` lists them")
@@ -118,8 +123,9 @@ def collection_server(collection: registry.Collection) -> Any:
     return server
 
 
-def run_tool(collection_name: str, tool_name: str, argument: str) -> str:
-    """Call `tool_name` of the collection's own server with one positional argument and return its text."""
+def run_tool(collection_name: str, tool_name: str, argument: str, options: Mapping[str, str] | None = None) -> str:
+    """Call `tool_name` of the collection's own server with its first argument and `options`, the other arguments
+    by name as typed on the command line, and return its text."""
     server = collection_server(registry.load(collection_name))
     # most collections name their tools `<collection>_read`; some keep the bare name
     tools = server._tool_manager
@@ -127,8 +133,9 @@ def run_tool(collection_name: str, tool_name: str, argument: str) -> str:
     if tool is None:
         known = ", ".join(sorted(t.name for t in server._tool_manager.list_tools()))
         raise LibError(f"{collection_name} has no {tool_name} tool", f"its tools are: {known}")
+    keywords = _tool_arguments(tool.fn, options or {}, f"{collection_name} {tool_name}")
     try:
-        result = tool.fn(argument)
+        result = tool.fn(argument, **keywords)
         if inspect.isawaitable(result):
             result = asyncio.run(_await(result))
     except Exception as exc:
@@ -138,6 +145,60 @@ def run_tool(collection_name: str, tool_name: str, argument: str) -> str:
             raise refusal from None
         raise
     return str(result)
+
+
+def _tool_arguments(fn: Callable[..., Any], options: Mapping[str, str], what: str) -> dict[str, Any]:
+    """`options` as keyword arguments of `fn`, each converted to the type its parameter declares. The first
+    parameter is the positional one and cannot be given again."""
+    if not options:
+        return {}
+    parameters = dict(list(inspect.signature(fn, eval_str=True).parameters.items())[1:])
+    known = ", ".join(f"--{name.replace('_', '-')}" for name in parameters) or "none"
+    keywords: dict[str, Any] = {}
+    for option, text in options.items():
+        name = option.replace("-", "_")
+        if name not in parameters:
+            raise LibError(f"{what} takes no option --{option}", f"its options are: {known}")
+        keywords[name] = _convert(option, text, parameters[name].annotation)
+    return keywords
+
+
+def _convert(option: str, text: str, annotation: Any) -> Any:
+    """`text` as the int, float or bool `annotation` names (`int | None` included), else as it is."""
+    kinds = get_args(annotation) if get_origin(annotation) in (Union, types.UnionType) else (annotation,)
+    if bool in kinds:
+        if text.lower() in ("true", "1", "yes"):
+            return True
+        if text.lower() in ("false", "0", "no"):
+            return False
+        raise LibError(f"--{option} takes true or false, not {text!r}", "")
+    for kind in (int, float):
+        if kind in kinds:
+            try:
+                return kind(text)
+            except ValueError:
+                raise LibError(f"--{option} takes a number, not {text!r}", "") from None
+    return text
+
+
+def _split_options(args: Sequence[str]) -> tuple[list[str], dict[str, str]]:
+    """The words of a `search`, `read` or `cite` line, and its `--name value` or `--name=value` options. Which
+    names exist is the tool's to say, so argparse is not asked."""
+    words: list[str] = []
+    options: dict[str, str] = {}
+    rest = iter(args)
+    for arg in rest:
+        if not arg.startswith("--") or arg == "--help":
+            words.append(arg)
+            continue
+        name, equals, value = arg[2:].partition("=")
+        if not equals:
+            following = next(rest, None)
+            if following is None or following.startswith("--"):
+                raise LibError(f"--{name} needs a value", f"write --{name} <value>")
+            value = following
+        options[name] = value
+    return words, options
 
 
 async def _await(awaitable: Any) -> Any:
@@ -326,6 +387,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             rest, accept = terms.take_flag(args_in[1:])
             if accept:
                 terms.grant_collection(collection.name)
+            terms.require_fetch(args_in[0], rest, collection_home(args_in[0]))
             # `read <ref>` and `cite <ref>`, the ref alone or followed by options; several words are left as typed
             if (
                 len(rest) > 1
@@ -340,10 +402,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             from primarysource import fetchall
 
             return fetchall.main(args_in[1:])
+        if args_in and args_in[0] == "manual":
+            from primarysource import manual
+
+            return manual.main(args_in[1:])
         if args_in and args_in[0] == "validate":
             from primarysource import validate
 
             return validate.main(args_in[1:])
+        options: dict[str, str] = {}
+        if args_in and args_in[0] in ("search", "read", "cite"):
+            args_in, options = _split_options(args_in)
         args = _parser().parse_args(args_in)
         if args.command == "collections":
             for name in registry.available():
@@ -365,7 +434,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return status_report.run(args.collections, args.json, upstream=args.upstream)
         if args.command in ("search", "read", "cite"):
             argument = " ".join(getattr(args, "query", None) or getattr(args, "ref", []))
-            print(run_tool(args.collection, args.command, argument))
+            print(run_tool(args.collection, args.command, argument, options))
             return 0
         transport = serve.normalise_transport(args.transport)
         if args.read_only:

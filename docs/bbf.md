@@ -12,6 +12,19 @@ primarysource mcp --collection bbf                # tools bbf_read, bbf_search, 
 The repository holds **no Broadband Forum text**: the code, `catalogue.json` (ids, titles, sizes, sha256) and
 invented test files. Text lives under `$PRIMARYSOURCE_HOME/bbf/`.
 
+**First use fetches.** On a fresh machine nothing needs importing by hand. Reading a catalogued document that is not
+imported (`bbf read tr-181-2-22-0-ssh`, `bbf outline`, `bbf cite`) fetches that one file first: a data model is one
+XML file (a few tens of kilobytes) from the pinned GitHub commit, a report is the 3 MB PDF and is fetched only when
+`pypdf` is installed (without it the "not imported" error stands). A search with nothing imported fetches every
+catalogued data model, 106 files and about 10.7 MB at one request a second (roughly two minutes), and never the
+report; if the models ever total more than 50 MB the search keeps the error, whose hint names
+`bbf import-models <id>` with a real id. `bbf docs` and the other status-style views never fetch. Set
+`PRIMARYSOURCE_NETWORK=offline` (or `PRIMARYSOURCE_BBF_NETWORK=offline`; a read-only process implies it) to turn this
+off: the "not imported" error and its hint stand. A failed fetch is swallowed and writes nothing, and the import takes
+the same `import` lock as the commands, so two processes do not both download. No acceptance is asked for: the data
+models carry a BSD-style notice and no terms gate applies. The report's own licence page forbids sublicensing and
+derivative works, so a fetched PDF is a copy for your own local reading: do not redistribute it or its extraction.
+
 ## 1. Two sources, two licences, two placements
 
 | | Data models | Technical Reports |

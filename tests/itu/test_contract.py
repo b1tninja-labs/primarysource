@@ -372,3 +372,45 @@ def test_compare_tool_reports_changed_sentences_and_cuts_at_its_budget(
 
     missing = _text(server, "itu_compare", number="1.4", **both)
     assert "not in T.0#1111-11" in missing
+
+
+def test_compare_reports_a_changed_symbol_in_both_the_tool_and_the_command(
+    server: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = ["1.1 The count of widgets is < 5 in every box of this kind.\n"]
+    after = ["1.1 The count of widgets is > 5 in every box of this kind.\n"]
+    for edition, pages in ((SYNTHETIC, before), (LATER, after)):
+        monkeypatch.setattr(text, "pages", lambda _path, pages=pages: pages)
+        index.build(edition)
+    out = _text(server, "itu_compare", number="1.1", edition_a="T.0", edition_b="T.0#1111-11")
+    assert "~ a [¶1] The count of widgets is < 5" in out and "~ b [¶1] The count of widgets is > 5" in out
+    assert "identical" not in out
+    assert core_cli.main(["itu", "compare", "1.1", "T.0", "T.0#1111-11"]) == 0
+    printed = capsys.readouterr().out
+    assert "~ a [¶1] The count of widgets is < 5" in printed and "~ b [¶1] The count of widgets is > 5" in printed
+
+
+def test_compare_command_ignores_punctuation_and_says_so(
+    server: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(text, "pages", lambda _path: [PAGES[0].replace("counted whole.", "counted, whole.")])
+    index.build(LATER)
+    assert core_cli.main(["itu", "compare", "1.1", "T.0", "T.0#1111-11"]) == 0
+    assert "identical, ignoring case, whitespace and punctuation" in capsys.readouterr().out
+    assert core_cli.main(["itu", "compare", "1.9", "T.0", "T.0#1111-11"]) == 1
+    assert "does not exist in" in capsys.readouterr().out
+
+
+def test_the_normative_view_keeps_obligations_recommendations_and_permissions(
+    server: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ia.normative_view: like the RFC view, which keeps MAY beside MUST and SHOULD, a permission is listed."""
+    out = _text(server, "itu_read", ref="T.0§1.1", view="normative")
+    assert "1.1¶2  A gadget may be skipped" in out and "Widgets are counted whole" not in out
+    assert "1.2¶2  They should be sorted" in _text(server, "itu_read", ref="T.0§1.2", view="normative")
+    painted = _text(server, "itu_read", ref="T.0§1.3", view="normative")
+    assert "1.3¶2  Gadget number 1 shall be painted blue." in painted
+    assert "no sentence with shall, should, must or may" in _text(server, "itu_read", ref="T.0§1.4", view="normative")
+    assert core_cli.main(["itu", "read", "T.0§1.1", "--view", "normative"]) == 0
+    printed = capsys.readouterr().out
+    assert "A gadget may be skipped" in printed and "Widgets are counted whole" not in printed

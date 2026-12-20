@@ -85,6 +85,19 @@ def web() -> fx.FakeW3C:
     return _world()
 
 
+@pytest.fixture(autouse=True)
+def _no_network_unless_a_test_brings_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reading a document that is not imported fetches it, so a test that forgets its fake world would reach W3C."""
+    nothing = fx.FakeW3C()
+    living = importer.new_living_fetcher
+
+    def refuse(builder: Any) -> Any:
+        return lambda transport=None, interval=0.0: builder(transport or nothing.transport, interval=interval)
+
+    monkeypatch.setattr(importer, "new_fetcher", refuse(_NEW_FETCHER))
+    monkeypatch.setattr(importer, "new_living_fetcher", refuse(living))
+
+
 @pytest.fixture
 def home(tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch) -> Path:
     place = tmp_path / "home"
@@ -411,6 +424,33 @@ def test_a_series_name_and_an_unimported_document_get_a_remedy_not_a_guess(home:
     with pytest.raises(LibError) as raised:
         library.read("w3c:gadget§1")
     assert "gadgets" in raised.value.hint
+
+
+def test_reading_a_catalogued_document_that_is_not_imported_fetches_it_first(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
+    monkeypatch.setattr(importer, "new_living_fetcher", lambda *a, **k: _fetcher(web))
+    assert "gadgets hum" in library.read("w3c:widgets-2§abstract", home=tmp_path)
+    assert (tmp_path / store.CATALOGUE_FILE).is_file() and "widgets-2" in store.read_record(tmp_path)["documents"]
+    assert library.read("w3c:widgets-2§abstract", home=tmp_path).count("") and len(web.requests) < 12
+    asked = len(web.requests)
+    library.read("w3c:widgets-2§2", home=tmp_path)
+    assert len(web.requests) == asked, "an imported document is not fetched again"
+    with pytest.raises(LibError, match="not a W3C shortname I know"):
+        library.read("w3c:nonesuch§1", home=tmp_path)
+
+
+def test_no_fetch_on_first_use_when_the_network_is_offline_or_the_process_is_read_only(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
+    for variable in ("PRIMARYSOURCE_W3C_NETWORK", "PRIMARYSOURCE_W3C_READONLY"):
+        monkeypatch.setenv(variable, "offline" if variable.endswith("NETWORK") else "1")
+        with pytest.raises(LibError, match="no W3C documents are imported"):
+            library.read("w3c:widgets-2§abstract", home=tmp_path)
+        monkeypatch.delenv(variable)
+    assert web.requests == [] and not (tmp_path / store.CATALOGUE_FILE).exists()
 
 
 def test_an_empty_home_is_an_error_naming_the_command(tmp_path: Path) -> None:
@@ -1142,11 +1182,26 @@ def test_a_referenced_in_popup_is_page_furniture_and_never_takes_a_heading_with_
     assert extract.extract(page).parts[0].blocks == ("Kept.",)
     respec = '<div class="dfn-panel" hidden=""><div><a href="#x">Permalink</a></div><p>Referenced in:</p></div>'
     assert extract.extract(page.replace(panel, respec)).parts[0].blocks == ("Kept.",)
+    lookalike = '<div class="my-dfn-panel x">Real.</div>'
+    assert extract.extract(page.replace(panel, lookalike)).parts[0].blocks == ("Kept.", "Real.", "Real.")
     open_ended = (
         '<html><head><title>T</title><body><h2 id="a">1 A</h2><aside class="dfn-panel"><p>lost tag</p>'
         '<h2 id="b">2 B</h2><p>b.</p><aside>side</aside></body>'
     )
     assert [p.id for p in extract.extract(open_ended).parts] == ["1", "2"]
+
+
+def test_listing_a_status_read_only_at_import_points_to_the_command_that_knows_it(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
+    monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
+    assert main(["fetch"]) == 0
+    capsys.readouterr()
+    assert main(["list", "--status", "superseded"]) != 0
+    shown = capsys.readouterr()
+    assert "files them as retired" in shown.err
+    assert "docs --catalogue --status superseded" in shown.err
 
 
 def test_a_record_that_cannot_be_read_is_an_error_not_an_empty_library(tmp_path: Path) -> None:

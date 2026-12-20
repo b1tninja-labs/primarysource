@@ -10,6 +10,7 @@ Cursors (PLAN.md §5.11): a read stops at its token budget and its `next:` is a 
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +30,10 @@ from primarysource.standing import notes as standing_notes
 GRAMMAR = RefGrammar(r"[A-Za-z0-9][A-Za-z0-9._-]*", r"[0-9A-Za-z][0-9A-Za-z.()_-]*")
 
 REF_FORMS = "use <doc_id>§<section> or <doc_id>:<first>-<last>"
+# `<doc>@<sha256 prefix>` in front of a ref's `§` or `:`, for the collections that pin refs to the PDF.
+_PINNED = re.compile(r"\s*(?P<doc>[^@§:]+?)@(?P<pin>[^§:\s]*)(?P<rest>.*)", re.DOTALL)
+_PIN = re.compile(r"[0-9a-fA-F]{8,64}")
+PIN_LENGTH = 12
 READ_TOKENS = 2000
 OUTLINE_ROWS = 200
 
@@ -84,6 +89,34 @@ class Target:
     document: Document
     section: Section | None = None
     lines: tuple[int, int] | None = None
+    pin: str = ""
+
+
+def _unpin(corpus: Corpus, doc: str) -> tuple[str, str]:
+    """`doc` without its `@<sha256 prefix>`, and that prefix in lower case (empty when the ref carries none)."""
+    found = _PINNED.fullmatch(doc) if corpus.pinned_refs else None
+    if found is None:
+        return doc, ""
+    pin = found.group("pin")
+    if not _PIN.fullmatch(pin):
+        raise ToolError(f"{doc!r}: @ takes 8 to 64 hex digits of the PDF's sha256", REF_FORMS)
+    return found.group("doc") + found.group("rest"), pin.lower()
+
+
+def _check_pin(corpus: Corpus, document: Document, pin: str) -> None:
+    if pin and not document.sha256.startswith(pin):
+        raise ToolError(
+            f"{document.doc_id}: the ref pins sha256 {pin}, but the corpus holds {document.sha256}; the file was "
+            "re-issued or the ref is wrong, so its section numbers may not mean the same text",
+            f"{corpus.tool('outline')}({document.doc_id!r}) lists the sections of the file held now",
+        )
+
+
+def pinned_ref(document: Document, what: str) -> str:
+    """The ref to `what` (`§3.1`, `:1-20`) that only the quoted PDF answers; empty without a usable digest."""
+    if not re.fullmatch(r"[0-9a-f]{64}", document.sha256):
+        return ""
+    return f"{document.doc_id}@{document.sha256[:PIN_LENGTH]}{what}"
 
 
 def resolve(corpus: Corpus, doc: str, section: str | None = None, lines: str | None = None) -> Target:
@@ -93,7 +126,7 @@ def resolve(corpus: Corpus, doc: str, section: str | None = None, lines: str | N
     """
     if section is not None and lines is not None:
         raise ToolError("give one of section or lines, not both", "")
-    doc = corpus.unprefixed(doc)
+    doc, pin = _unpin(corpus, corpus.unprefixed(doc))
     ref = None
     if "§" in doc or "::" in doc or ":" in doc:
         ref = GRAMMAR.parse(doc)
@@ -104,12 +137,13 @@ def resolve(corpus: Corpus, doc: str, section: str | None = None, lines: str | N
         if section is not None or lines is not None:
             raise ToolError(f"{doc!r} already names a section or lines; drop the section/lines argument", "")
     document = resolve_doc(corpus, ref.doc if ref is not None and ref.doc else doc)
+    _check_pin(corpus, document, pin)
     if ref is not None and ref.section is not None:
         section = ref.section
     if section is not None:
-        return Target(document, section=resolve_section(corpus, document, section))
+        return Target(document, section=resolve_section(corpus, document, section), pin=pin)
     span = ref.lines if ref is not None else (parse_lines(lines) if lines is not None else None)
-    return Target(document, lines=span)
+    return Target(document, lines=span, pin=pin)
 
 
 def _warning(corpus: Corpus, document: Document) -> str:
@@ -167,7 +201,9 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
         section = _section_lines(document).get(hit.section_id) if document else None
         where = f"lines {section.start_line}-{section.end_line}, " if section else ""
         snippet = " ".join(hit.snippet.split())
-        out.append(f"\n{hit.doc_id}§{hit.section_id}  {hit.title}  ({where}score {hit.score:.3g})\n  {snippet}")
+        number = f"  {document.number}" if document else ""
+        head = f"{hit.doc_id}§{hit.section_id}  {hit.title}  ({where}score {hit.score:.3g}){number}"
+        out.append(f"\n{head}\n  {snippet}")
     footer = {
         "next": next_start(result.next_start),
         "relaxed": "no section holds every query word; these hold some" if result.relaxed else "",
@@ -182,12 +218,15 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
     return render("\n".join(out), footer)
 
 
-TABLE_SECTION = re.compile(r"table-([A-Za-z]?\d+(?:[-.]\d+)*)", re.IGNORECASE)
+TABLE_SECTION = re.compile(r"table-((?:[A-Za-z][-.])?[A-Za-z]?\d+(?:[-.]\d+)*)", re.IGNORECASE)
 """`§table-12` names the table captioned `Table 12`; it is read from the raw-mode page text, not the layout text."""
 
 
-def _table_dir(corpus: Corpus) -> Path:
-    return corpus.root / "tables"
+def _table_dir(corpus: Corpus, doc_id: str) -> Path:
+    """Where `doc_id`'s table sidecars are: `tables/` for the reference-document collections, beside the text for
+    the nist and usb fetches, which write them there."""
+    kept = corpus.root / "tables"
+    return kept if (kept / f"{doc_id}.tables.json").is_file() else corpus.root
 
 
 def _read_table(corpus: Corpus, doc: str, number: str, max_tokens: int) -> str | None:
@@ -196,11 +235,11 @@ def _read_table(corpus: Corpus, doc: str, number: str, max_tokens: int) -> str |
         d = resolve_doc(corpus, doc.split("§", 1)[0])
     except ToolError:
         return None
-    found = [r for r in tables.load_tables(_table_dir(corpus), d.doc_id) if r.number == number]
+    found = [r for r in tables.load_tables(_table_dir(corpus, d.doc_id), d.doc_id) if r.number == number]
     if not found:
         return None
     region = found[0]
-    rows = tables.raw_lines(_table_dir(corpus), d.doc_id, region)
+    rows = tables.raw_lines(_table_dir(corpus, d.doc_id), d.doc_id, region)
     taken: list[str] = []
     used = 0
     for row in rows:
@@ -228,7 +267,9 @@ def _read_table(corpus: Corpus, doc: str, number: str, max_tokens: int) -> str |
 def _layout_table_warning(corpus: Corpus, d: Document, start: int, end: int) -> str:
     """Names the tables whose layout lines this read overlaps, and how to read them from the raw text."""
     hits = [
-        r for r in tables.load_tables(_table_dir(corpus), d.doc_id) if r.layout_start <= end and start <= r.layout_end
+        r
+        for r in tables.load_tables(_table_dir(corpus, d.doc_id), d.doc_id)
+        if r.layout_start <= end and start <= r.layout_end
     ]
     if not hits:
         return ""
@@ -285,10 +326,11 @@ def read(
     last = start + len(taken) - 1
     shown = f"lines {start}-{last}" + ("" if last == end else f" of {start}-{end}")
     cite = f"{d.number} §{target.section.id}" if target.section is not None else f"{d.number}, lines {start}-{last}"
+    flagged = corpus.flags(d, text[start - 1 : last], start) if corpus.flags is not None else ""
     footer = {
         "cite": _cited(corpus, d, cite),
-        "next": f"{d.doc_id}:{last + 1}-{end}" if last < end else "",
-        "warning": join_warning(_warning(corpus, d), _layout_table_warning(corpus, d, start, last)),
+        "next": f"{d.doc_id}{'@' + target.pin if target.pin else ''}:{last + 1}-{end}" if last < end else "",
+        "warning": join_warning(_warning(corpus, d), _layout_table_warning(corpus, d, start, last), flagged),
     }
     return render(f"{label} ({shown})\n" + "\n".join(taken), footer)
 
@@ -325,6 +367,17 @@ def status_warning(status: str, *, short: bool = False) -> str:
     return said if short else said + ". Check for a current version before relying on it."
 
 
+def _install_record(corpus: Corpus, doc_id: str) -> dict[str, object]:
+    """What `fetch` recorded for `doc_id` in the corpus's `install.json` (version, publisher, licence, retrieval
+    date, source addresses); empty when the collection keeps no such record or it cannot be read."""
+    try:
+        record = json.loads((corpus.root / "install.json").read_text(encoding="utf-8"))
+        found = record["documents"][doc_id]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
 def info(corpus: Corpus, doc: str) -> str:
     d = resolve_doc(corpus, doc)
     out = [
@@ -337,6 +390,18 @@ def info(corpus: Corpus, doc: str) -> str:
         f"sha256: {d.sha256}",
         f"sections: {len(d.sections)}",
     ]
+    recorded = _install_record(corpus, d.doc_id)
+    for key, label in (
+        ("version", "version"),
+        ("publisher", "publisher"),
+        ("licence", "licence"),
+        ("retrieved", "retrieved"),
+    ):
+        if recorded.get(key):
+            out.append(f"{label}: {recorded[key]}")
+    urls = recorded.get("urls")
+    if isinstance(urls, list) and len(urls) > 1:
+        out.extend(f"source: {u}" for u in urls)
     later = corpus.standing(d, corpus.defaults) if corpus.standing is not None else ""
     return render("\n".join(out), {"warning": join_warning(status_warning(d.status), later)})
 
@@ -350,13 +415,19 @@ def _status_footer(corpus: Corpus, d: Document) -> dict[str, str]:
 
 
 def cite(corpus: Corpus, doc: str, section: str | None = None) -> str:
+    """The citation and URL; where the collection pins refs, also the ref that only this PDF answers."""
     target = resolve(corpus, doc, section)
     d = target.document
     footer = _status_footer(corpus, d)
     if target.section is not None:
         s = target.section
-        return render(f"{_cited(corpus, d, f'{d.number} §{s.id}')}\n{d.url}\nHeading: {s.heading}", footer)
-    if target.lines is not None:
+        out = f"{_cited(corpus, d, f'{d.number} §{s.id}')}\n{d.url}\nHeading: {s.heading}"
+        what = f"§{s.id}"
+    elif target.lines is not None:
         first, last = target.lines
-        return render(f"{_cited(corpus, d, f'{d.number}, lines {first}-{last}')}\n{d.url}", footer)
-    return render(f"{_cited(corpus, d, d.number)}\n{d.url}", footer)
+        out = f"{_cited(corpus, d, f'{d.number}, lines {first}-{last}')}\n{d.url}"
+        what = f":{first}-{last}"
+    else:
+        return render(f"{_cited(corpus, d, d.number)}\n{d.url}", footer)
+    ref = pinned_ref(d, what) if corpus.pinned_refs else ""
+    return render(f"{out}\nref: {ref}" if ref else out, footer)

@@ -7,7 +7,8 @@ There is no deterministic rule that says which layout table is garbled, so every
 text is flagged, and the flag carries the line range of the same page in the raw text, which a table reader uses
 instead of the layout lines.
 
-Two files are written beside the document's text, and neither is part of the index schema:
+Two files are written beside the document's text, and neither is part of the index schema (`extractors.json`, one
+per corpus, also names the `pdftotext` each text came from):
 
 - `<doc_id>.raw.txt`, the `pdftotext -raw` text, split on newline only like the layout text;
 - `<doc_id>.tables.json`, `{"raw_file": ..., "tables": [{"number", "title", "page", "layout_start", "layout_end",
@@ -28,7 +29,7 @@ from primarysource.errors import LibError
 from primarysource.readers import pdftotext
 
 _CAPTION = re.compile(
-    r"^\f*\s*Table\s+(?P<number>[A-Z]?\d+(?:[-.]\d+)*)[.:]?\s+(?:[\u2014\u2013]\s+)?(?P<title>[A-Z]\S.*?)\s*$"
+    r"^\f*\s*Table\s+(?P<number>(?:[A-Z][-.])?[A-Z]?\d+(?:[-.]\d+)*)(?P<sep>[.:,]?)\s+(?:(?:[\u2014\u2013]|--)\s+)?(?P<title>(?:[A-Z]|\d+-[A-Za-z])\S.*?)\s*$"
 )
 _LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
 _MAX_TITLE = 160
@@ -92,6 +93,8 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
             m = _CAPTION.match(line)
             if m is None or _LEADER.search(line) or len(m.group("title")) > _MAX_TITLE:
                 continue
+            if m.group("sep") == "," and m.group("title").endswith("."):
+                continue  # "Table 4, C/C++ type variants by data model." is a sentence, not a caption
             found.append((at, page_index, m.group("number"), m.group("title")))
     regions: list[TableRegion] = []
     for k, (at_line, page_index, number, title) in enumerate(found):
@@ -118,6 +121,27 @@ def write_sidecars(corpus: Path, doc_id: str, pdf: Path, layout_text: str) -> li
     payload = {"raw_file": raw_file.name, "tables": [dataclasses.asdict(r) for r in regions]}
     tables.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return regions
+
+
+EXTRACTORS_FILE = "extractors.json"
+
+
+def load_extractors(corpus: Path) -> dict[str, str]:
+    """doc_id -> the extractor that made its text (`pdftotext 4.00`); empty when nothing was recorded."""
+    try:
+        data = json.loads((corpus / EXTRACTORS_FILE).read_text(encoding="utf-8"))
+        return {str(key): str(value) for key, value in data.items()}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def record_extractor(corpus: Path, doc_id: str) -> None:
+    """Note which `pdftotext` made `doc_id`'s text; the search index keeps it with its source hash. Raises
+    `LibError` when there is no `pdftotext`."""
+    recorded = load_extractors(corpus)
+    recorded[doc_id] = pdftotext.extractor()
+    text = json.dumps(recorded, indent=2, sort_keys=True) + "\n"
+    (corpus / EXTRACTORS_FILE).write_text(text, encoding="utf-8")
 
 
 def load_tables(corpus: Path, doc_id: str) -> list[TableRegion]:

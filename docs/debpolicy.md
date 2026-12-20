@@ -62,3 +62,14 @@ match, 1.5 MB and 1.3 MB stored.
 - dpkg's `doc/spec/*.txt` (triggers, rootless builds, protected fields) are plain text; no plain-text reader yet.
 - The policy tree is on salsa; pkgtrust recorded GitLab bot challenges on some Debian hosts. This fetch worked on
   2026-11-13; the `Source` list takes a mirror when one exists (dpkg has the GitHub one, policy has none).
+
+## First use
+
+With nothing imported, the first command or tool that reads data (`docs`, `outline`, `read`, `search`, `cite`)
+fetches the pinned edition itself (about 10 MB over its two trees, the policy manual and dpkg) and then answers, so a fresh machine needs only
+`pip install "primarysource[debpolicy,mcp]"`. `status` and `--help` never fetch. The fetch is the same pinned,
+digest-checked import as `primarysource debpolicy import`, made under the library's import lock so two processes do
+not both download; the pinned edition is the only one fetched, so a ref naming a commit the pin does not cover
+(`@<commit>`) fetches nothing. If the fetch fails or is refused, the "not imported" error is given as it was.
+`PRIMARYSOURCE_NETWORK=offline` or `PRIMARYSOURCE_DEBPOLICY_NETWORK=offline` (a read-only process implies it)
+turns it off, and `primarysource debpolicy import` stays the explicit command. 

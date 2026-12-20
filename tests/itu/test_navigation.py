@@ -570,3 +570,37 @@ def test_informative_annexes_are_demoted(home: Path, monkeypatch: pytest.MonkeyP
     hits = index.search(SYNTHETIC, "widgets").hits
     assert hits[0].number == "1", "a normative clause beats an informative annex that repeats the word more often"
     assert {h.number for h in hits} >= {"A", "A.1"}, "the annex is demoted, not hidden"
+
+
+def test_a_pointer_qualified_by_the_documents_own_number_is_local() -> None:
+    body = (
+        "See Rec. ITU-T T.0, clause 4.1 and clause 4.2 of Rec. ITU-T T.0. "
+        "Also Rec. ITU-T T.9, clause 5.1 and clause 5.2 of Rec. ITU-T T.09."
+    )
+    found = text.refs(body, "T.0")
+    assert found.clauses == ("4.1", "4.2") and found.foreign == ("5.1", "5.2")
+    assert set(text.refs(body).foreign) == {"4.1", "4.2", "5.1", "5.2"}, "without a name every qualifier is foreign"
+
+
+def test_a_whole_annex_is_a_pointer_only_when_it_is_not_another_documents() -> None:
+    body = "Widgets are listed in Annex B, and Annexes C and D. See also Annex E of Rec. ITU-T T.9."
+    found = text.refs(body, "T.0")
+    assert found.bare == ("B", "C", "D") and found.clauses == ()
+    assert text.refs("As in clause A.2 and Annex A.2 of this text.").bare == ()
+    assert text.refs("See Annex B and A widget follows.").bare == ("B",)
+
+
+def test_links_follow_annexes_and_own_number_pointers_in_an_index(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = (
+        text.Clause("1.1", "", "Widgets are listed in Annex B; see Rec. ITU-T T.0, clause 1.2, and Annex Z."),
+        text.Clause("1.2", "", "Plain words about gadgets."),
+        text.Clause("B", "Widgets", "A list of widgets, as described in Rec. ITU-T T.0, clause 1.1."),
+    )
+    monkeypatch.setattr(text, "clauses", lambda _pages, _listed=None, **_kw: rows)
+    index.build(SYNTHETIC)
+    found = index.links(SYNTHETIC, "1.1")
+    assert found is not None
+    assert set(found.clauses) == {"1.2", "B"} and found.unresolved == (), "an annex that is not there is not listed"
+    assert found.cited_by == ("B",)

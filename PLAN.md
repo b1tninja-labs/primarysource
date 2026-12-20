@@ -87,7 +87,7 @@ Backends give different text, so the backend name and version are part of an ind
 ## 5. Decisions already made
 
 1. **Tool results are text**, with `cite:`, `status:`, `unit:`, `span:`, `next:`, `relaxed:`, `defaulted:`, `confidence:`, `partial:`, `warning:` footer lines
-   in that order (`primarysource/render.py`). `status:` is the document's status on a `cite` of a document that is not final (superseded, draft, withdrawn), with a `warning:` saying so; a final document adds neither. `defaulted: true` says the reply used the collection's default edition because the caller named none (itu, whose tools default to X.690). `partial:` names the sources a multi-source answer could not consult or
+   in that order (`primarysource/render.py`). `status:` is, for a collection that reads a git repository at a ref the reader names (`qemuspecs`, `pkgdocs.runtime`), the repository, the ref and the full commit the result was read at (a branch says it is a moving ref resolved when imported); otherwise it is the document's status on a `cite` of a document that is not final (superseded, draft, withdrawn), with a `warning:` saying so; a final document adds neither. `defaulted: true` says the reply used the collection's default edition because the caller named none (itu, whose tools default to X.690). `partial:` names the sources a multi-source answer could not consult or
    found stale (one line, gaps joined by ` | `), so an absence is read with its limit; the cve collection uses it
    and a collection with one source never does. The passage dominates the tokens and JSON escapes every newline in it; `rfclib`,
    the only published library, already returns text. Structured content can be added later without breaking text

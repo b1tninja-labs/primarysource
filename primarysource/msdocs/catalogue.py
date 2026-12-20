@@ -171,6 +171,34 @@ ENTRIES: tuple[Entry, ...] = (
         "-IsLegacy adds the legacy network adapter a Generation 1 VM uses for PXE",
     ),
     _learn(
+        "hyperv-set-vmbios",
+        "Set-VMBios (Hyper-V)",
+        "powershell/module/hyper-v/set-vmbios",
+        "hyperv",
+        "-StartupOrder on a Generation 1 VM, where Set-VMFirmware does not apply",
+    ),
+    _learn(
+        "hyperv-integration-service",
+        "Make your own integration services",
+        "windows-server/virtualization/hyper-v/make-integration-service",
+        "hyperv-guest",
+        "Hyper-V sockets (AF_HYPERV): registering a service GUID on the host and connecting from host and guest. "
+        "The address under virtualization/hyper-v-on-windows/user-guide/ redirects here",
+    ),
+    _learn(
+        "hyperv-enhanced-session",
+        "Share devices with Hyper-V Windows virtual machines (Enhanced Session Mode)",
+        "windows-server/virtualization/hyper-v/enhanced-session-mode",
+        "hyperv-guest",
+        "VMConnect over Remote Desktop; the user-guide/ address the notes used redirects here",
+    ),
+    _learn(
+        "exfat-specification",
+        "exFAT File System Specification",
+        "windows/win32/fileio/exfat-specification",
+        "exfat",
+    ),
+    _learn(
         "pktmon",
         "Packet Monitor (Pktmon)",
         "windows-server/networking/technologies/pktmon/pktmon",
@@ -375,6 +403,7 @@ _HYPERV_V2_PAGES = (
     ("msvm-processorsettingdata", "Msvm_ProcessorSettingData class", "msvm-processorsettingdata"),
     ("msvm-imagemanagementservice", "Msvm_ImageManagementService class", "msvm-imagemanagementservice"),
     ("msvm-concretejob", "Msvm_ConcreteJob class", "msvm-concretejob"),
+    ("msvm-guestcommunicationservice", "Msvm_GuestCommunicationService class", "msvm-guestcommunicationservice"),
     ("hyperv-v2-querying-networking", "Querying networking objects", "querying-networking-objects"),
 )
 
@@ -435,7 +464,8 @@ ENTRIES += _enroll()
 
 def _hyperv() -> tuple[Entry, ...]:
     """The Hypervisor TLFS pages (`tlfs-<path>`, the landing page `tlfs`), the Windows Hypervisor Platform and
-    instruction emulator pages (`whp-<tail>`) and the Hyper-V sockets page (`hyperv-sockets`) of `hyperv_pages`."""
+    instruction emulator pages (`whp-<tail>`) of `hyperv_pages`. The Hyper-V sockets page is
+    `hyperv-integration-service` of the `hyperv-guest` family, catalogued first: one address is one entry."""
     tlfs = [
         _learn(
             "tlfs" if path == "tlfs" else "tlfs-" + path.replace("/", "-"),
@@ -454,15 +484,7 @@ def _hyperv() -> tuple[Entry, ...]:
         )
         for path in hyperv_pages.WHP
     ]
-    sockets = _learn(
-        "hyperv-sockets",
-        "Make your own integration services (Hyper-V sockets)",
-        "windows-server/virtualization/hyper-v/make-integration-service",
-        "hyperv-sockets",
-        "also served at virtualization/hyper-v-on-windows/user-guide/make-integration-service, which answers with "
-        "the same page and names the windows-server address as canonical",
-    )
-    return (*tlfs, *whp, sockets)
+    return (*tlfs, *whp)
 
 
 ENTRIES += _hyperv()
@@ -497,6 +519,18 @@ NOT_FOUND: tuple[Missing, ...] = (
         "not found: Learn searches for Hyper-V PXE and network boot on 2026-12-05 returned no such page. The "
         "relevant facts are in hyperv-generation (Generation 1 legacy adapter, Generation 2 network boot), "
         "hyperv-set-vmfirmware (boot order) and hyperv-add-vmnetworkadapter (-IsLegacy).",
+    ),
+    Missing(
+        "Hyper-V sockets and enhanced session pages under virtualization/hyper-v-on-windows/user-guide/",
+        "not at that address: on 2026-12-16 .../user-guide/make-integration-service and .../user-guide/"
+        "enhanced-session-mode redirect to windows-server/virtualization/hyper-v/, which is what hyperv-integration-"
+        "service and hyperv-enhanced-session use. The develop/ section address (virtualization/hyper-v-on-windows/"
+        "develop/) returned 404.",
+    ),
+    Missing(
+        "New-VMSwitch and New-NetFirewallRule reference pages",
+        "not added: the rdpkit and pxekit notes do not cite them (pxekit marks both as unconfirmed, not fetched), "
+        "so no page was chosen for them.",
     ),
 )
 

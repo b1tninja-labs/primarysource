@@ -42,6 +42,21 @@ def _pypdf_text(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("primarysource.ecma._pdf.shutil.which", lambda _name: None)
 
 
+def _no_real_transport(url: str, max_bytes: int) -> bytes:
+    raise LibError(f"a test reached for {url}", "give the importer an invented transport")
+
+
+@pytest.fixture(autouse=True)
+def _network_only_through_an_invented_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The importers take an invented transport but still ask the network setting, which the suite sets to
+    `offline`; turn it on here, and make a first-use fetch with no transport of its own fail instead of leaving."""
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    monkeypatch.setattr(
+        "primarysource.bbf.importer.new_fetcher",
+        lambda t=None: Fetcher(HOSTS, t or _no_real_transport, min_interval=0.0, collection="bbf"),
+    )
+
+
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     pytest.importorskip("pypdf")
@@ -467,3 +482,114 @@ def test_the_collection_grammar_is_the_real_parser() -> None:
     assert grammar.parse(grammar.format(ref)) == ref
     with pytest.raises(LibError):
         grammar.parse("tr-069#x")
+
+
+# --- first use: a read or a search of nothing imported fetches, unless the network is off ----------------------
+
+
+@pytest.fixture
+def online(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The network setting on, the packaged catalogue replaced by the invented one, and a fetcher over an invented
+    transport that records the URLs it is asked for. Nothing leaves the process."""
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    asked: list[str] = []
+    fake = transport()
+
+    def recording(url: str, max_bytes: int) -> bytes:
+        asked.append(url)
+        return fake(url, max_bytes)
+
+    monkeypatch.setattr(library, "packaged_catalogue", catalogue)
+    monkeypatch.setattr(
+        "primarysource.bbf.importer.new_fetcher",
+        lambda t=None: Fetcher(HOSTS, recording, min_interval=0.0, collection="bbf"),
+    )
+    return asked
+
+
+def test_reading_a_catalogued_model_that_is_not_imported_fetches_it_and_then_answers(
+    tmp_path: Path, online: list[str]
+) -> None:
+    assert "nodes: " in library.read(NODE, home=tmp_path)
+    assert online == [f"{BASE}{COMMIT}/{NODE}.xml"]
+    assert read_record(tmp_path)["models"][NODE] == sha(MODEL_XML.encode())
+
+
+def test_reading_a_catalogued_report_fetches_it_when_pypdf_is_there(tmp_path: Path, online: list[str]) -> None:
+    pytest.importorskip("pypdf")
+    assert library.read("tr-999-1-0-0§1", home=tmp_path)
+    assert online == [REPORT_URL] and "tr-999-1-0-0" in read_record(tmp_path)["reports"]
+
+
+def test_a_report_is_not_fetched_without_pypdf(
+    tmp_path: Path, online: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("primarysource.bbf.library.importlib.util.find_spec", lambda _name: None)
+    with pytest.raises(LibError, match="is not imported"):
+        library.read("tr-999-1-0-0§1", home=tmp_path)
+    assert online == []
+
+
+def test_a_second_read_does_not_fetch_again(tmp_path: Path, online: list[str]) -> None:
+    library.read(NODE, home=tmp_path)
+    library.read(f"{NODE}§Device.Widget", home=tmp_path)
+    assert len(online) == 1
+
+
+def test_offline_and_read_only_leave_not_imported_with_its_hint(
+    tmp_path: Path, online: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for variable, value in (("PRIMARYSOURCE_BBF_NETWORK", "offline"), ("PRIMARYSOURCE_BBF_READONLY", "1")):
+        monkeypatch.setenv(variable, value)
+        with pytest.raises(LibError, match="is not imported") as raised:
+            library.read(NODE, home=tmp_path)
+        assert "bbf import-models" in raised.value.action
+        with pytest.raises(LibError, match="no Broadband Forum documents are imported"):
+            library.search("sprockets", home=tmp_path)
+        monkeypatch.delenv(variable)
+    assert online == [] and not (tmp_path / "install.json").exists()
+
+
+def test_a_failing_fetch_leaves_the_original_error_and_writes_nothing(
+    tmp_path: Path, online: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(url: str, max_bytes: int) -> bytes:
+        raise LibError("the network is down", "")
+
+    monkeypatch.setattr(
+        "primarysource.bbf.importer.new_fetcher", lambda t=None: Fetcher(HOSTS, broken, min_interval=0.0)
+    )
+    with pytest.raises(LibError, match="is not imported"):
+        library.read(NODE, home=tmp_path)
+    with pytest.raises(LibError, match="no Broadband Forum documents are imported"):
+        library.search("sprockets", home=tmp_path)
+    assert not (tmp_path / "install.json").exists() and not (tmp_path / "models").exists()
+
+
+def test_an_id_the_catalogue_does_not_list_is_not_fetched(tmp_path: Path, online: list[str]) -> None:
+    with pytest.raises(LibError, match="is not imported"):
+        library.read("tr-000-0-0-0", home=tmp_path)
+    assert online == []
+
+
+def test_a_search_with_nothing_imported_fetches_the_models_and_never_a_report(
+    tmp_path: Path, online: list[str]
+) -> None:
+    assert f"{NODE}§Device.Widget" in library.search("sprockets", home=tmp_path)
+    assert REPORT_URL not in online and len(online) == len(catalogue().models)
+    library.search("sprockets", home=tmp_path)
+    assert len(online) == len(catalogue().models), "a second search does not fetch again"
+
+
+def test_a_search_does_not_fetch_when_the_models_are_too_big(
+    tmp_path: Path, online: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(library, "FIRST_SEARCH_MAX_BYTES", 1)
+    with pytest.raises(LibError, match="no Broadband Forum documents are imported") as raised:
+        library.search("sprockets", home=tmp_path)
+    assert "import-models" in raised.value.hint and online == []
+
+
+def test_docs_and_status_never_fetch(tmp_path: Path, online: list[str]) -> None:
+    library.docs(home=tmp_path)
+    assert online == [] and not (tmp_path / "install.json").exists()

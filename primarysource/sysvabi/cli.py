@@ -32,6 +32,7 @@ def import_gabi(
 ) -> list[Report]:
     """Fetch the generic ABI's pages (or take `pages`) and install them as the `gabi` tree."""
     lib = library or Library(SPEC)
+    lib.require_terms(GABI_TREE)
     fetched = pages if pages is not None else gabi.fetch_pages()
     with tempfile.TemporaryDirectory(prefix="sysvabi-gabi-") as scratch:
         archive = gabi.write_archive(Path(scratch), fetched)
@@ -45,9 +46,16 @@ def main(argv: Sequence[str]) -> int:
     tree = _option(args, "--tree")
     allow = "--allow-unpinned" in args
     status = 0
-    if tree in (None, GABI_TREE):
+    lib = Library(SPEC)
+    held = lib.withheld(tree) if tree is None else []
+    try:
+        lib.require_terms(tree)
+    except LibError as exc:
+        print(exc.as_text(), file=sys.stderr)
+        return 1
+    if tree in (None, GABI_TREE) and GABI_TREE not in held:
         try:
-            for report in import_gabi(allow_unpinned=allow):
+            for report in import_gabi(lib, allow_unpinned=allow):
                 print(
                     f"{report.tree} {report.label} {report.commit[:12]}: {report.docs} documents, {report.sections} "
                     f"sections, {report.units} blocks, {report.warnings} reader warnings\n"
@@ -63,8 +71,14 @@ def main(argv: Sequence[str]) -> int:
     if tree is not None:
         return status or run(SPEC, args)
     for other in SPEC.trees:
-        if other.name != GABI_TREE:
+        if other.name != GABI_TREE and other.name not in held:
             status = (
                 run(SPEC, ["import", "--tree", other.name, *rest, *(["--allow-unpinned"] if allow else [])]) or status
             )
+    if held:
+        print(
+            f"not fetched: {', '.join(held)}. Their text states no licence, or one that needs accepting; read it "
+            f"and, if you accept, set {SPEC.terms.variable}=1 and import again",
+            file=sys.stderr,
+        )
     return status

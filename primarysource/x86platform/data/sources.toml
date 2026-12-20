@@ -1,0 +1,235 @@
+# x86 platform documents: chipset, interrupt-controller, timer, UART and RTC references, and the Intel virtualization specs.
+# Three kinds of source. The Intel documents (VT-d, TDX, the 100 and 200 series PCH datasheets) are fetched from Intel's
+# download service like the `intel` collection's: robots.txt disallows everything, so the owner's decision of 2026-12-19
+# is to disregard it; each is behind the terms gate (`restricted`) and pinned by sha256. The TI TL16C550C datasheet stays
+# `manual` with no `urls` (ti.com's terms forbid automated extraction), imported with `--file DOC_ID=PATH`.
+# The seven device references are unofficial university-course mirrors the user approved, each behind the terms gate
+# (`restricted`; `--accept-terms`) and pinned by sha256 (computed from the file as first fetched 2026-12-19); `fetch`
+# refuses other bytes. No document text is kept in this repository. See primarysource/elf/data/sources.toml for the
+# field meanings.
+interval = 1
+hosts = ["cdrdv2.intel.com", "cdrdv2-public.intel.com", "pdos.csail.mit.edu", "courses.cs.washington.edu"]
+
+[[source]]
+doc_id = "vt-d"
+number = "D51397-019"
+title = "Intel Virtualization Technology for Directed I/O Architecture Specification"
+version = "Document D51397-019"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "Intel Corporation"
+manual = false
+restricted = true
+licence = "Intel.com Terms of Use section 8.1 (read 2026-12-19): Documents may be used for informational, non-commercial personal use with the copyright notice kept, not posted on a network computer, not modified; section 4.1 bars bots, scraping and bulk download of the site. A free download, no click-through. Behind the terms gate: the owner accepts these terms before it is fetched. Kept in the user's own home only."
+sha256 = "44179074934b5d28f49e0302805d69e74bd4e7ad323525ef127d6e99e0c0a2fa"
+urls = ["https://cdrdv2.intel.com/v1/dl/getContent/671081"]
+note = "Fetched despite robots.txt: cdrdv2.intel.com disallows everything (read 2026-12-19), but the owner decided to disregard it and fetch, as the `intel` collection does; getContent redirects to cdrdv2-public.intel.com. The date is when the source was listed, not the document's: the fetched file (D51397-019) confirms the edition, and `info` gives it."
+
+[[source]]
+doc_id = "tdx-module"
+number = "348549-009"
+title = "Intel Trust Domain Extensions (Intel TDX) Module Base Architecture Specification"
+version = "Document 348549-009"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "Intel Corporation"
+manual = false
+restricted = true
+licence = "Intel.com Terms of Use section 8.1 (read 2026-12-19): Documents may be used for informational, non-commercial personal use with the copyright notice kept, not posted on a network computer, not modified; section 4.1 bars bots, scraping and bulk download of the site. A free download, no click-through. Behind the terms gate: the owner accepts these terms before it is fetched. Kept in the user's own home only."
+sha256 = "142ac0ba086e106fbe371a25bbc3648db0015853db2d743fdccae7f126d2df30"
+urls = ["https://cdrdv2.intel.com/v1/dl/getContent/733575"]
+note = "Fetched despite robots.txt: cdrdv2.intel.com disallows everything (read 2026-12-19), but the owner decided to disregard it and fetch, as the `intel` collection does; getContent redirects to cdrdv2-public.intel.com. The date is when the source was listed, not the document's: the fetched file (intel-tdx-module-base-spec-348549009.pdf) confirms the edition, and `info` gives it."
+
+[[source]]
+doc_id = "tdx-1.0"
+number = "344425-005"
+title = "Intel Trust Domain Extensions (Intel TDX) 1.0 (the architecture specification)"
+version = "Document 344425-005"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "Intel Corporation"
+manual = false
+restricted = true
+licence = "Intel.com Terms of Use section 8.1 (read 2026-12-19): Documents may be used for informational, non-commercial personal use with the copyright notice kept, not posted on a network computer, not modified; section 4.1 bars bots, scraping and bulk download of the site. A free download, no click-through. Behind the terms gate: the owner accepts these terms before it is fetched. Kept in the user's own home only."
+sha256 = "f0b7921e7463b98dab90f848368b23178b994f2900ec9a881b325a06e0cf7ba2"
+urls = ["https://cdrdv2.intel.com/v1/dl/getContent/733568"]
+note = "Fetched despite robots.txt: cdrdv2.intel.com disallows everything (read 2026-12-19), but the owner decided to disregard it and fetch, as the `intel` collection does; getContent redirects to cdrdv2-public.intel.com. The date is when the source was listed, not the document's: the fetched file (tdx-module-1.0-public-spec-344425005.pdf) confirms the edition, and `info` gives it."
+
+[[source]]
+doc_id = "pch-100-vol2"
+number = "332691"
+title = "Intel 100 Series Chipset Family PCH Datasheet, Volume 2"
+version = "Document 332691"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "Intel Corporation"
+manual = false
+restricted = true
+licence = "Intel.com Terms of Use section 8.1 (read 2026-12-19): Documents may be used for informational, non-commercial personal use with the copyright notice kept, not posted on a network computer, not modified; section 4.1 bars bots, scraping and bulk download of the site. A free download, no click-through. Behind the terms gate: the owner accepts these terms before it is fetched. Kept in the user's own home only."
+sha256 = "4ef9673ed0ae3fc2b2c2c1a034b35010da0cc285bb91e64e7836b0fd4f63759e"
+urls = ["https://cdrdv2.intel.com/v1/dl/getContent/332691"]
+note = "Fetched despite robots.txt: cdrdv2.intel.com disallows everything (read 2026-12-19), but the owner decided to disregard it and fetch, as the `intel` collection does; getContent redirects to cdrdv2-public.intel.com. The date is when the source was listed, not the document's: the fetched file (100-series-chipset-datasheet-vol-2.pdf) confirms the edition, and `info` gives it."
+
+[[source]]
+doc_id = "pch-200-vol2"
+number = "335193"
+title = "Intel 200 Series Chipset Family PCH Datasheet, Volume 2"
+version = "Document 335193"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "Intel Corporation"
+manual = false
+restricted = true
+licence = "Intel.com Terms of Use section 8.1 (read 2026-12-19): Documents may be used for informational, non-commercial personal use with the copyright notice kept, not posted on a network computer, not modified; section 4.1 bars bots, scraping and bulk download of the site. A free download, no click-through. Behind the terms gate: the owner accepts these terms before it is fetched. Kept in the user's own home only."
+sha256 = "5889e1e28951b1d4e9a27be0e935108b01c336295456a78de0ef653d979f4d6a"
+urls = ["https://cdrdv2.intel.com/v1/dl/getContent/335193"]
+note = "Fetched despite robots.txt: cdrdv2.intel.com disallows everything (read 2026-12-19), but the owner decided to disregard it and fetch, as the `intel` collection does; getContent redirects to cdrdv2-public.intel.com. The date is when the source was listed, not the document's: the fetched file (200-series-chipset-pch-datasheet-vol-2.pdf) confirms the edition, and `info` gives it."
+
+[[source]]
+doc_id = "tl16c550c"
+number = "SLLS177"
+title = "TL16C550C Asynchronous Communications Element (UART with FIFOs)"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Texas Instruments Incorporated"
+manual = true
+restricted = true
+licence = "Texas Instruments' copyright on the datasheet; not fetched. ti.com's terms of use (read 2026-12-19) forbid 'robots, or similar data scraping or extraction methods in connection with TI Services' although its robots.txt allows /lit/ with a one-second crawl delay, so the collection requests nothing from ti.com. The owner's copy carries TI's own terms. Kept in the user's own home only, never in a repository or image."
+urls = []
+note = "Not fetched, though robots.txt allows it: ti.com's terms of use forbid automated extraction (see licence). Download it yourself from https://www.ti.com/lit/ds/symlink/tl16c550c.pdf and import it with `primarysource x86platform fetch --file tl16c550c=PATH`. The 16550 register set (RBR/THR, IER, IIR/FCR, LCR, MCR, LSR, MSR, SCR, divisor latch) is also in the PC16550D mirror (pc16550d)."
+
+[[source]]
+doc_id = "ioapic-82093aa"
+number = "82093AA"
+title = "82093AA I/O Advanced Programmable Interrupt Controller (I/O APIC) Datasheet"
+version = "Order Number 290566-001, May 1996 (marked PRELIMINARY)"
+date = "1996-05"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "datasheet-numbered"
+publisher = "Intel Corporation"
+manual = false
+restricted = true
+licence = "no licence is stated for the mirror copy (read 2026-12-19); the document is Intel Corporation's, and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://pdos.csail.mit.edu/6.828/2018/readings/ia32/ioapic.pdf"]
+sha256 = "0fdf5f2631181d3093ff2feb31d599f7f3714ab70d162357c97f0704c4fe9c84"
+note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be Intel's 82093AA datasheet. Covers the IOAPIC register set (IOREGSEL/IOWIN, ID, VER, ARB, redirection table entries). Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
+
+[[source]]
+doc_id = "mp-spec-1.4"
+number = "MPSPEC-1.4"
+title = "Intel MultiProcessor Specification, Version 1.4"
+version = "Version 1.4, May 1997"
+date = "1997-05"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "datasheet-numbered"
+publisher = "Intel Corporation"
+manual = false
+restricted = true
+licence = "the document's own title-page notice (read 2026-12-19): a licence is granted to copy and reproduce the specification for internal use only, and no other licence is granted; the document is Intel's and an unofficial mirror grants nothing more. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://pdos.csail.mit.edu/6.828/2018/readings/ia32/MPspec.pdf"]
+sha256 = "2d030e6045895b3e1fb0fee5775a8025a1f76d7c97b29437fe4783d9ef4981cc"
+note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be the Intel MultiProcessor Specification 1.4: the MP floating pointer and configuration tables, default configurations and the APIC and PIC interrupt modes. Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
+
+[[source]]
+doc_id = "8259a"
+number = "8259A"
+title = "8259A Programmable Interrupt Controller Datasheet"
+version = "Order Number 231468-003, December 1988"
+date = "1988-12"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+splitter = "datasheet"
+manual = false
+restricted = true
+licence = "no licence is stated for the mirror copy (read 2026-12-19); the document is Intel Corporation's, and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://pdos.csail.mit.edu/6.828/2018/readings/hardware/8259A.pdf"]
+sha256 = "c15120c15ca70152d6432b8b0adaedc184973cc970129a6f499e4953f5594674"
+note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be Intel's 8259A datasheet (ICW1 to ICW4, OCW1 to OCW3, cascade and EOI modes). Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
+
+[[source]]
+doc_id = "82c54"
+number = "82C54"
+title = "82C54 CHMOS Programmable Interval Timer Datasheet (the 8254 PIT)"
+version = "Order Number 231244-006, October 1994"
+date = "1994-10"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "Intel Corporation"
+splitter = "datasheet"
+manual = false
+restricted = true
+licence = "no licence is stated for the mirror copy (read 2026-12-19); the document is Intel Corporation's, and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://pdos.csail.mit.edu/6.828/2018/readings/hardware/82C54.pdf"]
+sha256 = "27365597189e604133b92b0258af4e942870c4e2a18dde596b804938e624eb94"
+note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be Intel's 82C54 datasheet (control word, counter modes 0 to 5, read-back command). Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
+
+[[source]]
+doc_id = "pc16550d"
+number = "PC16550D"
+title = "PC16550D Universal Asynchronous Receiver/Transmitter with FIFOs"
+version = "June 1995 (TL/C/8652)"
+date = "1995-06"
+status = "final"
+format = "pdf"
+publisher = "National Semiconductor Corporation (now Texas Instruments)"
+splitter = "datasheet"
+manual = false
+restricted = true
+licence = "no licence is stated for the mirror copy (read 2026-12-19); the document is National Semiconductor Corporation's, and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://pdos.csail.mit.edu/6.828/2018/readings/hardware/PC16550D.pdf"]
+sha256 = "4d6b3c2f74f013e416be87cccf8d68b0e1858872e2b4bfcf8e5a2b9b3920e49a"
+note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be the National Semiconductor PC16550D datasheet (the 16550 register set, line status and FIFO control). Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
+
+# `tables` is left off here: its contents list ends `Pack. Mech. Data 24` with no dot leader, so Tables 16 and 18 would be read from the contents page.
+[[source]]
+doc_id = "m48t86"
+number = "M48T86"
+title = "M48T86 PC Real-Time Clock Datasheet"
+version = "April 2004 (revision history from March 1999)"
+date = "2004-04"
+status = "final"
+format = "pdf"
+publisher = "STMicroelectronics"
+splitter = "datasheet"
+manual = false
+restricted = true
+licence = "no licence is stated for the mirror copy (read 2026-12-19); the document is STMicroelectronics's, and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://pdos.csail.mit.edu/6.828/2018/readings/hardware/M48T86.pdf"]
+sha256 = "b4fa2fd77386393c3dd023bd39ad2bf7df9790d0c0207d873d5828502b1eb661"
+note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be the ST M48T86 datasheet. It is a stand-in for the Motorola MC146818 real-time clock, whose own datasheet is not available: the M48T86 is register-compatible with the MC146818 (registers 00h-0Dh, RAM from 0Eh), but it is not the MC146818 document. Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
+
+[[source]]
+doc_id = "hpet-1.0a"
+number = "HPET-1.0a"
+title = "IA-PC HPET (High Precision Event Timers) Specification, Revision 1.0a"
+version = "Revision 1.0a, October 2004"
+date = "2004-10"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "datasheet-numbered"
+publisher = "Intel Corporation"
+manual = false
+restricted = true
+licence = "the document's own legal disclaimer (read 2026-12-19): no licence, express or implied, to any intellectual property rights is granted; the document is Intel's and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://courses.cs.washington.edu/courses/cse451/24sp/resources/hpet.pdf"]
+sha256 = "93d98386a4e8a0d4f6761d177fde8f62310d91868ba06583210b188f0bdcdab6"
+note = "Unofficial: a copy on the University of Washington CSE 451 (24sp) resources page, claimed to be Intel's IA-PC HPET Specification 1.0a (General Capabilities and ID at offset 0x00, main counter at 0xF0, timer N registers from 0x100). Intel's own address for it refuses automated clients, so this mirror is the only fetchable copy. Requested only because the user approved including this mirror; the PDF's own title page decides the revision."

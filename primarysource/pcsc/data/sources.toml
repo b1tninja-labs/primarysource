@@ -1,0 +1,243 @@
+# PC/SC Workgroup specifications: documents the `pcsc` collection fetches, from pcscworkgroup.com only.
+# Behind the terms gate (PRIMARYSOURCE_PCSC_ACCEPT_TERMS). `sha256` is recorded by the first fetch in pins.json;
+# the file names carry the version. No document text is kept in this repository.
+interval = 1
+
+[[source]]
+doc_id = "pcsc-part1"
+number = "PC/SC Part 1"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 1: Introduction and Architecture Overview"
+version = "2.01.01"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc1_v2.01.01.pdf"]
+
+[[source]]
+doc_id = "pcsc-part2"
+number = "PC/SC Part 2"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 2: Interface Requirements for Compatible IC Cards and Readers"
+version = "2.01.01"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc2_v2.01.01.pdf"]
+
+[[source]]
+doc_id = "pcsc-part3"
+number = "PC/SC Part 3"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 3: Requirements for PC-Connected Interface Devices"
+version = "2.01.09"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09.pdf"]
+
+[[source]]
+doc_id = "pcsc-part3-amd1"
+number = "PC/SC Part 3 Amendment 1"
+title = "Part 3 (2.01.09), Amendment 1"
+version = "2.01.09 amd1"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09_amd1.pdf"]
+
+[[source]]
+doc_id = "pcsc-part3-sup"
+number = "PC/SC Part 3 Supplement"
+title = "Part 3 (2.01.09), Supplement"
+version = "2.01.09 sup"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09_sup.pdf"]
+
+[[source]]
+doc_id = "pcsc-part3-sup2"
+number = "PC/SC Part 3 Supplement 2"
+title = "Part 3, Supplement 2"
+version = "2.02.00 sup2"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.02.00_sup2.pdf"]
+
+[[source]]
+doc_id = "pcsc-part4"
+number = "PC/SC Part 4"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 4: IFD Design Considerations and Reference Design Information"
+version = "2.01.01"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc4_v2.01.01.pdf"]
+
+[[source]]
+doc_id = "pcsc-part5"
+number = "PC/SC Part 5"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 5: ICC Resource Manager Definition"
+version = "2.01.01"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc5_v2.01.01.pdf"]
+
+[[source]]
+doc_id = "pcsc-part6"
+number = "PC/SC Part 6"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 6: ICC Service Provider Interface Definition"
+version = "2.01.01"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc6_v2.01.01.pdf"]
+
+[[source]]
+doc_id = "pcsc-part7"
+number = "PC/SC Part 7"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 7: Application Domain/Developer Design Considerations"
+version = "2.01.01"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc7_v2.01.01.pdf"]
+
+[[source]]
+doc_id = "pcsc-part8"
+number = "PC/SC Part 8"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 8: Recommendations for ICC Security and Privacy Devices"
+version = "2.01.01"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc8_v2.01.01.pdf"]
+
+[[source]]
+doc_id = "pcsc-part9"
+number = "PC/SC Part 9"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 9: IFDs with Extended Capabilities"
+version = "2.01.01"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc9_v2.01.01.pdf"]
+
+[[source]]
+doc_id = "pcsc-part10"
+number = "PC/SC Part 10"
+title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 10: IFDs with Secure PIN Entry Capabilities"
+version = "2.02.09"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.09.pdf"]
+
+[[source]]
+doc_id = "pcsc-part10-sup1"
+number = "PC/SC Part 10 Supplement"
+title = "Part 10, Supplement"
+version = "2.02.01 sup"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.01_sup.pdf"]
+
+[[source]]
+doc_id = "pcsc-part10-sup2"
+number = "PC/SC Part 10 Supplement 2"
+title = "Part 10, Supplement 2"
+version = "2.02.02 sup"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.02_sup.pdf"]
+
+[[source]]
+doc_id = "pcsc-part10-amd1"
+number = "PC/SC Part 10 Amendment 1.1"
+title = "Part 10, Amendment 1.1"
+version = "2.02.08 amd1.1"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.08_amd1.1.pdf"]
+
+[[source]]
+doc_id = "pcsc-addendum"
+number = "PC/SC Addendum"
+title = "Addendum: ISO references of the PC/SC specification"
+version = "2.0"
+date = "2024-12"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "PC/SC Workgroup"
+licence = "PC/SC Workgroup site (pcscworkgroup.com, read 2026-12-16): the download page lists the files with no form or terms text, the Implementation Steps page asks implementers to sign an Adopter's Agreement, and no licence is stated for the files: kept for local reading only, behind the terms gate"
+urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc_addendum_v2.0.pdf"]
+

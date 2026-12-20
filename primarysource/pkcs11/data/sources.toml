@@ -1,0 +1,34 @@
+# PKCS #11 specifications: documents the `pkcs11` collection fetches, from docs.oasis-open.org only.
+# Not behind the terms gate: the OASIS notice allows copying and furnishing the unmodified document with its notice.
+# No document text is kept in this repository.
+interval = 1
+
+[[source]]
+doc_id = "pkcs11-spec-3.1"
+number = "PKCS #11 Specification v3.1"
+title = "PKCS #11 Specification Version 3.1"
+version = "Version 3.1, OASIS Standard (2023-07-23)"
+date = "2023-07"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "OASIS PKCS 11 Technical Committee"
+licence = "OASIS notice (read 2026-12-16): copyright OASIS Open, distributed under the OASIS IPR Policy section 14.1, which allows the document to be copied and furnished to others unmodified with the notice kept, and derivative works that explain or implement it"
+urls = ["https://docs.oasis-open.org/pkcs11/pkcs11-spec/v3.1/os/pkcs11-spec-v3.1-os.pdf"]
+sha256 = "77f2db97a1ff504ad4b6d59118df62362d9de2834c9b3c40fc68ab3c521ac16d"
+
+[[source]]
+doc_id = "pkcs11-spec-3.2"
+number = "PKCS #11 Specification v3.2"
+title = "PKCS #11 Specification Version 3.2"
+version = "Version 3.2, OASIS Standard (2026-06-03)"
+date = "2026-06"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "OASIS PKCS 11 Technical Committee"
+licence = "OASIS notice (read 2026-12-16): copyright OASIS Open, distributed under the OASIS IPR Policy section 14.1, which allows the document to be copied and furnished to others unmodified with the notice kept, and derivative works that explain or implement it"
+urls = ["https://docs.oasis-open.org/pkcs11/pkcs11-spec/v3.2/os/pkcs11-spec-v3.2-os.pdf"]
+sha256 = "78c4f4caa2604b8f6ed18faeed825db6e2d82a35a7d515231c96625a35bdc3db"
+note = "the OASIS page marks the .docx as the authoritative file; this is the PDF of the same stage"
+

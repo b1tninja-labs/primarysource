@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
+from primarysource.nist.ingest import extract as nist_extract
 from primarysource.readers import pdf, pdftotext
+from primarysource.usb.ingest import extract as usb_extract
 
 
 def _surrogate_utf8(char: str) -> bytes:
@@ -67,3 +70,19 @@ def test_readers_pdf_uses_the_same_argv_and_decoder(monkeypatch: pytest.MonkeyPa
     assert pages == ["Defined \U0001d465", "p2"]
     assert seen[-1] == pdftotext.argv_for("/fake/pdftotext", str(tmp_path / "a.pdf"), True)
     assert "-eol" in seen[-1]
+
+
+@pytest.mark.parametrize("module", [nist_extract, usb_extract], ids=["nist", "usb"])
+def test_the_nist_and_usb_fetches_extract_with_the_shared_argv_and_decoder(
+    module: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[list[str]] = []
+
+    def run(argv: list[str], **_kw: object) -> subprocess.CompletedProcess[bytes]:
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "\ufb01eld\n".encode(), b"")
+
+    monkeypatch.setattr(module, "find_pdftotext", lambda: "pdftotext")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert module.extract_text(Path("x.pdf")) == "field\n"
+    assert seen == [pdftotext.argv_for("pdftotext", str(Path("x.pdf")), True)]
