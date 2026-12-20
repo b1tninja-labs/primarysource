@@ -70,6 +70,8 @@ dtspec = []
 sysvabi = []
 # Software supply-chain specifications (primarysource/supplychain/): pinned git trees, standard library only.
 supplychain = []
+# The OpenSSH PROTOCOL files and man pages (primarysource/openssh/): pinned git trees behind a terms gate, standard library only.
+openssh = []
 # Secure Boot support material (primarysource/secureboot/): pinned git trees, standard library only.
 secureboot = []
 truststore = []

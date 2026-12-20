@@ -250,7 +250,7 @@ def test_the_collection_is_registered_with_an_extra_a_home_variable_and_its_tool
     from primarysource.secureboot.server import server
 
     names = [t.name for t in asyncio.run(server.list_tools())]
-    assert names == [f"secureboot_{n}" for n in ("read", "outline", "search", "cite", "docs", "status")]
+    assert names == [f"secureboot_{n}" for n in ("read", "outline", "search", "cite", "docs", "status", "skipped")]
 
 
 def test_a_blob_sha_is_what_git_hash_object_prints() -> None:
