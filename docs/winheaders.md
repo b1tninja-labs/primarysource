@@ -1,0 +1,101 @@
+# winheaders: Windows SDK and WDK headers, and where the WebAuthn API header belongs
+
+Recorded 2026-12-20. Asked for by two sessions that lacked the text: `hyperward` (MS-RDPEWA passkey passthrough needs the
+Windows WebAuthn API: `webauthn.h`) and `hvworker` (a user-mode VMM reading Windows kernel and Hyper-V interfaces from
+decompilation alone). Measured before designing: **the collection already exists**, `sdkheaders`
+(`docs/sdkheaders.md`, 2026-12-13). It parses an installed SDK's headers into declarations by name, behind the terms
+gate. So this note does not add a second collection. It decides placement, records terms, and lists what was added to
+`sdkheaders`. Nothing was downloaded or contacted while writing it.
+
+## 1. Classification
+
+| Question | Answer, and what it rests on |
+|---|---|
+| Is WebAuthn the standard served? | Yes. `w3c` serves `webauthn-1`, `webauthn-2` and `webauthn-3` (Recommendation, 2026-08-25; `w3c_docs` says a newer level, `webauthn-4`, exists and is not what `webauthn-3` points to). `fido` serves CTAP 2.1, 2.2, 2.3 (current) and the 2.3.1 working draft. Read through `w3c_docs` and `fido_docs` on 2026-12-20. |
+| Where does Microsoft's `webauthn.h` belong? | **`sdkheaders`**, as a header of a pinned Windows SDK (or of `microsoft/webauthn`, once fetched). It is a C API declaration, an implementation of the W3C and FIDO text, not a specification of either. `webauthn.h`, `webauthnplugin.h` and `pluginauthenticator.h` (the plugin-authenticator COM interfaces) all sit in `Include\<ver>\um` of the owner's installed SDK 10.0.26100.0 (measured: 76,998 / 24,673 / 15,227 bytes). |
+| Cross-references | One line each in `docs/w3c.md` and `docs/fido.md` pointing at `sdkheaders:webauthn.h` (added). The reader does not link automatically: a header's constants (`WEBAUTHN_*`) are named by Microsoft and cross-reference nothing in the standards. |
+| Considered and rejected | (a) A new `winhdr` collection: duplicates `sdkheaders`, which already has the parser, store, index, MCP tools and the gate. (b) Putting the header in `msdocs`: that collection is Learn prose read as markdown; a header is C and wants declaration refs. (c) Putting it in `w3c`/`fido`: those collections hold standards by a body that publishes them, and a vendor header would blur "what the standard says" with "what one platform exposes". (d) Answering from memory: forbidden by `AGENTS.md`. |
+
+The questions hyperward asked (does the API take a caller-supplied client data hash or only `clientDataJSON`, does it
+return raw authData and attestation bytes, how are cancellation and the user-verifying-platform-authenticator check
+called) are **answered by reading the header**, not by this note. They are one import away: see §5.
+
+### msdocs: the three Learn topics
+
+`msdocs search WebAuthn` finds one hit, `certutil§-deletehellocontainer`; the WebAuthn API page, the Azure Virtual
+Desktop WebAuthn redirection page and the Remote Desktop Session Host device-redirection policy page are not in the
+catalogue. They belong in `msdocs`: they are Learn prose, the collection's existing kind, with its existing terms (§3
+of `docs/msdocs.md`: a private local copy, no text in the repository). Cost: a new page family in
+`primarysource/msdocs/catalogue.py` (a list of ids and addresses, as `platform_pages.py` does for `whp`), tests with
+invented text, one request per page two seconds apart, and the owner's yes for the fetch. **The exact page addresses
+were not looked up** (that is a request); the next session that has the owner's yes should list them from Learn's own
+table of contents first. `openspecs` already serves MS-RDPEWA's own text.
+
+## 2. Sources and terms
+
+| Source | What it holds | Pin | Terms, as read | Status |
+|---|---|---|---|---|
+| The owner's installed Windows SDK (`C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0`, measured present; no `km`, so no WDK) | every `um`, `shared`, `ucrt` header, incl. the three WebAuthn ones above | the version folder; per-file and manifest sha256 recorded by `import` | `Licenses\10.0.26100.0\sdk_license.rtf`, read 2026-12-20 (text identical to the `10.0.28000.0` licence in the same folder): the SDK may be installed and used "to design, develop and test your programs that run on a Microsoft operating system"; the "Distributable Code" is limited to object code listed in REDIST.TXT files, so **headers are not redistributable**; the restrictions include "publish the software for others to copy" and making more copies than the agreement specifies. | **No network.** Needs only `PRIMARYSOURCE_SDKHEADERS_ACCEPT_TERMS`, which only the owner sets. |
+| `microsoft/webauthn` on GitHub (`webauthn.h` at a chosen commit) | the header and its version history | none yet: a commit has not been chosen (needs a request) | **not read.** The repository's `LICENSE` was not fetched, and a licence is not guessed. | `ms-webauthn` in `remote.py`, unpinned. |
+| NuGet `Microsoft.Windows.SDK.CPP` | the SDK headers as a package (a zip) | none: no version chosen | **not read.** The package's `.nuspec` names its licence; read it from the downloaded package. Do not assume it equals the SDK licence above. | `nuget-sdk-cpp`, unpinned. |
+| NuGet `Microsoft.Windows.WDK.x64` | WDK headers (`km`, `shared`, `um`) | none | **not read**; the WDK has its own licence. None of the WDK is installed here. | `nuget-wdk`, unpinned. |
+
+Placement for every row: **volume**, a local corpus never shipped, no header text in this repository or an image, tests
+use invented headers. Editions to pin: for the SDK, the installed `10.0.26100.0` (the only one with headers on this
+machine); for `microsoft/webauthn`, the commit whose `WEBAUTHN_API_CURRENT_VERSION` matches the installed SDK's, so
+the two can be compared; for a WDK, the one matching 26100. Whether a NuGet or GitHub copy may be kept is the licence
+text's answer, which has to be read from the fetched file before the second fetch of anything.
+
+## 3. Refs
+
+Unchanged from `sdkheaders` (the task suggested `winsdk:`; the existing prefix is kept so that nothing breaks):
+
+`sdkheaders:webauthn.h§WEBAUTHN_CREDENTIAL_ATTESTATION`, `sdkheaders:webauthn.h@10.0.26100.0§WebAuthNAuthenticatorMakeCredential`,
+a bare symbol (`WEBAUTHN_CLIENT_DATA`), a line range (`webauthn.h:120-140`), `§Name~2` for the other side of an `#if`.
+Search covers declaration text and the comment above it.
+
+**New in this change** (a read, under the header's own lines, as `fields:`, `returns:`, `parameters:` notes):
+
+- a struct or union lists its fields: type, name, array bounds, bit width, annotations; a nested aggregate is
+  `struct { ... } Name`; a field that cannot be split is listed as `(unparsed)`;
+- a function or function typedef gives its return type and parameters, with SAL annotations (`_In_`, `_Outptr_...`)
+  set aside, a variadic `...` kept, and `void` read as none;
+- the footer's `confidence:` says these notes are this package's reading, and the `span:` hash covers header text only;
+- `not interpreted:` names the annotation and linkage macros (`WINAPI`, `*_API`, `DECLSPEC_*`) and the macro names in
+  array bounds or bit widths whose value was not computed.
+
+The file hash and manifest digest were already recorded per import (`files.sha256`, `install.json` `manifest_sha256`).
+
+## 4. What the parser does not resolve
+
+Not a compiler, unchanged: nothing is preprocessed and both sides of an `#if` are read (each declaration shows its
+`under:` conditions); a macro-built declaration is missed or misnamed; C++ is read only as far as it looks like C; no
+struct size, offset or packing is computed (a `#pragma pack` is not applied); an array bound written as a macro is shown
+as written and named under `not interpreted:`; a function-pointer field is kept as its declarator text; a documentation
+comment is the comment lines directly above the declaration (one blank line allowed) and is shown with it, not parsed
+into prose.
+
+## 5. Fetcher and what is needed from the owner
+
+`primarysource sdkheaders sources` lists the sources and pins and contacts nobody. `primarysource sdkheaders fetch ID`
+requests `robots.txt` and then **HEAD only**, printing the URL, the status and the size, and downloads nothing.
+`--yes` downloads, one request a second, https and the source's own hosts only, a redirect elsewhere refused. An
+unpinned source also needs `--first`, which records its size and sha256 in `pins.json` in the collection's home;
+later fetches must match or are discarded. A refusal (403, login, robots) stops the command; no other route is tried.
+`import-archive FILE --label V --prefix DIR` reads headers out of a `.nupkg` or `.zip` without unpacking it, refusing a
+member whose path climbs out (`..`, absolute, drive).
+
+Not done: the URL of each source still has a `<commit>` or `<version>` placeholder, so `fetch` refuses them. Choosing
+them needs the owner's yes for the listing request. Not run: a full import of the real SDK (the gate).
+
+**What the owner does, in order of cost:**
+
+1. **Nothing is fetched and nothing needs fetching for `webauthn.h`:** set `PRIMARYSOURCE_SDKHEADERS_ACCEPT_TERMS=1`
+   yourself and run `primarysource sdkheaders import "C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0" --only webauthn*.h --only pluginauthenticator.h`
+   (three files, about 117 KB, no request).
+2. Say which of `microsoft/webauthn` (a `webauthn.h` of about the same size, plus a licence file), `nuget-sdk-cpp` or
+   `nuget-wdk` to resolve first. Each sizes itself with a HEAD request on your yes; the NuGet packages are large and are
+   not sized here.
+3. To see the new tools in other sessions, the primarysource MCP server must run this branch: install it
+   (`pip install -e .` from this worktree, or merge the branch and reinstall) and restart the server. The tool names
+   are unchanged (`sdkheaders_read`, `_search`, `_outline`, `_cite`, `_docs`); the new notes appear in `_read`.

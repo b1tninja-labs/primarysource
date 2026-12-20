@@ -145,6 +145,31 @@ def urllib_transport(hosts: Sequence[str], headers: Mapping[str, str] | None = N
     return fetch
 
 
+HeadTransport = Callable[[str], tuple[int, int | None]]
+"""URL in, (HTTP status, Content-Length or None) out, from a HEAD request; a non-2xx status is returned."""
+
+
+def urllib_head_transport(hosts: Sequence[str]) -> HeadTransport:
+    """The real HEAD transport: urllib over https, redirects checked, no body read."""
+    opener = urllib.request.build_opener(_Guard(hosts))
+
+    def head(url: str) -> tuple[int, int | None]:
+        check_url(url, hosts)
+        request = urllib.request.Request(  # noqa: S310 - checked above
+            url, method="HEAD", headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
+        )
+        try:
+            with opener.open(request, timeout=TIMEOUT) as response:
+                announced = response.headers.get("Content-Length")
+                return getattr(response, "status", 200), int(announced) if announced and announced.isdigit() else None
+        except urllib.error.HTTPError as exc:
+            return exc.code, None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise LibError(f"{url}: {exc}", "check the network") from exc
+
+    return head
+
+
 class BodyResponse:
     """A `Response` over a urllib-like reply: its status, a header mapping (or None) and a body with `read`."""
 
@@ -223,7 +248,9 @@ class Fetcher:
         check: Callable[[str], None] | None = None,
         robots: bool = False,
         robots_open: Sequence[str] = (),
+        head: HeadTransport | None = None,
     ) -> None:
+        self._head = head or urllib_head_transport(hosts)
         self._robots = robots
         self._robots_open = frozenset(robots_open)
         self._rules: dict[str, urllib.robotparser.RobotFileParser] = {}
@@ -293,6 +320,11 @@ class Fetcher:
         if self._robots:
             self._check_robots(url)
         self._pace()
+
+    def head(self, url: str) -> tuple[int, int | None]:
+        """(status, Content-Length) of `url` from a HEAD request, paced and checked like any request."""
+        self._begin(url)
+        return self._head(url)
 
     def get(self, url: str, max_bytes: int) -> bytes:
         """The body of `url`, or a `LibError` if it is not allowed, fails, or is larger than `max_bytes`."""

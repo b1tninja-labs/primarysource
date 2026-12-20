@@ -23,7 +23,7 @@ from primarysource.errors import LibError
 from primarysource.model import span_hash
 from primarysource.refs import Ref, RefGrammar
 from primarysource.render import render
-from primarysource.sdkheaders import store, values
+from primarysource.sdkheaders import store, structure, values
 
 DOC_PATTERN = r"[0-9A-Za-z_][0-9A-Za-z_./+-]*?\.h(?:@[0-9A-Za-z][0-9A-Za-z._-]*)?"
 SECTION_PATTERN = r"(?:enum@\d+|[A-Za-z_]\w*)(?:~\d+)?"
@@ -227,6 +227,7 @@ def _select(context: _Context, ref: Ref, doc: str | None, ref_text: str) -> _Sel
         computed = _computed(context, found, ref.section.split("~")[0])
         if computed:
             notes.append(computed)
+        notes.extend(structure.render(structure.describe(found.kind, found.name, lines)))
     else:
         if doc is None:
             raise LibError(f"{ref_text}: the ref names no header and no name", "e.g. sdkheaders:usb.h§URB")
@@ -241,6 +242,15 @@ def _select(context: _Context, ref: Ref, doc: str | None, ref_text: str) -> _Sel
     return _Selection(scope, cite, "\n".join(lines), store.units(lines), tuple(notes), warning, context.defaulted)
 
 
+def _confidence(notes: tuple[str, ...]) -> str:
+    said = []
+    if any(n.startswith("computed:") for n in notes):
+        said.append("the computed value is primarysource's evaluation, not text of the header")
+    if any(n.startswith(("fields", "returns:", "parameters")) for n in notes):
+        said.append("fields, returns and parameters are primarysource's reading of the declaration, not header text")
+    return "; ".join(said)
+
+
 def _footer(selection: _Selection, cite: str, shown: str, nxt: str) -> dict[str, str]:
     return {
         "cite": cite,
@@ -248,9 +258,7 @@ def _footer(selection: _Selection, cite: str, shown: str, nxt: str) -> dict[str,
         "span": span_hash(shown),
         "next": nxt,
         "defaulted": "true" if selection.defaulted else "",
-        "confidence": "the computed value is primarysource's evaluation, not text of the header"
-        if any(n.startswith("computed:") for n in selection.notes)
-        else "",
+        "confidence": _confidence(selection.notes),
         "warning": selection.warning,
     }
 

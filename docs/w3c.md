@@ -314,3 +314,5 @@ sections only in three that W3C had republished.
   report it `failed` (no test builds one).
 - **Images and figures** are dropped by the converter, and the count is not reported.
 - **The index stores no anchor**; see above.
+
+**Windows API header.** Microsoft's `webauthn.h` (the platform API that implements these specifications on Windows) is not here; it is a header of the Windows SDK, read by `sdkheaders` (`sdkheaders:webauthn.h`). See `docs/winheaders.md`.

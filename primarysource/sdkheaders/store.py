@@ -16,8 +16,9 @@ import os
 import re
 import sqlite3
 import tempfile
+import zipfile
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -203,6 +204,74 @@ def rebuild_index(home: Path, environ: Mapping[str, str] | None = None) -> int:
         return index.rebuild(home / INDEX_FILE, _documents(conn), rebuild_command=REBUILD_COMMAND)
 
 
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """One header to store: its document id, where it came from (shown in the record), its size and its bytes."""
+
+    doc: str
+    origin: str
+    size: int
+    read: Callable[[], bytes]
+
+
+def folder_entries(files: Sequence[tuple[str, Path]]) -> list[Entry]:
+    return [Entry(doc, str(path), path.stat().st_size, path.read_bytes) for doc, path in files]
+
+
+def archive_entries(archive: Path, prefix: str = "", only: Sequence[str] = ()) -> list[Entry]:
+    """The `.h` members of a zip (a NuGet package is one) under `prefix`, read from the archive and never
+    unpacked to disk. The document id is the lower-cased file name, or the path below `prefix` when two members share
+    a name. A member that would leave the archive's own tree (`..`, an absolute path) is refused."""
+    with zipfile.ZipFile(archive) as bundle:
+        members = []
+        for info in bundle.infolist():
+            name = info.filename
+            if info.is_dir() or not name.lower().endswith(".h") or not name.startswith(prefix):
+                continue
+            if name.startswith("/") or ".." in name.split("/") or ":" in name:
+                raise LibError(f"{archive.name} has a member named {name!r}", "refusing an archive with such a path")
+            relative = name[len(prefix) :].lstrip("/").lower()
+            if any(part in SKIPPED_FOLDERS for part in relative.split("/")[:-1]):
+                continue
+            if only and not any(fnmatch.fnmatch(relative.rsplit("/", 1)[-1], p.lower()) for p in only):
+                continue
+            members.append((relative, name, info.file_size))
+    names = [relative.rsplit("/", 1)[-1] for relative, _, _ in members]
+    repeated = {n for n, count in Counter(names).items() if count > 1}
+
+    def loader(member: str) -> Callable[[], bytes]:
+        def read() -> bytes:
+            with zipfile.ZipFile(archive) as bundle:
+                return bundle.read(member)
+
+        return read
+
+    return [
+        Entry(relative if name in repeated else name, f"{archive.name}!{member}", size, loader(member))
+        for (relative, member, size), name in zip(members, names, strict=True)
+    ]
+
+
+def import_archive(
+    home: Path,
+    archive: Path,
+    *,
+    version: str,
+    prefix: str = "",
+    only: Sequence[str] = (),
+    environ: Mapping[str, str] | None = None,
+) -> ImportResult:
+    """Read the headers of a zip or NuGet package as `version`, which must be named: an archive has no folder."""
+    terms.require_accepted(TERMS, home, "the sdkheaders import", environ)
+    if not archive.is_file():
+        raise LibError(f"{archive} is not a file", "pass the .nupkg or .zip the fetch saved")
+    try:
+        entries = archive_entries(archive, prefix, only)
+    except zipfile.BadZipFile as exc:
+        raise LibError(f"{archive} is not a zip archive", "a NuGet package is a zip; fetch it again") from exc
+    return import_entries(home, entries, version=version, origin=str(archive.resolve()), environ=environ)
+
+
 def import_folder(
     home: Path,
     folder: Path,
@@ -225,6 +294,17 @@ def import_folder(
     files = header_files(folder, only, everything)
     if not files:
         raise LibError(f"no .h files under {folder}", "check the folder and any --only pattern")
+    return import_entries(home, folder_entries(files), version=version, origin=str(folder.resolve()), environ=environ)
+
+
+def import_entries(
+    home: Path, entries: Sequence[Entry], *, version: str, origin: str, environ: Mapping[str, str] | None = None
+) -> ImportResult:
+    terms.require_accepted(TERMS, home, "the sdkheaders import", environ)
+    if not _LABEL.fullmatch(version):
+        raise LibError(f"{version!r} is not a version label", "name it with --label, e.g. --label 10.0.26100.0")
+    if not entries:
+        raise LibError("no .h files to import", "check the folder, the archive prefix and any --only pattern")
     home.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(dir=home, prefix=f".{DATABASE}.", suffix=".part")
     os.close(handle)
@@ -242,13 +322,13 @@ def import_folder(
                     conn.execute(statement)
                 for table in ("files", "decls", "names"):
                     conn.execute(f"DELETE FROM {table} WHERE version = ?", (version,))  # noqa: S608 - fixed names
-                for doc, path in files:
-                    if path.stat().st_size > MAX_FILE_BYTES:
-                        skipped.append(f"{doc}: over {MAX_FILE_BYTES} bytes")
+                for entry in entries:
+                    if entry.size > MAX_FILE_BYTES:
+                        skipped.append(f"{entry.doc}: over {MAX_FILE_BYTES} bytes")
                         continue
-                    data = path.read_bytes()
-                    declared += _store_file(conn, version, doc, path, data)
-                    manifest.update(f"{hashlib.sha256(data).hexdigest()}  {doc}\n".encode())
+                    data = entry.read()
+                    declared += _store_file(conn, version, entry.doc, Path(entry.origin), data)
+                    manifest.update(f"{hashlib.sha256(data).hexdigest()}  {entry.doc}\n".encode())
                     stored += 1
         replace(temporary, home / DATABASE)
     finally:
@@ -256,7 +336,7 @@ def import_folder(
     record = read_record(home)
     record["collection"] = "sdkheaders"
     record["versions"][version] = {
-        "folder": str(folder.resolve()),
+        "folder": origin,
         "files": stored,
         "declarations": declared,
         "manifest_sha256": manifest.hexdigest(),

@@ -66,3 +66,7 @@ seconds. The values computed for the codes `rdpkit` names, from the headers' own
 - A declaration built by a macro this reader does not know is missed or named wrongly; a line-range ref still reads it.
 - C++ headers are read only as far as they look like C. `cppwinrt` and `winrt` are skipped without `--all`.
 - A full import with its index has not been run on real headers: it needs the owner's variable.
+
+## 5. Added 2026-12-20
+
+Structure notes on a read (`fields:`, `returns:`, `parameters:`, `not interpreted:`), `import-archive` for a `.nupkg` or `.zip`, and a fetcher that previews with a HEAD request and downloads only with `--yes`: see `docs/winheaders.md`, which also records where the Windows WebAuthn header belongs.

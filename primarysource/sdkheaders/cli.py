@@ -1,6 +1,9 @@
 """`primarysource sdkheaders ...`
 
 primarysource sdkheaders import FOLDER [--only PATTERN ...] [--label VERSION] [--all]
+primarysource sdkheaders import-archive FILE --label VERSION [--prefix DIR] [--only PATTERN ...]
+primarysource sdkheaders sources
+primarysource sdkheaders fetch ID [--yes] [--first] [--max-bytes N]
 primarysource sdkheaders index
 primarysource sdkheaders docs
 primarysource sdkheaders outline <header> [--start N] [--limit N]
@@ -21,7 +24,7 @@ from pathlib import Path
 from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.fsutil import bulk_lock
-from primarysource.sdkheaders import library, store
+from primarysource.sdkheaders import library, remote, store
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -32,6 +35,17 @@ def _parser() -> argparse.ArgumentParser:
     imp.add_argument("--only", action="append", default=[], help="file name pattern, e.g. usb*.h; repeatable")
     imp.add_argument("--label", default="", help="version label (default: the number in the folder's path)")
     imp.add_argument("--all", action="store_true", help="also read the cppwinrt and winrt folders")
+    arc = commands.add_parser("import-archive", help="read the headers of a .nupkg or .zip without unpacking it")
+    arc.add_argument("file", type=Path)
+    arc.add_argument("--label", required=True, help="version label, e.g. wdk-10.0.26100.1")
+    arc.add_argument("--prefix", default="", help="folder inside the archive that holds the headers")
+    arc.add_argument("--only", action="append", default=[], help="file name pattern; repeatable")
+    commands.add_parser("sources", help="the public sources, their pins and terms (contacts nobody)")
+    fetch = commands.add_parser("fetch", help="show a source's URL and size; download only with --yes")
+    fetch.add_argument("source")
+    fetch.add_argument("--yes", action="store_true", help="download (without it only a HEAD request is made)")
+    fetch.add_argument("--first", action="store_true", help="record the size and sha256 of an unpinned source")
+    fetch.add_argument("--max-bytes", type=int, default=remote.DEFAULT_MAX_BYTES)
     commands.add_parser("index", help="rebuild the search index from what is imported")
     commands.add_parser("docs", help="what is imported")
     out = commands.add_parser("outline", help="a header's declarations with refs")
@@ -56,7 +70,25 @@ def _out(text: str) -> int:
     return 0
 
 
+def _say(text: str) -> None:
+    _out(text)
+
+
 def _run(args: argparse.Namespace, home: Path) -> int:
+    if args.command == "sources":
+        return _out(remote.listing())
+    if args.command == "fetch":
+        source = remote.by_id(args.source)
+        fetcher = remote.make_fetcher(source)
+        if not args.yes:
+            return _out(remote.preview(source, fetcher, home))
+        saved = remote.download(source, home, fetcher, first=args.first, max_bytes=args.max_bytes, log=_say)
+        return _out(f"saved {saved}; import it with: primarysource sdkheaders import-archive|import ...")
+    if args.command == "import-archive":
+        terms.require_accepted(store.TERMS, home, "the sdkheaders import")
+        with bulk_lock(home, "import"):
+            done = store.import_archive(home, args.file, version=args.label, prefix=args.prefix, only=args.only)
+        return _out(f"imported {done.declarations} declarations from {done.files} headers as version {done.version}")
     if args.command in ("import", "index"):
         terms.require_accepted(store.TERMS, home, f"the sdkheaders {args.command}")
         with bulk_lock(home, "import"):
