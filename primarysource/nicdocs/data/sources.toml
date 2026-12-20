@@ -15,6 +15,7 @@ hosts = [
     "pdos.csail.mit.edu",
     "cdrdv2-public.intel.com",
     "www.amd.com",
+    "bitsavers.org",
     "winprotocoldocs-bhdugrdyduf5h2e4.b02.azurefd.net",
     "winprotocoldoc.z19.web.core.windows.net",
 ]
@@ -89,3 +90,21 @@ licence = "Microsoft Open Specifications intellectual property notice: copying p
 urls = ["https://winprotocoldocs-bhdugrdyduf5h2e4.b02.azurefd.net/WinArchive/%5bMS-RNDIS%5d.pdf"]
 sha256 = "6259ef6138fa93e01ab9b176d3c6b7e903ec8055463108a008354f57c8a363ae"
 note = "Archived: the address is under WinArchive (Microsoft's 'no longer part of the document set'), and answers 308 to winprotocoldoc.z19.web.core.windows.net, which is why both hosts are listed. The existing `openspecs` collection holds only an archive pointer for it, not the text. The list's date is when this entry was written."
+
+[[source]]
+doc_id = "amd-am79c970a-bitsavers"
+number = "Am79C970A (bitsavers copy)"
+title = "Am79C970A PCnet-PCI II datasheet (1997), the bitsavers copy"
+version = "1997 edition as named by the file; revision not read from the file"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc. (hosted by bitsavers.org)"
+restricted = true
+tables = true
+filename = "1997_79C970A_PCnet_PCI_II.pdf"
+bytes = 10489163
+licence = "AMD copyright; a third-party archive copy, not AMD's own. AMD's own copy (amd-am79c970a, 21510.pdf) does not answer an automated client, which is why this entry exists. bitsavers.org's robots.txt is empty (no rules). Behind the terms gate. Kept in the user's own home only."
+note = "Fetched at the owner's explicit instruction in chat (2026-12-19) as the substitute for AMD's own file. It may be the same document as 21510.pdf; that was not compared."
+urls = ["https://bitsavers.org/components/amd/_dataSheets/1997_79C970A_PCnet_PCI_II.pdf"]
+sha256 = "7d864c68e941842773f633eda52e8cac2cdc8da2b177d9e8a3d2766ecee0dde3"

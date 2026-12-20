@@ -60,7 +60,7 @@ Also not included: the Linux driver sources (`nicsrc`), the EtherType registries
 
 ## Tests
 
-`tests/test_nicdocs.py`: the shipped list (`test_the_shipped_source_list_names_four_documents_each_with_an_address_a_file_name_a_size_and_terms`),
+`tests/test_nicdocs.py`: the shipped list (`test_the_shipped_source_list_names_five_documents_each_with_an_address_a_file_name_a_size_and_terms`),
 the gate (`test_a_fetch_is_refused_until_the_owner_accepts_the_terms_and_asks_for_nothing`), robots
 (`test_a_fetch_refuses_an_address_robots_disallows_and_requests_only_robots`,
 `test_robots_that_is_missing_allows_and_robots_that_cannot_be_read_closes_the_host`) and size
@@ -70,3 +70,15 @@ the gate (`test_a_fetch_is_refused_until_the_owner_accepts_the_terms_and_asks_fo
 
 Nothing has been fetched by this tooling: the owner's confirmation of the fetch list was not given in chat to the
 builder, so every `sha256` is empty and the first fetch records it.
+
+## The AMD datasheet, two entries
+
+`amd-am79c970a` is AMD's own file (`21510.pdf`). On 2026-12-19 `www.amd.com` did not answer an automated client within
+about 70 seconds for either its robots.txt or the PDF, so that entry has not been fetched. `amd-am79c970a-bitsavers`
+is the bitsavers.org copy (`1997_79C970A_PCnet_PCI_II.pdf`, 10,489,163 bytes, empty robots.txt), added and fetched on
+the owner's explicit instruction as the substitute. It is a third-party archive copy of an AMD document, behind the
+terms gate; whether it is the same revision as `21510.pdf` was not compared.
+
+`robots_open` in `sources.toml` names hosts whose *unreadable* robots.txt counts as no rules (Intel's cdrdv2 answers
+403, AMD does not answer). It was set on the owner's explicit instruction; a robots.txt that can be read and disallows
+a path is still obeyed.

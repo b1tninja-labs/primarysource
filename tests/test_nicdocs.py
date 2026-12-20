@@ -57,10 +57,10 @@ def _fetch(tmp_path: Path, transport: _Transport, block: str | None = None) -> r
     return refdocs.fetch_sources(SPEC, listed.sources, fetcher, home=tmp_path, root=tmp_path / "corpus")
 
 
-def test_the_shipped_source_list_names_four_documents_each_with_an_address_a_file_name_a_size_and_terms() -> None:
+def test_the_shipped_source_list_names_five_documents_each_with_an_address_a_file_name_a_size_and_terms() -> None:
     listed = refdocs.load_sources(nicdocs_paths.sources_file())
     by_id = {s.doc_id: s for s in listed.sources}
-    assert set(by_id) == {"intel-8254x-sdm", "intel-82599-ds", "amd-am79c970a", "ms-rndis"}
+    assert set(by_id) == {"intel-8254x-sdm", "intel-82599-ds", "amd-am79c970a", "amd-am79c970a-bitsavers", "ms-rndis"}
     assert listed.robots and listed.interval >= 5
     for source in listed.sources:
         assert source.format == "pdf" and source.filename.endswith(".pdf"), source.doc_id
@@ -96,7 +96,7 @@ def test_the_list_command_prints_every_document_and_says_it_needs_the_terms(
 
     assert main(["list"]) == 0
     out = capsys.readouterr().out
-    assert out.count("needs ACCEPT_TERMS") == 4 and "ms-rndis" in out
+    assert out.count("needs ACCEPT_TERMS") == 5 and "ms-rndis" in out
 
 
 def test_a_fetch_is_refused_until_the_owner_accepts_the_terms_and_asks_for_nothing(
