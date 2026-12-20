@@ -2,8 +2,8 @@
 
 `x86platform` holds the chipset and classic PC device documents an x86 firmware or emulator author reaches for: the Intel
 VT-d and TDX specifications, the 100 and 200 series PCH datasheets, the 8259A, 8254 and IOAPIC, the MultiProcessor
-Specification, HPET, the 16550 UART and a 146818-style RTC. Seven are fetched from two university mirrors, five are Intel documents behind the terms
-gate, and one is local import only.
+Specification, HPET, the 16550 UART and a 146818-style RTC. Seven are fetched from two university mirrors and six
+(Intel's five and TI's one) are fetched behind the terms gate.
 
     primarysource x86platform list
     primarysource x86platform fetch --accept-terms              # every address in the list, one request a second
@@ -13,7 +13,7 @@ gate, and one is local import only.
 Home: `$PRIMARYSOURCE_X86PLATFORM_HOME`, else `$PRIMARYSOURCE_HOME/x86platform`. The extra `[x86platform]` is `pypdf`;
 `pdftotext` does the extraction.
 
-## Intel documents and the TI datasheet
+## Intel and TI documents (all fetched, all behind the terms gate)
 
 | doc_id | document | address |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Home: `$PRIMARYSOURCE_X86PLATFORM_HOME`, else `$PRIMARYSOURCE_HOME/x86platform`.
 | `tdx-1.0` | Intel TDX 1.0, 344425-005 | `https://cdrdv2.intel.com/v1/dl/getContent/733568` |
 | `pch-100-vol2` | 100 series chipset family PCH datasheet, volume 2, 332691 | `https://cdrdv2.intel.com/v1/dl/getContent/332691` |
 | `pch-200-vol2` | 200 series chipset family PCH datasheet, volume 2, 335193 | `https://cdrdv2.intel.com/v1/dl/getContent/335193` |
-| `tl16c550c` | TI TL16C550C UART with FIFOs | `https://www.ti.com/lit/ds/symlink/tl16c550c.pdf` (import only) |
+| `tl16c550c` | TI TL16C550C UART with FIFOs | `https://www.ti.com/lit/ds/symlink/tl16c550c.pdf` |
 
 **robots.txt.** `cdrdv2.intel.com/robots.txt` reads `Disallow: /` (2026-12-19), so no automated client may request these
 documents. This collection was written with the five Intel documents as local import only (`manual = true`,
@@ -32,10 +32,12 @@ them with those addresses behind the terms gate, with a note that the owner chos
 confirm: none of these five was requested while this collection was built, and none of them has been seen, so the
 section parser for them is the shared one, unchecked.
 
-**Why TI's is not fetched.** `www.ti.com/robots.txt` allows `/lit/` (crawl delay 1 s), but its terms of use (read
+**Why TI's is fetched.** `www.ti.com/robots.txt` allows `/lit/` (crawl delay 1 s), but its terms of use (read
 2026-12-19) forbid "data mining, robots, or similar data scraping or extraction methods in connection with TI Services".
-The robots file and the terms disagree; the collection follows the terms and requests nothing from ti.com. The PC16550D
-mirror below carries the same register set.
+The robots file and the terms disagree; the owner decided on 2026-12-20 to fetch this one datasheet anyway, as the
+`intel` collection did for cdrdv2.intel.com: one request a second, behind the terms gate, never a bulk crawl. The
+fetched file (2.35 MB, sha256 `3ef2d687...`, pinned) confirms the document number SLLS177 and the 16C550 name. The
+PC16550D mirror below carries the same register set.
 
 ## Unofficial mirrors (the user approved these; each behind the terms gate and pinned)
 

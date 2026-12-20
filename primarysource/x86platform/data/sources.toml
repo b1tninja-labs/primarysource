@@ -1,14 +1,14 @@
 # x86 platform documents: chipset, interrupt-controller, timer, UART and RTC references, and the Intel virtualization specs.
 # Three kinds of source. The Intel documents (VT-d, TDX, the 100 and 200 series PCH datasheets) are fetched from Intel's
 # download service like the `intel` collection's: robots.txt disallows everything, so the owner's decision of 2026-12-19
-# is to disregard it; each is behind the terms gate (`restricted`) and pinned by sha256. The TI TL16C550C datasheet stays
-# `manual` with no `urls` (ti.com's terms forbid automated extraction), imported with `--file DOC_ID=PATH`.
+# is to disregard it; each is behind the terms gate (`restricted`) and pinned by sha256. The TI TL16C550C datasheet is
+# fetched from ti.com the same way: behind the terms gate, one request a second, pinned by sha256.
 # The seven device references are unofficial university-course mirrors the user approved, each behind the terms gate
 # (`restricted`; `--accept-terms`) and pinned by sha256 (computed from the file as first fetched 2026-12-19); `fetch`
 # refuses other bytes. No document text is kept in this repository. See primarysource/elf/data/sources.toml for the
 # field meanings.
 interval = 1
-hosts = ["cdrdv2.intel.com", "cdrdv2-public.intel.com", "pdos.csail.mit.edu", "courses.cs.washington.edu"]
+hosts = ["cdrdv2.intel.com", "cdrdv2-public.intel.com", "pdos.csail.mit.edu", "courses.cs.washington.edu", "www.ti.com"]
 
 [[source]]
 doc_id = "vt-d"
@@ -104,11 +104,12 @@ date = "2026-12"
 status = "final"
 format = "pdf"
 publisher = "Texas Instruments Incorporated"
-manual = true
+manual = false
 restricted = true
-licence = "Texas Instruments' copyright on the datasheet; not fetched. ti.com's terms of use (read 2026-12-19) forbid 'robots, or similar data scraping or extraction methods in connection with TI Services' although its robots.txt allows /lit/ with a one-second crawl delay, so the collection requests nothing from ti.com. The owner's copy carries TI's own terms. Kept in the user's own home only, never in a repository or image."
-urls = []
-note = "Not fetched, though robots.txt allows it: ti.com's terms of use forbid automated extraction (see licence). Download it yourself from https://www.ti.com/lit/ds/symlink/tl16c550c.pdf and import it with `primarysource x86platform fetch --file tl16c550c=PATH`. The 16550 register set (RBR/THR, IER, IIR/FCR, LCR, MCR, LSR, MSR, SCR, divisor latch) is also in the PC16550D mirror (pc16550d)."
+licence = "Texas Instruments' copyright on the datasheet. ti.com's terms of use (read 2026-12-19) forbid 'robots, or similar data scraping or extraction methods in connection with TI Services' although its robots.txt allows /lit/ with a one-second crawl delay; the owner decided on 2026-12-20 to fetch the single datasheet anyway, as with cdrdv2.intel.com: behind the terms gate (`--accept-terms`), one request a second, never a bulk crawl. Kept in the user's own home only, never in a repository or image."
+sha256 = "3ef2d68733a8599cc2d0d7300b69c3530bc714de3ebb0fcfda03df60a4c7694e"
+urls = ["https://www.ti.com/lit/ds/symlink/tl16c550c.pdf"]
+note = "Fetched behind the terms gate: ti.com's robots.txt allows /lit/ (crawl delay 1 s) but its terms of use forbid automated extraction; the owner decided on 2026-12-20 to disregard that for this one datasheet, as the `intel` collection did for cdrdv2.intel.com. The date is when the source was listed, not the document's: the fetched file confirms the document number (SLLS177) and the 16C550 name. The 16550 register set (RBR/THR, IER, IIR/FCR, LCR, MCR, LSR, MSR, SCR, divisor latch) is also in the PC16550D mirror (pc16550d)."
 
 [[source]]
 doc_id = "ioapic-82093aa"
