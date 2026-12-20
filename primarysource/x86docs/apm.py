@@ -29,8 +29,8 @@ On the real manuals the shared splitter has gaps that this module fills:
 The text is the layout mode of `pdftotext`. In it the description column of a table whose cells wrap is interleaved
 with its rows: in `tbl-B-1` and `tbl-C-1` the cause of a row sits beside another row's code. The rows are therefore
 not cut into sections of their own (`vol2.VMCB-control-040h`): a section named by an offset would hold another row's
-text. The raw mode keeps a row with its cells; a table's caption with a letter in its number (`Table B-1`) is not one
-the shared table sidecar reads, so `read('apm-2§table-B-1')` is the remedy once it does.
+text. The raw mode keeps a row with its cells, and the shared table sidecar reads a caption with a letter in its
+number (`Table B-1`), so `read('apm-2§table-B-1')` is the remedy.
 """
 
 from __future__ import annotations

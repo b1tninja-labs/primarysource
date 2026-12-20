@@ -16,6 +16,7 @@ version = "2026Q3, date of issue 3 November 2026"
 date = "2026-11"
 status = "final"
 format = "pdf"
+tables = true
 publisher = "Arm Limited"
 licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
 urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aapcs64.pdf"]

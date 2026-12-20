@@ -39,6 +39,10 @@ each is pinned by sha256 in `data/sources.toml`. Every PDF's own title page read
 
 They use the shared numbered-section splitter, which cuts them well (`aapcs64§6.8` Parameter passing,
 `aapcs64§6.1.1` General-purpose registers). The title pages carry no document number, so `number` is the short name.
+Only `aapcs64` has captioned tables (`Table 1, Byte size ...`, eight of them), so only it has `tables = true`: `aapcs64§table-1`,
+`§table-4` and `§table-7` were compared with `pdftotext -layout` of their pages. The other twelve have no `Table N` caption, so a
+sidecar would be empty. The comma after the number needed a shared change (`_CAPTION`, test
+`tests/test_pdfcorpus_tables.py::test_a_comma_after_the_number_is_a_caption_unless_the_line_is_a_sentence`).
 
 ## The manuals: local import only
 

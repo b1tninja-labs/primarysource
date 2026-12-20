@@ -42,7 +42,11 @@ integer is dropped when it is a short step above the last one dropped, so a tabl
 stays. The running headers are dropped too. The shared numbered-section splitter then finds the headings (`7.18`
 Memory Device (Type 17), `7.18.2` its Type field values); a heading whose number is out of order, such as a wrapped
 sentence beginning `2.1 of this specification`, is dropped; each annex is one section (`A` conformance, `B`, `C` the
-change log). Table sidecars are off: the stored text is `-raw`, and the sidecars are keyed to the layout text.
+change log). Table sidecars are on (`tables = true`, 2026-12-19): all 141 captions are found, because they are looked for in the pages the
+splitter cleaned (in `-layout` text the margin number sits in front of a caption and hides it, which left 62 of them out), and the
+region line numbers are the stored text's. `dsp0134§table-81` and `§table-131` (titles that begin `32-Bit`, `64-bit`) were checked
+against `pdftotext -layout` of their pages; a read returns the raw text of the whole page, and a table that continues returns
+its first page only. Test: `tests/test_pdfcorpus_tables.py::test_a_raw_text_document_has_its_captions_found_in_the_pages_its_splitter_cleaned`.
 
 Two repairs were added on 2026-12-19, after 34 questions were put to the index:
 

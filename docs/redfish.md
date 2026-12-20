@@ -217,7 +217,10 @@ Still not right:
   a chapter-6 child with its parent's name. The property tables are one section each of up to 1,900 lines
   (`6.4.3`, `6.103.3`, `6.28.3`); the per-property `6.x.5.n` sections and the schema are the better source.
 - **Tables.** DSP0268's property tables are flattened to text (`AliasBootOrder (v1.6+) [ ] array read-write ...`) and
-  have no caption, so `§table-n` does not reach them. Of DSP0266's tables only the 23 whose caption starts a line
+  have no caption, so `§table-n` does not reach them and there is no raw-mode remedy. The layout text is legible rather
+  than scrambled (a property's name, type, attributes and notes stay together, with a page header between rows at a
+  page break); a nested object's members are indented under its `Boot {` line. Anything exact (type, enum values,
+  read-only) is better read from the schema (`ComputerSystem§Boot`) or the per-property `6.x.5.n` section. Of DSP0266's tables only the 23 whose caption starts a line
   are found (Table 14, the status codes, is not).
 - **Older versions are read, not searched.** `ComputerSystem.v1_5_0§Boot` reads; a search finds only the latest. A
   type of another schema file is read at its latest version, not the one an old version referenced.

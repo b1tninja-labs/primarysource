@@ -110,6 +110,17 @@ HPET, 22 for the IOAPIC; ids `1.0` become `1`, and a heading's own number is not
 - Not fixed: `THIS ACTION CAUSES` (the 82C54's null-count table head) and `MIN MAX COUNT COUNT` are still small sections;
   `INTA Sequence`, `All Outputs Floating` style table captions occasionally become tiny sections.
 
+### Table sidecars (`tables = true`, 2026-12-19)
+
+On for `vt-d`, `tdx-module`, `tdx-1.0`, `pch-100-vol2`, `pch-200-vol2`, `82c54`, `ioapic-82093aa`, `hpet-1.0a` and `mp-spec-1.4`: each
+`§table-N` read was compared with `pdftotext -layout` of the page it names (vt-d 3 and 28, tdx-1.0 2.1, tdx-module 1.4, pch 5-2,
+1-1, 4-1, 2-1, mp-spec 4-14, 5-1, ioapic 5, hpet 3, 82c54 1) and returns the captioned table; a table that continues over pages
+(the PCH register summaries) is read from its first page, where the first caption is. **Left off: `m48t86`**, whose contents list
+ends `Pack. Mech. Data 24` with no dot leader, so Tables 16 and 18 are found on page 4 (the contents) and `§table-16` would
+return that page, not the package drawing on page 24. `8259a`, `pc16550d` and `tl16c550c` have no `Table N` captions, so a sidecar
+would be empty. Shared changes for this: `_CAPTION` also takes a title that begins with a width (`32-Bit`) and a comma after the
+number; `refdocs._write_tables` reads a `-raw` splitter's pages as the splitter cleaned them. Tests: `tests/test_pdfcorpus_tables.py`.
+
 ### Gaps that no splitter can close
 
 - **Figures are not text.** The 8259A's ICW1 to ICW4 and OCW1 to OCW3 bit layouts are figures (`231468-10` ...); the

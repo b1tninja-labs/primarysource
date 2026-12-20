@@ -134,11 +134,15 @@ Older answers, still valid:
 ## Known gaps
 
 - **Layout-mode scrambling of tables.** `pdftotext -layout` interleaves the wrapped cells of a table with its rows. The
-  VMCB offsets (Table B-1, B-2) and the exit codes (Table C-1) sit beside the wrong rows in `read('apm-2§vol2.tbl-B-1')`:
-  `64h VMEXIT_VINTR` can appear next to the text of another row, and the same holds for the description column of an
-  instruction's opcode table. Reading the raw text of the page is clean, but the table sidecar caption pattern does not
-  accept `B-1`, so `read('apm-2§table-B-1')` is unavailable (shared change needed, `pdfcorpus/tables.py`). Until then,
-  check a VMCB offset or an exit code against the page, and do not pair a description with a row by position.
+  VMCB offsets (Table B-1, B-2), the exit codes (Table C-1) and the opcode maps (Tables A-1 to A-6: `apm-3§vol3.tbl-A-1`)
+  sit beside the wrong rows in the section text, and the description column of an instruction's opcode table likewise.
+  The remedy exists and needs no new code: the table sidecar accepts a lettered caption, so `read('apm-3§table-A-1')`,
+  `read('apm-2§table-B-1')` and `§table-C-1` serve the `-raw` text of the whole page (a row's label, then its cells,
+  one per line). That is far better than layout for B-1 and C-1 (offset, bits and function stay together), and for the
+  opcode maps it groups each row's cells under its nibble, but a map cell that wraps (`BOUND` / `Gv, Ma`) is still split
+  over lines and a row's cells are not in column order, so read an opcode map as a list of the mnemonics and operands of
+  the row, not as a grid. The grid itself needs the page image. Use `§table-N` for these tables and do not pair a
+  description with a row by position in the section text.
 - **Per-row sections for the VMCB were not made**: the offsets do not line up with the row text in layout mode.
 - **The combined file's indexes** (`vol1.index`, `vol2.index`, 1200-4400 lines) rank above the answer for a query whose
   words are all in the index, because the back-matter demotion matches only the id `index`. Prefer the single
