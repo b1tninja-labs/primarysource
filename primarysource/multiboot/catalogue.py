@@ -104,7 +104,9 @@ def build(files: Mapping[str, bytes], pin: Pin) -> Build:
         "repository": REPOSITORY,
         "licence": LICENCE.spdx,
     }
-    return Build((doc.with_meta(**meta),))
+    # One document: a bare number such as `3.1.2` names a chapter alias, so every chapter number maps to it.
+    aliases = {section.id.split(".")[0]: DOC_ID for section in doc.sections}
+    return Build((doc.with_meta(**meta),), aliases)
 
 
 SPEC = Spec(

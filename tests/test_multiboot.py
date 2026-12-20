@@ -347,3 +347,5 @@ def test_an_import_through_the_library_pins_the_digest_and_serves_the_sections(
     assert "0xCAFE0001" in text and f"gnu-grub/grub commit {repo.commit_oid}" in text
     assert "0xCAFE0001" in library.read("multiboot§Sprocket fields")
     assert "gasket" in library.search("gasket")
+    assert "0xCAFE0001" in library.read("1.1.1")  # a bare section number needs no document
+    assert "0xCAFE0001" in library.read("1.1.1@" + repo.commit_oid[:8])
