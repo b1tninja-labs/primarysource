@@ -245,12 +245,20 @@ def test_lookup_by_ref_and_by_name_and_an_unlisted_value_is_an_error_with_a_hint
     with pytest.raises(LibError, match="0xdead is not in") as missing:
         tools.lookup("dead")
     assert "unassigned" in str(missing.value.hint)
-    with pytest.raises(LibError, match="no EtherType name matches"):
+    with pytest.raises(LibError, match="no EtherType name or holder matches"):
         tools.lookup("nonesuch", by="name")
     with pytest.raises(LibError, match="not in IEEE"):
         tools.lookup("ethertypes:ieee/ffff")
     with pytest.raises(LibError, match="hex value"):
         tools.lookup("zzz", by="value")
+
+
+def test_a_name_lookup_does_not_match_addresses_but_search_does(base: Path) -> None:
+    assert "ethertypes:ieee/0a0a" in tools.search("gizmoville")
+    with pytest.raises(LibError, match="no EtherType name or holder matches") as err:
+        tools.lookup("gizmoville", by="name")
+    assert "addresses" in str(err.value.hint)
+    assert "ethertypes:ieee/0a0a" in tools.lookup("gizmo works")
 
 
 def test_search_list_and_sources_page_with_the_next_cursor(base: Path) -> None:

@@ -36,14 +36,14 @@ in `sources.toml`; `pins.json` records the first rendering and a later one is re
 `nicsrc:<doc_id>§<name>[¶n]`, or `<doc_id>:<first>-<last>` for a line range. In a C file a section is one top-level
 **function, struct, union, enum, typedef, variable or `#define`**, named by its identifier (`netvsc§netvsc_send`,
 `rndis§RNDIS_MSG_INIT`, `vmxnet3-defs§Vmxnet3_RxDesc`). The comment directly above a declaration belongs to it. Lines
-before the first declaration are `preamble`. A name declared twice (both arms of an `#ifdef`) gets `-2`, `-3`; a name
+before the first declaration are `preamble`. A name declared twice (both arms of an `#ifdef`) gets `-2`, `-3` in file order; a prototype (`prototype name`) or `struct x;` (`forward struct x`) never takes the bare id from a definition of the same name, so `hyperv-net§netvsc_device` is the struct and `netvsc_device-2` its forward declaration. A name
 that starts with an underscore is written with a `u` in front (`u__free_netvsc_device`); an anonymous enum is named by
 its first enumerator. `outline('<doc_id>')` lists the names with their line ranges. The e1000 pages are cut at their
 headings like any HTML page.
 
 The splitter (`primarysource/readers/csource.py`) is a line scanner, not a C parser: nothing is preprocessed, a
 declaration is recognised by starting in column 0, and a declaration written in an unusual style can be named
-imperfectly. Check the heading of a section before relying on its name.
+imperfectly. An anonymous enum is one section named by its first enumerator, so `vmxnet3-defs§VMXNET3_REG_VRRS` holds every register offset of that enum and another enumerator is found by `search`, not by name. A closing `#endif` of an include guard and any `#include` after a `#define` stay in the section above, because every line belongs to exactly one section. Check the heading of a section before relying on its name.
 
 ## 3. Licence
 

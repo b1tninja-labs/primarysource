@@ -1,13 +1,13 @@
 # nicdocs: Ethernet controller programming documents
 
-Recorded 2026-12-19. For writing or checking a NIC driver or an emulated device: four PDFs, fetched by the user on the
+Recorded 2026-12-19, revised 2026-12-20 after the first fetch. For writing or checking a NIC driver or an emulated device: five PDFs (four fetched), fetched by the user on the
 shared fetch-and-index path (`primarysource/refdocs.py`), pinned and indexed in the owner's home. **No document text is
 in this repository.** The Linux driver sources (`nicsrc`) and the EtherType registries are separate work in other
 branches and are not part of this collection.
 
 ```
 primarysource nicdocs list
-primarysource nicdocs fetch --accept-terms     # 4 PDFs, about 13 MB; or set PRIMARYSOURCE_NICDOCS_ACCEPT_TERMS=1
+primarysource nicdocs fetch --accept-terms     # 5 PDFs, about 24 MB; or set PRIMARYSOURCE_NICDOCS_ACCEPT_TERMS=1
 primarysource mcp --collection nicdocs         # nicdocs_search, nicdocs_read, nicdocs_outline, nicdocs_info, nicdocs_cite
 ```
 
@@ -24,28 +24,47 @@ Home: `$PRIMARYSOURCE_NICDOCS_HOME`, else `$PRIMARYSOURCE_HOME/nicdocs`.
 - **Honest client.** The User-Agent is `primarysource-importer (+https://github.com/b1tninja-labs/primarysource)` and
   cannot be replaced; `interval` is 5 s.
 - **Size and digest.** `bytes` in the list is checked on every fetch; a file of another length is refused and
-  reported, never forced. No `sha256` is set yet: nothing has been fetched by the tooling when this was written. The first
-  fetch prints each full digest and records it in `pins.json`; the owner then copies it into `sources.toml` as `sha256`,
+  reported, never forced. A source without `sha256` is pinned by its first fetch, which prints each full digest and
+  records it in `pins.json`; the owner then copies it into `sources.toml` as `sha256`,
   after which a different file is refused. A later fetch that differs from `pins.json` needs `--repin`.
 
 ## nicdocs sources
 
 | doc_id | what | publisher / host | bytes | terms |
 | --- | --- | --- | --- | --- |
-| `intel-8254x-sdm` | 8254x Gigabit Ethernet controllers software developer's manual (e1000) | Intel; a copy on `pdos.csail.mit.edu` (MIT 6.828) | 2,252,534 | gated: Intel copyright, no grant found |
-| `intel-82599-ds` | 82599 10 GbE controller datasheet | Intel, `cdrdv2-public.intel.com` | 8,046,017 | gated |
-| `amd-am79c970a` | Am79C970A PCnet-PCI II datasheet (publication 21510) | AMD archived tech docs, `www.amd.com` | 2,142,319 | gated |
-| `ms-rndis` | [MS-RNDIS] | Microsoft WinArchive, 308 to `winprotocoldoc.z19.web.core.windows.net` | 829,369 | gated until the notice is read |
+| `intel-8254x-sdm` | 8254x Gigabit Ethernet controllers software developer's manual (e1000), Revision 4.0, March 2009 | Intel; a copy on `pdos.csail.mit.edu` (MIT 6.828) | 2,252,534 | gated: Intel copyright, no grant found |
+| `intel-82599-ds` | 82599 10 GbE controller datasheet, Revision 3.5, November 2024 | Intel, `cdrdv2-public.intel.com` | 8,046,017 | gated |
+| `amd-am79c970a` | Am79C970A PCnet-PCI II datasheet (publication 21510); not fetched | AMD archived tech docs, `www.amd.com` | 2,142,319 | gated |
+| `amd-am79c970a-bitsavers` | Am79C970A, Publication 19436 Rev. C, November 1997 | bitsavers.org | 10,489,163 | gated |
+| `ms-rndis` | [MS-RNDIS], v20140501 (May 2014) | Microsoft WinArchive, 308 to `winprotocoldoc.z19.web.core.windows.net` | 829,369 | gated until the notice is read |
 
-Notes recorded in the list and shown by `info`:
+Revisions below were read from the fetched text (title page and revision history) on 2026-12-20:
 
-- **82599 revision.** Intel's download page says v3.4; the file name says `rev3_5`. Neither was read from the PDF;
-  correct `version` from the title page after the first fetch.
-- **MS-RNDIS** sits under `WinArchive` ("no longer part of the document set") with no revision stated. The Open
-  Specifications intellectual property notice (copying permitted to develop implementations) was **not read from the
-  PDF itself**, so the document stays gated until it has been. The `openspecs` collection holds only an archive
-  pointer for it, not the text.
-- The list's `date` is when each entry was written, not the document's revision date, which was not read.
+- **82599 revision.** The title page reads Revision 3.5, November 2024, 331520-005, matching the file name `rev3_5`; the
+  revision history lists 3.4 as November 2019, so Intel's page showing v3.4 was an older listing.
+- **8254x.** Revision 4.0, March 2009, Intel 317453006EN (82540EP/EM, 82541xx, 82544GC/EI, 82545GM/EM, 82546GB/EB, 82547xx).
+- **MS-RNDIS** is v20140501, released 1 May 2014, under `WinArchive` ("no longer part of the document set"). Its
+  intellectual property notice (page 1) permits copies to develop implementations; the document stays behind the terms
+  gate because the owner, not the list, accepts. The `openspecs` collection holds only an archive pointer for it.
+- **Am79C970A, bitsavers copy.** Publication# 19436 Rev. C, issue date November 1997, marked PRELIMINARY: not publication
+  21510, so it may be an earlier edition than AMD's own file (not compared).
+- `date` in the list is the document's own date (`YYYY-MM`), not the day the entry was written.
+
+## What the index looks like
+
+Measured on the fetched corpus on 2026-12-20:
+
+| doc_id | pages | sections | notes |
+| --- | --- | --- | --- |
+| `intel-8254x-sdm` | 410 | 451 | register chapter 13 is split per register (`13.4.22` RCTL); a few spurious ids from wrapped headings (`3.3 values are:`) |
+| `intel-82599-ds` | 1064 | 1815 | dotted ids work (`7.1.6`, `8.2.3.8.7`); ids `1` to `8` are list items, not chapters, and the chapters themselves have no entry |
+| `ms-rndis` | 46 | 82 | complete and matches the contents; message layouts come out as one field per line, in order |
+| `amd-am79c970a-bitsavers` | 222 | one per page (`p1` ... `p222`) | OCR of a scan: unnumbered headings, garbled characters, two columns; `by_page = true` in the list |
+
+`tables = true` keeps the raw-mode text beside the layout text: `read('intel-8254x-sdm§table-13-67')` returns the RCTL bit
+table with each field beside its bit and initial value, which the layout text of the same page does not (the field names
+come apart from their descriptions). The raw text is the whole page, so a table that continues continues there.
+The AMD sections need a fetch with `--force` (or `--file amd-am79c970a-bitsavers=PATH`) to take the page split.
 
 ## robots.txt findings and what is not included
 
@@ -63,13 +82,16 @@ Also not included: the Linux driver sources (`nicsrc`), the EtherType registries
 `tests/test_nicdocs.py`: the shipped list (`test_the_shipped_source_list_names_five_documents_each_with_an_address_a_file_name_a_size_and_terms`),
 the gate (`test_a_fetch_is_refused_until_the_owner_accepts_the_terms_and_asks_for_nothing`), robots
 (`test_a_fetch_refuses_an_address_robots_disallows_and_requests_only_robots`,
-`test_robots_that_is_missing_allows_and_robots_that_cannot_be_read_closes_the_host`) and size
-(`test_a_file_of_another_length_than_the_list_records_is_refused_before_anything_is_kept`), all on invented data.
+`test_robots_that_is_missing_allows_and_robots_that_cannot_be_read_closes_the_host`) size
+(`test_a_file_of_another_length_than_the_list_records_is_refused_before_anything_is_kept`), the recorded revisions
+(`test_the_shipped_list_records_the_revision_each_title_page_states_and_not_the_day_the_entry_was_written`) and the page
+split (`test_a_source_marked_by_page_is_indexed_as_one_section_per_page`), all on invented data.
 
 ## Status
 
-Nothing has been fetched by this tooling: the owner's confirmation of the fetch list was not given in chat to the
-builder, so every `sha256` is empty and the first fetch records it.
+Four documents are fetched, pinned in `pins.json` and indexed in the owner's home; `primarysource nicdocs verify`
+reports that they match their pins. `sha256` is set in `sources.toml` for those four and empty for `amd-am79c970a`, which
+has not been fetched.
 
 ## The AMD datasheet, two entries
 

@@ -72,11 +72,16 @@ the Transmission of IP Datagrams over Ethernet Networks ... rfc894`), which is k
   both fit, prefers the one with no description line that could have fitted on the line above, then bracket-balanced
   references, then a description ending a sentence. The 216 rows of the 2026-12-19 file were all placed and the
   long or suspicious ones read by hand (`0200`, `0201`, `88b6`, `b7ea`, `ff00`), but the split is a heuristic: for exact cells use the XML-backed `iana`
-  collection. A table that cannot be split is a problem and refuses the import, it is not guessed at.
+  collection. Checked 2026-12-19 against the `iana` collection's XML (`ieee-802-numbers-1`): all 216 descriptions equal the
+  XML's up to whitespace, and every row's reference-bracket count equals its xref count. 32 rows have a wrapped-line gap
+  that the centring rule alone leaves ambiguous (lines 75, 77, 81, 85, 88, 96, 216, 218 and the 277-346 run); all read
+  correctly. A table that cannot be split is a problem and refuses the import, it is not guessed at.
 - **IEEE and IANA disagree** in places (the IEEE holder of a value may differ from IANA's description); both are shown,
   never merged.
 - **A value can have several IEEE holders**, and a range in IANA (`0000-05DC`) holds values that have their own rows;
   `lookup` lists the narrowest first.
+- **`lookup` by name matches the name and the holder; `search` also matches addresses (IEEE) and references (IANA)**,
+  so `lookup bad --by name` is an error rather than every holder in Baden.
 - **Search matches words, not values**; use `lookup` with the hex value. A name made only of hex digits (`dead`, `cafe`)
   reads as a value unless `--by name` is given.
 - **Pins are one day's snapshot.** A different body installs only with `--latest` or `--sha256 <digest>`.
@@ -99,4 +104,5 @@ hand on 2026-12-19, outside the repository):
 `test_a_crawl_delay_in_robots_txt_raises_the_spacing`,
 `test_lookup_by_hex_value_names_both_sources_a_range_that_holds_it_and_cites_the_retrieval`,
 `test_lookup_by_ref_and_by_name_and_an_unlisted_value_is_an_error_with_a_hint`,
+`test_a_name_lookup_does_not_match_addresses_but_search_does`,
 `test_the_collection_is_registered_with_its_prefix_and_its_refs_round_trip`.

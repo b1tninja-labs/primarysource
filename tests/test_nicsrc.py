@@ -85,6 +85,43 @@ def test_an_anonymous_enum_is_named_by_its_first_enumerator_and_a_leading_unders
     assert found["u__hidden"] == ("function __hidden", 5, 7)
 
 
+def test_a_definition_gets_the_bare_id_and_the_forward_declaration_or_prototype_gets_a_suffix() -> None:
+    text = (
+        "struct wombat;\n"
+        "static int wombat_run(struct wombat *w);\n"
+        "struct wombat {\n\tint a;\n};\n"
+        "static int wombat_run(struct wombat *w)\n{\n\treturn w->a;\n}\n"
+        "int only_declared(void);\n"
+    )
+    found = _sections(text)
+    assert found["wombat"] == ("struct wombat", 3, 5)
+    assert found["wombat-2"] == ("forward struct wombat", 1, 1)
+    assert found["wombat_run"] == ("function wombat_run", 6, 9)
+    assert found["wombat_run-2"] == ("prototype wombat_run", 2, 2)
+    assert found["only_declared"] == ("prototype only_declared", 10, 10)  # alone, so it keeps the bare id
+
+
+def test_shapes_from_driver_headers_are_cut_whole() -> None:
+    text = (
+        "/* ring */\nenum {\n\tRING_A = 0, /* first } */\n\tRING_B,\t/* second */\n};\n"
+        "static inline\nint ring_next(int i)\n{\n\treturn i + 1;\n}\n"
+        "struct pkt_hdr {\n\tint kind;\n#ifdef BIG\n\tint a;\n#else\n\tint b;\n#endif\n"
+        "\tunion {\n\t\tint x;\n\t\tstruct __packed { int y; } p;\n\t};\n} __attribute__((packed));\n"
+        "struct { int z; } anon_var;\n"
+        "#if 1\n#define ARMED 1\n#else\n#define ARMED 0\n#endif\n"
+        "static int _x;\nstatic int u_x;\n"
+    )
+    lines, sections = c_to_text(text)
+    found = {s.id: (s.heading, s.start_line, s.end_line) for s in sections}
+    assert found["RING_A"] == ("enum RING_A", 1, 5)
+    assert found["ring_next"] == ("function ring_next", 6, 10)
+    assert found["pkt_hdr"] == ("struct pkt_hdr", 11, 22)  # #if arms, an anonymous union and a trailing attribute
+    assert found["anon_var"][0] == "variable anon_var"
+    assert found["ARMED"][0] == "#define ARMED" and found["ARMED-2"][0] == "#define ARMED"
+    assert found["u_x"][0] == "variable _x" and found["u_x-2"][0] == "variable u_x"
+    assert [n for s in sections for n in range(s.start_line, s.end_line + 1)] == list(range(1, len(lines) + 1))
+
+
 def test_a_file_with_no_declaration_is_one_preamble_and_an_empty_one_has_none() -> None:
     assert list(_sections("/* only a comment */\n")) == ["preamble"]
     assert c_to_text("")[1] == []

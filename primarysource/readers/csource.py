@@ -97,6 +97,9 @@ def _name_of(header: str, tail: str, body: str = "") -> tuple[str, str]:
             return tagged[2], f"typedef {tagged[1]}"
         names = [n for n in _IDENT.findall(head) if n not in _NOT_A_NAME]
         return (names[-1] if names else "typedef"), "typedef"
+    if head.split()[-1:] in (["struct"], ["union"]) and "(" not in head:  # `struct { ... } name;`
+        names = [n for n in _IDENT.findall(tail) if n not in _NOT_A_NAME]
+        return (names[-1] if names else head.split()[-1]), "variable"
     if tagged and "(" not in head:
         return tagged[2], tagged[1]
     if "(" in head and "=" not in head.split("(", 1)[0]:
@@ -185,6 +188,9 @@ def _scan(lines: Sequence[str]) -> list[_Found]:
             (tail if opened else header).append(" ")
             index += 1
         name, kind = _name_of("".join(header), "".join(tail), "".join(body))
+        if not opened and (kind == "function" or kind in ("struct", "union", "enum")):
+            # a prototype or `struct x;`: it names the thing but is not its definition
+            kind = "prototype" if kind == "function" else f"forward {kind}"
         found.append(_Found(start, name, kind))
     return found
 
@@ -218,22 +224,38 @@ def split_c(lines: Sequence[str]) -> list[Section]:
         begin = _comment_start(lines, clean, item.start, floor)
         starts.append((begin, item.name, item.kind))
         floor = item.start + 1
-    sections: list[Section] = []
-    seen: dict[str, int] = {}
-
-    def add(first: int, last: int, name: str, kind: str) -> None:
-        base = _SAFE.sub("_", name)
-        base = ("u" + base if base.startswith(("_", ".", "-")) else base) or "declaration"
-        seen[base] = seen.get(base, 0) + 1
-        sid = base if seen[base] == 1 else f"{base}-{seen[base]}"
-        heading = "file header and includes" if name == "preamble" else f"{kind} {name}"
-        sections.append(Section(sid, heading, first + 1, last + 1))
-
+    spans: list[tuple[int, int, str, str]] = []
     if not starts or starts[0][0] > 0:
-        add(0, (starts[0][0] - 1) if starts else len(lines) - 1, "preamble", "")
+        spans.append((0, (starts[0][0] - 1) if starts else len(lines) - 1, "preamble", ""))
     for position, (begin, name, kind) in enumerate(starts):
         last = starts[position + 1][0] - 1 if position + 1 < len(starts) else len(lines) - 1
-        add(begin, last, name, kind)
+        spans.append((begin, last, name, kind))
+
+    def base_of(name: str) -> str:
+        base = _SAFE.sub("_", name)
+        return ("u" + base if base.startswith(("_", ".", "-")) else base) or "declaration"
+
+    # The bare id goes to the first definition of a name; a prototype or `struct x;` only gets it when the file has
+    # nothing else of that name, so `name` is the thing itself and `name-2` the forward declaration.
+    owner: dict[str, int] = {}
+    for position, (_first, _last, name, kind) in enumerate(spans):
+        base = base_of(name)
+        weak = kind == "prototype" or kind.startswith("forward ")
+        if base not in owner or (
+            not weak and (spans[owner[base]][3] == "prototype" or spans[owner[base]][3].startswith("forward "))
+        ):
+            owner[base] = position
+    seen: dict[str, int] = {}
+    sections: list[Section] = []
+    for position, (first, last, name, kind) in enumerate(spans):
+        base = base_of(name)
+        if owner[base] == position:
+            sid = base
+        else:
+            seen[base] = seen.get(base, 1) + 1
+            sid = f"{base}-{seen[base]}"
+        heading = "file header and includes" if name == "preamble" else f"{kind} {name}"
+        sections.append(Section(sid, heading, first + 1, last + 1))
     return sections
 
 

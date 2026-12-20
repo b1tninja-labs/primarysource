@@ -72,8 +72,25 @@ def test_the_shipped_source_list_names_five_documents_each_with_an_address_a_fil
     assert by_id["amd-am79c970a"].size == 2142319 and by_id["ms-rndis"].size == 829369
     # the discrepancy and the archive status are recorded where a reader of `info` sees them
     assert "v3.4" in by_id["intel-82599-ds"].note and "rev3_5" in by_id["intel-82599-ds"].note
-    assert "WinArchive" in by_id["ms-rndis"].note and "not been read" in by_id["ms-rndis"].licence
+    assert "WinArchive" in by_id["ms-rndis"].note and "was read" in by_id["ms-rndis"].licence
     assert "winprotocoldoc.z19.web.core.windows.net" in listed.hosts  # the 308 target of the archive address
+
+
+def test_the_shipped_list_records_the_revision_each_title_page_states_and_not_the_day_the_entry_was_written() -> None:
+    by_id = {s.doc_id: s for s in refdocs.load_sources(nicdocs_paths.sources_file()).sources}
+    assert "Revision 4.0" in by_id["intel-8254x-sdm"].version and by_id["intel-8254x-sdm"].date == "2009-03"
+    assert "Revision 3.5" in by_id["intel-82599-ds"].version and by_id["intel-82599-ds"].date == "2024-11"
+    assert "19436" in by_id["amd-am79c970a-bitsavers"].version and by_id["amd-am79c970a-bitsavers"].date == "1997-11"
+    assert "v20140501" in by_id["ms-rndis"].version and by_id["ms-rndis"].date == "2014-05"
+    for source in by_id.values():  # no fetched entry still says the file was not read
+        assert source.sha256 == "" or "not read" not in source.version, source.doc_id
+
+
+def test_the_ocr_scan_of_the_amd_datasheet_is_split_by_page_and_the_others_by_their_headings() -> None:
+    by_id = {s.doc_id: s for s in refdocs.load_sources(nicdocs_paths.sources_file()).sources}
+    # two sections for 222 pages is what the heading splitter made of the unnumbered OCR text
+    assert by_id["amd-am79c970a-bitsavers"].by_page
+    assert not any(by_id[d].by_page for d in ("intel-8254x-sdm", "intel-82599-ds", "ms-rndis"))
 
 
 def test_the_collection_is_registered_with_its_prefix_and_its_server_loads() -> None:
@@ -194,3 +211,16 @@ def test_a_host_named_in_robots_open_is_read_as_open_when_robots_cannot_be_read_
         ).get(URL, 10_000_000)
     shipped = refdocs.load_sources(nicdocs_paths.sources_file())
     assert set(shipped.robots_open) <= set(shipped.hosts)
+
+
+def test_a_source_marked_by_page_is_indexed_as_one_section_per_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    monkeypatch.setenv("PRIMARYSOURCE_NICDOCS_ACCEPT_TERMS", "1")
+    (outcome,) = _fetch(tmp_path, _Transport(), _block("by_page = true\n")).outcomes
+    assert outcome.status == "imported" and outcome.sections == 2, outcome.note
+    index = json.loads((tmp_path / "corpus" / "index.json").read_text(encoding="utf-8"))
+    (document,) = index["documents"]
+    assert [s["id"] for s in document["sections"]] == ["p1", "p2"]

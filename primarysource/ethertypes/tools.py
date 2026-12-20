@@ -75,13 +75,15 @@ def _terms(text: str) -> list[str]:
     return found
 
 
-def _matches(loaded: list[store.Loaded], terms: list[str]) -> list[tuple[int, Record]]:
+def _matches(loaded: list[store.Loaded], terms: list[str], notes: bool = True) -> list[tuple[int, Record]]:
+    """Records holding every term, best first. `notes` also searches the address (IEEE) or references (IANA); a name
+    lookup leaves them out, because `bad` would otherwise find every holder in Baden."""
     hits: list[tuple[int, int, Record]] = []
     order = 0
     for item in loaded:
         for record in item.table.records:
             order += 1
-            hay = " ".join((record.name, record.owner, record.notes)).lower()
+            hay = " ".join((record.name, record.owner, record.notes if notes else "")).lower()
             if not all(t in hay for t in terms):
                 continue
             words = _WORD.findall(record.name.lower())
@@ -134,10 +136,11 @@ def lookup(
         }
         footer["next"] = nxt
         return render(body, footer)
-    hits = [r for _, r in _matches(loaded, _terms(text))]
+    hits = [r for _, r in _matches(loaded, _terms(text), notes=False)]
     if not hits:
         raise LibError(
-            f"no EtherType name matches {query!r}", "ethertypes_search shows partial matches; a value is hex"
+            f"no EtherType name or holder matches {query!r}",
+            "ethertypes_search also looks in addresses and references; a value is hex",
         )
     window, nxt = cursor.window(hits, start, limit)
     footer = {"cite": _cite(loaded), "unit": "record", "span": f"{start + 1}-{start + len(window)} of {len(hits)}"}
