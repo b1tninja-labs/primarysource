@@ -20,7 +20,8 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -120,11 +121,45 @@ def open_index(corpus: Corpus) -> sqlite3.Connection:
     return conn
 
 
+SUPERSEDED = 0.6
+BACK_MATTER = 0.5
+BACK_MATTER_IDS = frozenset({"index"})
+BACK_MATTER_PREFIXES = {"dsp0134": ("c.",)}
+"""Per document, id prefixes of back matter that repeats the body's words and so outranks it: the SMBIOS change log
+(`C.3.10.0`, one section per release) names every structure type each release touched."""
+
+
 def search(
-    conn: sqlite3.Connection, query: str, *, doc_id: str | None = None, limit: int = 8, start: int = 0
+    conn: sqlite3.Connection,
+    query: str,
+    *,
+    doc_id: str | None = None,
+    limit: int = 8,
+    start: int = 0,
+    superseded: Collection[str] = (),
+    superseded_weight: float = SUPERSEDED,
+    blend: bool = False,
 ) -> index.SearchResult:
-    """`index.search` with this collection's ranking, optionally within one document."""
-    return index.search(conn, query, ranking=RANKING, limit=limit, start=start, doc_id=doc_id)
+    """`index.search` with this collection's ranking, optionally within one document.
+
+    A section of a document named in `superseded` scores `superseded_weight` times what it would, and a
+    back-matter section (id `index`) `BACK_MATTER` times: a current body section ranks above an equally good
+    one of an older edition or of the index, which lists every term and explains none.
+    """
+    old = frozenset(superseded)
+
+    def adjust(hit: index.Hit, _query: str) -> float:
+        factor = superseded_weight if hit.doc_id in old else 1.0
+        section = hit.section_id.lower()
+        back = (
+            section in BACK_MATTER_IDS
+            or section.endswith(".index")
+            or section.startswith(BACK_MATTER_PREFIXES.get(hit.doc_id, ()))
+        )
+        return factor * (BACK_MATTER if back else 1.0)
+
+    ranking = replace(RANKING, adjust=adjust, blend=blend or RANKING.blend)
+    return index.search(conn, query, ranking=ranking, limit=limit, start=start, doc_id=doc_id)
 
 
 def main(spec: CorpusSpec, argv: Sequence[str]) -> int:

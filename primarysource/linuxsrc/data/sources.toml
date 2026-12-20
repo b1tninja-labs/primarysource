@@ -1,0 +1,122 @@
+# linuxsrc: what the collection pre-pins. Fourteen files of the Linux kernel at the commit of the tag v6.6 (the commit
+# linuxdoc pins: primarysource.linuxdoc.catalogue.COMMIT). Any other path is fetched only when a human runs
+# `primarysource linuxsrc fetch <path>[@<refspec>]` naming it; nothing is crawled and no search fetches.
+#
+# Files are read with the `git` program from the repository's URL below (a blobless, single-commit fetch, then only the
+# blobs of the named paths): no web page of git.kernel.org is requested, so robots.txt does not come into it.
+#
+# Each file records `blob`, the git object id of its bytes, and `sha256`, the digest of the same bytes, both at the
+# pinned commit. A fetch refuses bytes that match neither. No kernel text is kept in this repository.
+interval = 2
+
+[defaults]
+repo = "torvalds"
+refspec = "v6.6"
+commit = "ffc253263a1375a65fa6c9f62a893e9767fbebfa"
+
+# Repository aliases: a ref's `<repo>//`. `url` is where git reads from; `canonical` is the page the repository is
+# cited by. torvalds/linux is read from its GitHub mirror (same commits). Any other repository under /pub/scm/ on
+# git.kernel.org is spelled by its path ending in `.git` and is read with git from there.
+[repos.torvalds]
+name = "torvalds/linux"
+url = "https://github.com/torvalds/linux.git"
+canonical = "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git"
+
+[repos.stable]
+name = "linux/kernel/git/stable/linux.git"
+url = "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git"
+canonical = "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git"
+
+[repos.next]
+name = "linux/kernel/git/next/linux-next.git"
+url = "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git"
+canonical = "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git"
+
+[repos.hyperv]
+name = "linux/kernel/git/hyperv/linux.git"
+url = "https://git.kernel.org/pub/scm/linux/kernel/git/hyperv/linux.git"
+canonical = "https://git.kernel.org/pub/scm/linux/kernel/git/hyperv/linux.git"
+
+[[file]]
+path = "include/uapi/linux/screen_info.h"
+about = "struct screen_info: the boot-time video description the firmware hands the kernel"
+blob = "87e5c086938ebafb5ee929eddcff68a780d06ab5"
+sha256 = "5d5b98dd17d3423afaaaa76f25da65af4dd076fcadee487f82a6d2d9f0631857"
+
+[[file]]
+path = "include/uapi/linux/virtio_gpu.h"
+about = "virtio-gpu control and cursor commands and their wire structures"
+blob = "f556fde07b76b89b6bb4a1660dedd31b889dc407"
+sha256 = "599f19f9d60915aafd5310832187b3b3a347fd195a491dd121e89f031a3c36cd"
+
+[[file]]
+path = "include/uapi/linux/virtio_input.h"
+about = "virtio-input configuration space and event structure"
+blob = "52084b1fb96593be8dd9ae64ee0364e5e0d3373e"
+sha256 = "b82f993731f951afe132356e1e03582607812582889deb781a6217440b95a67d"
+
+[[file]]
+path = "include/uapi/linux/input-event-codes.h"
+about = "the EV_*, KEY_*, BTN_*, REL_* and ABS_* event codes"
+blob = "022a520e31fc23abdb9dbfdcfa06edc0b692a1be"
+sha256 = "23b5be6927d40424e287ca5fdfb82f5d6dfd48b55e92f7e48c8848c4a0495493"
+
+[[file]]
+path = "include/drm/drm_edid.h"
+about = "EDID structures and the helpers that read them"
+blob = "48e93f909ef6fec10933d2530e6c0c8349f2b518"
+sha256 = "8adefd58a526cae5a2a50e3f4039f3e9f2214f4781e657dc2e300e6944b00e6b"
+
+[[file]]
+path = "drivers/gpu/drm/drm_edid.c"
+about = "the DRM EDID parser"
+blob = "4b71040ae5be5c15c3f4e0a4de943bba24b59e7f"
+sha256 = "347806e2f1933d3718bd6f633b87ad7b2332827d34ba5599966383c820d4c845"
+
+[[file]]
+path = "drivers/video/fbdev/efifb.c"
+about = "the EFI framebuffer driver"
+blob = "f9b4ddd592ce4deecb803d2fcc07b02031dae85f"
+sha256 = "942b8752adf46dc84ed8e78fe212812b2f5f03c035ab9914261b8e8100046e5b"
+
+[[file]]
+path = "drivers/video/fbdev/simplefb.c"
+about = "the simple framebuffer driver"
+blob = "62f99f6fccd3c011e26993b9e45fb17f49cb79b8"
+sha256 = "5903855daaf19483bbd2333a2cf35b8659a8734bf3210cbfd68cde8b88e5fd3e"
+
+[[file]]
+path = "drivers/video/fbdev/hyperv_fb.c"
+about = "the Hyper-V synthetic video framebuffer driver (synthvid)"
+blob = "b9965cbdd7642795cd41474cc0c75a661775ced5"
+sha256 = "c8774a5145136da74e67bbfcb8223960a1a5fca374d80e2e6939100f666b1c35"
+
+[[file]]
+path = "drivers/gpu/drm/hyperv/hyperv_drm_proto.c"
+about = "the Hyper-V DRM driver's synthetic video protocol"
+blob = "013a7829182df80748b55082abc8f0c30a5aaebe"
+sha256 = "736a4ee3d009f56c0fd54e651e366b4dce9082dcf19a28229ee4b1d6d5ef1614"
+
+[[file]]
+path = "drivers/hid/hid-hyperv.c"
+about = "the Hyper-V synthetic HID (mouse) driver"
+blob = "f33485d83d24ff9ca5c80c36bab775f26ae8e68d"
+sha256 = "488106389ed7c8e3caf2231ee8499d641627cae31e605f4a4484d8fddb82a74b"
+
+[[file]]
+path = "drivers/input/serio/hyperv-keyboard.c"
+about = "the Hyper-V synthetic keyboard driver"
+blob = "31def6ce515726618cf11961e53facb278098eeb"
+sha256 = "ab239ae35d39593336a5723a4bbc0f60d4c768f6862f8767e15d914697ce7c33"
+
+[[file]]
+path = "drivers/input/serio/i8042.c"
+about = "the i8042 keyboard controller driver"
+blob = "6dac7c1853a54189f50784b85b5ae3eaf9b6b93e"
+sha256 = "3f5061721211b592866d69035009241263a56048b50ebcad14b4de724ce64522"
+
+[[file]]
+path = "drivers/input/keyboard/atkbd.c"
+about = "the AT and PS/2 keyboard driver"
+blob = "c92e544c792df830ed7814c101a8f0b3664f8a2f"
+sha256 = "e18585107d6577b9d8c381f07022c32433821b8056eb89d096307f2c26056f36"

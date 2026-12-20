@@ -1,0 +1,120 @@
+# Linux kernel network-driver sources: what the `nicsrc` collection fetches.
+# The six C files are read from raw.githubusercontent.com at ONE commit of torvalds/linux, the commit of tag v7.3 that
+# the `kconfig` collection already pins (c03c1a14507d, 2026-10-18), so the two collections cite the same tree. git.kernel.org
+# is never used: its robots.txt disallows automated clients. docs.kernel.org serves the two Intel driver guides.
+# Each C file is pinned by sha256 (computed from the bytes as first fetched); `fetch` refuses other bytes. The two docs.kernel.org
+# pages are rendered from the tree's current state, so they are pinned in pins.json only (`--repin` accepts a new rendering). `fetch` reads the host's
+# robots.txt before the first request. No text is kept in this repository. Requests are 3 seconds apart.
+interval = 3
+robots = true
+hosts = ["raw.githubusercontent.com", "docs.kernel.org"]
+
+[[source]]
+doc_id = "vmxnet3-defs"
+number = "drivers/net/vmxnet3/vmxnet3_defs.h"
+title = "VMware vmxnet3 virtual NIC: device, descriptor and command definitions (vmxnet3_defs.h)"
+version = "torvalds/linux v7.3, commit c03c1a14507dfaf8b856c2608f9ac216021fc222"
+date = "2026-10"
+status = "final"
+format = "c"
+publisher = "Linux kernel developers"
+licence = "GPL-2.0 family: the kernel is GPL-2.0-only (COPYING at the commit root; Documentation/process/license-rules.rst), and the file has no SPDX tag; its own notice says GPL version 2 only (no later version) (read 2026-12-19). Not behind the terms gate. Kept in the user's own home only."
+sha256 = "b42cdb88a7df460c25c6d1e64ec2a2537d649ef0611371e3e5b7741689113ecb"
+urls = ["https://raw.githubusercontent.com/torvalds/linux/c03c1a14507dfaf8b856c2608f9ac216021fc222/drivers/net/vmxnet3/vmxnet3_defs.h"]
+note = "27,842 bytes fetched 2026-12-19."
+
+[[source]]
+doc_id = "vmxnet3-int"
+number = "drivers/net/vmxnet3/vmxnet3_int.h"
+title = "VMware vmxnet3 virtual NIC: driver-internal structures (vmxnet3_int.h)"
+version = "torvalds/linux v7.3, commit c03c1a14507dfaf8b856c2608f9ac216021fc222"
+date = "2026-10"
+status = "final"
+format = "c"
+publisher = "Linux kernel developers"
+licence = "GPL-2.0 family: the kernel is GPL-2.0-only (COPYING at the commit root; Documentation/process/license-rules.rst), and the file has no SPDX tag; its own notice says GPL version 2 only (no later version) (read 2026-12-19). Not behind the terms gate. Kept in the user's own home only."
+sha256 = "c6e0c68d119153ccaf547d9e3f398977bef0c13d53c12f986b83c1785b37cc9a"
+urls = ["https://raw.githubusercontent.com/torvalds/linux/c03c1a14507dfaf8b856c2608f9ac216021fc222/drivers/net/vmxnet3/vmxnet3_int.h"]
+note = "16,474 bytes fetched 2026-12-19."
+
+[[source]]
+doc_id = "hyperv-net"
+number = "drivers/net/hyperv/hyperv_net.h"
+title = "Hyper-V netvsc driver: NVSP and RNDIS-over-VMBus structures (hyperv_net.h)"
+version = "torvalds/linux v7.3, commit c03c1a14507dfaf8b856c2608f9ac216021fc222"
+date = "2026-10"
+status = "final"
+format = "c"
+publisher = "Linux kernel developers"
+licence = "GPL-2.0 family: the kernel is GPL-2.0-only (COPYING at the commit root; Documentation/process/license-rules.rst), and the file's SPDX tag is GPL-2.0-only (read 2026-12-19). Not behind the terms gate. Kept in the user's own home only."
+sha256 = "276131a31af74d85091bb156e81fb432e89a5d01801e2849d6ff0acc4d000298"
+urls = ["https://raw.githubusercontent.com/torvalds/linux/c03c1a14507dfaf8b856c2608f9ac216021fc222/drivers/net/hyperv/hyperv_net.h"]
+note = "45,505 bytes fetched 2026-12-19."
+
+[[source]]
+doc_id = "rndis-filter"
+number = "drivers/net/hyperv/rndis_filter.c"
+title = "Hyper-V netvsc driver: the RNDIS filter (rndis_filter.c)"
+version = "torvalds/linux v7.3, commit c03c1a14507dfaf8b856c2608f9ac216021fc222"
+date = "2026-10"
+status = "final"
+format = "c"
+publisher = "Linux kernel developers"
+licence = "GPL-2.0 family: the kernel is GPL-2.0-only (COPYING at the commit root; Documentation/process/license-rules.rst), and the file's SPDX tag is GPL-2.0-only (read 2026-12-19). Not behind the terms gate. Kept in the user's own home only."
+sha256 = "3c6b30799a849e606ebaa25f209d486fce9bc95b1afa6d2f3d75dff31d56ceda"
+urls = ["https://raw.githubusercontent.com/torvalds/linux/c03c1a14507dfaf8b856c2608f9ac216021fc222/drivers/net/hyperv/rndis_filter.c"]
+note = "46,836 bytes fetched 2026-12-19 (the owner's measurement was 46,830: reported, not forced)."
+
+[[source]]
+doc_id = "netvsc"
+number = "drivers/net/hyperv/netvsc.c"
+title = "Hyper-V netvsc driver: the VMBus channel and send/receive path (netvsc.c)"
+version = "torvalds/linux v7.3, commit c03c1a14507dfaf8b856c2608f9ac216021fc222"
+date = "2026-10"
+status = "final"
+format = "c"
+publisher = "Linux kernel developers"
+licence = "GPL-2.0 family: the kernel is GPL-2.0-only (COPYING at the commit root; Documentation/process/license-rules.rst), and the file's SPDX tag is GPL-2.0-only (read 2026-12-19). Not behind the terms gate. Kept in the user's own home only."
+sha256 = "adee4bbf45cdffebd35248953eaffab2c6b278f41861ef681d4d1314e9c699bb"
+urls = ["https://raw.githubusercontent.com/torvalds/linux/c03c1a14507dfaf8b856c2608f9ac216021fc222/drivers/net/hyperv/netvsc.c"]
+note = "54,884 bytes fetched 2026-12-19 (the owner's measurement was 54,619: reported, not forced)."
+
+[[source]]
+doc_id = "rndis"
+number = "include/linux/rndis.h"
+title = "Remote NDIS message and OID definitions (include/linux/rndis.h)"
+version = "torvalds/linux v7.3, commit c03c1a14507dfaf8b856c2608f9ac216021fc222"
+date = "2026-10"
+status = "final"
+format = "c"
+publisher = "Linux kernel developers"
+licence = "GPL-2.0 family: the kernel is GPL-2.0-only (COPYING at the commit root; Documentation/process/license-rules.rst), and the file's SPDX tag is GPL-2.0 (the old spelling of GPL-2.0-only) (read 2026-12-19). Not behind the terms gate. Kept in the user's own home only."
+sha256 = "84f50c1afb0276f7c228addecc52768e69aef7d81275a0c49288e72eca20064b"
+urls = ["https://raw.githubusercontent.com/torvalds/linux/c03c1a14507dfaf8b856c2608f9ac216021fc222/include/linux/rndis.h"]
+note = "17,269 bytes fetched 2026-12-19."
+
+[[source]]
+doc_id = "e1000"
+number = "Documentation/networking/device_drivers/ethernet/intel/e1000.rst"
+title = "e1000 Linux Base Driver for Intel Gigabit Ethernet adapters"
+version = "docs.kernel.org, rendered from the kernel's current documentation tree (not the v7.3 pin)"
+date = "2026-12"
+status = "final"
+format = "html"
+publisher = "Linux kernel developers"
+licence = "GPL-2.0 family: the kernel's Documentation/ is under the kernel's licence (COPYING, GPL-2.0-only); the page's own licence line, if it has one, is not read here. Not behind the terms gate. Kept in the user's own home only."
+urls = ["https://docs.kernel.org/networking/device_drivers/ethernet/intel/e1000.html"]
+note = "35,056 bytes fetched 2026-12-19. docs.kernel.org renders the documentation tree's current state, so the page can move."
+
+[[source]]
+doc_id = "e1000e"
+number = "Documentation/networking/device_drivers/ethernet/intel/e1000e.rst"
+title = "e1000e Linux Driver for Intel Gigabit Ethernet adapters"
+version = "docs.kernel.org, rendered from the kernel's current documentation tree (not the v7.3 pin)"
+date = "2026-12"
+status = "final"
+format = "html"
+publisher = "Linux kernel developers"
+licence = "GPL-2.0 family: the kernel's Documentation/ is under the kernel's licence (COPYING, GPL-2.0-only); the page's own licence line, if it has one, is not read here. Not behind the terms gate. Kept in the user's own home only."
+urls = ["https://docs.kernel.org/networking/device_drivers/ethernet/intel/e1000e.html"]
+note = "31,549 bytes fetched 2026-12-19. docs.kernel.org renders the documentation tree's current state, so the page can move."

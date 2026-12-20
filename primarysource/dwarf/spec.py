@@ -24,5 +24,7 @@ SPEC = CorpusSpec(
         "(`primarysource dwarf fetch`, `primarysource dwarf index`)."
     ),
     cite_example="DWARF Version 5 §6.2",
+    blend_search=True,
+    superseded_weight=0.3,
     ref_prefix="dwarf:",
 )

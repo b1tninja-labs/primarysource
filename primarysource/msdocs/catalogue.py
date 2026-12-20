@@ -9,7 +9,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from primarysource.msdocs import enroll_pages, pdbrs_pages, platform_pages, tbs_pages, wmi_pages
+from primarysource import terms
+from primarysource.msdocs import (
+    enroll_pages,
+    hyperv_pages,
+    pdbrs_pages,
+    platform_pages,
+    tbs_pages,
+    wmi_pages,
+)
 
 LEARN = "learn"
 DOCX = "docx"
@@ -30,6 +38,11 @@ DOCX_TERMS = (
     "reasonable and non-discriminatory terms for software tools that generate digital signatures and for EFI "
     "firmware that verifies them, in PE/COFF images only. Local index only; never committed or redistributed."
 )
+TERMS = terms.Terms("msdocs", "Microsoft")
+"""The gate for fetching what a licence in the file itself restricts: the Authenticode document (its LICENSE AGREEMENT
+needs permission for reproduction), by the owner's assertion `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1`. Learn pages and
+the MIT-licensed `pdb-rs` pages need none (`docs/msdocs.md` §3 and §10)."""
+
 PDBRS_TERMS = (
     "MIT License, Copyright (c) Microsoft Corporation (https://github.com/microsoft/pdb-rs, LICENSE, read "
     "2026-12-13). The repository calls its documents non-authoritative. Kept in the user's own home."
@@ -50,6 +63,12 @@ class Entry:
     """`current` (the live Learn page as retrieved), `historical` (a dated document that points elsewhere) or
     `non-authoritative` (its own authors say it is not a specification)."""
     note: str = ""
+
+    @property
+    def restricted(self) -> bool:
+        """Whether fetching it needs the owner's `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS`: a document whose own licence
+        asks for permission (the Authenticode document)."""
+        return self.kind == DOCX
 
     @property
     def terms(self) -> str:
@@ -443,6 +462,34 @@ def _enroll() -> tuple[Entry, ...]:
 ENTRIES += _enroll()
 
 
+def _hyperv() -> tuple[Entry, ...]:
+    """The Hypervisor TLFS pages (`tlfs-<path>`, the landing page `tlfs`), the Windows Hypervisor Platform and
+    instruction emulator pages (`whp-<tail>`) of `hyperv_pages`. The Hyper-V sockets page is
+    `hyperv-integration-service` of the `hyperv-guest` family, catalogued first: one address is one entry."""
+    tlfs = [
+        _learn(
+            "tlfs" if path == "tlfs" else "tlfs-" + path.replace("/", "-"),
+            f"Hypervisor Specification: {path}",
+            hyperv_pages.TLFS_BASE + path,
+            "tlfs",
+        )
+        for path in hyperv_pages.TLFS
+    ]
+    whp = [
+        _learn(
+            "whp-" + path.rsplit("/", 1)[-1],
+            f"Windows Hypervisor Platform API: {path.rsplit('/', 1)[-1]}",
+            hyperv_pages.API_BASE + path,
+            "whp",
+        )
+        for path in hyperv_pages.WHP
+    ]
+    return (*tlfs, *whp)
+
+
+ENTRIES += _hyperv()
+
+
 NOT_FOUND: tuple[Missing, ...] = (
     Missing(
         "CHPE / x86-on-Arm hybrid binary layout",
@@ -489,15 +536,58 @@ NOT_FOUND: tuple[Missing, ...] = (
 
 
 DISAGREES: dict[str, str] = {
-    # document: what it says that files on disk do not bear out (checked 2026-12-14, docs/msdocs.md §9)
-    "pe-format": "the load configuration table calls offset 0 Characteristics; it holds Size",
-    "codeview-symbols": "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D",
+    # document: what it says that files on disk do not bear out (checked 2026-12-19, docs/msdocs.md §9)
+    "pe-format": (
+        "the load configuration table calls offset 0 Characteristics; it holds Size; images of Arm64EC "
+        "and Arm64X hold machine 0x8664 and 0xAA64 (0xA641 is in import libraries); ARM64EC import "
+        "members carry three strings and name type 4, and a third archive member named /<ECSYMBOLS>/; "
+        "debug types 12, 13 and 14 are in use but not listed, and extended DLL characteristics 0x80 is "
+        "not described; ARM64 .pdata entries are 8 bytes, a format the page does not give"
+    ),
+    "codeview-symbols": (
+        "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D; record "
+        "padding is zero bytes, not F1 F2 F3"
+    ),
     "codeview-s_end": "scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END",
-    "codeview-s_local": "flags is declared uint32_t; in files it is 16 bits and the name follows at once",
+    "codeview-s_procs": (
+        "p_end is the stream offset of the closing record (counting the 4-byte signature), not relative "
+        "to the procedure record"
+    ),
+    "codeview-s_local": (
+        "flags is declared uint32_t; in files it is 16 bits and the name follows at once; "
+        "DEFRANGE_REGISTER carries an 8-byte address range (offset, section, length) before its gaps"
+    ),
+    "codeview-s_inlinesite": "S_INLINESITE (0x114D) carries binary annotations too, not only S_INLINESITE2",
+    "codeview-s_frameproc": "bit 12 of flags is set in most records, though bits 9 to 31 are said to be zero",
+    "codeview-s_compile": "reserved bits 17 and 19 of the flags are set by some compilers",
     "codeview-types": "the summary lists LF_ARRAY as 0x1502; it is 0x1503, as the LF_ARRAY page says",
+    "codeview-lf_arglist": "an argument list can have many referrers, not exactly one",
+    "codeview-lf_fieldlist": (
+        "F1 to F3 padding bytes sit between and after the members; the page does not mention them"
+    ),
     "codeview-lf_udt_src_line": "in compiler PDBs file_name is an IPI LF_STRING_ID index, not a /names offset",
     "codeview-lf_buildinfo": "a 16-bit count comes before the item ids; the declared structure leaves it out",
+    "codeview-primitive_types": (
+        "bit 3 is set in used indexes (0x08, 0x7A, 0x7B), though it is said to be always zero"
+    ),
+    "codeview-number": "the example 04 80 fe ff ff ff is labelled LF_LONG but 0x8004 is LF_ULONG",
     "pdb-msf": "the worked example puts big_stream_pages_map at 0x3C; it is at 0x34, as the structure says",
+    "pdb-dbi_stream": "every PDB sampled holds version 19990903; none holds the 20091201 the page calls current",
+    "pdb-dbi_modules": "old_module_index is 0 in every module, not the module's index the page asks for",
+    "pdb-globals": (
+        "the global symbol index also holds S_PROCREF (0x1125) and thread records, which the list leaves "
+        "out; the public symbol address map is sorted by (segment, offset), not by name; the page says "
+        "both"
+    ),
+    "pdb-tpi_stream": (
+        "other than UDT names, records hash as CRC-32 (initial state 0, no final complement) over the "
+        "whole record; LF_UDT_SRC_LINE and LF_UDT_MOD_SRC_LINE hash their 4-byte UDT index with the name "
+        "hash; the page is silent"
+    ),
+    "pdb-pdbi_stream": (
+        "present_mask_size counts 32-bit words, ceil(hash_size/32), so it is not at least num_hashes*4"
+    ),
+    "pdb-names_stream": "strings_size need not be a multiple of 4",
 }
 
 

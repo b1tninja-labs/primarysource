@@ -406,6 +406,75 @@ def test_an_index_page_before_the_last_heading_is_left_where_it_is(tmp_path: Pat
     assert list(found) == ["1", "2"]
 
 
+def _floated(
+    tmp_path: Path, intro: list[str], float_page: list[str], *, lift: bool = True
+) -> tuple[list[str], dict[str, Section]]:
+    pages = [
+        ["1 Numbat", "Invented numbat text.", "1.1 Quokka", *intro, "1.2 Wallaby", "Invented wallaby text.", "7"],
+        float_page,
+        ["More invented wallaby text.", "2 Bandicoot", "Invented bandicoot text."],
+    ]
+    path = tmp_path / "f.pdf"
+    path.write_bytes(make_pdf(pages, []))
+    lines, sections, _, _ = refdocs.pdf_to_text(path, lift_tables=lift)
+    return lines, {s.id: s for s in sections}
+
+
+TABLE_PAGE = ["Table 1.1: Invented quokka codes", "Name      Code", "Alpha        1", "Beta         2", "8"]
+
+
+def _text(lines: list[str], section: Section) -> str:
+    return "\n".join(lines[section.start_line - 1 : section.end_line])
+
+
+def test_a_table_floated_past_the_next_heading_is_filed_under_the_text_that_names_it(tmp_path: Path) -> None:
+    lines, found = _floated(tmp_path, ["Table 1.1 lists the invented quokka codes."], TABLE_PAGE)
+    assert "Alpha" in _text(lines, found["1.1"]) and "Table 1.1 lists" in _text(lines, found["1.1"])
+    assert "Alpha" not in _text(lines, found["1.2"]) and "Invented wallaby text." in _text(lines, found["1.2"])
+    assert lines[found["1.2"].start_line - 1].strip() == "1.2 Wallaby"
+    assert "More invented wallaby text." in _text(lines, found["1.2"])
+    assert [s.start_line for s in found.values()] == sorted(s.start_line for s in found.values())
+
+
+def test_a_footnote_mark_glued_to_the_number_still_names_the_table(tmp_path: Path) -> None:
+    lines, found = _floated(tmp_path, ["Table 1.110 lists the invented quokka codes.11"], TABLE_PAGE)
+    assert "Alpha" in _text(lines, found["1.1"])
+
+
+def test_a_table_is_left_alone_when_the_text_after_the_heading_names_it_too(tmp_path: Path) -> None:
+    both = ["Table 1.1 lists the invented quokka codes."]
+    pages = [["1 Numbat", "1.1 Quokka", *both, "1.2 Wallaby", "See Table 1.1 for the codes.", "7"], TABLE_PAGE, ["x"]]
+    path = tmp_path / "g.pdf"
+    path.write_bytes(make_pdf(pages, []))
+    lines, sections = refdocs.pdf_to_text(path, lift_tables=True)[:2]
+    found = {s.id: s for s in sections}
+    assert "Alpha" in _text(lines, found["1.2"]) and "Alpha" not in _text(lines, found["1.1"])
+
+
+def test_a_table_is_left_alone_when_another_number_only_starts_like_its_own(tmp_path: Path) -> None:
+    other = [*TABLE_PAGE[:-1], "Table 1.12: Another invented table", "Gamma        3", "8"]
+    lines, found = _floated(tmp_path, ["Table 1.12 lists something else, in another place."], other)
+    assert "Alpha" not in _text(lines, found["1.1"]) and "Alpha" in _text(lines, found["1.2"])
+
+
+def test_a_page_with_prose_after_the_table_or_no_page_number_is_not_moved(tmp_path: Path) -> None:
+    intro = ["Table 1.1 lists the invented quokka codes."]
+    prose = [*TABLE_PAGE[:-1], "Then comes a line of ordinary prose that runs on for several words.", "8"]
+    lines, found = _floated(tmp_path, intro, prose)
+    assert "Alpha" not in _text(lines, found["1.1"])
+    lines, found = _floated(tmp_path, intro, TABLE_PAGE[:-1])
+    assert "Alpha" not in _text(lines, found["1.1"])
+
+
+def test_floated_tables_are_moved_only_when_asked_and_the_other_lines_stay_in_order(tmp_path: Path) -> None:
+    intro = ["Table 1.1 lists the invented quokka codes."]
+    plain, _ = _floated(tmp_path, intro, TABLE_PAGE, lift=False)
+    moved, found = _floated(tmp_path, intro, TABLE_PAGE)
+    assert len(plain) == len(moved) and sorted(plain) == sorted(moved) and plain != moved
+    assert [x for x in moved if x.strip() and "Alpha" not in x] != []
+    assert "Alpha" in _text(plain, _floated(tmp_path, intro, TABLE_PAGE, lift=False)[1]["1.2"])
+
+
 # ---- registration and the command line ------------------------------------------------------------------------
 
 
@@ -812,3 +881,17 @@ def test_a_topic_without_an_anchor_is_the_nth_tag_and_a_changed_count_is_refused
     assert [s.id for s in sections][-1].endswith("1.two") and "two" in lines[sections[-1].start_line - 1]
     with pytest.raises(LibError, match="times, not 3"):
         refdocs.html_to_text(page, [refdocs.Topic("<li>", "x", "X", 3, "", 2, 3)])
+
+
+def test_a_plain_text_document_is_cut_at_its_underlined_headings() -> None:
+    text = "Quokka Headers\n==============\n\nPT_INVENTED 0x1\n\n"
+    text += "Hashes\n======\n\nDT_INVENTED 0x2\n\nHashes\n======\nrepeat\n"
+    lines, sections = refdocs.text_to_sections(text)
+    assert [(s.id, s.start_line, s.end_line) for s in sections] == [
+        ("quokka-headers", 1, 5),
+        ("hashes", 6, 10),
+        ("hashes-2", 11, 13),
+    ]
+    assert lines[0] == "Quokka Headers"
+    with pytest.raises(LibError, match="no underlined headings"):
+        refdocs.text_to_sections("plain text only\n")

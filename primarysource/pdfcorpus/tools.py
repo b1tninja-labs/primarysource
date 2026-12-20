@@ -10,6 +10,7 @@ Cursors (PLAN.md §5.11): a read stops at its token budget and its `next:` is a 
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -176,7 +177,17 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
     only = resolve_doc(corpus, doc).doc_id if doc else None
     conn = fts.open_index(corpus)
     try:
-        result = fts.search(conn, query, doc_id=only, limit=limit, start=start)
+        old = [d.doc_id for d in corpus.documents if d.status.lower() == "superseded"]
+        result = fts.search(
+            conn,
+            query,
+            doc_id=only,
+            limit=limit,
+            start=start,
+            superseded=old,
+            superseded_weight=corpus.superseded_weight,
+            blend=corpus.blend_search,
+        )
     finally:
         conn.close()
     if not result.hits:
@@ -207,7 +218,7 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
     return render("\n".join(out), footer)
 
 
-TABLE_SECTION = re.compile(r"table-([A-Za-z]?\d+(?:[-.]\d+)*)", re.IGNORECASE)
+TABLE_SECTION = re.compile(r"table-((?:[A-Za-z][-.])?[A-Za-z]?\d+(?:[-.]\d+)*)", re.IGNORECASE)
 """`§table-12` names the table captioned `Table 12`; it is read from the raw-mode page text, not the layout text."""
 
 
@@ -356,6 +367,17 @@ def status_warning(status: str, *, short: bool = False) -> str:
     return said if short else said + ". Check for a current version before relying on it."
 
 
+def _install_record(corpus: Corpus, doc_id: str) -> dict[str, object]:
+    """What `fetch` recorded for `doc_id` in the corpus's `install.json` (version, publisher, licence, retrieval
+    date, source addresses); empty when the collection keeps no such record or it cannot be read."""
+    try:
+        record = json.loads((corpus.root / "install.json").read_text(encoding="utf-8"))
+        found = record["documents"][doc_id]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
 def info(corpus: Corpus, doc: str) -> str:
     d = resolve_doc(corpus, doc)
     out = [
@@ -368,14 +390,35 @@ def info(corpus: Corpus, doc: str) -> str:
         f"sha256: {d.sha256}",
         f"sections: {len(d.sections)}",
     ]
+    recorded = _install_record(corpus, d.doc_id)
+    for key, label in (
+        ("version", "version"),
+        ("publisher", "publisher"),
+        ("licence", "licence"),
+        ("retrieved", "retrieved"),
+    ):
+        if recorded.get(key):
+            out.append(f"{label}: {recorded[key]}")
+    urls = recorded.get("urls")
+    if isinstance(urls, list) and len(urls) > 1:
+        out.extend(f"source: {u}" for u in urls)
     later = corpus.standing(d, corpus.defaults) if corpus.standing is not None else ""
     return render("\n".join(out), {"warning": join_warning(status_warning(d.status), later)})
+
+
+def _status_footer(corpus: Corpus, d: Document) -> dict[str, str]:
+    """`status:` and `warning:` for a document that is not final, so a citation of a superseded, draft or withdrawn
+    document does not read as current. A final document adds nothing."""
+    if d.status.lower() == "final":
+        return {}
+    return {"status": d.status, "warning": _warning(corpus, d)}
 
 
 def cite(corpus: Corpus, doc: str, section: str | None = None) -> str:
     """The citation and URL; where the collection pins refs, also the ref that only this PDF answers."""
     target = resolve(corpus, doc, section)
     d = target.document
+    footer = _status_footer(corpus, d)
     if target.section is not None:
         s = target.section
         out = f"{_cited(corpus, d, f'{d.number} §{s.id}')}\n{d.url}\nHeading: {s.heading}"
@@ -385,6 +428,6 @@ def cite(corpus: Corpus, doc: str, section: str | None = None) -> str:
         out = f"{_cited(corpus, d, f'{d.number}, lines {first}-{last}')}\n{d.url}"
         what = f":{first}-{last}"
     else:
-        return render(f"{_cited(corpus, d, d.number)}\n{d.url}", {})
+        return render(f"{_cited(corpus, d, d.number)}\n{d.url}", footer)
     ref = pinned_ref(d, what) if corpus.pinned_refs else ""
-    return render(f"{out}\nref: {ref}" if ref else out, {})
+    return render(f"{out}\nref: {ref}" if ref else out, footer)

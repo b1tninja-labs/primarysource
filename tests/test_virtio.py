@@ -13,7 +13,7 @@ from primarysource import index, registry
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
 from primarysource.fsutil import sha256
-from primarysource.virtio import catalogue, importer, library, store
+from primarysource.virtio import autofetch, catalogue, importer, library, store
 from primarysource.virtio.cli import main
 from primarysource.virtio.refs import GRAMMAR
 
@@ -43,6 +43,21 @@ def _site(**quirks: str) -> Site:
             pages[entry.url] = fx.sphinx_page(title=entry.title)
     pages.update({url: data.encode() for url, data in quirks.items()})
     return Site(pages)
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test never reaches the network: the first-use fetch is off unless a test turns it on with a fake site."""
+    monkeypatch.setattr(autofetch, "ENABLED", False)
+    monkeypatch.setattr(autofetch, "TRANSPORT", None)
+
+
+def _online(monkeypatch: pytest.MonkeyPatch, site: Site) -> Site:
+    monkeypatch.setenv("PRIMARYSOURCE_VIRTIO_NETWORK", "auto")
+    monkeypatch.setattr(autofetch, "ENABLED", True)
+    monkeypatch.setattr(autofetch, "TRANSPORT", site)
+    monkeypatch.setattr(importer, "INTERVAL", 0.0)
+    return site
 
 
 @pytest.fixture
@@ -688,3 +703,84 @@ def test_a_footnote_nothing_refers_to_stays_at_the_end_of_the_page() -> None:
     assert any("About widgets." in block for block in topics["1.2"])
     assert "Nothing refers to this." in topics["1.3"][-1]
     assert not any("Nothing refers to this." in block for t in ("1.1", "1.2") for block in topics[t])
+
+
+def test_a_link_from_a_footnote_resolves() -> None:
+    marker, note = fx.footnoted(1)
+    note = note.replace("about a quokka.", 'see <a href="#x1-50001">1.2</a>.')
+    page = fx.oasis_page(extra=f"<p>A marked quokka{marker}.</p>", tail=fx.footnotes(note))
+    assert store.convert(page.decode(), numbered=True).ids["x1-50001"] == "1.2"
+
+
+def test_a_link_into_a_listing_resolves_to_its_section() -> None:
+    page = fx.oasis_page(extra='<p>See <a href="#x1-2r2">line 2</a>.</p>')
+    assert store.convert(page.decode(), numbered=True).ids["x1-2r2"] == "1.1.1"
+
+
+@pytest.mark.parametrize("lead", ["As in:", ""])
+def test_a_listing_in_a_footnote_keeps_its_lines(lead: str) -> None:
+    marker, note = fx.footnoted(1)
+    note = note.replace("Invented footnote 1 about a quokka.", lead) + fx.listing("int a;", "  int b;")
+    page = fx.oasis_page(extra=f"<p>A marked quokka{marker}.</p>", tail=fx.footnotes(note))
+    blocks = _topic_map(page)["2.1"].blocks
+    at = blocks.index("```\nint a;\n  int b;\n```")
+    assert blocks[at - 1] == f"[^1]: {lead}".rstrip()
+
+
+def test_a_document_that_is_not_imported_is_fetched_when_it_is_first_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _online(monkeypatch, _site())
+    out = library.read("virtio:virtio-1.2§2.1", home=tmp_path)
+    assert "Invented" in out or "§2.1" in out
+    assert site.asked == [catalogue.by_id("virtio-1.2").url]
+    assert (tmp_path / store.INDEX_FILE).is_file()
+    library.read("virtio:virtio-1.2§2.1", home=tmp_path)
+    assert len(site.asked) == 1  # imported once; the second read is local
+
+
+def test_the_family_fetches_the_newest_approved_version_and_never_the_draft(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _online(monkeypatch, _site())
+    out = library.read("virtio:virtio§2.1", home=tmp_path)
+    assert site.asked == [catalogue.by_id("virtio-1.4").url]
+    assert "defaulted: true" in out
+
+
+def test_a_search_fetches_the_default_set_and_not_the_older_versions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _online(monkeypatch, _site())
+    library.search("quokka", home=tmp_path)
+    wanted = {e.url for e in autofetch.default_set()}
+    assert set(site.asked) == wanted
+    assert catalogue.by_id("virtio-1.3").url not in site.asked
+
+
+def test_offline_keeps_the_old_error_and_asks_for_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    site = _online(monkeypatch, _site())
+    monkeypatch.setenv("PRIMARYSOURCE_VIRTIO_NETWORK", "offline")
+    with pytest.raises(LibError) as err:
+        library.read("virtio:virtio-1.2§2.1", home=tmp_path)
+    assert err.value.action == "primarysource virtio fetch virtio-1.2" and site.asked == []
+
+
+def test_a_failed_first_fetch_names_the_document_and_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _site()
+    del site.pages[catalogue.by_id("virtio-1.2").url]
+    _online(monkeypatch, site)
+    with pytest.raises(LibError) as err:
+        library.read("virtio:virtio-1.2§2.1", home=tmp_path)
+    assert "virtio-1.2" in err.value.message and err.value.action == "primarysource virtio fetch virtio-1.2"
+
+
+def test_a_missing_index_is_rebuilt_from_the_imported_pages_without_a_request(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _online(monkeypatch, Site({}))
+    (home / store.INDEX_FILE).unlink()
+    assert "quokka" in library.search("quokka", home=home)
+    assert site.asked == []

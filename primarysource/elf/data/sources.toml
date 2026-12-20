@@ -231,3 +231,16 @@ publisher = "Itanium C++ ABI maintainers, itanium-cxx-abi.github.io/cxx-abi/"
 licence = "no licence file in the repository or on the page; fetched for local reading only"
 urls = ["https://itanium-cxx-abi.github.io/cxx-abi/abi.html"]
 note = "abi.html is the whole document; abi-eh.html and abi-layout.html in the same directory are its sources."
+
+[[source]]
+doc_id = "gnu-gabi"
+number = "GNU gABI extensions"
+title = "GNU extensions to the System V gABI: program headers, dynamic entries, hashes, section types, symbol versioning and notes"
+version = "the text file as published (undated, unversioned); retrieved 2026-12"
+date = "2026-12"
+status = "draft"
+format = "txt"
+publisher = "GNU gABI project, sourceware.org/gnu-gabi"
+licence = "no licence stated in the file or on the project page; fetched for local reading only"
+urls = ["https://www.sourceware.org/gnu-gabi/program-loading-and-dynamic-linking.txt"]
+note = "The only official text for DT_GNU_HASH and SHT_GNU_HASH, the NT_GNU_* notes, GNU symbol versioning and PT_GNU_EH_FRAME / PT_GNU_PROPERTY. A rolling file, so it carries no sha256."

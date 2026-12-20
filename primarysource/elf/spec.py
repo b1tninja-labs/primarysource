@@ -24,5 +24,7 @@ SPEC = CorpusSpec(
         "'action:' line is the command to run (`primarysource elf fetch`, `primarysource elf index`)."
     ),
     cite_example="System V gABI §4.eheader",
+    blend_search=True,
+    superseded_weight=0.3,
     ref_prefix="elf:",
 )

@@ -149,7 +149,9 @@ def _listing_to_pre(found: re.Match[str]) -> str:
     ]
     while lines and not lines[-1]:
         lines.pop()
-    return "<pre>" + escape("\n".join(lines), quote=False) + "</pre>"
+    # The ids in the listing are what links to it name: they are kept, just before it.
+    ids = "".join(f'<a id="{ident}"></a>' for ident in _ANY_ID.findall(found["body"]))
+    return ids + "<pre>" + escape("\n".join(lines), quote=False) + "</pre>"
 
 
 def repair(page: str) -> str:
@@ -188,14 +190,17 @@ def lift_footnotes(page: str) -> tuple[str, dict[str, tuple[str, str]]]:
 
 
 def _footnote(number: str, markup: str) -> list[str]:
-    blocks = html.convert(f"<p>{markup}</p>", profile=_PROFILE).blocks
-    return [f"[^{number}]: {blocks[0]}", *blocks[1:]] if blocks else []
+    blocks = html.convert(repair(f"<p>{markup}</p>"), profile=_PROFILE).blocks
+    if not blocks:
+        return []
+    if blocks[0].startswith("```"):  # a fence opens its own line
+        return [f"[^{number}]:", *blocks]
+    return [f"[^{number}]: {blocks[0]}", *blocks[1:]]
 
 
-def link_targets(page: str, topics: tuple[Topic, ...]) -> dict[str, str]:
-    """Id -> section id, for every id that a link in the page points to: the section is that of the heading the id
-    is in or follows."""
-    wanted = set(_TARGET.findall(page))
+def link_targets(page: str, topics: tuple[Topic, ...], wanted: set[str]) -> dict[str, str]:
+    """Id -> section id, for every id in `wanted` (what the page's links point to): the section is that of the
+    heading the id is in or follows in `page`."""
     events = sorted(
         [(m.start(), "heading", m["body"]) for m in _HEADING.finditer(page)]
         + [(m.start(), "id", m[1]) for m in _ANY_ID.finditer(page)]
@@ -313,11 +318,11 @@ def convert(page: str, *, numbered: bool) -> Extraction:
         warnings.append("no headings: the document is one section")
         topics = [Topic("document", title or "Document", 1, "", blocks(0, len(parsed.blocks)))]
     kept = tuple(t for t in topics if t.blocks)
+    wanted = set(_TARGET.findall(page))  # from the page as fetched: the links in lifted footnotes count too
     if numbered:
-        ids = link_targets(repaired, kept)
+        ids = link_targets(repaired, kept, wanted)
     else:
         # Sphinx puts a second label on a wrapper just before the heading, which the reader reports as an alias.
-        wanted = set(_TARGET.findall(page))
         ids = {
             alias: section_at[parsed.headings[at].block]
             for alias, at in parsed.aliases.items()
