@@ -115,6 +115,7 @@ BUILTIN: dict[str, str] = {
     "kerneldocs": "primarysource.kerneldocs:COLLECTION",
     "cdrom": "primarysource.cdrom:COLLECTION",
     "compfmt": "primarysource.compfmt:COLLECTION",
+    "archfmt": "primarysource.archfmt:COLLECTION",
     "dtspec": "primarysource.dtspec:COLLECTION",
 }
 

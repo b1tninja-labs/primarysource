@@ -65,6 +65,7 @@ uapi = []
 kerneldocs = []
 cdrom = []
 compfmt = []
+archfmt = []
 dtspec = []
 sysvabi = []
 # Software supply-chain specifications (primarysource/supplychain/): pinned git trees, standard library only.
