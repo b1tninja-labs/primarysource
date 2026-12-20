@@ -158,7 +158,7 @@ at most 400 files, 4 MiB in all, 2 MiB a file, depth 8), and `--path` is only fo
 (`.gitignore` 5,582; `LICENSE` 1,162; `README.md` 1,728; `SECURITY.md` 2,757; `pluginauthenticator.h` 8,593;
 `pluginauthenticator.idl` 3,052; `webauthn.h` 56,077; `webauthnplugin.h` 22,681); manifest sha256
 `e57fce0edb5b2554a7fa431f1c7b5a5340f986514c4f6adddcf704c80bc2bc71`, now in the catalogue and enforced on every mirror.
-The mirror is at `C:\Users\jcapella\AppData\Local\primarysource\sdkheaders\git\ms-webauthn-git\<commit>\`
+The mirror is at `D:\reference\sdkheaders\git\ms-webauthn-git\<commit>\`
 (placed there from the verified scratch copy, no second request). Reading goes through it:
 `primarysource sdkheaders import "<that folder>" --label ms-webauthn-git-ef82c157125a` (the terms variable is the owner's;
 it is not set on this machine). The three headers import; the `.idl` and the Markdown stay in the mirror as files.
