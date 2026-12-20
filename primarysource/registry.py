@@ -54,6 +54,8 @@ BUILTIN: dict[str, str] = {
     "kconfig": "primarysource.kconfig:COLLECTION",
     "linuxhv": "primarysource.linuxhv:COLLECTION",
     "linuxdoc": "primarysource.linuxdoc:COLLECTION",
+    "qemuspecs": "primarysource.qemuspecs:COLLECTION",
+    "linuxsrc": "primarysource.linuxsrc:COLLECTION [linuxsrc]",
     "iso": "primarysource.iso:ISO [iso]",
     "iec": "primarysource.iec:IEC",
     "gm": "primarysource.gm:COLLECTION [gm]",

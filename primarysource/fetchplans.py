@@ -22,6 +22,13 @@ PLANS: tuple[Plan, ...] = (
     Plan("pep", OPEN, (("import",),), "CC0 or public domain, 7 MB", once=True),
     Plan("kconfig", OPEN, (("import",),), "GPL-2.0, 57 KB", once=True),
     Plan("linuxhv", OPEN, (("import",),), "GPL-2.0; also fetches on first use", once=True),
+    Plan(
+        "qemuspecs",
+        OPEN,
+        (("fetch",),),
+        "GPL; git, two requests, a few hundred KB; also fetches on first use",
+        once=True,
+    ),
     Plan("man", OPEN, (("import",),), "Linux man-pages, per-page licences, 2.8 MB", once=True),
     Plan("plan9", OPEN, (("import",),), "MIT; 68 MB downloaded for 3 MB of text", once=True),
     Plan("dotnet", OPEN, (("import",),), "MIT, six small files", once=True),
@@ -95,6 +102,12 @@ PLANS: tuple[Plan, ...] = (
     Plan("tcg", GATED, (("fetch",),), "single-copy licence, no redistribution; about 58 documents", gate=True),
     # --- hold: named on purpose ---------------------------------------------------------------------------------
     Plan("itur", HOLD, (("fetch",),), "ITU terms: personal, non-commercial use; about 20 MB"),
+    Plan(
+        "linuxsrc",
+        HOLD,
+        (("fetch",),),
+        "14 files, 270 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
+    ),
     Plan("itu", HOLD, (("sync", "--all"),), "ITU website terms: personal, non-commercial use; 29 editions"),
     Plan("usb", HOLD, (("fetch",),), "licence to evaluate, not to redistribute; 102 documents"),
     Plan("bluetooth", HOLD, (("fetch",),), "evaluation licence; about 874 MB and 85 minutes"),
