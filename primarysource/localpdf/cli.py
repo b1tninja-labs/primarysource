@@ -40,6 +40,7 @@ def _parser(spec: LocalPdfSpec) -> argparse.ArgumentParser:
             "fetch", help="download one PDF from the publisher's public URL, after you confirm (no key: list them)"
         )
         fetching.add_argument("key", nargs="?", help="the source to fetch (omit to list them)")
+        fetching.add_argument("--all", action="store_true", help="every fetchable source, in one session")
         fetching.add_argument("--url", help="a URL on the source's own host, for a source with no verified address")
         fetching.add_argument(
             "--yes", action="store_true", help="confirm the download of the file, URL and size shown"
@@ -97,6 +98,8 @@ def make_main(spec: LocalPdfSpec) -> Callable[[Sequence[str]], int]:
             if args.command == "import":
                 return _import(spec, args, home)
             if args.command == "fetch":
+                if args.all:
+                    return download.run_fetch_all(spec, home, yes=args.yes)
                 return download.run_fetch(spec, home, args.key, url=args.url, yes=args.yes)
             if args.command == "index":
                 terms.require_accepted(spec.terms, home, f"the {spec.name} index")

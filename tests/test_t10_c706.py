@@ -476,21 +476,23 @@ class Guest:
         return bool(self.posted) and self.accepts
 
     def net(self) -> Net:
-        def head() -> Reply:
-            return (
-                reply(200, PDF, final=T10_URL)()
-                if self.signed()
-                else reply(200, FORM_PAGE, ctype="text/html", final=T10_URL)()
+        """Every T10 draft address: a form page until the form is posted, then the PDF."""
+        routes: dict[tuple[str, str], Callable[[], Reply]] = {
+            ("GET", "https://www.t10.org/robots.txt"): reply(
+                404, ctype="text/plain", final="https://www.t10.org/robots.txt"
             )
+        }
+        for source in T10.sources:
+            assert source.url is not None
+            page = reply(200, FORM_PAGE, ctype="text/html", final=source.url)
+            pdf = reply(200, PDF, final=source.url)
 
-        def get() -> Reply:
-            return (
-                reply(200, PDF, final=T10_URL)()
-                if self.signed()
-                else reply(200, FORM_PAGE, ctype="text/html", final=T10_URL)()
-            )
+            def either(page: Callable[[], Reply] = page, pdf: Callable[[], Reply] = pdf) -> Reply:
+                return pdf() if self.signed() else page()
 
-        return t10_net(**{f"HEAD {T10_URL}": head, f"GET {T10_URL}": get})
+            routes[("HEAD", source.url)] = either
+            routes[("GET", source.url)] = either
+        return Net(routes, [])
 
     def post(self, url: str, data: bytes) -> Reply:
         assert url == "https://www.t10.org/cgi-bin/ac.pl"
@@ -574,3 +576,31 @@ def test_a_form_that_does_not_grant_access_is_refused_after_one_post(tmp_path: P
     with pytest.raises(LibError, match="not a PDF"):
         guest_fetch(tmp_path, guest, GUEST)
     assert len(guest.posted) == 1 and not (tmp_path / "sam5r21.pdf").exists()
+
+
+def test_fetch_all_signs_in_once_reads_robots_once_and_skips_what_is_stored(tmp_path: Path) -> None:
+    guest = Guest()
+    net = guest.net()
+    fetchable = [s for s in T10.sources if s.url]
+    (tmp_path / "sam5r21.pdf").write_bytes(b"already here")
+    out: list[str] = []
+    code = download.run_fetch_all(
+        T10, tmp_path, yes=True, opener=net, poster=guest.post, pacer=pacer()[0], out=out.append, environ=GUEST
+    )
+    assert code == 0
+    assert len(guest.posted) == 1  # one sign-in serves every file
+    assert sum(1 for call in net.calls if call == ("GET", "https://www.t10.org/robots.txt")) == 1
+    assert (tmp_path / "sam5r21.pdf").read_bytes() == b"already here"  # never overwritten
+    assert out[-1] == f"{len(fetchable)} of {len(fetchable)} done"
+    assert all((tmp_path / s.file_name).exists() for s in fetchable)
+
+
+def test_fetch_all_keeps_going_after_a_refusal_and_reports_it(tmp_path: Path) -> None:
+    guest = Guest()
+    env = {k: v for k, v in GUEST.items() if k != "PRIMARYSOURCE_T10_GUEST_EMAIL"}
+    out: list[str] = []
+    code = download.run_fetch_all(
+        T10, tmp_path, yes=True, opener=guest.net(), poster=guest.post, pacer=pacer()[0], out=out.append, environ=env
+    )
+    assert code == 1 and guest.posted == []
+    assert "PRIMARYSOURCE_T10_GUEST_EMAIL" in "\n".join(out) and "not done" in out[-1]

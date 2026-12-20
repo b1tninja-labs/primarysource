@@ -161,6 +161,8 @@ class Pacer:
         self._interval, self._clock, self._sleep = interval, clock, sleep
         self._last: float | None = None
         self.requests = 0
+        self.robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+        """The parsed robots.txt of each host already read in this run (None: the host has none)."""
 
     def wait(self) -> None:
         if self._last is not None:
@@ -205,19 +207,24 @@ def resolve(spec: LocalPdfSpec, key: str, url: str | None) -> tuple[Source, str]
 def _robots_allows(opener: Opener, pacer: Pacer, url: str) -> None:
     parts = urllib.parse.urlsplit(url)
     robots = f"{parts.scheme}://{parts.netloc}/robots.txt"
-    pacer.wait()
-    reply = opener("GET", robots)
-    with reply.body:
-        if reply.status in (404, 410):
-            return
-        if reply.status != 200:
-            raise LibError(
-                f"{robots}: HTTP {reply.status}", "robots.txt could not be read, so nothing is fetched from this host"
-            )
-        lines = reply.body.read(512 * 1024).decode("utf-8", "replace").splitlines()
-    rules = urllib.robotparser.RobotFileParser()
-    rules.parse(lines)
-    if not rules.can_fetch(USER_AGENT, url):
+    if parts.netloc not in pacer.robots:
+        pacer.wait()
+        reply = opener("GET", robots)
+        with reply.body:
+            if reply.status in (404, 410):
+                pacer.robots[parts.netloc] = None
+                return
+            if reply.status != 200:
+                raise LibError(
+                    f"{robots}: HTTP {reply.status}",
+                    "robots.txt could not be read, so nothing is fetched from this host",
+                )
+            lines = reply.body.read(512 * 1024).decode("utf-8", "replace").splitlines()
+        parsed = urllib.robotparser.RobotFileParser()
+        parsed.parse(lines)
+        pacer.robots[parts.netloc] = parsed
+    rules = pacer.robots[parts.netloc]
+    if rules is not None and not rules.can_fetch(USER_AGENT, url):
         raise LibError(f"{robots} forbids fetching {url}", "this tool obeys robots.txt; get the file in a browser")
 
 
@@ -511,6 +518,59 @@ def _fetch_locked(
     out(f"stored {dest.name}: {size:,} bytes, sha256 {sha256}")
     out(f"imported {spec.name}:{done.doc} ({done.label}): {done.sections} sections from {done.pages} pages")
     return 0
+
+
+def run_fetch_all(
+    spec: LocalPdfSpec,
+    home: Path,
+    *,
+    yes: bool = False,
+    opener: Opener | None = None,
+    poster: Poster | None = None,
+    pacer: Pacer | None = None,
+    out: Callable[[str], None] = _stdout,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    """Every fetchable source, in one process: one session (a guest sign-in is made once), one `robots.txt` read per
+    host, one request a second. A file already in the home is skipped; a refusal or failure of one does not stop the
+    others. Returns 0 only if every one is done."""
+    terms.require_accepted(spec.terms, home, f"the {spec.name} fetch", environ)
+    wanted = [s for s in spec.sources if not s.refusal and s.url]
+    if not wanted:
+        raise LibError(
+            f"the {spec.name} collection has no source that can be fetched",
+            f"primarysource {spec.name} import <file>",
+        )
+    if opener is None:
+        opener, real_poster = urllib_session(tuple(sorted({h for s in wanted for h in s.hosts})))
+        poster = poster or real_poster
+    pacer = pacer or Pacer()
+    problems: list[str] = []
+    for source in wanted:
+        if (home / source.file_name).exists():
+            out(f"{source.key}: {source.file_name} is already in {home}; skipped")
+            continue
+        try:
+            run_fetch(
+                spec,
+                home,
+                source.key,
+                yes=yes,
+                opener=opener,
+                poster=poster,
+                pacer=pacer,
+                interactive=False,
+                out=out,
+                environ=environ,
+            )
+        except LibError as exc:
+            problems.append(source.key)
+            out(f"{source.key}: {exc.as_text()}")
+    out(
+        f"{len(wanted) - len(problems)} of {len(wanted)} done"
+        + (f"; not done: {', '.join(problems)}" if problems else "")
+    )
+    return 1 if problems else 0
 
 
 class _locked:
