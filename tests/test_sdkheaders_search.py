@@ -20,7 +20,7 @@ typedef struct _GIZMO_CLIENT_DATA {
     DWORD cbSize;
     PBYTE pbClientDataJSON;
     GIZMO_KIND kind;
-} GIZMO_CLIENT_DATA;
+} GIZMO_CLIENT_DATA, *PGIZMO_CLIENT_DATA;
 
 #include <pshpack1.h>
 typedef struct _GIZMO_WIRE {
@@ -33,7 +33,7 @@ typedef struct _GIZMO_PLAIN {
     BYTE tag;
 } GIZMO_PLAIN;
 
-HRESULT GizmoSend(_In_ const GIZMO_CLIENT_DATA *pData, _Out_ GIZMO_WIRE *pWire, DWORD cbSize);
+HRESULT GizmoSend(_In_ const PGIZMO_CLIENT_DATA pData, _Out_ GIZMO_WIRE *pWire, DWORD cbSize);
 """
 
 OTHER = """\
@@ -98,6 +98,7 @@ def test_xref_gives_declaration_carriers_and_users_by_header(home: Path) -> None
     assert "used by 2 declaration(s) in 2 header(s):" in text
     assert "gizmo.h [1]: GizmoSend (param)" in text
     assert "thing.h [1]: THING (field)" in text
+    assert "other names of the same declaration, also searched for uses: PGIZMO_CLIENT_DATA" in text
     size = library.xref("cbSize", home=home)
     assert "field entries named cbSize in 2 header(s)" in size
     assert "param entries named cbSize in 1 header(s)" in size

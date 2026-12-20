@@ -407,14 +407,30 @@ def xref(
             "SELECT role, COUNT(*), COUNT(DISTINCT doc) FROM members WHERE version = ? AND name = ? GROUP BY role",
             (context.version, name),
         ).fetchall()
+        aliases = sorted(
+            {
+                str(row[0])
+                for f in declared
+                for row in context.conn.execute(
+                    "SELECT name FROM names WHERE version = ? AND doc = ? AND section = ? "
+                    "AND role IN ('name', 'alias')",
+                    (context.version, f.doc, f.section),
+                )
+            }
+            - {name}
+        )
+        wanted = (name, *aliases)
         used = context.conn.execute(
-            "SELECT doc, section, role FROM uses WHERE version = ? AND name = ? ORDER BY doc, section",
-            (context.version, name),
+            "SELECT DISTINCT doc, section, role FROM uses WHERE version = ? "  # noqa: S608
+            f"AND name IN ({', '.join('?' * len(wanted))}) ORDER BY doc, section, role",
+            (context.version, *wanted),
         ).fetchall()
         defaulted = context.defaulted
     if not (declared or carried or used):
         raise LibError(f"{name} is not declared or used in {context.version}", "sdkheaders_search finds names")
     lines = [f"declared: sdkheaders:{f.doc}§{f.section}  {f.kind} {f.name}" for f in declared]
+    if aliases:
+        lines.append("other names of the same declaration, also searched for uses: " + ", ".join(aliases[:12]))
     lines += [
         f"carried: {n} {role} entries named {name} in {d} header(s) (search '{name}' lists them)"
         for role, n, d in carried
