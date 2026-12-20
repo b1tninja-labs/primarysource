@@ -20,7 +20,9 @@ This is not a TeX engine. It reads the structure the specification uses and noth
 Markup is reduced to its text: `\t{x}`, `\emph{x}`, `\textbf{x}` become `x`; `\cite{k}` becomes `[k]`; `~` is a
 space; `---` and `--` become dashes; escapes (`\_`, `\&`, `\%`, `\$`, `\#`) are resolved. Any other command with
 one argument keeps the argument, any other bare command is dropped, and the document carries one warning naming
-the commands that were dropped, so a reader knows the text was reduced. Math, floats and macros defined in a
+the commands that were dropped, so a reader knows the text was reduced.
+Math is kept as source (inline `$...$`, and `align`/`equation` blocks as `[align]` and their lines); `tblr`,
+`longtblr` and `NiceTabular` are tables whose option groups are dropped. Floats and macros defined in a
 class or style file that was not passed in are not interpreted. Braces are scanned with a depth counter and a fixed
 number of passes, so unbalanced or deeply nested input costs time linear in its size.
 """
@@ -41,7 +43,12 @@ _PASSES = 8
 _LEVELS = {"chapter": 0, "section": 1, "subsection": 2, "subsubsection": 3}
 _LIST_ENVS = frozenset({"description", "compactdesc", "itemize", "compactitem", "enumerate", "compactenum"})
 _TABLE_ENVS = frozenset({"tabular", "centertable", "longtable"})
-_RAW_ENVS = frozenset({"verbatim", "listing", "algorithm"}) | _TABLE_ENVS
+# tabularray and nicematrix tables take their column layout and options as arguments after the name
+_OPTION_TABLE_ENVS = frozenset({"tblr", "longtblr", "talltblr", "NiceTabular", "NiceTabular*"})
+_MATH_ENVS = frozenset(
+    {"align", "align*", "equation", "equation*", "gather", "gather*", "multline", "multline*", "eqnarray"}
+)
+_RAW_ENVS = frozenset({"verbatim", "listing", "algorithm"}) | _TABLE_ENVS | _OPTION_TABLE_ENVS | _MATH_ENVS
 _COMMENT = re.compile(r"(?<!\\)%.*$")
 _INCLUDE = re.compile(r"\s*\\(?:include|input)\{([^{}]*)\}\s*")
 _HEADING = re.compile(r"\s*\\(chapter|section|subsection|subsubsection)(\*?)\s*(?:\[[^\]]*\])?\s*\{")
@@ -66,6 +73,12 @@ _ENVIRONMENT = re.compile(r"\\(?:begin|end)\{[A-Za-z*]+\}(?:\[[^\]]*\])?")
 _TYPESETTING = re.compile(r"\\(?:fontsize|selectfont|rule|marginpar|vskip|vspace|hspace|setlength|thepage)\b")
 _MAX_GROWTH = 20_000
 _COLUMN_RULES = re.compile(r"\\(?:hline|toprule|midrule|bottomrule|noalign\{[^{}]*\}|c(?:line|midrule)\{[^{}]*\})")
+_OPTION_RULES = re.compile(
+    r"\\(?:hline|Hline|toprule|midrule|bottomrule)(?:\[[^\]]*\])?|\\(?:cline|cmidrule|SetRow|SetCell|rowcolor|cellcolor)"
+    r"(?:\[[^\]]*\])?\{[^{}]*\}|\\noalign\{[^{}]*\}"
+)
+_SPAN = re.compile(r"\\(multicolumn|Block)(?:\[[^\]]*\])?\{([^{}]*)\}")
+_MATH = re.compile(r"(?<!\\)\$\$.*?(?<!\\)\$\$|(?<!\\)\$(?:[^$\\]|\\.)*\$")
 _MULTICOLUMN = re.compile(r"\\multicolumn\{[^{}]*\}\{(?:[^{}]|\{[^{}]*\})*\}")
 _SYMBOLS = (
     ("\\textasciicircum", "^"),
@@ -74,6 +87,7 @@ _SYMBOLS = (
     ("\\slash", "/"),
     ("\\allowbreak", ""),
     ("\\dots", "..."),
+    ("\\ldots", "..."),
 )
 _DROP_ARG = frozenset({"featurelabel", "ChangeWhenAddingAnEAPI", "hspace", "vspace", "index"})
 _KEEP_ARG = frozenset(
@@ -180,12 +194,78 @@ def _expand_macros(text: str, macros: Mapping[str, tuple[int, str]]) -> str:
 
 
 def _table(raw: list[str], labels: Mapping[str, str], macros: Mapping[str, tuple[int, str]]) -> str:
-    """The rows of a tabular environment, cells separated by ` | `; the column layout and rules are dropped."""
-    body = _expand_macros("\n".join(raw[1:-1]), macros)
+    """The rows of a tabular environment, cells separated by ` | `; the column layout and rules are dropped, even a
+    layout that runs over several lines."""
+    first = raw[0]
+    extra = 0
+    while first.count("{") > first.count("}") and extra + 1 < len(raw) - 1:
+        extra += 1
+        first += " " + raw[extra].strip()
+    body = _expand_macros("\n".join(raw[1 + extra : -1]), macros)
     body = _MULTICOLUMN.sub("", _COLUMN_RULES.sub(" ", body))
     rows: list[str] = []
     for row in re.split(r"\\\\(?:\[[^\]]*\])?", body):
         cells = [_plain(cell.replace("\n", " "), labels) for cell in re.split(r"(?<!\\)&", row)]
+        if any(cells):
+            rows.append(" | ".join(cells).strip())
+    return "\n".join(rows)
+
+
+def _skip_group(text: str, i: int, open_: str, close: str) -> int:
+    """`i` moved past one `open_ ... close` group (brace-balanced for `{`) that starts after whitespace, else `i`."""
+    j = i
+    while j < len(text) and text[j] in " \t\n":
+        j += 1
+    if text[j : j + 1] != open_:
+        return i
+    if open_ == "{":
+        return _braced(text, j + 1)[1]
+    end = text.find(close, j)
+    return len(text) if end < 0 else end + 1
+
+
+def _spanned(cell: str) -> tuple[str, int]:
+    """A cell that is one `\\multicolumn{n}{spec}{text}` or `\\Block[options]{rows-columns}{text}` as its text and the
+    number of columns it covers; any other cell as it is, one column wide."""
+    found = _SPAN.match(cell)
+    if not found:
+        return cell, 1
+    end = found.end()
+    if found.group(1) == "multicolumn":
+        count = re.fullmatch(r"\s*(\d+)\s*", found.group(2))
+        end = _skip_group(cell, end, "{", "}")
+        width = int(count.group(1)) if count else 1
+    else:
+        count = re.fullmatch(r"\s*\d+\s*-\s*(\d+)\s*", found.group(2))
+        width = int(count.group(1)) if count else 1
+    if cell[end : end + 1] != "{":
+        return cell, 1
+    text, after = _braced(cell, end + 1)
+    return text + cell[after:], max(1, min(width, 64))
+
+
+def _option_table(raw: list[str], env: str, labels: Mapping[str, str], macros: Mapping[str, tuple[int, str]]) -> str:
+    """The rows of a `tblr`, `longtblr` or `NiceTabular`: the argument groups after the name are the column layout and
+    options and are dropped; a `\\multicolumn` or `\\Block` that spans n columns keeps its text and leaves n-1 empty
+    cells after it, so a bit grid keeps its columns."""
+    text = "\n".join(raw)
+    i = text.index("\\begin{" + env + "}") + len(env) + 8
+    for _ in range(3):
+        for open_, close in (("[", "]"), ("{", "}")):
+            i = _skip_group(text, i, open_, close)
+    stop = text.rfind("\\end{" + env + "}")
+    body = _expand_macros(text[i : stop if stop >= i else len(text)], macros)
+    body = _OPTION_RULES.sub(" ", body)
+    body = re.sub(r"\\diagbox(?:\[[^\]]*\])?\{([^{}]*)\}\{([^{}]*)\}", r"\1/\2", body)
+    body = re.sub(r"\\parbox(?:\[[^\]]*\])?\{[^{}]*\}", "", body)
+
+    rows: list[str] = []
+    for row in re.split(r"\\\\(?:\[[^\]]*\])?", body):
+        cells: list[str] = []
+        for cell in re.split(r"(?<!\\)&", row):
+            text, width = _spanned(cell.replace("\n", " ").strip())
+            cells.append(_plain(text, labels))
+            cells.extend([""] * (width - 1))
         if any(cells):
             rows.append(" | ".join(cells).strip())
     return "\n".join(rows)
@@ -295,7 +375,14 @@ def read_latex(files: Mapping[str, bytes], root: str, doc_id: str, title: str) -
                 closing = _END.match(nxt)
                 if closing and closing.group(1) == env:
                     depth -= 1
-            written = _table(raw, labels, macros) if env in _TABLE_ENVS else "\n".join(raw)
+            if env in _TABLE_ENVS:
+                written = _table(raw, labels, macros)
+            elif env in _OPTION_TABLE_ENVS:
+                written = _option_table(raw, env, labels, macros)
+            elif env in _MATH_ENVS:
+                written = "\n".join(r.strip() for r in raw[1:-1] if r.strip())
+            else:
+                written = "\n".join(raw)
             emit(f"[{env}]\n{written}", clean=True)
             continue
         if begin and begin.group(1) in _LIST_ENVS:
@@ -357,6 +444,14 @@ def _unique(sections: list[Sec]) -> tuple[Sec, ...]:
 
 def _plain(text: str, labels: Mapping[str, str], unknown: dict[str, int] | None = None) -> str:
     """Reduce LaTeX markup in `text` to its words (see the module docstring)."""
+    kept: list[str] = []
+
+    def keep_math(match: re.Match[str]) -> str:
+        kept.append(match.group(0))
+        return f"\x04{len(kept) - 1}\x05"
+
+    # inline math stays as its source, braces and commands included
+    text = _MATH.sub(keep_math, text)
     text = _REF.sub(lambda m: labels.get(m.group(1), m.group(1)), text)
     text = _ENVIRONMENT.sub(" ", text)
     text = re.sub(r"\\label\{[^{}]*\}", "", text)
@@ -394,4 +489,5 @@ def _plain(text: str, labels: Mapping[str, str], unknown: dict[str, int] | None 
     text = text.replace("\x02", "{").replace("\x03", "}").replace("\x01", "\\")
     text = text.replace("---", "\u2014").replace("--", "\u2013")
     text = text.replace("``", '"').replace("''", '"')
-    return _SPACE.sub(" ", text).strip()
+    text = _SPACE.sub(" ", text).strip()
+    return re.sub("\x04(\\d+)\x05", lambda m: kept[int(m.group(1))], text)

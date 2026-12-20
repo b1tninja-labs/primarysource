@@ -56,12 +56,25 @@ def _gate(
     return record
 
 
+def _supply(spec: LocalPdfSpec, home: Path, plural: bool) -> str:
+    """What the owner does to supply the PDFs. A collection that names `owner_download` cannot fetch them: the
+    owner downloads them there in a browser, and the terms variable is needed before the import."""
+    noun = "your PDFs" if plural else "the PDF"
+    if not spec.owner_download:
+        return f"put {noun} in {home}, then run: {spec.import_command}"
+    return (
+        f"download {noun} from {spec.owner_download} in a browser (this package cannot fetch them), put "
+        f"{'them' if plural else 'it'} in a folder, then run: {spec.import_command} <folder>; "
+        f"{spec.terms.variable} must be set first"
+    )
+
+
 def _not_imported(spec: LocalPdfSpec, what: str, home: Path, record: dict[str, Any]) -> LibError:
     have = ", ".join(sorted(record["documents"])) or "nothing"
     return LibError(
         f"{what} is not imported (have: {have})",
         f"{spec.prefix}docs lists what is imported",
-        f"put the PDF in {home}, then run: {spec.import_command}",
+        _supply(spec, home, False),
     )
 
 
@@ -189,7 +202,7 @@ def search(
         raise LibError(
             f"no {spec.title} documents are imported",
             f"{spec.prefix}docs lists what is imported",
-            f"put your PDFs in {home}, then run: {spec.import_command}",
+            _supply(spec, home, True),
         )
     terms.require_served(
         spec.terms, record, list(record["documents"]), home, f"a {spec.name} search", spec.import_command, environ
@@ -241,7 +254,7 @@ def docs(spec: LocalPdfSpec, home: Path | None = None, environ: Mapping[str, str
     record = _gate(spec, home, f"listing the {spec.name} documents", None, environ)
     entries = record["documents"]
     if not entries:
-        return render(f"nothing imported; put your PDFs in {home} and run: {spec.import_command}", {})
+        return render(f"nothing imported; {_supply(spec, home, True)}", {})
     acknowledged = terms.recorded(record)
     lines = []
     for doc, entry in sorted(entries.items()):

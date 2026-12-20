@@ -299,7 +299,11 @@ def info(store: Store, text: str) -> str:
         lines += [
             "no datatracker status stored here; the catalogue's snapshot:",
             f"catalogue snapshot, checked {tracked.checked or 'never'}: state {tracked.state or 'unknown'}, "
-            f"revision read -{tracked.rev_read or '?'}"
+            + (
+                f"revision read -{tracked.rev_read}"
+                if tracked.rev_read
+                else f"not read, latest seen -{tracked.rev_seen or '?'}"
+            )
             + (f", replaced by {', '.join(tracked.replaced_by)}" if tracked.replaced_by else "")
             + (f", became {tracked.became_rfc}" if tracked.became_rfc else ""),
             f"refresh it: primarysource draft refresh {name}",
@@ -354,7 +358,15 @@ def list_tracked(store: Store) -> str:
         seen = status.state if status else (tracked.state if tracked else "")
         if seen.lower() == "active" and _past(expires):
             state += f", EXPIRED {expires[:10]}"
-        later = f"-{status.rev}" if status else (f"-{tracked.rev_read}" if tracked and tracked.rev_read else "-")
+        later = (
+            f"-{status.rev}"
+            if status
+            else (
+                f"-{tracked.rev_read or tracked.rev_seen}"
+                if tracked and (tracked.rev_read or tracked.rev_seen)
+                else "-"
+            )
+        )
         extra = ""
         if status and status.replaced_by:
             extra = f"  replaced by {', '.join(status.replaced_by)}"

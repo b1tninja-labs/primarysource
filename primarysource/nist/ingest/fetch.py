@@ -32,7 +32,7 @@ from primarysource.nist.models import Document
 from primarysource.nist.spec import SPEC
 from primarysource.errors import LibError
 from primarysource.pdfcorpus.fts import build_after_fetch
-from primarysource.pdfcorpus.ingest import after_split
+from primarysource.pdfcorpus.ingest import after_split, split_with_outline
 
 USER_AGENT = "nistlib-fetch/0.1 (corpus fetcher; one request per listed URL)"
 TIMEOUT_SECONDS = 120
@@ -116,9 +116,9 @@ def build_document(source: Source, corpus: Path, digest: str, *, refuse_below: f
         if not sections:
             sections = split_control_sections(text)
         if not sections:
-            sections = split_sections(text)
+            sections = split_with_outline(corpus / f"{source.doc_id}.pdf", text, split_sections)
     else:
-        sections = split_sections(text)
+        sections = split_with_outline(corpus / f"{source.doc_id}.pdf", text, split_sections)
         # Prose layouts the generic splitter cannot read (heading glued to a page header, "SECTION 1:",
         # "CHAPTER ONE"). A detected layout is always tried, and kept only when it finds more sections.
         if layout := detect_layout(text):

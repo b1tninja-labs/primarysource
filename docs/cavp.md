@@ -13,6 +13,23 @@ is a case, and a ref names a set, a group and a case. Prefix `cavp_`. Standard l
 Imported sets live in `$PRIMARYSOURCE_HOME/cavp` (else the per-user `primarysource/cavp`) as `index.json` plus
 `sets/<id>.json`. No vector data is stored in the repository: tests use invented vectors.
 
+## Fetch on first use
+
+A ref that names a pinned set which is not held fetches that set before it answers, so a fresh machine needs
+only `pip install "primarysource[cavp,mcp]"`. The verbs that read data trigger it (`sets`, `groups`, `read`,
+`find`, `cite`); `--help` and the CLI's own `fetch`, `import` and `pin` do not. `sets` with nothing imported
+fetches every entry of `vectors.toml` (five sets from four files: the ECDSA zip, the RSA zip that three entries
+share and is downloaded once, and the two ACVP JSON files); a ref names one set and fetches only that set. A set
+already held, or an id `vectors.toml` does not list, fetches nothing. Sizes are not recorded in `vectors.toml`
+(each file is capped at 64 MiB, and the ACVP ECDSA SigVer prompt is a few MB); the first-use fetch is
+all-or-one by that cap, and a failed download or sha256 mismatch leaves the plain "no vector sets imported" error,
+which names `primarysource cavp fetch cavp/ecdsa/SigVer.rsp`. Every download is checked against its pinned sha256
+and each set is written whole or not at all, under the `import` lock so two processes do not both download.
+
+`PRIMARYSOURCE_NETWORK=offline` (which a read-only process implies) or `PRIMARYSOURCE_CAVP_NETWORK=offline` turns
+it off, and `importer.download` obeys the same setting. There is no terms gate: the vectors are NIST-authored and
+public in the US (17 U.S.C. 105), and `cavp_cite` prints NIST's credit line (see Licence and placement).
+
 ## Refs
 
     nist:cavp/<family>/<file>[#[<group>][/<case>]]       CAVP, e.g. nist:cavp/ecdsa/SigVer.rsp#[P-256,SHA-256]/3

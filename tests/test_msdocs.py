@@ -401,6 +401,7 @@ HYPERV_V2 = {
     "msvm-processorsettingdata",
     "msvm-imagemanagementservice",
     "msvm-concretejob",
+    "msvm-guestcommunicationservice",
     "hyperv-v2-querying-networking",
     "hyperv-v2-portal",
 }
@@ -429,6 +430,24 @@ def test_the_hyperv_v2_provider_pages_are_catalogued_from_learn() -> None:
         assert entry.url.startswith(catalogue.LEARN_BASE + "windows/win32/hyperv_v2/"), doc
     assert found["msvm-computersystem"].url.endswith("/hyperv_v2/msvm-computersystem")
     assert found["hyperv-v2-querying-networking"].url.endswith("/hyperv_v2/querying-networking-objects")
+
+
+def test_the_hyperv_guest_channel_and_exfat_pages_are_catalogued_from_learn() -> None:
+    wanted = {
+        "hyperv-integration-service": (
+            "hyperv-guest",
+            "windows-server/virtualization/hyper-v/make-integration-service",
+        ),
+        "hyperv-enhanced-session": ("hyperv-guest", "windows-server/virtualization/hyper-v/enhanced-session-mode"),
+        "exfat-specification": ("exfat", "windows/win32/fileio/exfat-specification"),
+        "hyperv-set-vmbios": ("hyperv", "powershell/module/hyper-v/set-vmbios"),
+        "msvm-guestcommunicationservice": ("hyperv-wmi", "windows/win32/hyperv_v2/msvm-guestcommunicationservice"),
+    }
+    for doc, (family, tail) in wanted.items():
+        entry = catalogue.find(doc)
+        assert entry is not None and entry.kind == catalogue.LEARN and entry.family == family, doc
+        assert entry.url == catalogue.LEARN_BASE + tail, doc
+    assert any("user-guide/make-integration-service" in m.finding for m in catalogue.NOT_FOUND)
 
 
 def test_the_tpm_base_services_pages_are_catalogued_from_learn() -> None:
@@ -480,7 +499,8 @@ def test_the_hypervisor_tlfs_whp_and_sockets_pages_are_catalogued_from_learn() -
         catalogue.LEARN_BASE + "virtualization/api/hypervisor-instruction-emulator/"
     )
     assert len(whp) >= 104
-    (sockets,) = (e for e in catalogue.ENTRIES if e.family == "hyperv-sockets")
+    sockets = catalogue.find("hyperv-integration-service")  # the Hyper-V sockets page, in the hyperv-guest family
+    assert sockets is not None and sockets.family == "hyperv-guest"
     assert sockets.url == catalogue.LEARN_BASE + "windows-server/virtualization/hyper-v/make-integration-service"
 
 
@@ -500,7 +520,7 @@ def test_fetch_takes_a_whole_family_and_refuses_an_unknown_one(
     monkeypatch.setenv(catalogue.TERMS.variable, "1")  # a dry run asks nothing of Microsoft; the gate still checks
     assert main(["fetch", "--family", "hyperv-wmi", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "would fetch 20 documents" in out and "msvm-securityservice-setkeyprotector" in out
+    assert "would fetch 21 documents" in out and "msvm-securityservice-setkeyprotector" in out
     assert main(["fetch", "--family", "nonesuch", "--dry-run"]) == 1
     assert "not a catalogued family" in capsys.readouterr().err
 

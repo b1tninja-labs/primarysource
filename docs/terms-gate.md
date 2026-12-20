@@ -1,7 +1,10 @@
 # The terms-acknowledgement gate
 
-Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae` and `ieee802` collections, and the variable
-also gates `elf`, `dwarf`, `msos` and `msdocs` fetches (`msdocs` only for the Authenticode document, whose licence asks for permission) (those collections' docs), `dmtf`'s import and `datasets`' terms.
+Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802`, `sdkheaders` and `unicode` collections (`unicode`
+through `CorpusSpec.terms`, which gates its import, every read and the index rebuild; `docs/unicode.md`), and the variable
+also gates `elf`, `dwarf`, `msos` and `msdocs` fetches (`msdocs` only for the Authenticode document, whose licence asks
+for permission) (those collections' docs), `dmtf`'s import, `datasets`' terms and the unlicensed trees of `sysvabi`
+(section 7) and the downloads of `uefi`, `bluetooth`, `itur` and `openspecs` (section 8).
 It is meant for `autosar` later. The code is `primarysource/terms.py`; the tests are `tests/test_terms.py` and the
 gate tests in `tests/test_gm.py` and `tests/test_can.py`.
 
@@ -122,3 +125,44 @@ it, and nothing breaks without it. It is a separate tool, not a prompt inside `r
 - **Protocol mode.** Elicitation is a request the server sends to the client, so it needs a stateful session: it works over
   stdio and the SDK's `legacy` mode (what `tests/test_terms.py::test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session`
   runs). In the SDK's stateless `2026-07-28` mode there is no back-channel, the ask fails, and the tool answers "not accepted".
+
+## 7. A fetch gate for some trees of a pkgdocs collection (2026-12-16)
+
+A collection built on `pkgdocs` can name the trees whose text states no licence, or one that needs accepting
+(`Spec.gated_trees`, with `Spec.publisher` for the error). Fetching one of them needs the owner's
+`PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`; the other trees of the same collection are fetched without it, the way every
+other `import` works. `sysvabi` is the first: `gabi` (all rights reserved), `x86-64` and `i386` (no licence stated for
+their text) are gated; `riscv` (CC-BY-4.0) and `arm` (CC-BY-SA-4.0) are not.
+
+- `primarysource sysvabi import` with the variable unset fetches `riscv` and `arm`, fetches nothing else and says on
+  stderr which trees it left out and which variable to set. With it set, it fetches all five.
+- `import --tree x86-64` (or `gabi`, `i386`) without it is refused before any request, with the same error as the
+  other gated collections.
+- This is a fetch gate only, like `elf` and `dwarf`: it records nothing in `install.json` and does not gate reads, so a
+  copy fetched before the gate existed keeps working.
+- `uefi`, `bluetooth`, `itur`, `msdocs` and `openspecs` were listed here as not gated; section 8 gates `uefi`, `bluetooth`, `itur` and
+  `openspecs`. `msdocs` is gated for its Authenticode document only (`docs/msdocs.md` §10), by its own code.
+
+## 8. A fetch gate on a collection's download commands (2026-12-16)
+
+`terms.FETCH_GATES` names the collections whose publishers' terms withhold the right to redistribute their files and
+the commands of each that download them. `primarysource <collection> <command>` checks the table before the
+collection's own command line runs, so a refused download makes no request and creates nothing. The variable is
+`PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`, as everywhere else in this document.
+
+| collection | commands that need it | not gated |
+|---|---|---|
+| `uefi` | `fetch`, `sync` | `index`, `docs`, `outline`, `read`, `search`, `cite` |
+| `bluetooth` | `catalogue`, `fetch` (not `--dry-run`) | `list`, `index` |
+| `itur` | `fetch` | `list`, `index`, `verify` |
+| `openspecs` | `fetch`, `sync` | `index`, `clean`, `repair`, `docs`, `outline`, `read`, `search`, `cite` |
+
+- It is a fetch gate only, like `elf` and `dwarf` and `sysvabi`: nothing is recorded in `install.json` and reads are not
+  gated, so what is already imported keeps being served. Without the variable, an owner who wants a fresh copy is told
+  which variable to set; with it, the download proceeds as before.
+- No agent sets the variable (section 1). The `.env` of the owner gets these four lines only from the owner:
+  `PRIMARYSOURCE_UEFI_ACCEPT_TERMS`, `PRIMARYSOURCE_BLUETOOTH_ACCEPT_TERMS`, `PRIMARYSOURCE_ITUR_ACCEPT_TERMS` and
+  `PRIMARYSOURCE_OPENSPECS_ACCEPT_TERMS`.
+- A collection joins the table by adding a `FetchGate`; one whose own code already calls `Terms(...)` (`gm`, `can`,
+  `sae`, `ieee802`, `dmtf`, `tcg`, `elf`, `dwarf`, `msos`) or `Spec.gated_trees` (`sysvabi`) does not need to.
+

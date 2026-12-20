@@ -294,12 +294,17 @@ def set_kernel_digest(conn: sqlite3.Connection, cve: str, digest: str) -> None:
 
 def drop_kernel_cve(conn: sqlite3.Connection, cve: str) -> None:
     """Remove everything the kernel source holds for one CVE."""
-    _join_transaction(conn)
+    drop_record(conn, cve, "kernel")
     conn.execute("DELETE FROM kernel_pair WHERE cve=?", (cve,))
-    conn.execute("DELETE FROM record WHERE cve=? AND source='kernel'", (cve,))
-    index.remove_document(conn, doc_id(cve, "kernel"))
-    conn.execute("DELETE FROM metric WHERE cve=? AND source='kernel'", (cve,))
     conn.execute("DELETE FROM kernel_file WHERE cve=?", (cve,))
+
+
+def drop_record(conn: sqlite3.Connection, cve: str, source: str) -> None:
+    """Remove one source's record of one CVE: the row, its scores and its core document."""
+    _join_transaction(conn)
+    conn.execute("DELETE FROM record WHERE cve=? AND source=?", (cve, source))
+    conn.execute("DELETE FROM metric WHERE cve=? AND source=?", (cve, source))
+    index.remove_document(conn, doc_id(cve, source))
 
 
 def put_pairs(conn: sqlite3.Connection, cve: str, pairs: list[Pair]) -> None:

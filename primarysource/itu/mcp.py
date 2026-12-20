@@ -271,6 +271,7 @@ def itu_cite(ref: str, edition: str = "") -> str:
         "unit": "sentence" if para else "",
         "span": span_hash(cited),
         "defaulted": _ref_defaulted(edition, target),
+        "warning": _fragments_warning(item, number),
     }
     return render(body, footer)
 
@@ -355,8 +356,9 @@ def itu_compare(
     number: str, edition_a: str = "X.690#2008-11", edition_b: str = "X.690#2021-02", max_tokens: int = 2000
 ) -> str:
     """Compare one clause between two editions, by sentence: '- [¶n]' lines were removed from a, '+ [¶n]' lines
-    added in b. Numbering can differ between editions, so a clause missing from one may have moved, not gone.
-    Matching ignores case, whitespace, punctuation and symbols: a change of a symbol alone is not reported."""
+    added in b, '~' lines are matched sentences whose symbols differ (check the PDF: extraction can drop a symbol).
+    Numbering can differ between editions, so a clause missing from one may have moved, not gone. Matching ignores
+    case, whitespace and punctuation: a change of punctuation alone is not reported."""
     first, second = _edition(edition_a), _edition(edition_b)
     try:
         _rec, clause_number, _para = text.parse_ref(number)
@@ -369,7 +371,7 @@ def itu_compare(
         lines.append(f"§{clause_number} is not in {missing}; the rule may have moved rather than gone")
         return render("\n".join(lines), {})
     if result.same:
-        lines.append("identical, ignoring case, whitespace, punctuation and symbols")
+        lines.append("identical, ignoring case, whitespace and punctuation")
         return render("\n".join(lines), {})
     budget = max(max_tokens, 1) * index.CHARS_PER_TOKEN
     left: list[str] = []
@@ -381,6 +383,13 @@ def itu_compare(
                 break
             used += len(sentence)
             lines.append(f"{sign} [¶{para}] {sentence}")
+    used = 0
+    for position, (para_a, old, para_b, new) in enumerate(result.symbols):
+        if position and used + len(old) + len(new) > budget:
+            left.append(f"{len(result.symbols) - position} symbols-differ")
+            break
+        used += len(old) + len(new)
+        lines += [f"~ a [¶{para_a}] {old}", f"~ b [¶{para_b}] {new}"]
     warning = f"cut at max_tokens: {' and '.join(left)} sentence(s) not shown; raise max_tokens" if left else ""
     return render("\n".join(lines), {"warning": warning})
 

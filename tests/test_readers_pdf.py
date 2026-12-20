@@ -3,6 +3,7 @@ bookmarked PDF. Moved from `tests/test_ecma.py` with the reader."""
 
 from __future__ import annotations
 
+import io
 import shutil
 import subprocess
 import sys
@@ -146,3 +147,46 @@ def test_serving_never_imports_pypdf() -> None:
     )
     done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=False)  # noqa: S603
     assert done.returncode == 0, done.stderr
+
+
+NAMES = ["Alpha", "Bravo", "Charlie", "Delta"]
+# Words, not numbers, tell the pages apart: the furniture filter masks digits.
+ROWS = [[f"{name} table", f"{name} gizmo      5F      M", f"{name} sprocket      6A      O"] for name in NAMES]
+
+
+def test_a_table_pdf_is_one_section_per_page_with_each_row_on_one_line_and_furniture_dropped() -> None:
+    extracted = pdf.extract(make_pdf(ROWS, []), pages_per_section=1)
+    assert [s["id"] for s in extracted["sections"]] == ["p1", "p2", "p3", "p4"]
+    assert extracted["segmenter"] == "pages" and extracted["empty_pages"] == 0 and extracted["headings_found"] == 0
+    first = extracted["sections"][0]
+    assert first["text"].split("\n") == ["Alpha table", "Alpha gizmo | 5F | M", "Alpha sprocket | 6A | O"]
+    assert first["title"] == "Alpha table" and first["page"] == 1
+    text = "\n".join(s["text"] for s in extracted["sections"])
+    assert "INVENTED STANDARD" not in text and "Page 2 of 4" not in text
+    spans = pdf.extract(make_pdf(ROWS, []), pages_per_section=3)["sections"]
+    assert [s["id"] for s in spans] == ["p1-3", "p4"]
+
+
+def test_a_page_with_no_text_layer_is_counted_and_left_out() -> None:
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    writer.append(PdfReader(io.BytesIO(make_pdf(ROWS, []))))
+    writer.add_blank_page(612, 792)  # no content stream, which pypdf's layout mode raises on
+    data = io.BytesIO()
+    writer.write(data)
+    extracted = pdf.extract(data.getvalue(), pages_per_section=1)
+    assert extracted["pages"] == 5 and extracted["empty_pages"] == 1
+    assert [s["id"] for s in extracted["sections"]] == ["p1", "p2", "p3", "p4"]
+
+
+def test_a_title_hook_names_a_page_and_an_empty_answer_keeps_the_first_line() -> None:
+    asked: list[tuple[int, int, str]] = []
+
+    def name(first: int, last: int, lines: list[str]) -> str:
+        asked.append((first, last, lines[0]))
+        return "Gizmo parameters" if first == 1 else ""
+
+    sections = pdf.extract(make_pdf(ROWS, []), pages_per_section=1, page_title=name)["sections"]
+    assert [s["title"] for s in sections][:2] == ["Gizmo parameters", "Bravo table"]
+    assert asked[:2] == [(1, 1, "Alpha table"), (2, 2, "Bravo table")]

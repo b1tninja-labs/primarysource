@@ -1,0 +1,19 @@
+# GlobalPlatform specifications: documents the `globalplatform` collection fetches, from globalplatform.org only.
+# Behind the terms gate (PRIMARYSOURCE_GLOBALPLATFORM_ACCEPT_TERMS). No document text is kept in this repository.
+interval = 1
+
+[[source]]
+doc_id = "gp-card-2.3.1"
+number = "GlobalPlatform Card Specification 2.3.1"
+title = "GlobalPlatform Card Specification Version 2.3.1"
+version = "Version 2.3.1, Public Release (March 2018, GPC_SPE_034)"
+date = "2018-03"
+status = "final"
+format = "pdf"
+tables = true
+restricted = true
+publisher = "GlobalPlatform, Inc."
+licence = "GlobalPlatform specs library (read 2026-12-16): downloads are governed by the GlobalPlatform License Agreement (globalplatform.org/wp-content/uploads/2018/12/GP-Specification-License-Agreement.pdf, not read); the library page says the specifications may be disseminated without restriction but that use is subject to that agreement: behind the terms gate"
+urls = ["https://globalplatform.org/wp-content/uploads/2018/05/GPC_CardSpecification_v2.3.1_PublicRelease_CC.pdf"]
+note = "the _CC in the file name is not explained on any GlobalPlatform page read; it is not taken to be a Creative Commons licence"
+

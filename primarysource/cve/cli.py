@@ -66,10 +66,24 @@ def _parser() -> argparse.ArgumentParser:
 
     sync = commands.add_parser("sync", help="fetch the sources and update the index")
     sync.add_argument(
-        "--source", default=",".join(config.SOURCES), help="comma list of: " + ", ".join(config.SOURCES)
+        "--source",
+        default="",
+        help=f"comma list of: {', '.join(config.SOURCES + config.OPTIONAL_SOURCES)} (default: the first "
+        f"{len(config.SOURCES)}, or only what a file option names). nvd and github are fetched when named",
     )
     sync.add_argument("--kernel-tree", type=Path, help="ingest an existing vulns.git checkout instead of fetching")
     sync.add_argument("--cvelist-zip", type=Path, help="ingest a local CVE List release zip instead of fetching")
+    sync.add_argument(
+        "--nvd-feed",
+        type=Path,
+        action="append",
+        help="load an NVD JSON 2.0 feed file you already have instead of fetching from the NVD (repeatable)",
+    )
+    sync.add_argument(
+        "--github-advisories",
+        type=Path,
+        help="load OSV files from a github/advisory-database checkout you already have instead of fetching one",
+    )
     sync.add_argument("--force", action="store_true", help="ignore the free-space check and any ETag")
     sync.add_argument("--full", action="store_true", help="take the CVE List baseline even if a delta would do")
 
@@ -106,12 +120,18 @@ def _dispatch(args: argparse.Namespace) -> int:
         payload = service.kernel_list(args.version, args.kev, args.path, args.limit, args.start)
         _show(args, payload, views.kernel_list)
     elif command == "sync":
+        named = [item.strip() for item in args.source.split(",") if item.strip()]
+        given = {"nvd": args.nvd_feed, "github": args.github_advisories}
+        optional = [name for name, value in given.items() if value]
+        sources = named or optional or list(config.SOURCES)
         results = run_sync(
-            [item.strip() for item in args.source.split(",") if item.strip()],
+            list(dict.fromkeys(sources + optional)),
             args.kernel_tree,
             args.cvelist_zip,
             args.force,
             args.full,
+            nvd_feeds=args.nvd_feed or (),
+            github_advisories=args.github_advisories,
         )
         for name, outcome in results.items():
             print(f"{name}: {outcome}")

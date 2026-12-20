@@ -11,6 +11,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import IO
 
+import pytest
+
 from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.fetch import Source
 from primarysource.pkgdocs.readers.markdown import read_markdown
@@ -130,3 +132,16 @@ def installed_library(tmp_path: Path) -> Library:
     library = Library(make_spec(digest), tmp_path / "home")
     library.import_edition(opener=opener_for({URL: make_tar(FILES)}), throttle=no_wait())
     return library
+
+
+def _unreachable(request: urllib.request.Request) -> IO[bytes]:
+    raise urllib.error.URLError("the tests never reach the network")
+
+
+def online_without_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let a test import through an injected opener (the settings must not be `offline`), while a fetch with no
+    opener of its own fails like a dead network instead of leaving the process. `tests/conftest.py` sets `offline`
+    for every test; a module that imports calls this from an autouse fixture, and a test of `offline` sets it
+    again."""
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    monkeypatch.setattr(fetch, "_default_opener", lambda source: _unreachable)

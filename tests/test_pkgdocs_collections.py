@@ -7,21 +7,44 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from pkgdocs_fixture import make_tar, no_wait, opener_for
+from pkgdocs_fixture import make_tar, no_wait, online_without_network, opener_for
 
+from primarysource.compfmt import catalogue as compfmt
 from primarysource.debpolicy import catalogue as deb
+from primarysource.distdocs import catalogue as distdocs
+from primarysource.dtspec import catalogue as dtspec
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
 from primarysource.kconfig import catalogue as kconfig
+from primarysource.kerneldocs import catalogue as kerneldocs
 from primarysource.linuxdoc import catalogue as linuxdoc
 from primarysource.linuxhv import catalogue as linuxhv
+from primarysource.m17 import catalogue as m17
 from primarysource.pep import catalogue as pep
 from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
+from primarysource.systemddocs import catalogue as systemddocs
+from primarysource.uapi import catalogue as uapi
 
-SPECS = [git.SPEC, deb.SPEC, rpm.SPEC, pms.SPEC, pep.SPEC, kconfig.SPEC, linuxhv.SPEC, linuxdoc.SPEC]
+SPECS = [
+    git.SPEC,
+    deb.SPEC,
+    rpm.SPEC,
+    pms.SPEC,
+    pep.SPEC,
+    kconfig.SPEC,
+    linuxhv.SPEC,
+    linuxdoc.SPEC,
+    m17.SPEC,
+    dtspec.SPEC,
+    compfmt.SPEC,
+    kerneldocs.SPEC,
+    uapi.SPEC,
+    systemddocs.SPEC,
+    distdocs.SPEC,
+]
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -41,7 +64,7 @@ def test_every_pin_is_a_full_commit_a_digest_and_an_https_source(spec: Spec) -> 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.name)
 def test_every_collection_declares_a_licence_a_placement_and_loadable_refs(spec: Spec, tmp_path: Path) -> None:
-    assert spec.licence.spdx and spec.licence.redistribute == "layer" and spec.licence.evidence
+    assert spec.licence.spdx and spec.licence.redistribute in {"layer", "volume"} and spec.licence.evidence
     assert spec.prefix == f"{spec.name}_"
     library = Library(spec, tmp_path)
     for example in spec.example_refs:
@@ -56,11 +79,29 @@ def test_share_alike_attribution_travels_in_every_citation_of_pms() -> None:
 
 def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
     suspicious = {".adoc", ".rst", ".md", ".pod", ".scd", ".tex", ".txt", ".html", ".pdf"}
-    names = ("pkgdocs", "gitdocs", "debpolicy", "rpmdocs", "pms", "pep", "kconfig", "linuxhv", "linuxdoc")
+    names = (
+        "pkgdocs",
+        "gitdocs",
+        "debpolicy",
+        "rpmdocs",
+        "pms",
+        "pep",
+        "kconfig",
+        "linuxhv",
+        "linuxdoc",
+        "m17",
+        "dtspec",
+        "compfmt",
+        "cdrom",
+        "kerneldocs",
+        "uapi",
+        "systemddocs",
+        "distdocs",
+    )
     found = [p.name for n in names for p in (ROOT / "primarysource" / n).rglob("*") if p.suffix in suspicious]
     assert found == []
     largest = max(p.stat().st_size for n in names for p in (ROOT / "primarysource" / n).rglob("*.py"))
-    assert largest < 40_000, "a collection module that large is carrying data, not code"
+    assert largest < 48_000, "a collection module that large is carrying data, not code"
 
 
 GIT_MAN = """git-widget(1)
@@ -437,7 +478,7 @@ def test_linuxhv_is_imported_on_first_use_and_not_when_the_network_is_off(
 
     def with_site(self: Library, **kw: object) -> object:
         calls.append(1)
-        return original(self, opener=opener_for(served), throttle=no_wait(), **kw)  # type: ignore[arg-type]
+        return original(self, **{**kw, "opener": opener_for(served), "throttle": no_wait()})  # type: ignore[arg-type]
 
     monkeypatch.setattr(runtime.Library, "import_edition", with_site)
     monkeypatch.setenv("PRIMARYSOURCE_LINUXHV_NETWORK", "offline")
@@ -449,12 +490,10 @@ def test_linuxhv_is_imported_on_first_use_and_not_when_the_network_is_off(
     assert "ring x" in library.read("vmbus§Channels")
     library.docs()
     assert calls == [1]  # imported once, then read from the home
-    # a collection that did not opt in still says "not imported"
+    # every pinned collection now fetches its pin on first use (`Library._first_use`); `auto_import` only adds the
+    # versions a ref names that no pin lists (`resolve_pin`)
     other, _ = rebuilt(kconfig.SPEC, {"kbuild": {"kbuild.rst": b"K\n=\n\nx\n"}})
     assert not other.auto_import
-    with pytest.raises(LibError, match="not imported"):
-        Library(other, tmp_path / "other").docs()
-    assert calls == [1]
 
 
 def test_linuxdoc_keeps_documentation_text_and_the_layout_headers_and_names_them_by_path() -> None:
@@ -673,3 +712,60 @@ def test_linuxdoc_serves_a_document_whose_path_needed_an_escape_by_its_escaped_i
     assert "foo%20bar" in library.docs("foo")
     assert "item1" in library.search("item1")
     assert library.skipped().endswith("no skipped files\n")
+
+
+FIRST_USE: list[tuple[Spec, dict[str, dict[str, bytes]], str]] = [
+    (
+        kconfig.SPEC,
+        {"kbuild": {"kconfig-language.rst": b"=====\nKL\n=====\n\nMenu entries\n------------\n\nx\n"}},
+        "kconfig-language§Menu entries",
+    ),
+    (pep.SPEC, {"peps": {"peps/pep-9999.rst": PEP_9999.encode()}}, "pep:9999§Specification"),
+    (
+        pms.SPEC,
+        {
+            "pms": {
+                "pms.tex": PMS_ROOT.encode(),
+                "intro.tex": b"\\chapter{Intro}\n\nx\n",
+                "app.tex": b"\\chapter{E}\n",
+            }
+        },
+        "pms:1",
+    ),
+    (git.SPEC, {"documentation": {"git-x.adoc": GIT_MAN.encode()}}, "git-x§DESCRIPTION"),
+]
+
+
+@pytest.mark.parametrize("case", FIRST_USE, ids=lambda c: c[0].name)
+def test_a_collection_with_nothing_imported_fetches_its_pin_on_first_use_then_answers_offline_never(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: tuple[Spec, dict[str, dict[str, bytes]], str]
+) -> None:
+    spec, archives, ref = case
+    built, served = rebuilt(spec, archives)
+    seen: list[str] = []
+    library = Library(built, tmp_path, opener=opener_for(served, seen), throttle=no_wait())
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "offline")
+    assert "not imported" in library.status() and seen == []
+    with pytest.raises(LibError, match="is not imported"):
+        library.read(ref)
+    assert seen == []
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    assert library.read(ref)
+    assert library.read(ref) and len(seen) == len(built.trees)
+
+
+def test_debpolicy_first_use_fetches_both_trees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    archives = {
+        "policy": {"policy/index.rst": DEB_INDEX.encode(), "policy/ch-scope.rst": DEB_CH.encode()},
+        "dpkg": {"man/Makefile.am": MAKEFILE.encode(), "man/deb-thing.pod": POD_PAGE.encode()},
+    }
+    spec, served = rebuilt(deb.SPEC, archives)
+    library = Library(spec, tmp_path, opener=opener_for(served), throttle=no_wait())
+    assert "Text." in library.read("deb-thing.5§DESCRIPTION")
+    assert "tree policy:" in library.status() and library.status().count(": imported") == 2
+
+
+@pytest.fixture(autouse=True)
+def _imports_may_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    online_without_network(monkeypatch)

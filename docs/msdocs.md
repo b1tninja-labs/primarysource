@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp, hyperv-sockets
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp, hyperv-sockets
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -228,13 +228,13 @@ Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces
 and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
 behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.
 
-## Hypervisor TLFS, Windows Hypervisor Platform and Hyper-V sockets (`tlfs`, `whp`, `hyperv-sockets`, added 2026-12-17)
+## Hypervisor TLFS, Windows Hypervisor Platform and Hyper-V sockets (`tlfs`, `whp` and the Hyper-V sockets page, added 2026-12-17)
 
-Asked for by `hvworker` (a user-mode VM monitor on the Windows Hypervisor Platform). Three families, 193 pages, all
+Asked for by `hvworker` (a user-mode VM monitor on the Windows Hypervisor Platform). Two families and the sockets page, 193 pages, all
 answered on 2026-12-17:
 
 ```
-primarysource msdocs fetch --family tlfs --family whp --family hyperv-sockets     # about 7 minutes at 2 s a page
+primarysource msdocs fetch --family tlfs --family whp --family hyperv-guest     # about 7 minutes at 2 s a page
 primarysource msdocs search "WHvRunVirtualProcessor exit reason"
 ```
 
@@ -252,11 +252,12 @@ primarysource msdocs search "WHvRunVirtualProcessor exit reason"
   `whp-whvpostvirtualprocessorsynicmessage`, `whp-whvsignalvirtualprocessorsynicevent`, `whp-memoryaccess`,
   `whp-whvemulatorcreateemulator`. The emulator pages `WHvEmulatorTryIoEmulation` and `WHvEmulatorTryMmioEmulation`
   share one Learn page, `whp-whvemulatortryemulation`.
-- **`hyperv-sockets`** (1 page): `windows-server/virtualization/hyper-v/make-integration-service`. The older address
+- **Hyper-V sockets** (1 page): `hyperv-integration-service` of the `hyperv-guest` family (section 11, catalogued first;
+  one address is one entry), `windows-server/virtualization/hyper-v/make-integration-service`. The older address
   `virtualization/hyper-v-on-windows/user-guide/make-integration-service` answers with the same page and names the
   windows-server address as canonical.
 
-**First use fetches.** These three families are fetched automatically (`primarysource/msdocs/autofetch.py`): a read,
+**First use fetches.** `tlfs`, `whp` and `hyperv-guest` are fetched automatically (`primarysource/msdocs/autofetch.py`): a read,
 outline, cite or info of a page that is not imported yet, or a search with `doc=<page>`, downloads that one page (2 s)
 through the same fetcher. No acceptance variable is needed (the Learn terms allow a private copy). A search with no
 `doc` covers only what is imported; run the `fetch --family` command above to load all 193 pages.
@@ -273,7 +274,7 @@ pins the ids and addresses (no network).
 The catalogue is a set of families (`pe`, `arm`, `mi-api`, `schannel`, `tlfs`, `pdb`, `codeview`, ...; `msdocs info` lists
 them). Three ways to get documents:
 
-- **First use.** The families in `autofetch.FAMILIES` (`tlfs`, `whp`, `hyperv-sockets`, and `pdb`, `codeview` from
+- **First use.** The families in `autofetch.FAMILIES` (`tlfs`, `whp`, `hyperv-guest`, and `pdb`, `codeview` from
   `microsoft/pdb-rs`) download a page the first time it is read, outlined, cited or named in a search. No variable is
   needed: the Learn terms allow a private copy (§3) and `pdb-rs` is MIT. `PRIMARYSOURCE_MSDOCS_NETWORK=offline` turns it off.
 - **`primarysource msdocs fetch`** takes everything the owner may fetch, in one command; `--family F` or document ids take
@@ -287,3 +288,23 @@ Without the variable a plain `fetch`, or `fetch --family pe`, fetches the rest a
 **held**: one line naming it and the variable, exit 0. Naming the document itself is a refusal, exit 1. `info authenticode-pe` says its fetch
 needs the variable. The MCP tools can download a page of an automatic family the first time it is read, so they are not
 announced as read-only. Put the variable in the checkout's `.env` (`docs/terms-gate.md` §3b).
+
+## 11. Hyper-V guest channel, enhanced session and exFAT pages (added 2026-12-16)
+
+Asked for by rdpkit (Hyper-V transport), pxekit (Hyper-V network boot) and fatkit. Addresses were read from Learn on
+2026-12-16, each loading with `Accept: text/markdown`:
+
+- `hyperv-guest` (new family): `hyperv-integration-service` (Hyper-V sockets, `AF_HYPERV`, registering a service GUID;
+  `windows-server/virtualization/hyper-v/make-integration-service`) and `hyperv-enhanced-session` (Enhanced Session
+  Mode; `.../enhanced-session-mode`).
+- `exfat` (new family): `exfat-specification` (`windows/win32/fileio/exfat-specification`).
+- `hyperv-wmi` gains `msvm-guestcommunicationservice` (now 21 pages); `hyperv` gains `hyperv-set-vmbios` (the
+  Generation 1 boot order, which pxekit's notes cite).
+
+The addresses under `virtualization/hyper-v-on-windows/user-guide/` that the notes had guessed redirect to the
+`windows-server/virtualization/hyper-v/` ones above, and `.../develop/` is a 404; `info` lists this under not found.
+`New-VMSwitch` and `New-NetFirewallRule` are not added because the notes do not cite them.
+
+```
+primarysource msdocs fetch --family hyperv-guest --family exfat
+```

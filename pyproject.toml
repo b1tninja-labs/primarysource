@@ -48,6 +48,7 @@ gitdocs = []
 debpolicy = []
 rpmdocs = []
 pms = []
+m17 = []
 pep = []
 kconfig = []
 linuxhv = []
@@ -57,7 +58,16 @@ linuxdoc = ["aiogit>=0.2"]
 qemuspecs = []
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
+distdocs = []
+systemddocs = []
+uapi = []
+kerneldocs = []
+cdrom = []
+compfmt = []
+dtspec = []
 sysvabi = []
+# Software supply-chain specifications (primarysource/supplychain/): pinned git trees, standard library only.
+supplychain = []
 truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
@@ -128,11 +138,16 @@ itur = ["pypdf>=5"]
 # the extra names the collection; `primarysource msdocs fetch` downloads the documents, and the Hypervisor, PDB and
 # CodeView families download on first use (the Authenticode document waits for PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1).
 msdocs = []
+# C headers of the owner's installed Windows SDK/WDK (primarysource/sdkheaders/). Standard library only.
+sdkheaders = []
 
 # ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
 # at import; the HTML ones are read with the standard library.
 elf = ["pypdf>=5"]
 dwarf = ["pypdf>=5"]
+# Unicode Technical Standards and Reports (primarysource/unicode/): HTML read with the standard library, so the extra
+# names the collection.
+unicode = []
 tcg = ["pypdf>=5"]
 card = ["pypdf>=5"]
 hvspec = ["pypdf>=5"]
@@ -146,6 +161,10 @@ x86platform = ["pypdf>=5"]
 redfish = ["pypdf>=5"]
 pmci = ["pypdf>=5"]
 dmtfmgmt = ["pypdf>=5"]
+# Smart card specifications fetched from their publishers (primarysource/pcsc/, pkcs11/, globalplatform/): the same pypdf reader.
+pcsc = ["pypdf>=5"]
+pkcs11 = ["pypdf>=5"]
+globalplatform = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []

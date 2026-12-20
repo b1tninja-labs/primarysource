@@ -50,7 +50,7 @@ Where two collections share a format, the reader belongs in the core. Today:
 | `cl.reader_markdown` | `rpmdocs`, `debpolicy` | `readers/markdown.py` |
 | `cl.reader_asciidoc_scdoc` | `gitdocs` (AsciiDoc), `rpmdocs` (scdoc) | `readers/asciidoc.py`, `readers/scdoc.py` |
 | `cl.reader_pod` | `debpolicy` | `readers/pod.py` (one consumer so far; stays here until a second) |
-| `cl.reader_latex` | `pms` | `readers/latex.py` (one consumer; stays here) |
+| `cl.reader_latex` | `pms`, `m17` | `readers/latex.py` (one consumer; stays here) |
 | `cl.model_anchor` | all six | `pkgdocs/model.py::Sec.anchor`; becomes `Section.anchor` |
 | `cl.collection_manifest` | all six | `runtime.Licence` and `runtime.Pin`: licence id, placement, evidence, pin, mirrors |
 | `cl.fetch_git_tree_pinned` | all six | `fetch.py` |
@@ -58,3 +58,16 @@ Where two collections share a format, the reader belongs in the core. Today:
 | `cl.cite_generic` | all six | `Library._citation`: ref, title, section, edition, source path, licence and credit |
 
 `cl.reader_roff` has no consumer among these six: dpkg's pages are POD in the source tree, rpm's are scdoc.
+
+## First use
+
+`Library._first_use` (`runtime.py`) is what the six collections, `m17` and `tianocore` share. When no tree has an
+installed edition, a verb that reads data (`docs`, `outline`, `read`, `search`, `cite`, through the command line or an
+MCP tool) calls `import_edition` for the pinned editions, under `bulk_lock(<collection home>, "import")` and after
+re-checking for data once the lock is held. It runs only when `settings(<name>).require_network(...)` allows it, read
+at each call; `offline` (a read-only process implies it) leaves the usual "not imported" error with its hint. A
+`LibError` or `fetch.Refused` is swallowed and that same error is raised. A ref `@<commit>` that no pin covers fetches
+nothing. `status` never fetches and `--archive`/`--commit` stay command-line only. A tree in `Spec.gated_trees`
+is not fetched until the owner's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` is set; when every tree is gated the error is
+the terms refusal that names the variable (only `sysvabi` gates trees; none of the others in this document do).
+`Library(spec, home, opener=..., throttle=...)` lets a test inject the transport the first-use fetch goes through.

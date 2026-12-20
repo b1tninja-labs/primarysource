@@ -4,10 +4,12 @@ client receives, not what a tool function returns."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import corpuskit
 import pytest
 
 from primarysource import cli, registry, scaffold, serve
@@ -106,6 +108,46 @@ def test_a_real_collection_served_by_primarysource_mcp_follows_the_contract(
     lines = result.content[0].text.splitlines()[1:]
     assert lines[0].startswith("error: ") and "not imported" in lines[0]
     assert lines[1:] == ["action: primarysource usbids import"]  # a command only a person can run
+
+
+_FIXED_LINES = re.compile(r"error: [^\n]+(?:\nhint: [^\n]+)?(?:\naction: [^\n]+)?")
+
+
+@pytest.mark.parametrize("name", sorted(registry.BUILTIN))
+def test_every_collections_search_read_and_cite_errors_reach_the_client_in_the_fixed_lines(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpuskit.isolate(monkeypatch, tmp_path)  # nothing imported, and no terms accepted
+    try:
+        server = cli.build_server([name])
+    except LibError as exc:
+        pytest.skip(exc.message)  # its extra is not installed
+    called = 0
+    for tool in server._tool_manager.list_tools():
+        if tool.name.rsplit("_", 1)[-1] not in ("search", "read", "cite"):
+            continue
+        arguments = {a: "zebra" if a == "query" else "no such ref" for a in tool.parameters.get("required", [])}
+        result = _call(server, tool.name, arguments)
+        assert result.is_error is True, tool.name
+        first, _, rest = result.content[0].text.partition("\n")
+        assert first.startswith(f"Error executing tool {tool.name}"), tool.name
+        assert _FIXED_LINES.fullmatch(rest), (tool.name, rest)
+        assert "\nhint: " in rest or "\naction: " in rest, (tool.name, rest)  # it names what to do next
+        assert "unexpected failure" not in rest, (tool.name, rest)
+        called += 1
+    assert called, f"{name} has no search, read or cite tool"
+
+
+@pytest.mark.parametrize("name", sorted(corpuskit.INSTALLERS))
+def test_a_search_that_matches_nothing_in_an_imported_collection_is_not_an_error(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpuskit.install(monkeypatch, corpuskit.isolate(monkeypatch, tmp_path), name)
+    server = cli.build_server([name])
+    search = server._tool_manager.get_tool(f"{name}_search")
+    arguments = dict.fromkeys(search.parameters["required"], "quetzalcoatl")  # `query`, or `text` for registries
+    result = _call(server, search.name, arguments)
+    assert result.is_error is False and result.content[0].text.strip()
 
 
 # --- cl.structured_output_off -----------------------------------------------------------------------------------

@@ -76,7 +76,7 @@ def test_a_script_that_never_ends_is_a_failure(tmp_path: Path) -> None:
 
 def test_the_repository_scripts_are_found_and_the_writers_among_them_are_skipped() -> None:
     usb = {s.name: s for s in validate.discover("usb")}
-    assert usb["usb_measure_usb.py"].writes and usb["usb_build_usb_corpus.py"].writes
+    assert not usb["usb_measure_usb.py"].writes and usb["usb_build_usb_corpus.py"].writes
     assert {s.name for s in validate.discover("itu")} >= {"itu_eval_blind.py", "itu_eval_retrieval.py"}
 
 

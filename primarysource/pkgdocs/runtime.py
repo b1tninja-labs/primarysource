@@ -24,9 +24,10 @@ from difflib import get_close_matches
 from pathlib import Path
 from typing import Any
 
-from primarysource import cursor
+from primarysource import cursor, settings, terms
 from primarysource.budget import page
 from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock
 from primarysource.home import collection_home
 from primarysource.model import Unit, span_hash
 from primarysource.pkgdocs import fetch, index, store
@@ -131,6 +132,15 @@ class Spec:
     doc_pattern: str = DOC_PATTERN
     """The spelling of a document id in a ref, for a collection whose ids hold more than `DOC_PATTERN` allows
     (`elf(5)`). It must end before the optional `@<commit>`, which this module adds."""
+    gated_trees: frozenset[str] = frozenset()
+    """Trees whose text carries no licence, or one that needs accepting. Fetching one needs the owner's
+    `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` (`primarysource/terms.py`); the others are fetched without it."""
+    publisher: str = ""
+    """Whose terms the gated trees' owner accepts, for the error that names the variable."""
+
+    @property
+    def terms(self) -> terms.Terms:
+        return terms.Terms(self.name, self.publisher or self.title)
 
     fetch_pin: FetchPin | None = None
     """Fetches a pin's files some other way than a tar archive over HTTPS (`gitfetch.GitSubtree`): called with the
@@ -178,9 +188,33 @@ def _now() -> str:
 class Library:
     """A collection's installed editions, read through a `Spec`. `home` replaces `$PRIMARYSOURCE_HOME` (tests)."""
 
-    def __init__(self, spec: Spec, home: Path | None = None) -> None:
+    def __init__(
+        self,
+        spec: Spec,
+        home: Path | None = None,
+        *,
+        opener: fetch.Opener | None = None,
+        throttle: fetch.Throttle | None = None,
+    ) -> None:
         self.spec = spec
         self._home = home
+        self._opener = opener
+        """The transport the first-use fetch goes through (a test's fake; None is the real network)."""
+        self._throttle = throttle
+        self.declined: list[str] = []
+        """The gated trees the last `import_edition` left out because the owner's variable was not set."""
+
+    def withheld(self, tree: str | None) -> list[str]:
+        """The gated trees among those `tree` selects (all, for None) while the owner's variable is not set."""
+        if not self.spec.gated_trees or terms.accepted(self.spec.terms):
+            return []
+        return [t.name for t in self.spec.trees if tree in (None, t.name) and t.name in self.spec.gated_trees]
+
+    def require_terms(self, tree: str | None) -> None:
+        """Refuse before any request when `tree` names a gated tree and the variable is not set; with no tree, the
+        gated ones are left for `import_edition` to skip."""
+        if tree is not None and self.withheld(tree):
+            raise terms.refusal(self.spec.terms, self.base(tree), f"fetching {self.spec.name} {tree}")
 
     # -- locations -------------------------------------------------------------------------------------------
 
@@ -200,10 +234,45 @@ class Library:
                 found.append((tree, (default or editions)[0]))
         return found
 
+    def _any_installed(self) -> bool:
+        return any(store.installed(self.base(t.name)) for t in self.spec.trees)
+
+    def _first_use(self, token: str | None = None) -> None:
+        """Fetch the pinned edition when nothing is installed and the network setting allows it, so that asking for
+        something is enough to read it. `token` is the `@commit` of a ref: one no pin covers fetches nothing, since
+        the pinned edition would not answer it. Offline or read-only, an unpinned digest, a failed or refused fetch
+        and a lost race all leave the "not imported" error to the caller. A gated tree is not fetched until its
+        terms variable is set; when only gated trees exist, that refusal is the error."""
+        if self._any_installed():
+            return
+        if not all(tree.pins for tree in self.spec.trees):
+            return  # a tree with no pin is fetched by its own import (cfr), which this does not know how to run
+        try:
+            settings.settings(self.spec.name).require_network(f"the {self.spec.name} source")
+        except settings.NetworkDisabled:
+            return
+        if token is not None:
+            want = token.lower()
+            if not any(p.commit.startswith(want) or p.label.lower() == want for t in self.spec.trees for p in t.pins):
+                return
+        withheld = self.withheld(None)
+        if len(withheld) == len(self.spec.trees):
+            raise terms.refusal(self.spec.terms, self.base(withheld[0]), f"fetching {self.spec.name} {withheld[0]}")
+        try:
+            with bulk_lock(self.base(""), "import"):
+                if not self._any_installed():  # another process may have fetched while the lock was held
+                    self.import_edition(opener=self._opener, throttle=self._throttle)
+        except LibError:
+            return
+
     def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
         """The newest installed edition of each tree that has one."""
         found = self._installed()
-        if not found and self.spec.auto_import and self._first_use():
+        if not found:
+            if self.spec.auto_import:
+                self._import_version(None)
+            else:
+                self._first_use()
             found = self._installed()
         if not found:
             raise LibError(
@@ -213,13 +282,11 @@ class Library:
             )
         return found
 
-    def _first_use(self, version: str | None = None) -> bool:
+    def _import_version(self, version: str | None = None) -> bool:
         """Import an edition now: the default (the first use of an `auto_import` collection) or `version`, a label
         the source offers (a ref that names a version not imported yet). False when the network settings forbid it
         or the label is not one the source resolves, so the "not imported" error comes back; a failed fetch is that
         import's own error."""
-        from primarysource import settings
-
         config = settings.settings(self.spec.name)
         if config.read_only or config.network == "offline":
             return False
@@ -236,8 +303,14 @@ class Library:
 
     def _by_commit(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
         matches = self._matching(token)
-        if not matches and self.spec.auto_import and self.spec.resolve_pin is not None and self._first_use(token):
-            matches = self._matching(token)
+        if not matches:
+            if self.spec.auto_import and self.spec.resolve_pin is not None:
+                fetched = self._import_version(token)
+            else:
+                self._first_use(token)  # does nothing unless no edition at all is installed
+                fetched = True
+            if fetched:
+                matches = self._matching(token)
         return matches
 
     def _matching(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
@@ -269,6 +342,9 @@ class Library:
         if not chosen:
             names = ", ".join(t.name for t in self.spec.trees)
             raise LibError(f"no tree named {tree!r} in {self.spec.name} (trees: {names})", "")
+        self.require_terms(tree)
+        self.declined = self.withheld(tree)
+        chosen = [t for t in chosen if t.name not in self.declined]
         if archive is not None and len(chosen) != 1:
             names = ", ".join(t.name for t in self.spec.trees)
             raise LibError("--archive needs --tree, because each tree has its own archive", f"trees: {names}")
@@ -297,6 +373,8 @@ class Library:
                 raise LibError(f"{commit!r} is not one pinned edition of {tree.name} (pinned: {have})", "")
             else:
                 pin = matches[0]
+        if archive is None:  # a saved archive needs no network; a fetch obeys the settings
+            settings.require_network(f"the {self.spec.name} source", self.spec.name)
         expect = pin.files_sha256
         if dynamic:
             # trust on first use: a later import of the same commit must match the digest recorded the first time

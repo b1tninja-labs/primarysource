@@ -19,7 +19,9 @@ from pathlib import Path
 from typing import Any
 
 from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock
 from primarysource.home import collection_home
+from primarysource.settings import NetworkDisabled, settings
 from primarysource.usbids.parse import Limits, UsbIds, parse
 
 FILE = "usb.ids"
@@ -59,10 +61,36 @@ def _load(path: str, mtime_ns: int, size: int) -> tuple[UsbIds, str]:
     return parse(data, Limits()), hashlib.sha256(data).hexdigest()
 
 
+_IMPORT_OPTIONS: dict[str, Any] = {}
+"""Extra keyword arguments for the first-use import (a transport, a pin). Empty in use; tests fill it."""
+
+
+def _first_use(root: Path) -> None:
+    """Import `usb.ids` once, when the network setting allows, so that asking for it is enough to read it.
+
+    The same single request `primarysource usbids import` makes. An `offline` or read-only process, a failed fetch
+    and a refused snapshot all leave the "not imported" error to explain itself."""
+    from primarysource.usbids import importer  # imported late: only a first use needs the fetcher
+
+    try:
+        settings("usbids").require_network("usb.ids")
+    except NetworkDisabled:
+        return
+    try:
+        with bulk_lock(root, "import"):
+            if not (root / FILE).is_file():
+                importer.import_usbids(base=root, **_IMPORT_OPTIONS)
+    except LibError:
+        return
+
+
 def load(base: Path | None = None) -> Loaded:
-    """The imported database, or a `LibError` that names the import command."""
+    """The imported database, or a `LibError` that names the import command. With no `base` (the default home) a
+    missing database is fetched first, unless the network setting is `offline` or the process is read-only."""
     root = base or home()
     path = root / FILE
+    if not path.is_file() and base is None:
+        _first_use(root)
     if not path.is_file():
         raise LibError(f"usb.ids is not imported (looked in {root})", "", IMPORT)
     stat = path.stat()

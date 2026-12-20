@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,7 @@ from primarysource.usb.ingest.fetch import (
 from primarysource.usb.ingest.index import read_index, sha256_bytes, sha256_file, write_index
 from primarysource.usb.ingest.sources import Source, SourcesError, parse_sources
 from primarysource.usb.models import Document, Section
+from primarysource.usb.paths import PACKAGE_DATA
 
 GOOD = """
 [[source]]
@@ -92,8 +95,6 @@ def test_parse_sources_rejects_bad_input(mutation: object, message: str) -> None
 
 
 def test_shipped_sources_toml_parses() -> None:
-    from primarysource.usb.paths import PACKAGE_DATA
-
     path = PACKAGE_DATA / "sources.toml"
     sources = parse_sources(path.read_text(encoding="utf-8"))
     by_id = {s.doc_id: s for s in sources}
@@ -246,3 +247,113 @@ def test_run_rejects_unknown_doc_id(tmp_path: Path) -> None:
     (tmp_path / "sources.toml").write_text(GOOD, encoding="utf-8")
     with pytest.raises(SourcesError, match="not in sources.toml"):
         run(tmp_path, {}, ["nope"])
+
+
+# --- zip members and the shipped lists (us.index_builds) ----------------------------------------------
+
+ZIPPED = GOOD.replace("a.pdf", "a.zip") + 'member = "inner spec.pdf"\n'
+
+
+def make_zip(members: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+    return buffer.getvalue()
+
+
+def test_a_zip_source_keeps_only_the_named_pdf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (zipped,) = parse_sources(ZIPPED)
+    archive = make_zip({"pkg/redline.pdf": b"%PDF-redline", "pkg/inner spec.pdf": PDF})
+    monkeypatch.setattr(fetch, "download", lambda url, **_: archive)
+    assert obtain_pdf(zipped, tmp_path, "", None) == sha256_bytes(PDF)
+    assert [p.name for p in tmp_path.iterdir()] == ["a-1.pdf"]
+    assert (tmp_path / "a-1.pdf").read_bytes() == PDF
+    # --from-file takes the same zip.
+    mine = tmp_path / "mine.zip"
+    mine.write_bytes(archive)
+    other = tmp_path / "other"
+    other.mkdir()
+    assert obtain_pdf(zipped, other, "", mine) == sha256_bytes(PDF)
+
+
+@pytest.mark.parametrize(
+    ("archive", "message"),
+    [
+        (make_zip({"other.pdf": PDF}), "0 files named"),
+        (make_zip({"x/inner spec.pdf": PDF, "y/inner spec.pdf": PDF}), "2 files named"),
+        (make_zip({"inner spec.pdf": b"<html>"}), "not a PDF"),
+        (b"PK\x03\x04 truncated", "cannot read the zip"),
+    ],
+)
+def test_a_zip_without_exactly_that_pdf_is_refused(
+    archive: bytes, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (zipped,) = parse_sources(ZIPPED)
+    monkeypatch.setattr(fetch, "download", lambda url, **_: archive)
+    with pytest.raises(FetchError, match=message):
+        obtain_pdf(zipped, tmp_path, "", None)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_empty_member_is_refused() -> None:
+    with pytest.raises(SourcesError, match="member"):
+        parse_sources(GOOD + 'member = " "\n')
+
+
+def shipped() -> tuple[Source, ...]:
+    return fetch.default_sources(PACKAGE_DATA / "no-such-data-dir")
+
+
+def test_every_chosen_document_is_a_source_and_every_zip_names_its_pdf() -> None:
+    sources = {s.doc_id: s for s in shipped()}
+    choices = json.loads((PACKAGE_DATA / "usb-pdf-choice.json").read_text(encoding="utf-8"))["choices"]
+    assert {c["doc_id"] for c in choices} <= set(sources)
+    acquired = json.loads((PACKAGE_DATA / "acquired.json").read_text(encoding="utf-8"))["files"]
+    downloads = {f["url"]: f for f in acquired}
+    for choice in choices:
+        source = sources[choice["doc_id"]]
+        assert bool(source.member) == source.url.endswith(".zip"), source.doc_id
+        if source.member:
+            assert source.member == choice["file"].rsplit("/", 1)[-1]
+            assert source.member in downloads[source.url]["pdfs"]
+
+
+def test_a_fetch_of_the_shipped_lists_indexes_every_chosen_document_and_it_reloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource.usb.server.corpus import load_corpus
+
+    sources = shipped()
+    served: dict[str, dict[str, bytes]] = {}
+    for item in sources:
+        if item.member:
+            served.setdefault(item.url, {})[item.member] = b"%PDF-" + item.doc_id.encode()
+    archives = {url: make_zip(members) for url, members in served.items()}
+    plain = {s.url: b"%PDF-" + s.doc_id.encode() for s in sources if not s.member}
+    monkeypatch.setattr(fetch, "download", lambda url, **_: archives.get(url) or plain[url])
+    monkeypatch.setattr(fetch, "find_pdftotext", lambda: "pdftotext")
+    monkeypatch.setattr(fetch, "extract_text", lambda _pdf: "1. Invented\nbody\n")
+    # The outline cross-check and table sidecars are tested elsewhere and add a minute over a hundred files.
+    monkeypatch.setattr(fetch, "after_split", lambda *args, **kwargs: [])
+    assert run(tmp_path, {}, []) == 0
+    corpus = load_corpus(tmp_path / "corpus")
+    assert [d.doc_id for d in corpus.documents] == [s.doc_id for s in sources]
+    assert len(corpus.documents) > 100
+    for document in corpus.documents:
+        assert corpus.text_lines(document)[0] == "1. Invented"
+        assert document.sha256 == sha256_bytes(b"%PDF-" + document.doc_id.encode())
+
+
+def test_a_fetch_warns_when_the_split_runs_out_of_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "sources.toml").write_text(GOOD, encoding="utf-8")
+    pdf = tmp_path / "mine.pdf"
+    pdf.write_bytes(PDF)
+    # The contents lists chapter 2, so it is kept after the appendix that precedes it.
+    text = "1 Intro ........ 1\n2 Later ........ 9\n1. Intro\nbody\nAppendix A. Tables\nbody\n2. Later\nbody\n"
+    monkeypatch.setattr(fetch, "find_pdftotext", lambda: "pdftotext")
+    monkeypatch.setattr(fetch, "extract_text", lambda _pdf: text)
+    assert run(tmp_path, {"a-1": pdf}, []) == 0
+    assert "warning: a-1: section ids out of order: 2: a chapter after an appendix" in capsys.readouterr().err
