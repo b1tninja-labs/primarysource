@@ -65,6 +65,22 @@ def grant(terms: Terms) -> None:
     _GRANTED.add(terms.variable)
 
 
+ACCEPT_FLAG = "--accept-terms"
+
+
+def take_flag(args: list[str]) -> tuple[list[str], bool]:
+    """`args` without `--accept-terms`, and whether it was there. The flag is the command-line form of the
+    variable: it asserts, for this one run, what `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS=1` asserts for good."""
+    kept = [a for a in args if a != ACCEPT_FLAG]
+    return kept, len(kept) != len(args)
+
+
+def grant_collection(collection: str) -> None:
+    """Accept the terms of `collection` for this process, as `PRIMARYSOURCE_<COLLECTION>_ACCEPT_TERMS=1` would. It
+    covers that collection only: an assertion about one publisher's files says nothing about another's."""
+    grant(Terms(collection, collection))
+
+
 def accepted(terms: Terms, environ: Mapping[str, str] | None = None) -> bool:
     """True when the owner's variable says yes, or the owner accepted in this process (`grant`). A value that is
     neither a yes nor a no is a `LibError`."""
@@ -88,8 +104,9 @@ def refusal(terms: Terms, home: Path, what: str) -> TermsRefused:
     return TermsRefused(
         f"{what} is refused: {terms.variable} is not set to 1, true or yes. The {terms.collection} collection holds "
         f"{terms.publisher}'s files in {home}, and its owner must first accept the publisher's terms for them",
-        f"read {terms.publisher}'s terms for those files{where}; if you accept them, set {terms.variable}=1. "
-        "The variable is your assertion, it is not checked against anything",
+        f"read {terms.publisher}'s terms for those files{where}; if you accept them, set {terms.variable}=1, or add "
+        f"{ACCEPT_FLAG} to this command for one run. The variable and the flag are your assertion, it is not checked "
+        "against anything",
         terms,
     )
 
@@ -193,7 +210,6 @@ FETCH_GATES: dict[str, FetchGate] = {
     "uefi": FetchGate("the UEFI Forum", frozenset({"fetch", "sync"})),
     "bluetooth": FetchGate("the Bluetooth SIG", frozenset({"catalogue", "fetch"})),
     "itur": FetchGate("the ITU", frozenset({"fetch"})),
-    "msdocs": FetchGate("Microsoft", frozenset({"fetch"})),
     "openspecs": FetchGate("Microsoft", frozenset({"fetch", "sync"})),
 }
 _NO_REQUEST = frozenset({"-h", "--help", "--dry-run"})

@@ -9,7 +9,7 @@ sibling projects keep marking "not read". It is built on `pkgdocs` (`docs/pkgdoc
 Install: `pip install "primarysource[supplychain,mcp]"` (the extra adds nothing). Home:
 `$PRIMARYSOURCE_SUPPLYCHAIN_HOME`, else `$PRIMARYSOURCE_HOME/supplychain`. Import: `primarysource supplychain import`
 (143 requests and one archive, one per second; see section 6). Serve: `primarysource mcp --collection supplychain`.
-Tools: `supplychain_read`, `_outline`, `_search`, `_cite`, `_docs`, `_status`.
+Tools: `supplychain_read`, `_outline`, `_search`, `_cite`, `_docs`, `_status`, `_skipped`.
 
 **State: built, not imported.** The catalogue (every pin and file list) was read from the GitHub API on 2026-12-16;
 no specification file or archive has been downloaded, and no test touches the network. Nothing in this repository

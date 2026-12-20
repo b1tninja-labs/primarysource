@@ -37,6 +37,7 @@ fixed (a rolling build, an HTML page) the first fetch is pinned in `pins.json` a
 | elf | `aapcs32` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 81 | `27f2d36b76dd04772adacddcf434759315a2c9b38fb22eb55123d46366e542ff` |
 | elf | `aapcs64` | Arm ABI release 2026Q3, date of issue 3rd November 2026 | final | 2026-12-05 | 124 | `b284bd0295a8741ae0dbc54d69712af45008de42bcf8bd84882652637e464004` |
 | elf | `elf-tis-1-2` | 1.2 (May 1995) | superseded | 2026-12-13 | 106 | `422b6c64e91410fa83008aa2565532c9b523dfa33da8f56b4e2556a576b3ef18` |
+| elf | `gnu-gabi` | text file as published (undated) | draft | 2026-12-17 | 7 | `3b83edaacabbb52734b3d51c3d157efcabf603efc2b721ed5a645eba32b26b5e` |
 | elf | `gabi` | Fourteenth draft, 10 June 2013 (the latest the page publishes) | draft | 2026-12-05 | 42 | `465f929d5d75af26f68398afd42c7f1d198f34e5cd7e4abdcb13ef567344c316` |
 | elf | `i386-psabi` | Version 1.2, file docs/i386-psABI-2025-08-24.pdf (2025-08-24) | final | 2026-12-05 | 53 | `6bda5b620ffcb05a2939916a79aa82d497414bcd013dddaedf5354c58dcc6c03` |
 | elf | `itanium-cxx-abi` | Revised March 14, 2017 (the site's revision date), page last modified 2026-01-20 | final | 2026-12-05 | 135 | `f342de5630d98f208f165cb3231554f4850d1b7af3397c219aa642a340b684bf` |
@@ -100,11 +101,25 @@ bot check and archive.org refused this network, so it comes from the MIT PDOS co
 
 PDF documents are split at numbered headings; headings the splitter misses are recovered from the document's own
 contents. `elf-tis-1-2` has unnumbered headings, so its sections are its pages. Where an HTML page marks a topic only with an anchor or a bold label, `sources.toml` names the place in a
-`[[source.topic]]` table (markup only, never the document's words). Still coarse: the appendices of `dwarf1` and
-`dwarf2` are not sections, and an index or the GFDL can trail the last appendix.
+`[[source.topic]]` table (markup only, never the document's words). The numbered appendices of `dwarf1` and
+`dwarf2` are sections `app1`, `app2`, ..., and an index, licence or contents printed after the last heading is a
+section of its own (`index`, `gfdl`, `contents`).
+
+A table the PDF floats to the top of the next page used to be filed under the heading that follows the text naming it
+(`x86-64-psabi§3.6.2` held one line and the register table sat in §3.7). When a page is nothing but a captioned table,
+the previous page names its number above a heading and not below it, the table's lines are moved up in front of that
+heading (`refdocs.lift_floated_tables`; same line count, the order of the lines differs from the PDF). Only
+`x86-64-psabi` §3.6.2 and `i386-psabi` §2.4.2 matched; a table that shares its page with prose (`dwarf5` Tables 5.1,
+6.1 and 6.4 sit at the top of a page above running text) cannot be cut safely and stays where the PDF puts it. A
+document imported with table sidecars (`tables = true`) is not reordered, because the sidecars are keyed by line.
+Re-run `fetch --force` to apply it to an installed copy.
 
 ## Not fetched, and why
 
+- The Linux Standard Base core pages on `refspecs.linuxfoundation.org` (`.eh_frame`, `.eh_frame_hdr`, the `DW_EH_PE_*`
+  pointer encodings): the host answers this importer with a bot check. They are the canonical text for the exception
+  frame encodings; to add them, save a page from a browser and import it with `--file`. Until then the encoding values
+  are in the x86-64 and i386 psABIs (`§3.7`, `§2.5`).
 - The 1997 i386 supplement (`refspecs.linuxfoundation.org/elf/abi386-4.pdf`) and the x86-64 0.99 PDF: older than what
   is fetched, on the same host.
 - Arm's `bpabi32`, `aapcs`-adjacent and Morello documents; the DWARF 5 errata page; the GCC wiki "DebugFission" page

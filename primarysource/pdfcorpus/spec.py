@@ -40,9 +40,21 @@ class CorpusSpec:
     standing: Callable[[Document, Mapping[str, str]], str] | None = None
     index_command: str = ""
     provenance: Callable[[Document], str] | None = None
-    flags: Callable[[Document, Sequence[str], int], str] | None = None
+    autofetch: Callable[[], None] | None = None
+    """Called when the corpus index is missing, before the error: a collection whose documents need no acceptance
+    fetches them here (`refdocs.autofetch`). It does nothing when the network is off, so the error still comes."""
     ref_prefix: str = ""
     """A prefix a ref may carry and the tools drop (`gm:` in `gm:mode6-can§01-02`); empty for none."""
+    blend_search: bool = False
+    """Rank a section that holds only some of the query's words by the share it holds, instead of only when no
+    section holds them all (`index.Ranking.blend`): for a collection whose questions are several identifiers long."""
+    also: str = ""
+    """Another collection whose hits `search` shows beneath its own on the first page (`primarysource.related`):
+    `redfish` for a collection whose questions are often answered by a Redfish schema or registry."""
+    superseded_weight: float = 0.6
+    """What a section of a superseded document scores, as a share of what it would (a collection holding old
+    editions beside the current one sets it lower)."""
+    flags: Callable[[Document, Sequence[str], int], str] | None = None
     terms: Terms | None = None
     """The terms-acknowledgement gate (`primarysource.terms`) when the publisher's terms are the owner's to accept:
     an import refuses without the owner's variable and records the acknowledgement in `install.json`, and loading the

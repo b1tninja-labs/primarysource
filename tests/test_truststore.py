@@ -219,3 +219,12 @@ def test_the_platform_tls_pages_are_catalogued_from_learn() -> None:
     ):
         assert found[doc].url.startswith(msdocs.LEARN_BASE), doc
     assert len({e.id for e in msdocs.ENTRIES}) == len(msdocs.ENTRIES)
+
+
+def test_the_strings_mdoc_predefines_are_expanded() -> None:
+    page = rb""".Sh DESCRIPTION
+alpha \*(Le beta \*(Ge gamma \*(Gt delta \*(Lt \*(Ne \*(Am \*(Ba epsilon
+"""
+    doc = read_mdoc(page, "freebsd-symbols")
+    assert doc.sections[0].units[-1] == "alpha ≤ beta ≥ gamma > delta < ≠ & | epsilon"
+    assert doc.warnings == ()
