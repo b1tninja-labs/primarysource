@@ -5,7 +5,7 @@ from __future__ import annotations
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from primarysource import __version__
+from primarysource import __version__, related
 from primarysource.cimschema import library
 from primarysource.cimschema.refs import EXAMPLE
 from primarysource.scaffold import add_tools
@@ -28,7 +28,10 @@ def read(ref: str, max_tokens: int = 2000) -> str:
 
 def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0) -> str:
     """Find classes and members containing the query words, one line per hit. doc restricts to one class."""
-    return library.search(query, doc=doc, limit=limit, start=start)
+    text = library.search(query, doc=doc, limit=limit, start=start)
+    if doc is None and start == 0:
+        text = related.insert(text, related.block("redfish", "schemas and registries", query))
+    return text
 
 
 def outline(doc: str, max_tokens: int = 2000) -> str:

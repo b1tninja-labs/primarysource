@@ -182,7 +182,7 @@ def search(corpus: Corpus, query: str, doc: str | None = None, limit: int = 8, s
     return render("\n".join(out), footer)
 
 
-TABLE_SECTION = re.compile(r"table-([A-Za-z]?\d+(?:[-.]\d+)*)", re.IGNORECASE)
+TABLE_SECTION = re.compile(r"table-((?:[A-Za-z][-.])?[A-Za-z]?\d+(?:[-.]\d+)*)", re.IGNORECASE)
 """`§table-12` names the table captioned `Table 12`; it is read from the raw-mode page text, not the layout text."""
 
 

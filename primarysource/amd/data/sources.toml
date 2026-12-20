@@ -1,0 +1,273 @@
+# AMD64 architecture documents: what the `amd` collection fetches, from AMD's docs portal only.
+# Behind the terms gate (restricted): the owner accepts AMD's copyright notice before a fetch.
+# Each document is pinned by sha256 (computed from the file as first fetched 2026-12-19); `fetch` refuses other bytes. No document text is kept in this repository.
+# See primarysource/elf/data/sources.toml for the field meanings; `in_zip` is described in primarysource/refdocs.py.
+interval = 1
+hosts = ["docs.amd.com"]
+
+[[source]]
+doc_id = "apm-1-5"
+number = "APM 40332"
+title = "AMD64 Architecture Programmer's Manual, Volumes 1-5"
+version = "Publication 40332, Revision 4.11, October 2026"
+date = "2026-10"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "apm"
+tables = true
+restricted = true
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/SLs_hsYJwsu9rrIjE0rGxA/content"]
+sha256 = "8512b8fd936fe2908658d29b5519b5bf489294359e28b177cbd114bbf30c0ea0"
+note = "The five volumes in one file. Volume 2 (24593) and Volume 3 (24594) are also fetched singly because they are the ones a hypervisor author reads; the text then appears twice, and a ref names the document it is read from."
+
+[[source]]
+doc_id = "apm-2"
+number = "APM 24593"
+title = "AMD64 Architecture Programmer's Manual, Volume 2: System Programming"
+version = "Publication 24593, Revision 3.46, October 2026"
+date = "2026-10"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "apm"
+tables = true
+restricted = true
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/LNBl5evreogi0r25VIFF2g/content"]
+sha256 = "e4130d5aa26227b6a116d75af9e0f6e5adb4c034ff0d49a3c0fe73c3f49794cf"
+note = "SVM (AMD-V), APIC and x2APIC, interrupts, MSRs, paging."
+
+[[source]]
+doc_id = "apm-3"
+number = "APM 24594"
+title = "AMD64 Architecture Programmer's Manual, Volume 3: General-Purpose and System Instructions"
+version = "Publication 24594, Revision 3.39, October 2026"
+date = "2026-10"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "apm"
+tables = true
+restricted = true
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/BqEoC2FadIAgbrUdEzDJIg/content"]
+sha256 = "b598514b19f204d973040d9867a7ffc48c949009a8b3dc86b20c9188e721ee45"
+note = "Instruction encodings and the CPUID feature appendix."
+
+[[source]]
+doc_id = "ppr-1ah-00h-v1"
+number = "PPR 57238 Vol 1"
+title = "Processor Programming Reference (PPR) for AMD Family 1Ah Models 00h-0Fh, Revision C1 Processors"
+version = "Publication 57238, Revision 0.49 (the AMD portal's 'latest', 2026-03-13)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "ppr"
+tables = true
+restricted = true
+in_zip = true
+zip_member = "_1.pdf"
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/X_EXZ3uavMHFQe8qvjfHcw/content"]
+sha256 = "e91d9fe3ae32df3d6c88012cdac261440cc06e089a0d83d191247a06c8c91e99"
+note = "Volume 1 of the PDFs in the archive (57238_C1_pub_1.pdf). There is no public PPR for Family 1Ah Models 40h-4Fh (Ryzen 9000 desktop, Zen 5). This is the nearest public one, for the same family's EPYC 9005; register and MSR details can differ by model. The portal serves a ZIP; the one PDF in it is imported."
+
+[[source]]
+doc_id = "ppr-1ah-00h-v2"
+number = "PPR 57238 Vol 2"
+title = "Processor Programming Reference (PPR) for AMD Family 1Ah Models 00h-0Fh, Revision C1 Processors"
+version = "Publication 57238, Revision 0.49 (the AMD portal's 'latest', 2026-03-13)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "ppr"
+tables = true
+restricted = true
+in_zip = true
+zip_member = "_2.pdf"
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/X_EXZ3uavMHFQe8qvjfHcw/content"]
+sha256 = "e91d9fe3ae32df3d6c88012cdac261440cc06e089a0d83d191247a06c8c91e99"
+note = "Volume 2 of the PDFs in the archive (57238_C1_pub_2.pdf). There is no public PPR for Family 1Ah Models 40h-4Fh (Ryzen 9000 desktop, Zen 5). This is the nearest public one, for the same family's EPYC 9005; register and MSR details can differ by model. The portal serves a ZIP; the one PDF in it is imported."
+
+[[source]]
+doc_id = "ppr-1ah-00h-v3"
+number = "PPR 57238 Vol 3"
+title = "Processor Programming Reference (PPR) for AMD Family 1Ah Models 00h-0Fh, Revision C1 Processors"
+version = "Publication 57238, Revision 0.49 (the AMD portal's 'latest', 2026-03-13)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "ppr"
+tables = true
+restricted = true
+in_zip = true
+zip_member = "_3.pdf"
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/X_EXZ3uavMHFQe8qvjfHcw/content"]
+sha256 = "e91d9fe3ae32df3d6c88012cdac261440cc06e089a0d83d191247a06c8c91e99"
+note = "Volume 3 of the PDFs in the archive (57238_C1_pub_3.pdf). There is no public PPR for Family 1Ah Models 40h-4Fh (Ryzen 9000 desktop, Zen 5). This is the nearest public one, for the same family's EPYC 9005; register and MSR details can differ by model. The portal serves a ZIP; the one PDF in it is imported."
+
+[[source]]
+doc_id = "ppr-1ah-00h-v4"
+number = "PPR 57238 Vol 4"
+title = "Processor Programming Reference (PPR) for AMD Family 1Ah Models 00h-0Fh, Revision C1 Processors"
+version = "Publication 57238, Revision 0.49 (the AMD portal's 'latest', 2026-03-13)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "ppr"
+tables = true
+restricted = true
+in_zip = true
+zip_member = "_4.pdf"
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/X_EXZ3uavMHFQe8qvjfHcw/content"]
+sha256 = "e91d9fe3ae32df3d6c88012cdac261440cc06e089a0d83d191247a06c8c91e99"
+note = "Volume 4 of the PDFs in the archive (57238_C1_pub_4.pdf). There is no public PPR for Family 1Ah Models 40h-4Fh (Ryzen 9000 desktop, Zen 5). This is the nearest public one, for the same family's EPYC 9005; register and MSR details can differ by model. The portal serves a ZIP; the one PDF in it is imported."
+
+[[source]]
+doc_id = "ppr-1ah-00h-v5"
+number = "PPR 57238 Vol 5"
+title = "Processor Programming Reference (PPR) for AMD Family 1Ah Models 00h-0Fh, Revision C1 Processors"
+version = "Publication 57238, Revision 0.49 (the AMD portal's 'latest', 2026-03-13)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "ppr"
+tables = true
+restricted = true
+in_zip = true
+zip_member = "_5.pdf"
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/X_EXZ3uavMHFQe8qvjfHcw/content"]
+sha256 = "e91d9fe3ae32df3d6c88012cdac261440cc06e089a0d83d191247a06c8c91e99"
+note = "Volume 5 of the PDFs in the archive (57238_C1_pub_5.pdf). There is no public PPR for Family 1Ah Models 40h-4Fh (Ryzen 9000 desktop, Zen 5). This is the nearest public one, for the same family's EPYC 9005; register and MSR details can differ by model. The portal serves a ZIP; the one PDF in it is imported."
+
+[[source]]
+doc_id = "ppr-1ah-00h-v6"
+number = "PPR 57238 Vol 6"
+title = "Processor Programming Reference (PPR) for AMD Family 1Ah Models 00h-0Fh, Revision C1 Processors"
+version = "Publication 57238, Revision 0.49 (the AMD portal's 'latest', 2026-03-13)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "ppr"
+tables = true
+restricted = true
+in_zip = true
+zip_member = "_6.pdf"
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/X_EXZ3uavMHFQe8qvjfHcw/content"]
+sha256 = "e91d9fe3ae32df3d6c88012cdac261440cc06e089a0d83d191247a06c8c91e99"
+note = "Volume 6 of the PDFs in the archive (57238_C1_pub_6.pdf). There is no public PPR for Family 1Ah Models 40h-4Fh (Ryzen 9000 desktop, Zen 5). This is the nearest public one, for the same family's EPYC 9005; register and MSR details can differ by model. The portal serves a ZIP; the one PDF in it is imported."
+
+[[source]]
+doc_id = "ppr-1ah-00h-v7"
+number = "PPR 57238 Vol 7"
+title = "Processor Programming Reference (PPR) for AMD Family 1Ah Models 00h-0Fh, Revision C1 Processors"
+version = "Publication 57238, Revision 0.49 (the AMD portal's 'latest', 2026-03-13)"
+date = "2026-03"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+splitter = "ppr"
+tables = true
+restricted = true
+in_zip = true
+zip_member = "_7.pdf"
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/X_EXZ3uavMHFQe8qvjfHcw/content"]
+sha256 = "e91d9fe3ae32df3d6c88012cdac261440cc06e089a0d83d191247a06c8c91e99"
+note = "Volume 7 of the PDFs in the archive (57238_C1_pub_7.pdf). There is no public PPR for Family 1Ah Models 40h-4Fh (Ryzen 9000 desktop, Zen 5). This is the nearest public one, for the same family's EPYC 9005; register and MSR details can differ by model. The portal serves a ZIP; the one PDF in it is imported."
+
+[[source]]
+doc_id = "zen5-optimization"
+number = "SOG 58455"
+title = "Software Optimization Guide for the AMD Zen5 Microarchitecture"
+version = "Publication 58455, Revision 1.00, August 2024"
+date = "2024-08"
+status = "final"
+format = "pdf"
+splitter = "ppr"
+publisher = "Advanced Micro Devices, Inc."
+tables = true
+restricted = true
+in_zip = true
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/RCLISlZoOyWkKA9SYwLLDQ/content"]
+sha256 = "a9a9e04d910bccec33a00f6d89a4ed457c3d3555a46eceb5dd39e52da49543fe"
+note = "The portal serves a ZIP; the PDF in it is imported."
+
+[[source]]
+doc_id = "revision-guide-1ah-00h"
+number = "RG 58251"
+title = "Revision Guide for AMD Family 1Ah Models 00h-0Fh Processors"
+version = "Publication 58251, Revision 1.30"
+date = "2025-09"
+status = "final"
+format = "pdf"
+splitter = "ppr"
+publisher = "Advanced Micro Devices, Inc."
+tables = true
+restricted = true
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/HwPCwoUzi4L8X5f_1Khe9A/content"]
+sha256 = "0a6161202dfe5b15d37f4a4f031bf1c9fa3d8366467033e18c10e06177336220"
+note = "Errata for the models of the nearest public PPR."
+
+[[source]]
+doc_id = "perfmon-1ah"
+number = "PMC 58550"
+title = "Performance Monitor Counters for AMD Family 1Ah Processors"
+version = "Publication 58550, Revision 0.02, March 05, 2024"
+date = "2024-03"
+status = "draft"
+format = "pdf"
+splitter = "ppr"
+publisher = "Advanced Micro Devices, Inc."
+tables = true
+restricted = true
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/J16SVs7~UyY5YdjGOobZaQ/content"]
+sha256 = "32e36e4165e3967696487414854b6f0958d0f396bd22466437d84ef3b841e44f"
+note = "Revision 0.02 by the file's own first page (an earlier note here said 0.01): an early publication."
+
+[[source]]
+doc_id = "iommu"
+number = "IOMMU 48882"
+title = "AMD I/O Virtualization Technology (IOMMU) Specification"
+version = "Publication 48882, Revision 3.11"
+date = "2026-04"
+status = "final"
+format = "pdf"
+splitter = "ppr"
+publisher = "Advanced Micro Devices, Inc."
+tables = true
+restricted = true
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/2oKZlc87KNCKiT3B~xJjHg/content"]
+sha256 = "f7c375a15db5ed63de760356867211063d164a2ed59f2d38613daec95894ce22"
+
+[[source]]
+doc_id = "sev-snp-abi"
+number = "SEV-SNP 56860"
+title = "SEV Secure Nested Paging Firmware ABI Specification"
+version = "Publication 56860, Revision 1.60"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+tables = true
+restricted = true
+licence = "the document's own copyright page (read 2026-12-19): [AMD Public Use], informational purposes only, no licence granted, and 'Any unauthorized copying, alteration, distribution, transmission, performance, display or other use of this material is prohibited'. A free download from docs.amd.com with no click-through, but the notice does not say that local indexing is allowed, so it is behind the terms gate: the owner accepts it before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://docs.amd.com/api/khub/documents/NJQrpYY7KZGtlxDEdBGtzA/content"]
+sha256 = "8a40edc58d4829604671b80cd45581387c95134d2e35c6b948ee29fb4b246d9a"

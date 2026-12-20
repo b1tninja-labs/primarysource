@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from primarysource import terms
+from primarysource import terms, x86docs
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher, Transport
 from primarysource.fsutil import atomic_write, replace
@@ -102,8 +102,20 @@ class Source:
     """Keep the `pdftotext -raw` text and the table list beside the layout text (`pdfcorpus.tables`), so `read` can
     return a table from the raw text (`<doc>§table-<n>`), which keeps a cell with its row."""
     """The PDF prints a line number in the left margin of every line (DWARF 5): it is dropped before splitting."""
+    splitter: str = ""
+    """A section parser in `primarysource.x86docs` for a manual the shared splitter cannot cut (volumes whose chapter
+    numbers restart, an instruction reference with no numbered headings); empty for the shared splitter."""
+    zip_member: str = ""
+    """Which PDF of an `in_zip` archive to import: the member whose name contains this text (case ignored). An archive
+    with several PDFs gives one source each; empty takes the largest."""
+    in_zip: bool = False
+    """The URL serves a ZIP archive holding the PDF (AMD's PPRs and optimisation guides): the one `.pdf` member is
+    read in memory and imported; the pin and the sha256 are those of the archive as downloaded, and nothing is
+    unpacked to disk."""
     manual: bool = False
-    """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch."""
+    """The publisher's host refuses automated clients: only `--file DOC_ID=PATH` imports it, never a bare fetch. A
+    manual source may list no `urls` at all (a document with no address a client may request: `mips`, the Arm
+    manuals); `cite_url` then names the page that describes it, or it has none."""
     restricted: bool = False
     """The host's `robots.txt` disallows this address to automated clients, or the publisher's terms must be accepted
     first (`tcg`): it is requested only when the user has set the collection's `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`
@@ -116,7 +128,7 @@ class Source:
 
     @property
     def url(self) -> str:
-        return self.cite_url or self.urls[0]
+        return self.cite_url or (self.urls[0] if self.urls else "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,15 +190,24 @@ def parse_sources(text: str) -> SourceList:
         doc_id = entry["doc_id"]
         label = f"source {doc_id!r}"
         urls = entry.get("urls")
-        if not isinstance(urls, list) or not urls or not all(isinstance(u, str) for u in urls):
-            raise LibError(f"{label}: urls must be a non-empty list of strings", "")
+        local_only = bool(entry.get("manual")) and urls == []
+        if not isinstance(urls, list) or not (urls or local_only) or not all(isinstance(u, str) for u in urls):
+            raise LibError(
+                f"{label}: urls must be a non-empty list of strings",
+                "only a `manual` source may give `urls = []`: it is imported with --file",
+            )
         problems = (
             (not _DOC_ID.fullmatch(doc_id), "doc_id must be a lowercase file-safe slug"),
             (entry["format"] not in FORMATS, f"format must be one of {', '.join(FORMATS)}"),
             (entry["status"] not in STATUSES, f"status must be one of {', '.join(STATUSES)}"),
             (not _DATE.fullmatch(entry["date"]), "date must be YYYY-MM"),
             (any(not u.startswith("https://") for u in urls), "every url must be https"),
-            (entry["format"] in ("pdf", "txt") and len(urls) != 1, "a pdf or txt has exactly one url"),
+            (bool(entry.get("in_zip")) and entry["format"] != "pdf", "in_zip applies to a pdf only"),
+            (
+                bool(entry.get("splitter")) and (entry["format"] != "pdf" or entry["splitter"] not in x86docs.NAMES),
+                f"splitter applies to a pdf and is one of {', '.join(x86docs.NAMES)}",
+            ),
+            (entry["format"] in ("pdf", "txt") and len(urls) != 1 - local_only, "a pdf or txt has exactly one url"),
             (entry["format"] == "c" and len(urls) != 1, "a C file has exactly one url"),
             (
                 bool(entry.get("sha256")) and not _DIGEST.fullmatch(str(entry.get("sha256"))),
@@ -227,6 +248,9 @@ def parse_sources(text: str) -> SourceList:
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 by_page=bool(entry.get("by_page", False)),
                 tables=bool(entry.get("tables", False)),
+                in_zip=bool(entry.get("in_zip", False)),
+                splitter=str(entry.get("splitter", "")),
+                zip_member=str(entry.get("zip_member", "")),
                 manual=bool(entry.get("manual", False)),
                 cite_url=str(entry.get("cite_url", "")),
                 restricted=bool(entry.get("restricted", False)),
@@ -694,14 +718,17 @@ def _numbered_sections(text: str, line_count: int) -> list[Section]:
     seen: set[str] = set()
     sections: list[Section] = []
     for section in split_sections(text):
-        if section.id not in seen and section.end_line <= line_count:
-            seen.add(section.id)
-            sections.append(section)
+        if section.id in seen or section.end_line > line_count:
+            continue
+        if any(other.startswith(section.id + ".") for other in seen):
+            continue  # a parent after its own child is a numbered list item ("1. Each logical processor ...")
+        seen.add(section.id)
+        sections.append(section)
     return sections
 
 
 def pdf_to_text(
-    path: Path, margin_numbers: bool = False, by_page: bool = False, lift_tables: bool = False
+    path: Path, margin_numbers: bool = False, by_page: bool = False, lift_tables: bool = False, splitter: str = ""
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
@@ -709,10 +736,13 @@ def pdf_to_text(
     `by_page` is for a document whose headings are unnumbered, where numbered steps would be taken for them.
     `lift_tables` puts a table the PDF floated to the next page back where its text introduces it
     (`lift_floated_tables`); it changes the order of the lines, so a document whose table sidecars are keyed by
-    them (`tables`) does not use it."""
+    them (`tables`) does not use it. `splitter` names a parser in `primarysource.x86docs` that replaces all this."""
     from primarysource.pdfcorpus.pages import read_pages
 
-    pages, extractor, _created = read_pages(path)
+    pages, extractor, _created = read_pages(path, raw=splitter in x86docs.RAW)
+    if splitter:
+        lines, sections = x86docs.splitter(splitter)(pages)
+        return lines, sections, len(pages), extractor
     if margin_numbers:
         pages = [strip_margin_numbers(page) for page in pages]
     for attempt in range(2):
@@ -812,6 +842,34 @@ def _intact(root: Path, document: Document, pin: dict[str, Any]) -> bool:
     )
 
 
+def pdf_from_zip(archive: bytes, label: str, member: str = "") -> tuple[bytes, str]:
+    """(the PDF inside a downloaded ZIP read in memory, a note naming the members). The member is the one whose name
+    contains `member`; with none given, the largest. A member that would unpack to more than `MAX_PDF` is refused."""
+    import io
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as z:
+            pdfs = [i for i in z.infolist() if i.filename.lower().endswith(".pdf") and not i.is_dir()]
+            names = "; ".join(f"{i.filename} ({i.file_size} bytes)" for i in pdfs)
+            if not pdfs:
+                raise LibError(f"{label}: the archive holds no PDF", "the publisher may have changed its packaging")
+            if member:
+                chosen = [i for i in pdfs if member.lower() in i.filename.lower()]
+                if len(chosen) != 1:
+                    raise LibError(f"{label}: {len(chosen)} PDFs match {member!r}", f"the archive holds: {names}")
+                picked = chosen[0]
+            else:
+                picked = max(pdfs, key=lambda i: i.file_size)
+            if picked.file_size > MAX_PDF:
+                raise LibError(f"{label}: {picked.filename} would unpack to {picked.file_size} bytes", "")
+            return z.read(picked), f"{picked.filename} of the archive's PDFs: {names}"
+    except zipfile.BadZipFile as exc:
+        raise LibError(
+            f"{label} is not a ZIP archive", "the publisher may have moved it; nothing was written"
+        ) from exc
+
+
 def combined_digest(urls: Sequence[str], digests: Sequence[str]) -> str:
     """The document's sha256: the file's own for one file, else the digest of the `url sha256` lines of its pages."""
     if len(digests) == 1:
@@ -862,7 +920,7 @@ def dropped(home: Path, sources: Sequence[Source]) -> dict[str, Path]:
     found: dict[str, Path] = {}
     for source in sources:
         candidate = home / DROP / drop_name(source)
-        if len(source.urls) == 1 and candidate.is_file():
+        if len(source.urls) <= 1 and candidate.is_file():
             found[source.doc_id] = candidate
     return found
 
@@ -955,6 +1013,12 @@ def fetch_sources(
             done(Outcome(source.doc_id, "unchanged", len(known.sections)))
             continue
         try:
+            if not source.urls and source.doc_id not in files:
+                raise LibError(
+                    f"{source.doc_id} has no address to fetch from",
+                    f"import your copy: add --file {source.doc_id}=PATH (or save it as {drop_name(source)} in "
+                    f"{home / DROP})",
+                )
             if source.restricted and source.doc_id not in files:
                 gate = terms.Terms(spec.name, source.publisher)
                 if not terms.accepted(gate):
@@ -969,7 +1033,7 @@ def fetch_sources(
                     continue
             bodies: list[bytes] = []
             if source.doc_id in files:
-                if len(source.urls) != 1:
+                if len(source.urls) > 1:
                     raise LibError(f"{source.doc_id} has {len(source.urls)} pages; --file takes one", "")
                 bodies.append(files[source.doc_id].read_bytes())
             else:
@@ -982,7 +1046,10 @@ def fetch_sources(
                     if len(source.urls) == 1
                     else "try again later",
                 )
-            if source.format == "pdf" and not bodies[0].startswith(b"%PDF-"):
+            payload, packed = (
+                pdf_from_zip(bodies[0], source.url, source.zip_member) if source.in_zip else (bodies[0], "")
+            )
+            if source.format == "pdf" and not payload.startswith(b"%PDF-"):
                 raise LibError(f"{source.url} is not a PDF", "the publisher may have moved it; nothing was written")
             if source.size and source.doc_id not in files and len(bodies[0]) != source.size:
                 raise LibError(
@@ -1008,9 +1075,9 @@ def fetch_sources(
             if source.format == "pdf":
                 # Extracted from a side file: the stored PDF is replaced only by one that could be imported.
                 part = home / "raw" / f"{source.doc_id}.pdf.part"
-                atomic_write(part, bodies[0])
+                atomic_write(part, payload)
                 lines, sections, pages, extractor = pdf_to_text(
-                    part, source.margin_numbers, source.by_page, not source.tables
+                    part, source.margin_numbers, source.by_page, not source.tables, source.splitter
                 )
                 if source.tables:
                     _write_tables(root, source.doc_id, part, lines)
@@ -1051,7 +1118,10 @@ def fetch_sources(
                 "sha256": digest,
                 "text_sha256": sha256_bytes(written),
                 "files": {
-                    u: {"sha256": d, "bytes": len(b)} for u, d, b in zip(source.urls, digests, bodies, strict=True)
+                    u: {"sha256": d, "bytes": len(b)}
+                    for u, d, b in zip(
+                        source.urls or (f"file:{files[source.doc_id].name}",), digests, bodies, strict=True
+                    )
                 },
                 "pinned": now,
             }
@@ -1070,7 +1140,9 @@ def fetch_sources(
             atomic_write(home / PINS, (json.dumps(pins, indent=1) + "\n").encode("utf-8"))
             write_index(root / "index.json", sorted(documents.values(), key=lambda d: d.doc_id))
             atomic_write(root / INSTALL_RECORD, (json.dumps(record, indent=1) + "\n").encode("utf-8"))
-            note = f"{extractor}, sha256 {digest if not source.sha256 else digest[:12]}"
+            note = f"{extractor}, sha256 {digest if not source.sha256 else digest[:12]}" + (
+                f", {packed}" if packed else ""
+            )
             used = files.get(source.doc_id)
             if used is not None and used.parent == home / DROP:
                 used.unlink()  # drop/ is an inbox: a file left there would override the network for ever after
@@ -1171,7 +1243,7 @@ def run_cli(
                     + (", manual" if s.manual else "")
                     + (", needs ACCEPT_TERMS" if s.restricted else "")
                 )
-                print(f"{s.doc_id:<22} {s.number}  [{kind}]  {s.url}")
+                print(f"{s.doc_id:<22} {s.number}  [{kind}]  {s.url or '(local import only: --file)'}")
                 print(f"{'':<22} licence: {s.licence}")
             return 0
         files: dict[str, Path] = {}

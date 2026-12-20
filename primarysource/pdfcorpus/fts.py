@@ -110,6 +110,9 @@ def open_index(corpus: Corpus) -> sqlite3.Connection:
 SUPERSEDED = 0.6
 BACK_MATTER = 0.5
 BACK_MATTER_IDS = frozenset({"index"})
+BACK_MATTER_PREFIXES = {"dsp0134": ("c.",)}
+"""Per document, id prefixes of back matter that repeats the body's words and so outranks it: the SMBIOS change log
+(`C.3.10.0`, one section per release) names every structure type each release touched."""
 
 
 def search(
@@ -133,7 +136,13 @@ def search(
 
     def adjust(hit: index.Hit, _query: str) -> float:
         factor = superseded_weight if hit.doc_id in old else 1.0
-        return factor * (BACK_MATTER if hit.section_id.lower() in BACK_MATTER_IDS else 1.0)
+        section = hit.section_id.lower()
+        back = (
+            section in BACK_MATTER_IDS
+            or section.endswith(".index")
+            or section.startswith(BACK_MATTER_PREFIXES.get(hit.doc_id, ()))
+        )
+        return factor * (BACK_MATTER if back else 1.0)
 
     ranking = replace(RANKING, adjust=adjust, blend=blend or RANKING.blend)
     return index.search(conn, query, ranking=ranking, limit=limit, start=start, doc_id=doc_id)
