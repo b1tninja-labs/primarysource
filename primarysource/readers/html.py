@@ -2,9 +2,9 @@
 
 Copied from zimlore `zimlore/markdown.py` at zimlore commit 1903b46, with zimlore's converter tests copied beside
 it (`tests/test_readers_html_*.py`). It was first private to the ieee collections (`primarysource/ieee/_html.py`,
-now a re-export of this module). The only changes from zimlore are behind `Profile`: with the default `GENERIC`
-profile the output is zimlore's, byte for byte, which the copied tests pin. A collection with site-specific rules
-defines its own `Profile` value (ieee's `POSIX` lives in `primarysource/ieee/_html.py`).
+now a re-export of this module). Site-specific rules are behind `Profile`; a collection with its own defines a
+`Profile` value (ieee's `POSIX` lives in `primarysource/ieee/_html.py`). The default `GENERIC` profile is zimlore's
+rules, which the copied tests pin, plus the generator fixes of `zl.converter_backlog`.
 
 A ZIM article is whatever the scraper wrote. The devdocs ZIMs wrap each page in an application shell (a
 navbar custom element, preload links, a stylesheet) and inline every image as a base64 data URI, so a naive
@@ -61,19 +61,33 @@ class="has-toolbar">` must not empty the page and a `<p class="sidebar-title">` 
 CHROME_CLASSES = frozenset(
     {"toolbar", "breadcrumb", "breadcrumbs", "pagination", "pager", "prev-next", "page-nav"}
     | {"toc", "table-of-contents", "nav-panel", "mini-toc", "ttc", "lineno", "permalink", "navpath"}
+    | {"copy-tooltip", "copy-popup-wrapper"}
 )
 """Whole class names that mark chrome. `nav-panel` and `mini-toc` are Texinfo's per-node Next/Previous/Up bar and
 chapter menu, `ttc` is Doxygen's hover tooltip, `lineno` its source line number, `permalink` its member-heading
 glyph, `navpath` its breadcrumb; `pagination`, `pager`, `prev-next` and `page-nav` are the previous/next widgets
-of doc themes."""
+of doc themes; the `copy-` classes are Dokka's "Content copied to clipboard" popup."""
+CHROME_IDS = frozenset({"subpackage-spacer", "search-results", "doc-title"})
+"""Ids that are chrome wherever they are: Scaladoc puts its title bar, search results and the whole package tree
+before the class on every page."""
+INDEX_LETTERS = re.compile(r"\w+-letters-\w+-printindex")
+"""Texinfo's `Jump to:` bar above and below an index (`cp-letters-header-printindex`)."""
+INDEX_ENTRIES = re.compile(r"\w+-entries-printindex")
+LAYOUT_LISTS = frozenset({"blockList", "blockListLast"})
+"""javadoc 8 to 16 nests each member in several of these lists. They are layout: read as lists, the text ends up
+indented far enough to be a code block."""
+DEPRECATED_CLASSES = frozenset({"deprecatedLabel", "deprecated-label"})
+SIGNATURE_CLASSES = frozenset({"member-signature", "type-signature", "tsd-signature"})
+"""A declaration that is not in a `<pre>` (javadoc 17+, TypeDoc): read as a code block, `<br>` ending a line."""
 CHROME_WORDS = frozenset({"toolbar", "breadcrumb", "breadcrumbs", "pagination"})
 """A class token whose hyphen- or underscore-separated words include one of these is chrome too (`tsd-page-toolbar`,
 `md-breadcrumbs`, `s-pagination--item`). `sidebar` is handled apart: see `is_chrome`."""
 REGION_CANDIDATES = ("main", "role", "id", "article")
 """Content-region rules in order of preference: a `<main>` element, an element with `role="main"`, an element
 with `id="main-content"`, a *single* `<article>`. See `_region_candidates`."""
-# Icon-font glyphs (Font Awesome's permalink U+F0C1, for one) live in the Private Use Area and are noise in text.
-PRIVATE_USE = re.compile("[\ue000-\uf8ff]")
+# Icon-font glyphs (Font Awesome's permalink U+F0C1, for one) live in the Private Use Area and are noise in text. A
+# zero width space (javadoc writes one before every `(`) is a line-wrap hint that stops `put(int` from matching.
+PRIVATE_USE = re.compile("[\ue000-\uf8ff\u200b]")
 TABLE_PARTS = frozenset({"tr", "td", "th", "thead", "tbody", "tfoot"})
 CELL_BREAKS = BLOCK_TAGS | frozenset({"li", "ul", "ol", "dt", "blockquote", "tr"}) | frozenset(HEADINGS)
 """Tags that start or end a block inside a table cell. A cell is collected as one string with `\\x01` at each block
@@ -322,9 +336,17 @@ def is_chrome(
         return True
     if tag == "footer" and not in_container:
         return True
+    if attrs.get("id") in CHROME_IDS:
+        return True
+    if tag == "a":  # rustdoc's `Source` link: a page the archive does not hold
+        return "src" in attrs.get("class", "").split() and "src/" in attrs.get("href", "")
     if tag not in CHROME_CLASS_TAGS or not attrs.get("class"):
         return False
     for token in attrs["class"].lower().split():
+        if tag == "div" and token in {"footer"} and not in_container:
+            return True  # Alabaster writes its page footer as a <div>
+        if not links and INDEX_LETTERS.fullmatch(token):
+            return True
         words = re.split(r"[-_]", token)
         # A bare `sidebar` is Sphinx's own directive, whose content is documentation (the asyncio Hello World
         # example); a compound such as `col-sidebar` or `sidebar-drawer` is the site's column.
@@ -407,7 +429,17 @@ class _Builder(HTMLParser):
         self.dropped_images = 0
         self._skip = _Depth()  # the chrome element being skipped, if any
         self._listing = _Depth()  # the element being read line by line (Profile.listing_classes)
-        self._frag = _Depth()  # a Doxygen `div.fragment` source listing being read as one code block
+        self._frag = _Depth()  # a Doxygen `div.fragment` listing or a signature being read as one code block
+        self._signature = False  # ... and it is a signature (SIGNATURE_CLASSES)
+        self._code_span: tuple[list[str], int] | None = None  # sink and index of an open inline code backtick
+        self._code_links: list[tuple[int, int]] = []  # links closed inside it, as (first, last) sink indexes
+        self._closed_classes = ""  # class list of the element the current end tag closed
+        self._table_class = ""
+        self._cell_classes: set[str] = set()
+        self._head_rows: set[int] = set()  # rows of the open table that hold a <th>
+        self._row_th = False
+        self._tabbed: list[list[str]] = []  # labels of each open Material tab set not yet given to a panel
+        self._mandoc = False  # a mandoc page header was seen, so its `h1.Sh` sections sit under the page name
         self._pending_ids: list[str] = []  # ids seen since the last block, candidates for a heading's aliases
         self._head_aliases: list[str] = []
         self.aliases: dict[str, int] = {}
@@ -572,28 +604,37 @@ class _Builder(HTMLParser):
             return 0, pending[-1] if pending else "", "definition"
         self._head_aliases = pending
         self._head_inherited = not attrs.get("id")
-        return HEADINGS[tag], self._anchor_here(attrs), "heading"
+        level = HEADINGS[tag]
+        if self._mandoc and {"Sh", "Ss"}.intersection(attrs.get("class", "").split()):
+            level = min(level + 1, 6)
+        return level, self._anchor_here(attrs), "heading"
 
     def _fragment_opens(self, tag: str, attrs: dict[str, str]) -> bool:
-        """Doxygen writes a source listing and `@code` examples as `<div class="fragment">` holding one
-        `<div class="line">` per line: read it as a pre-formatted block instead of one paragraph per line."""
-        if tag != "div" or self._pre is not None or self._cell is not None:
+        """Read an element as one code block: Doxygen's `<div class="fragment">` (a source listing or `@code`
+        example, one `<div class="line">` per line) and a javadoc or TypeDoc signature (SIGNATURE_CLASSES)."""
+        if tag not in {"div", "li"} or self._pre is not None or self._cell is not None or self._grid is not None:
             return False
-        if "fragment" not in attrs.get("class", "").lower().split():
+        classes = attrs.get("class", "").lower().split()
+        signature = bool(SIGNATURE_CLASSES.intersection(classes))
+        if not signature and not (tag == "div" and "fragment" in classes):
             return False
         if self._head is not None and self._text():
             self._close_head()
         self._flush()
         self._pre = []
         self._pre_lang = ""
-        self._frag.open("div")
+        self._signature = signature
+        self._frag.open(tag)
         return True
 
     def _fragment_done(self) -> None:
-        body = "".join(self._pre or []).strip("\n").rstrip()
+        body = "".join(self._pre or [])
+        if self._signature:
+            body = re.sub(r"[ \t]*\n\s*\n", "\n", body.replace("\xa0", " "))
+        body = body.strip("\n").rstrip()
         self._pre = None
         if body.strip():
-            self._emit(_fenced(body))
+            self._emit(_fenced(body.strip() if self._signature else body))
 
     def _close_head(self) -> None:
         """Finish the heading or definition being read, as if its end tag had arrived. HTML lets `</dt>`,
@@ -638,7 +679,12 @@ class _Builder(HTMLParser):
         if self.profile.small_print_centre and after_centre and small_print:
             self._skip.open(tag)
             return
-        if is_chrome(tag, attrs, tag == "footer" and self._in_container(), extra=self.profile.chrome_classes):
+        footer = tag == "footer" or "footer" in attrs.get("class", "")
+        if is_chrome(tag, attrs, footer and self._in_container(), extra=self.profile.chrome_classes):
+            if tag == "a" and self._link_mark is None and self._live:
+                before = "".join(self._buf).rstrip()
+                if before.endswith("\u00b7"):  # the dot between rustdoc's since badge and its `Source` link
+                    self._buf = [before[:-1]]
             if tag == "button" and attrs.get("role", "").lower() == "tab" and self._live:
                 # sphinx-tabs: the label is the only thing that says which shell or language a panel is for.
                 self._tab = [attrs.get("id", ""), attrs.get("aria-controls", ""), ""]
@@ -652,6 +698,8 @@ class _Builder(HTMLParser):
             return
         if self._frag:
             self._frag.nest(tag)  # inside a source listing the tags are layout; the text goes to the fence
+            if tag == "br" and self._signature and self._pre is not None:
+                self._pre.append("\n")
             return
         if self._fragment_opens(tag, attrs):
             return
@@ -677,6 +725,8 @@ class _Builder(HTMLParser):
             return True
         if tag not in TABLE_PARTS:
             return False
+        if not self._nested and not self._table and self._row is None and self._cell is None:
+            self._flush()  # text between <table> and its first row is the caption: it goes before the table
         if self._nested:
             if self._cell is not None:
                 self._cell.append("\x01" if tag == "tr" else " ")
@@ -687,8 +737,10 @@ class _Builder(HTMLParser):
                 self._row = []  # `<td>` without `<tr>`: the row is implied
             self._cell = []
             self._cell_span = (_span(attrs.get("colspan")), _span(attrs.get("rowspan")))
+            self._cell_classes.update(attrs.get("class", "").lower().split())
             if tag == "th":
                 self._header_row = True
+                self._row_th = True
         else:
             self._close_row()
             if tag == "tr":
@@ -709,10 +761,13 @@ class _Builder(HTMLParser):
     def _close_row(self) -> None:
         self._close_cell()
         if self._row and self._table is not None:
+            if self._row_th:
+                self._head_rows.add(len(self._table))
             self._table.append(self._row)
             self._table_spans.append(self._row_spans)
         self._row = None
         self._row_spans = []
+        self._row_th = False
 
     def _end_cell_pre(self) -> None:
         if self._cell is None or self._cell_pre is None:
@@ -750,7 +805,7 @@ class _Builder(HTMLParser):
         pres, self._cell_pres = self._cell_pres, []
         self._cell = None
         self._row = None
-        if not rows:
+        if not rows or self._emit_special_table(rows, pres):
             return
         if _is_box(rows):
             self._emit_box(rows, pres)
@@ -767,6 +822,33 @@ class _Builder(HTMLParser):
                 self._emit(_render_spanned(cells, spans))
             else:
                 self._emit(_render_table(cells))
+
+    def _emit_special_table(self, rows: list[list[str]], pres: list[tuple[str, str]]) -> bool:
+        """A table that a documentation generator uses for something that is not tabular data. True when written."""
+        classes = self._cell_classes
+        if any(name.startswith("navbarcell") for name in classes):
+            return True  # javadoc 8 and older: the navigation bar
+        if {"foot-date", "foot-os"} & classes:
+            return True  # mandoc's page footer
+        if "head-ltitle" in classes:
+            texts = [_gfm_cell(cell, pres) for cell in rows[0]]
+            self._mandoc = True
+            self.headings.append(Heading(1, texts[0], "", len(self.blocks)))
+            self._emit("# " + texts[0])
+            if len(texts) > 1 and texts[1]:
+                self._emit(texts[1])
+            return True
+        if "memname" in self._table_class.split():
+            parts = (_LINK.sub(r"\1", _gfm_cell(cell, pres)).replace("`", "") for row in rows for cell in row)
+            self._emit(_fenced(_signature_line(" ".join(part for part in parts if part))))
+            return True
+        if INDEX_ENTRIES.search(self._table_class):
+            for number, row in enumerate(rows):
+                cells = [text for text in (_gfm_cell(cell, pres) for cell in row) if text]
+                if number not in self._head_rows and len(cells) > 1:
+                    self._emit("- " + ": ".join(cell.rstrip(":") for cell in cells), tight=True)
+            return True
+        return False
 
     def _emit_box(self, rows: list[list[str]], pres: list[tuple[str, str]]) -> None:
         """A layout table (see `_is_box`): its cells become ordinary blocks, in reading order."""
@@ -837,7 +919,7 @@ class _Builder(HTMLParser):
         elif tag in {"sup", "sub"} and self.profile.scripts:
             self._script_open(self._cell, tag)
         elif tag == "code":
-            self._cell.append("`")
+            self._open_code(self._cell)
         elif tag in CELL_BREAKS:
             self._cell.append("\x01\x03" if tag == "li" else "\x01")
         elif tag == "a" and attrs.get("href"):
@@ -873,6 +955,8 @@ class _Builder(HTMLParser):
         if named:
             return named
         alt = re.sub(r"\s+", " ", attrs.get("alt", "")).strip()
+        if alt.lower().startswith("fork me on"):
+            return ""  # a repository ribbon (Alabaster's theme)
         return f"[image: {alt}]" if alt and not alt.startswith("_images/") else "[image]"
 
     def _named_image(self, attrs: dict[str, str]) -> str:
@@ -996,7 +1080,23 @@ class _Builder(HTMLParser):
             self._inner_anchor(attrs)
         if attrs.get("role", "").lower() == "tabpanel":
             self._tab_panel(attrs)
-        if "admonition-title" in attrs.get("class", "").split():
+        classes = attrs.get("class", "").split()
+        if tag == "div" and "tabbed-labels" in classes:
+            self._tabbed.append([])
+        elif tag == "div" and "tabbed-block" in classes and self._tabbed:
+            self._flush()
+            labels = self._tabbed[-1]
+            if labels:
+                self._emit("**" + _escape_asterisks(labels.pop(0)) + "**")
+            if not labels:
+                self._tabbed.pop()
+        elif tag == "label" and self._in_tab_labels():
+            self._flush()
+        elif tag == "span" and "since" in classes and self._in_rightside():
+            self._buf.append("since ")
+        if tag == "span" and DEPRECATED_CLASSES.intersection(classes) and self._pre is None and self._head is None:
+            self._buf.append("**")
+        if "admonition-title" in classes or "tsd-alert-title" in classes:
             self._flush()
             self._title = (tag, len(self._ids))
             return
@@ -1020,10 +1120,13 @@ class _Builder(HTMLParser):
                 self._head = (0, parent[1], "definition")
         elif tag in {"ul", "ol"}:
             self._flush()
-            self._lists.append([1 if tag == "ol" else 0, 0])
+            if not LAYOUT_LISTS.intersection(classes):
+                self._lists.append([1 if tag == "ol" else 0, 0])
         elif tag == "li":
             self._flush()
-            if self._lists:
+            if LAYOUT_LISTS.intersection(classes):
+                pass
+            elif self._lists:
                 kind = self._lists[-1]
                 kind[1] += 1
                 self._item_prefix = f"{kind[1]}. " if kind[0] else "- "
@@ -1041,6 +1144,10 @@ class _Builder(HTMLParser):
             self._nested = 0
             self._cell_pres = []
             self._header_row = False
+            self._table_class = attrs.get("class", "").lower()
+            self._cell_classes = set()
+            self._head_rows = set()
+            self._row_th = False
         elif tag == "div" and "summary-table" in attrs.get("class", "").split():
             self._flush()
             columns = next((n for word, n in GRID_COLUMNS.items() if f"{word}-column-summary" in attrs["class"]), 1)
@@ -1056,7 +1163,10 @@ class _Builder(HTMLParser):
                 self._emit("---")
         elif tag == "code" and self._pre is None and not self._listing:
             self._code += 1
-            self._buf.append("`")
+            if self._code == 1:
+                self._open_code(self._buf)
+            else:
+                self._buf.append("`")
         elif tag in {"em", "i"} and self._marks_emphasis:
             self._buf.append("*")
         elif tag in {"strong", "b"} and self._marks_emphasis:
@@ -1075,6 +1185,41 @@ class _Builder(HTMLParser):
     @property
     def _marks_emphasis(self) -> bool:
         return self.profile.emphasis and self._pre is None and self._head is None and not self._listing
+
+    def _in_tab_labels(self) -> bool:
+        return len(self._ids) > 1 and "tabbed-labels" in self._ids[-2][2].split()
+
+    def _in_rightside(self) -> bool:
+        return len(self._ids) > 1 and "rightside" in self._ids[-2][2].split()
+
+    def _open_code(self, sink: list[str]) -> None:
+        self._code_span, self._code_links = (sink, len(sink)), []
+        sink.append("`")
+
+    def _close_code(self, sink: list[str]) -> None:
+        """Close an inline code span. Markdown cannot link inside one, so a span that holds links becomes a link
+        around the code of each, with the rest of its text in spans of their own."""
+        span, self._code_span = self._code_span, None
+        links, self._code_links = self._code_links, []
+        if span is None or span[0] is not sink or not links:
+            sink.append("`")
+        else:
+            out: list[str] = []
+            at = span[1] + 1
+            for first, last in links:
+                out.append(_code_gap("".join(sink[at:first])))
+                out.append(f"[`{''.join(sink[first + 1 : last]).strip()}`{sink[last]}")
+                at = last + 1
+            out.append(_code_gap("".join(sink[at:])))
+            sink[span[1] :] = out
+        if "tsd-tag" in self._closed_classes.split():
+            sink.append(" ")  # TypeDoc glues its badge to the member name
+
+    def _finish_link(self, sink: list[str], mark: tuple[int, str] | None) -> None:
+        self._close_link(sink, mark)
+        span = self._code_span
+        if mark is not None and span is not None and span[0] is sink and span[1] < mark[0] < len(sink):
+            self._code_links.append((mark[0], len(sink) - 1))
 
     def _inner_anchor(self, attrs: dict[str, str]) -> None:
         """`Profile.inner_anchor`: an `<a id>`/`<a name>` before any text of a heading that has no id of its own
@@ -1132,12 +1277,15 @@ class _Builder(HTMLParser):
             depth = self._frag.depth
             if self._frag.close(tag):
                 self._fragment_done()
-            elif tag == "div" and depth == 2 and self._pre is not None:
+            elif tag == "div" and depth == 2 and self._pre is not None and not self._signature:
                 self._pre.append("\n")  # `</div>` of a `div.line`: one source line per line element
             return
         if tag not in VOID_TAGS:
+            self._closed_classes = ""
             while self._ids:
-                if self._ids.pop()[0] == tag:
+                popped = self._ids.pop()
+                if popped[0] == tag:
+                    self._closed_classes = popped[2]
                     break
         if self._grid is not None and self._grid_end(tag):
             return
@@ -1151,11 +1299,11 @@ class _Builder(HTMLParser):
                     self._code_end(tag, self._cell_pre)
                 return
             if tag == "code":
-                self._cell.append("`")
+                self._close_code(self._cell)
             elif tag in {"sup", "sub"} and self.profile.scripts:
                 self._script_close(self._cell)
             elif tag == "a":
-                self._close_link(self._cell, self._cell_link)
+                self._finish_link(self._cell, self._cell_link)
                 self._cell_link = None
             elif tag in CELL_BREAKS:
                 self._cell.append("\x01")
@@ -1181,6 +1329,11 @@ class _Builder(HTMLParser):
             return
         if self._head is not None and tag in CLOSES_HEAD_END:
             self._close_head()
+        if tag == "label" and self._tabbed and len(self._ids) and "tabbed-labels" in self._ids[-1][2].split():
+            label, self._buf = self._text(), []
+            if label:
+                self._tabbed[-1].append(label)
+            return
         if tag in HEADINGS or tag == "dt":
             self._close_head()
         elif tag == "summary":
@@ -1203,7 +1356,7 @@ class _Builder(HTMLParser):
                 self._emit(fence)
         elif tag in {"ul", "ol"}:
             self._flush()
-            if self._lists:
+            if self._lists and not LAYOUT_LISTS.intersection(self._closed_classes.split()):
                 self._lists.pop()
         elif tag == "li":
             self._flush()
@@ -1214,9 +1367,14 @@ class _Builder(HTMLParser):
                 self._quote = max(0, self._quote - 1)
         elif tag in {"sup", "sub"} and self.profile.scripts:
             self._script_close(self._buf)
+        elif tag == "span" and DEPRECATED_CLASSES.intersection(self._closed_classes.split()) and self._head is None:
+            self._buf.append("**")
         elif tag == "code" and self._pre is None and not self._listing:
             self._code = max(0, self._code - 1)
-            self._buf.append("`")
+            if self._code:
+                self._buf.append("`")
+            else:
+                self._close_code(self._buf)
         elif tag in {"em", "i"} and self._marks_emphasis:
             self._buf.append("*")
         elif tag in {"strong", "b"} and self._marks_emphasis:
@@ -1234,10 +1392,10 @@ class _Builder(HTMLParser):
                 del self._buf[buffered:]
                 self._link_mark = None
             elif self._link_mark is not None:
-                self._close_link(self._buf, self._link_mark)
+                self._finish_link(self._buf, self._link_mark)
                 self._link_mark = None
         elif tag == "a" and self._link_mark is not None:
-            self._close_link(self._buf, self._link_mark)
+            self._finish_link(self._buf, self._link_mark)
             self._link_mark = None
         elif tag in BLOCK_TAGS or tag == "dd":
             self._flush()
@@ -1258,7 +1416,7 @@ class _Builder(HTMLParser):
             data = CONTROL.sub("", data)  # the cell markers are control characters; none belongs in text
         if not data:
             return
-        if self._frag and self._frag.depth == 1 and not data.strip():
+        if self._frag and not self._signature and self._frag.depth == 1 and not data.strip():
             return  # the newline Doxygen writes between two line elements is not a line
         if self._pre is not None:
             self._code_text(self._pre, data)
@@ -1268,6 +1426,21 @@ class _Builder(HTMLParser):
             self._cell.append(data)
         else:
             self._buf.append(data)
+
+
+def _code_gap(text: str) -> str:
+    """The text between two links of a code span: its own span, unless it is only separators."""
+    core = text.strip()
+    if not re.search(r"[^\s,;.]", core):
+        return text
+    return text[: len(text) - len(text.lstrip())] + f"`{core}`" + text[len(text.rstrip()) :]
+
+
+def _signature_line(text: str) -> str:
+    """Doxygen's `table.memname` cells, joined with spaces, as the declaration they spell."""
+    text = re.sub(r"\s+", " ", text.replace("\xa0", " ")).strip()
+    text = re.sub(r"\s+(?=[(),])|(?<=\()\s+", "", text)
+    return re.sub(r"(?<=[*&])\s+(?=[\w*&])", "", text)
 
 
 def _fenced(body: str, lang: str = "") -> str:

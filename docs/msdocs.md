@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll
+primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -170,24 +170,40 @@ the page's address at that commit. The pages are in `primarysource/msdocs/pdbrs_
 change it there and fetch with `--repin`.
 
 
-## 9. Where the documents disagree with files (checked 2026-12-14)
+## 9. Where the documents disagree with files (checked 2026-12-14 and 2026-12-19)
 
-Read against images, PDBs from Visual Studio 18 (MSVC 14.50.35717) and `winnt.h` of SDK 10.0.26100.0. Each of these
+Read against images, PDBs from Visual Studio 18 (MSVC 14.50.35717), arm64 import libraries and `winnt.h` of SDK
+10.0.26100.0, with parsers written for the check and a second check of the longer list by a different parser. Each of these
 documents carries the line as a `warning:` on `read`, `outline`, `cite` and `info` (`catalogue.DISAGREES`).
 
 | Document | What the files show |
 |---|---|
-| `pe-format` | the load configuration table calls offset 0 Characteristics; it holds Size |
-| `codeview-symbols` | S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D |
+| `pe-format` | the load configuration table calls offset 0 Characteristics; it holds Size; images of Arm64EC and Arm64X hold machine 0x8664 and 0xAA64 (0xA641 is in import libraries); ARM64EC import members carry three strings and name type 4, and a third archive member named /<ECSYMBOLS>/; debug types 12, 13 and 14 are in use but not listed, and extended DLL characteristics 0x80 is not described; ARM64 .pdata entries are 8 bytes, a format the page does not give |
+| `codeview-symbols` | S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D; record padding is zero bytes, not F1 F2 F3 |
 | `codeview-s_end` | scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END |
-| `codeview-s_local` | flags is declared uint32_t; in files it is 16 bits and the name follows at once |
+| `codeview-s_procs` | p_end is the stream offset of the closing record (counting the 4-byte signature), not relative to the procedure record |
+| `codeview-s_local` | flags is declared uint32_t; in files it is 16 bits and the name follows at once; DEFRANGE_REGISTER carries an 8-byte address range (offset, section, length) before its gaps |
+| `codeview-s_inlinesite` | S_INLINESITE (0x114D) carries binary annotations too, not only S_INLINESITE2 |
+| `codeview-s_frameproc` | bit 12 of flags is set in most records, though bits 9 to 31 are said to be zero |
+| `codeview-s_compile` | reserved bits 17 and 19 of the flags are set by some compilers |
 | `codeview-types` | the summary lists LF_ARRAY as 0x1502; it is 0x1503, as the LF_ARRAY page says |
+| `codeview-lf_arglist` | an argument list can have many referrers, not exactly one |
+| `codeview-lf_fieldlist` | F1 to F3 padding bytes sit between and after the members; the page does not mention them |
 | `codeview-lf_udt_src_line` | in compiler PDBs file_name is an IPI LF_STRING_ID index, not a /names offset |
 | `codeview-lf_buildinfo` | a 16-bit count comes before the item ids; the declared structure leaves it out |
+| `codeview-primitive_types` | bit 3 is set in used indexes (0x08, 0x7A, 0x7B), though it is said to be always zero |
+| `codeview-number` | the example 04 80 fe ff ff ff is labelled LF_LONG but 0x8004 is LF_ULONG |
 | `pdb-msf` | the worked example puts big_stream_pages_map at 0x3C; it is at 0x34, as the structure says |
+| `pdb-dbi_stream` | every PDB sampled holds version 19990903; none holds the 20091201 the page calls current |
+| `pdb-dbi_modules` | old_module_index is 0 in every module, not the module's index the page asks for |
+| `pdb-globals` | the global symbol index also holds S_PROCREF (0x1125) and thread records, which the list leaves out; the public symbol address map is sorted by (segment, offset), not by name; the page says both |
+| `pdb-tpi_stream` | other than UDT names, records hash as CRC-32 (initial state 0, no final complement) over the whole record; LF_UDT_SRC_LINE and LF_UDT_MOD_SRC_LINE hash their 4-byte UDT index with the name hash; the page is silent |
+| `pdb-pdbi_stream` | present_mask_size counts 32-bit words, ceil(hash_size/32), so it is not at least num_hashes*4 |
+| `pdb-names_stream` | strings_size need not be a multiple of 4 |
 
-The table is not a full audit. A scan of the same day reported more differences in the CodeView, PDB and PE pages that
-were not checked a second time and are not listed, so a layout from these pages wants checking against a real file.
+Claims that did not hold up are not listed: `pdb-dbi_sources` (num_modules and num_sources match the files), the
+name hash of ordinary UDTs, and an extended DLL characteristic of 0x80000000. This is a sample of a few PDBs and images,
+not an audit, so a layout from these pages still wants checking against a real file.
 
 ## TPM Base Services (`tbs`, added 2026-12-15)
 
@@ -212,7 +228,68 @@ Learn address tails (`nn-certenroll-ix509enrollment`) or a short name (`adcs-ces
 and `windows-commands/certreq` were 404; `certreq` is `certreq_1`. Terms are the Learn terms above. The wire protocols
 behind CEP, CES and the DCOM interface are `[MS-XCEP]`, `[MS-WSTEP]`, `[MS-WCCE]` and `[MS-ICPR]` in `openspecs`.
 
-## 10. Hyper-V guest channel, enhanced session and exFAT pages (added 2026-12-16)
+## Hypervisor TLFS, Windows Hypervisor Platform and Hyper-V sockets (`tlfs`, `whp` and the Hyper-V sockets page, added 2026-12-17)
+
+Asked for by `hvworker` (a user-mode VM monitor on the Windows Hypervisor Platform). Two families and the sockets page, 193 pages, all
+answered on 2026-12-17:
+
+```
+primarysource msdocs fetch --family tlfs --family whp --family hyperv-guest     # about 7 minutes at 2 s a page
+primarysource msdocs search "WHvRunVirtualProcessor exit reason"
+```
+
+- **`tlfs`** (88 pages): `virtualization/hyper-v-on-windows/tlfs/`, the Hypervisor Top Level Functional Specification as
+  Learn now hosts it. Its landing page says no new TLFS PDFs will be published and "consider this document as the main
+  reference"; the last PDFs are in the `hvspec` collection (`docs/hvspec.md`). Ids: `tlfs` (landing page),
+  `tlfs-<path>` with `/` as `-` (`tlfs-feature-discovery`, `tlfs-datatypes-overview`, `tlfs-hypercalls-overview`,
+  `tlfs-hypercalls-hvcallpostmessage`, one page per hypercall). The list is the table of contents plus every page those
+  link to under the same folder (`primarysource/msdocs/hyperv_pages.py`). The landing page says the specification is
+  "provided under the Microsoft Open Specification Promise"; the fetch still follows the Learn terms in section 3.
+- **`whp`** (104 pages): `virtualization/api/hypervisor-platform/` (overview, headers, samples, the data-type pages
+  and one page per function, with the exit-context pages) and `virtualization/api/hypervisor-instruction-emulator/`,
+  from `virtualization/api/toc.json`. Ids `whp-<last path part>`: `whp-whvcreatepartition`, `whp-whvrunvirtualprocessor`,
+  `whp-whvpartitionpropertydatatypes`, `whp-whvexitcontextdatatypes`, `whp-whvcreatenotificationport`,
+  `whp-whvpostvirtualprocessorsynicmessage`, `whp-whvsignalvirtualprocessorsynicevent`, `whp-memoryaccess`,
+  `whp-whvemulatorcreateemulator`. The emulator pages `WHvEmulatorTryIoEmulation` and `WHvEmulatorTryMmioEmulation`
+  share one Learn page, `whp-whvemulatortryemulation`.
+- **Hyper-V sockets** (1 page): `hyperv-integration-service` of the `hyperv-guest` family (section 11, catalogued first;
+  one address is one entry), `windows-server/virtualization/hyper-v/make-integration-service`. The older address
+  `virtualization/hyper-v-on-windows/user-guide/make-integration-service` answers with the same page and names the
+  windows-server address as canonical.
+
+**First use fetches.** `tlfs`, `whp` and `hyperv-guest` are fetched automatically (`primarysource/msdocs/autofetch.py`): a read,
+outline, cite or info of a page that is not imported yet, or a search with `doc=<page>`, downloads that one page (2 s)
+through the same fetcher. No acceptance variable is needed (the Learn terms allow a private copy). A search with no
+`doc` covers only what is imported; run the `fetch --family` command above to load all 193 pages.
+`PRIMARYSOURCE_MSDOCS_NETWORK=offline` turns the first-use fetch off. Tests:
+`tests/test_msdocs.py::test_a_page_of_an_automatic_family_is_fetched_the_first_time_it_is_read` and three more.
+
+A background note to this work said msdocs had no WHP, VMBus, TLFS or Hyper-V sockets page. The WHP, TLFS and sockets
+pages do exist on Learn and are now catalogued; **no Learn page on VMBus was found** (the table of contents of
+`virtualization/` and `virtualization/api/` names none). `tests/test_msdocs.py::test_the_hypervisor_tlfs_whp_and_sockets_pages_are_catalogued_from_learn`
+pins the ids and addresses (no network).
+
+## 10. Fetching: first use, the full command and the terms gate (added 2026-12-16)
+
+The catalogue is a set of families (`pe`, `arm`, `mi-api`, `schannel`, `tlfs`, `pdb`, `codeview`, ...; `msdocs info` lists
+them). Three ways to get documents:
+
+- **First use.** The families in `autofetch.FAMILIES` (`tlfs`, `whp`, `hyperv-guest`, and `pdb`, `codeview` from
+  `microsoft/pdb-rs`) download a page the first time it is read, outlined, cited or named in a search. No variable is
+  needed: the Learn terms allow a private copy (§3) and `pdb-rs` is MIT. `PRIMARYSOURCE_MSDOCS_NETWORK=offline` turns it off.
+- **`primarysource msdocs fetch`** takes everything the owner may fetch, in one command; `--family F` or document ids take
+  part of it, and `--dry-run` says what would be fetched.
+- **A licence that asks for permission.** The Authenticode document's own LICENSE AGREEMENT requires permission for
+  reproduction (§3), so fetching it needs `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1`, the owner's assertion that they have read
+  it and accept it (`docs/terms-gate.md`: the package does not check it, and no agent or test sets it for the owner's own
+  home). It gates fetching only: reading what is already in the home needs nothing.
+
+Without the variable a plain `fetch`, or `fetch --family pe`, fetches the rest and reports the Authenticode document as
+**held**: one line naming it and the variable, exit 0. Naming the document itself is a refusal, exit 1. `info authenticode-pe` says its fetch
+needs the variable. The MCP tools can download a page of an automatic family the first time it is read, so they are not
+announced as read-only. Put the variable in the checkout's `.env` (`docs/terms-gate.md` §3b).
+
+## 11. Hyper-V guest channel, enhanced session and exFAT pages (added 2026-12-16)
 
 Asked for by rdpkit (Hyper-V transport), pxekit (Hyper-V network boot) and fatkit. Addresses were read from Learn on
 2026-12-16, each loading with `Accept: text/markdown`:
@@ -231,3 +308,7 @@ The addresses under `virtualization/hyper-v-on-windows/user-guide/` that the not
 ```
 primarysource msdocs fetch --family hyperv-guest --family exfat
 ```
+
+## 12. Hyper-V architecture, integration services and AddKvpItems (added 2026-12-19)
+
+Read from hvworker's notes. `hyperv-architecture` (`windows-server/virtualization/hyper-v/architecture`, family `hyperv`; its glossary names the VM worker process), `hyperv-integration-services` (`.../manage/manage-hyper-v-integration-services`, family `hyperv-guest`) and `addkvpitems-msvm-virtualsystemmanagementservice` (family `hyperv-wmi`, now 22 pages). The addresses were loaded once with `Accept: text/markdown` and answered 200 without a redirect; none has been through the converter. `msdocs fetch --family hyperv-guest` fetches the second.

@@ -10,6 +10,7 @@ from `docs.oasis-open.org`, `www.qemu.org` and `virtio-fs.gitlab.io`, read from 
 ```
 primarysource virtio list                            # catalogue, what is imported, what `virtio` means
 primarysource virtio fetch                           # every catalogued document (10 requests, 2 s apart)
+# no fetch needed first: a read, search, outline or info of a document not imported yet downloads it
 primarysource virtio fetch virtio-1.4 vhost-user     # ids, or the family `virtio` for every OASIS version
 primarysource virtio fetch --approved --dry-run      # leave out the 1.3 draft; say what would be fetched
 primarysource virtio fetch virtio-1.4 --file saved.html   # a page you saved yourself
@@ -23,6 +24,22 @@ primarysource mcp --collection virtio                # needs [mcp]; tools virtio
 The home is `PRIMARYSOURCE_VIRTIO_HOME`, else `$PRIMARYSOURCE_HOME/virtio`, else the per-user data directory:
 `html/<doc>.html` (each page as fetched, less the analytics script), `extracted/<doc>.json`, `install.json` (address, sha256, status, section
 count per document) and `index.sqlite`. None of it is in this repository or an image.
+
+## Fetching: automatic, no acceptance needed
+
+`pip install "primarysource[virtio]"` adds no dependency (the extra is empty, as the collection is standard library
+only). The first use of a document fetches it: `virtio_read("virtio:virtio§2.7")` downloads the newest approved
+version, a search with no `doc` downloads the newest approved version and the QEMU and virtio-fs pages (not the
+older versions or the 1.3 draft, which are fetched when named), and the index is rebuilt (`autofetch.py`). It uses the
+same `Fetcher` as `virtio fetch`, so https, the three hosts, a 2 s pace and the network settings all hold:
+`PRIMARYSOURCE_VIRTIO_NETWORK=offline` (or `PRIMARYSOURCE_NETWORK=offline`, or a read-only process) turns it off and
+the "not imported, run `primarysource virtio fetch`" error comes back. A failed download is an error naming the
+document and the command.
+
+No variable asks the owner to accept terms, because the terms below do not require it (copying and local indexing are
+permitted; the OASIS notice must travel with a redistributed copy and the text is never in the repository). A
+collection whose publisher did require acceptance would use `primarysource.terms`
+(`PRIMARYSOURCE_<NAME>_ACCEPT_TERMS`, as `can` and `gm` do); `docs/terms-gate.md` says how.
 
 ## Documents
 

@@ -68,7 +68,9 @@ def test_each_collection_serves_prefixed_tools(collection: registry.Collection) 
     pytest.importorskip("mcp")
     server = registry.attribute(collection, collection.server, "server")
     names = [tool.name for tool in asyncio.run(server.list_tools())]
-    assert names == [collection.prefix + n for n in ("read", "outline", "search", "cite", "docs", "status")]
+    assert names == [
+        collection.prefix + n for n in ("read", "outline", "search", "cite", "docs", "status", "skipped")
+    ]
 
 
 def test_a_collection_is_registered_by_a_registry_entry_built_from_its_spec() -> None:

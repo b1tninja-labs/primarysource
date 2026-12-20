@@ -76,17 +76,21 @@ TPMS_ATTEST only. No revision is assumed to be the one a project targets.
   of its line on TCG's page on 2026-12-15 (errata are `final` and apply to the revision named in their version).
 - **Which revisions.** 01.38 (the WebAuthn one, 2016-09-29, with its newest errata 1.16 of 2026-08-11), 01.83
   (2024-01-25, the last revision TCG published with Part 4 and code listings, errata v3) and Version 185 (2026-03-12,
-  Parts 0-3 only: TCG's page lists no Part 4 for it). 01.59, 01.16, 00.99, 00.96 and Version 184 are listed on TCG's page
-  and **not** imported. Part 3 and Part 4 have a "code" companion (the C listings): both are imported for 01.38 and 01.83.
+  Parts 0-3 only: TCG's page lists no Part 4 for it). 01.59 (2019-11, errata 1.8, the 01.38-to-01.59 change guide and the Part 3/4 code listings) and Version 184 (Parts 0-3, errata 1)
+  were added 2026-12-16; 01.16, 00.99 and 00.96 are listed on TCG's page and **not** imported. Part 3 and Part 4 have a "code" companion (the C listings): both are imported for 01.38 and 01.83.
 - **Parts of one revision are separate documents** (`tpm2-r138-part2`, ...); search covers all of them unless `doc` is
   given, so name the revision.
 - **TIS and CRB.** Both are in the one PTP document: `ptp-1.07` §6.1 is "Interface Type" (CRB or FIFO), §6.4.2.1 is the
   FIFO Interface Identifier register and §6.5.3.4 the CRB addresses. No separate TPM Interface Specification was
   fetched.
 - **EK Credential Profile.** 2.5 R2 (2022-01-26) is the one WebAuthn cites; 2.7 (2026-03-16) is TCG's newest.
-- **Not fetched.** The PC Client Platform Firmware Profile and the TCG EFI Protocol Specification (the platform side the
-  `tpmkit` brief lists last), the 01.59 revision, PTP 1.05 and older, and the older registry revisions: they are linked
-  from TCG's pages and nobody asked for them.
+- **Added 2026-12-16** (what the first list left out): the PC Client Platform Firmware Profile 1.06 r52 and 1.05 r23
+  (`pfp-*`), the TCG EFI Protocol Specification 1.22 and 1.13 with errata 0.5 (`efi-protocol-*`, the EFI_TCG2_PROTOCOL
+  that `uefi` lacks), PTP 1.03, 1.04, 1.05 and r43 with their errata (`ptp-*`), the Algorithm Registry 1.15 to 1.35
+  (`algreg-1.*`), and the TPM 2.0 Mobile Common Profile r31. The first page of each PDF gave the date. The 01.59 and
+  Version 184 files are named for what the file name says; the PDFs' own front matter was not otherwise compared.
+- **Not fetched.** The Automotive Thin profile (no public file was found), the Mobile Reference Architecture, firmware
+  profile 1.04 and the errata of older revisions that the page lists beside the ones above.
 
 ## 3. Tables
 

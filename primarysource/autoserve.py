@@ -99,6 +99,11 @@ def _why_not(name: str) -> str | None:
     return None if _has_data(home, name) else f"no data in {home}"
 
 
+def has_data(name: str) -> bool:
+    """Whether collection `name` has local data to serve (what `auto` asks)."""
+    return _why_not(name) is None
+
+
 def detect(names: tuple[str, ...] | None = None, exclude: Iterable[str] = ()) -> Detection:
     """Which of `names` (default: every registered collection) to serve, and why each other is not.
 

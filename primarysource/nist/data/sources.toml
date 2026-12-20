@@ -211,7 +211,7 @@ url = "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-37r2.pd
 
 [[source]]
 doc_id = "sp800-38a-add"
-number = "NIST SP 800-38A"
+number = "NIST SP 800-38A Addendum"
 title = "Recommendation for Block Cipher Modes of Operation: Three Variants of Ciphertext Stealing for CBC Mode"
 date = "2010-10"
 status = "final"

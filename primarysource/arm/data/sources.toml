@@ -1,0 +1,299 @@
+# Arm architecture documents: what the `arm` collection fetches, and what the owner imports.
+# The thirteen Arm ABI documents come from github.com/ARM-software/abi-aa (a release tag, redirected to GitHub's asset host);
+# each is pinned by sha256 (computed from the file as first fetched 2026-12-19) and `fetch` refuses other bytes.
+# The Arm manuals are `manual` sources with no `urls`: Arm's document site refuses automated clients, so they are imported
+# with `primarysource arm fetch --file DOC_ID=PATH`. No document text is kept in this repository.
+# The machine-readable register and instruction data is listed in mrs.toml, not here.
+# See primarysource/elf/data/sources.toml for the field meanings; `manual` and an empty `urls` are described in primarysource/refdocs.py.
+interval = 1
+hosts = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[source]]
+doc_id = "aapcs64"
+number = "AAPCS64"
+title = "Procedure Call Standard for the Arm 64-bit Architecture (AArch64)"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aapcs64.pdf"]
+sha256 = "b284bd0295a8741ae0dbc54d69712af45008de42bcf8bd84882652637e464004"
+
+[[source]]
+doc_id = "aaelf64"
+number = "AAELF64"
+title = "ELF for the Arm 64-bit Architecture (AArch64)"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aaelf64.pdf"]
+sha256 = "4c6a4a477b484ba346c03f5770dadfaa2d21875e761ac71ba0ed86225e781488"
+
+[[source]]
+doc_id = "aadwarf64"
+number = "AADWARF64"
+title = "DWARF for the Arm 64-bit Architecture (AArch64)"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aadwarf64.pdf"]
+sha256 = "54e45cc9f0f8a05035925850f89bafc204f09157e6bbe6131878123331effb2d"
+
+[[source]]
+doc_id = "sysvabi64"
+number = "SYSVABI64"
+title = "System V ABI for the Arm 64-bit Architecture (AArch64)"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/sysvabi64.pdf"]
+sha256 = "0d278324d3f42e388c5779e0a9804def2fef729d6563b450a2d30ebd6c6ba596"
+
+[[source]]
+doc_id = "cppabi64"
+number = "CPPABI64"
+title = "C++ Application Binary Interface Standard for the Arm 64-bit Architecture"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/cppabi64.pdf"]
+sha256 = "aecafd71c6cbd51e2e0ecaed528fcc1d5ed3b5bc35200488ed586e4127d6b106"
+
+[[source]]
+doc_id = "pauthabielf64"
+number = "PAUTHABIELF64"
+title = "PAuth ABI Extension to ELF for the Arm 64-bit Architecture (AArch64)"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/pauthabielf64.pdf"]
+sha256 = "8c101d8af92f750cdc873a01a12948f777e1ce830442174b43790bec950bcb07"
+
+[[source]]
+doc_id = "memtagabielf64"
+number = "MEMTAGABIELF64"
+title = "Memtag ABI Extension to ELF for the Arm 64-bit Architecture (AArch64)"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/memtagabielf64.pdf"]
+sha256 = "75c5a47ab3e5d0a19a732d8e4dff6138565548d19c995f49193825092c714f90"
+
+[[source]]
+doc_id = "buildattr64"
+number = "BUILDATTR64"
+title = "Build Attributes for the Arm 64-bit Architecture (AArch64)"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/buildattr64.pdf"]
+sha256 = "558d60cebb5f6f270cd8f39b1919e8003078adb63d5d774fe4f778bd0daa0ee4"
+
+[[source]]
+doc_id = "vfabia64"
+number = "VFABIA64"
+title = "Vector Function Application Binary Interface Specification for AArch64"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/vfabia64.pdf"]
+sha256 = "e8bff0177a9c79f1d3112c91e2884e9c078d6a73b69091ce40a4b955502b63a3"
+
+[[source]]
+doc_id = "atomicsabi64"
+number = "ATOMICSABI64"
+title = "C/C++ Atomics Application Binary Interface Standard for the Arm 64-bit Architecture"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/atomicsabi64.pdf"]
+sha256 = "debfb45db732572a9499d603215e0fb1611b5ba1c5d933748e1bb575c940e105"
+
+[[source]]
+doc_id = "aapcs32"
+number = "AAPCS32"
+title = "Procedure Call Standard for the Arm Architecture"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aapcs32.pdf"]
+sha256 = "27f2d36b76dd04772adacddcf434759315a2c9b38fb22eb55123d46366e542ff"
+
+[[source]]
+doc_id = "aaelf32"
+number = "AAELF32"
+title = "ELF for the Arm Architecture"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/aaelf32.pdf"]
+sha256 = "271017ce3590acea1a4226c6f16bbcb3461188295f1097def37b6ddc75a61742"
+
+[[source]]
+doc_id = "ehabi32"
+number = "EHABI32"
+title = "Exception Handling ABI for the Arm Architecture"
+version = "2026Q3, date of issue 3 November 2026"
+date = "2026-11"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+licence = "the repository's LICENSE.md (read 2026-12-19): Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0) with Arm's patent licence. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/ARM-software/abi-aa/releases/download/2026Q3/ehabi32.pdf"]
+sha256 = "0a4d44a602bd5735d42ca460ce128883d4b303cbb34d639d436bbb7e73da39dc"
+
+[[source]]
+doc_id = "arm-arm"
+number = "DDI 0487"
+title = "Arm Architecture Reference Manual for A-profile architecture"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+manual = true
+restricted = true
+urls = []
+licence = "not read: developer.arm.com answers 403 to an honest client and documentation-service.arm.com's robots.txt disallows every address (both checked 2026-12-19), so nothing is requested; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries. Splitter: the shared numbered-section splitter."
+
+[[source]]
+doc_id = "gic"
+number = "IHI 0069"
+title = "Arm Generic Interrupt Controller (GIC) Architecture Specification"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+manual = true
+restricted = true
+urls = []
+licence = "not read: developer.arm.com answers 403 to an honest client and documentation-service.arm.com's robots.txt disallows every address (both checked 2026-12-19), so nothing is requested; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries. Splitter: the shared numbered-section splitter."
+
+[[source]]
+doc_id = "smmu"
+number = "IHI 0070"
+title = "Arm System Memory Management Unit Architecture Specification"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+manual = true
+restricted = true
+urls = []
+licence = "not read: developer.arm.com answers 403 to an honest client and documentation-service.arm.com's robots.txt disallows every address (both checked 2026-12-19), so nothing is requested; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries. Splitter: the shared numbered-section splitter."
+
+[[source]]
+doc_id = "psci"
+number = "DEN 0022"
+title = "Arm Power State Coordination Interface (PSCI)"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+manual = true
+restricted = true
+urls = []
+licence = "not read: developer.arm.com answers 403 to an honest client and documentation-service.arm.com's robots.txt disallows every address (both checked 2026-12-19), so nothing is requested; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries. Splitter: the shared numbered-section splitter."
+
+[[source]]
+doc_id = "smccc"
+number = "DEN 0028"
+title = "SMC Calling Convention (SMCCC)"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+manual = true
+restricted = true
+urls = []
+licence = "not read: developer.arm.com answers 403 to an honest client and documentation-service.arm.com's robots.txt disallows every address (both checked 2026-12-19), so nothing is requested; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries. Splitter: the shared numbered-section splitter."
+
+[[source]]
+doc_id = "sbsa"
+number = "SBSA"
+title = "Arm Server Base System Architecture (SBSA)"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+manual = true
+restricted = true
+urls = []
+licence = "not read: developer.arm.com answers 403 to an honest client and documentation-service.arm.com's robots.txt disallows every address (both checked 2026-12-19), so nothing is requested; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries. Splitter: the shared numbered-section splitter."
+
+[[source]]
+doc_id = "acpi-arm"
+number = "DEN 0093"
+title = "ACPI for the Arm Architecture"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+manual = true
+restricted = true
+urls = []
+licence = "not read: developer.arm.com answers 403 to an honest client and documentation-service.arm.com's robots.txt disallows every address (both checked 2026-12-19), so nothing is requested; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries. Splitter: the shared numbered-section splitter."
+
+[[source]]
+doc_id = "ffa"
+number = "DEN 0077"
+title = "Arm Firmware Framework for Arm A-profile (FF-A)"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Arm Limited"
+manual = true
+restricted = true
+urls = []
+licence = "not read: developer.arm.com answers 403 to an honest client and documentation-service.arm.com's robots.txt disallows every address (both checked 2026-12-19), so nothing is requested; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries. Splitter: the shared numbered-section splitter."

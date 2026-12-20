@@ -1,0 +1,245 @@
+# dmtfmgmt: other DMTF management standards, from dmtf.org only.
+# Pinned by sha256 as first fetched; `fetch` refuses other bytes. No document text is kept in this repository.
+# See primarysource/elf/data/sources.toml for the field meanings.
+interval = 1
+hosts = ["www.dmtf.org"]
+
+[[source]]
+doc_id = "dsp0243"
+number = "DSP0243"
+title = "Open Virtualization Format Specification"
+version = "2.1.1"
+date = "2015-08"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0243_2.1.1.pdf"]
+sha256 = "c503c805ff58ecde69c1c85d8621af0edc3db278edcb4c9d09ee1ac663bf8ea6"
+note = "72 pages, 0.8 MB; OVF packages, envelope, VirtualHardwareSection; published on dmtf.org 2015-08-27 (the document's own date is 2015-08-27). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0265"
+number = "DSP0265"
+title = "Profile to Enable Automated Deployment of OVF Packages"
+version = "1.0.0"
+date = "2013-06"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0265_1.0.0.pdf"]
+sha256 = "40d82b0bac056bd7b84b702bfbc77c4c9bd547d6836b269840ab547b0a9c74b2"
+note = "27 pages, 0.4 MB; OVF deployment profile; published on dmtf.org 2013-06-27 (the document's own date is 2013-06-27). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0226"
+number = "DSP0226"
+title = "Web Services for Management (WS-Management) Specification"
+version = "1.2.0"
+date = "2014-09"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0226_1.2.0.pdf"]
+sha256 = "458b91d5f0a0fe98bff780882064bfb7b7b23556c679a9b19d0fece12958a202"
+note = "214 pages, 2.7 MB; WS-Management operations; published on dmtf.org 2014-09-30 (the document's own date is 2014-09-30). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0230"
+number = "DSP0230"
+title = "WS-CIM Mapping Specification"
+version = "1.1.0"
+date = "2011-06"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0230_1.1.0.pdf"]
+sha256 = "7cc3824ff3d1d8866984bdfae012d7b630706f061e65465c67bb16c5e591ccbd"
+note = "102 pages, 0.5 MB; CIM to WS-Management mapping; published on dmtf.org 2011-06-30 (the document's own date is 2011-06-30). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0210"
+number = "DSP0210"
+title = "CIM-RS Protocol Specification"
+version = "2.0.0"
+date = "2015-03"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0210_2.0.0.pdf"]
+sha256 = "f5217b23d53869153e943119222490655aafad302ceaa71115f0be707bc9505b"
+note = "126 pages, 1.4 MB; CIM over RESTful HTTP; published on dmtf.org 2015-03-10 (the document's own date is 2015-03-06). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0202"
+number = "DSP0202"
+title = "CIM Query Language Specification"
+version = "1.0.0"
+date = "2007-08"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents' for uses consistent with promoting enterprise and systems management and interoperability, provided correct attribution is given and the version and release date are noted. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0202_1.0.0.pdf"]
+sha256 = "3fb9e14a6b096042569c8c1977b8388959dcc58738023ad689a59d5d784ae819"
+note = "60 pages, 0.5 MB; CQL; published on dmtf.org 2007-08-13 (the document's own date is 2007-08-13). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0262"
+number = "DSP0262"
+title = "Cloud Auditing Data Federation (CADF) - Data Format and Interface Definitions Specification"
+version = "1.0.0"
+date = "2014-06"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents' for uses consistent with promoting enterprise and systems management and interoperability, provided correct attribution is given and the version and release date are noted. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0262_1.0.0.pdf"]
+sha256 = "b257d7ffb3e290193621019d545bacc1d7b527839c07342494ebb0839e1e082e"
+note = "183 pages, 3.7 MB; CADF; published on dmtf.org 2014-06-19 (the document's own date is 2014-06-19). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0263"
+number = "DSP0263"
+title = "Cloud Infrastructure Management Interface (CIMI) Model and RESTful HTTP-based Protocol"
+version = "2.0.0"
+date = "2016-07"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0263_2.0.0.pdf"]
+sha256 = "e01396412b59c55fbdffd6682c32c0ecf41dac8b8f4f7c564497524929ced110"
+note = "158 pages, 1.6 MB; CIMI; published on dmtf.org 2016-07-17 (the document's own date is 2016-07-27). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0264"
+number = "DSP0264"
+title = "CIMI-CIM Specification"
+version = "1.0.0"
+date = "2012-12"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0264_1.0.0.pdf"]
+sha256 = "c2543010b8b24a643fb8b70cc26018db9601716c5f7e55ec1796438d9add1f4f"
+note = "21 pages, 0.6 MB; CIMI mapped to CIM; published on dmtf.org 2012-12-14 (the document's own date is 2012-12-14). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0232"
+number = "DSP0232"
+title = "DASH Implementation Requirements Specification"
+version = "1.5.0"
+date = "2026-04"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents' for uses consistent with promoting enterprise and systems management and interoperability, provided correct attribution is given and the version and release date are noted. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0232_1.5.0.pdf"]
+sha256 = "bb7dda9a341d7d67ff4f6025d270544ecd23c43aa9b3dd33d7f01e06220bb2ff"
+note = "26 pages, 0.4 MB; DASH implementation requirements; published on dmtf.org 2026-04-11 (the document's own date is 2026-02-26). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp1001"
+number = "DSP1001"
+title = "Management Profile Usage Guide"
+version = "1.2.0"
+date = "2014-07"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP1001_1.2.0.pdf"]
+sha256 = "426d9626b1c1c114d6e1442a3a59f9f640f218cf36858993ed4f21fdaa5c91b5"
+note = "176 pages, 2.3 MB; how DMTF management profiles are written; published on dmtf.org 2014-07-31 (the document's own date is 2014-07-31). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp1042"
+number = "DSP1042"
+title = "System Virtualization Profile"
+version = "1.0.0"
+date = "2010-04"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP1042_1.0.0_0.pdf"]
+sha256 = "7e71b4d568681b38f13dd470303d99fba9bcd8c191075e31ec92a126c28320a2"
+note = "83 pages, 1.1 MB; virtualization profile; published on dmtf.org 2010-04-22 (the document's own date is 2010-04-22). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp1057"
+number = "DSP1057"
+title = "Virtual System Profile"
+version = "1.0.0"
+date = "2010-04"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP1057_1.0.0_0.pdf"]
+sha256 = "13d0ba2bc9cc3df8ff228422fe547eaa7c0511cf529008c93e3293407a107c22"
+note = "56 pages, 0.7 MB; virtual system profile; published on dmtf.org 2010-04-22 (the document's own date is 2010-04-22). The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0136"
+number = "DSP0136"
+title = "Alert Standard Format (ASF) Specification"
+version = "2.0.0"
+date = "2003-04"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents' for uses consistent with promoting enterprise and systems management and interoperability, provided correct attribution is given and the version and release date are noted. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0136.pdf"]
+sha256 = "f0729b0bc2847eb239ae5b2ca1d14f10cda9a05c49046edb36f8bc89afd9a776"
+note = "99 pages, 0.7 MB; ASF; published on dmtf.org 2003-04-23. The margin paragraph numbers are removed by the dmtf splitter."
+
+[[source]]
+doc_id = "dsp0252"
+number = "DSP0252"
+title = "CMDBf Specification"
+version = "1.0.1"
+date = "2010-04"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents', provided correct attribution is given. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0252_1.0.1_0.pdf"]
+sha256 = "ce167663e5af837e8e3ad2e97fe31d80c9feca16fe7c1be0d4aaf7a26081235a"
+note = "74 pages, 0.8 MB; configuration management database federation; published on dmtf.org 2010-04-22 (the document's own date is 2010-04-22). The margin paragraph numbers are removed by the dmtf splitter."

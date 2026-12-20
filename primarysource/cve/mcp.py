@@ -24,8 +24,10 @@ from . import __version__, service, views
 
 INSTRUCTIONS = (
     "Structured vulnerability data from a local corpus: CVE List records, the Linux kernel CNA's per-branch fix "
-    "data, CISA KEV and FIRST EPSS, merged per CVE with sources named. Use it for any question about a CVE or "
-    "whether a kernel version is affected: cve_search -> cve_read('CVE-YYYY-N') -> follow the `next:` ref. Refs: "
+    "data, CISA KEV and FIRST EPSS, merged per CVE with sources named, plus NVD and GitHub Advisories when the user "
+    "has loaded them (a `cite:` or `[NVD]`/`[GHSA-...]` mark shows it; their absence means nothing). Use it for any "
+    "question about a CVE or whether a kernel version is affected: cve_search -> cve_read('CVE-YYYY-N') -> follow "
+    "the `next:` ref. Refs: "
     "'CVE-2024-14027', 'CVE-2024-14027§references', 'CVE-2024-14027§references¶21' (¶n on a read is the nth item "
     "and the items after it). Results are text with footer lines: cite the `cite:` line; `next:` is exactly what to "
     "pass back (a ref for cve_read, `start=<n>` for the same list tool). For kernel questions use cve_kernel: it "

@@ -4,6 +4,10 @@ The merge rules live in `read`: description and affected data from the kernel CN
 List otherwise; CVSS listed per source with one preferred; KEV only from CISA's catalog; EPSS only from FIRST. Every
 answer names its sources, and states what could not be consulted, because "no KEV entry" with an unsynced catalog is
 a different fact from "not in KEV".
+
+NVD and GitHub Advisories are optional and come after those: the description, title and state are theirs only when
+neither the CNA's repository nor the CVE List has the CVE; their scores rank below the CNA's and CISA ADP's; their
+affected entries follow the CNA's, each marked with its source, and never answer a kernel version question.
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ LIMIT_MAX = 200
 TOKENS_MAX = 8000
 _REF = re.compile(r"^(CVE-\d{4}-\d{4,})(?:§([a-z]+)(?:¶(\d+))?)?$", re.IGNORECASE)
 VERSION_ORDER = {"4.0": 4, "3.1": 3, "3.0": 2, "2.0": 1}
+RECORD_ORDER = ("kernel", "cvelist", "nvd", "github")  # which source's copy of a CVE leads
+ENRICHMENT = ("nvd", "github")
 
 
 def _tokens(payload: object) -> int:
@@ -61,21 +67,19 @@ def _sources(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
 def _coverage(sources: Mapping[str, dict[str, Any]]) -> list[str]:
     """One line per source that is not fully usable. Empty means every source is synced and current."""
     gaps: list[str] = []
-    for name in config.SOURCES:
+    for name in config.SOURCES + config.OPTIONAL_SOURCES:
         row = sources.get(name)
+        if row is None and name in config.OPTIONAL_SOURCES:
+            continue
+        again = f"primarysource cve sync --source {name}"
         if row is None:
-            gaps.append(f"{name}: not synced (run: primarysource cve sync --source {name})")
+            gaps.append(f"{name}: not synced (run: {again})")
         elif row["state"] != "ok":
-            gaps.append(
-                f"{name}: {row['state']} at {row['synced_at']}: {row['detail']} "
-                f"(run: primarysource cve sync --source {name})"
-            )
+            gaps.append(f"{name}: {row['state']} at {row['synced_at']}: {row['detail']} (run: {again})")
         else:
             age = _age_days(row["synced_at"])
             if age is not None and age > config.STALE_DAYS[name]:
-                gaps.append(
-                    f"{name}: stale, last synced {age:.0f} days ago (run: primarysource cve sync --source {name})"
-                )
+                gaps.append(f"{name}: stale, last synced {age:.0f} days ago (run: {again})")
     return gaps
 
 
@@ -91,6 +95,10 @@ def _label(name: str, row: Mapping[str, Any] | None) -> str:
         return f"CISA KEV {version}".strip()
     if name == "epss":
         return f"FIRST EPSS {str(row['upstream_date'] or '')[:10]}".strip()
+    if name == "nvd":
+        return f"NVD feed {str(row['upstream_date'] or '')[:10]}".strip()
+    if name == "github":
+        return f"GitHub Advisory Database, CC BY 4.0, newest {str(row['upstream_date'] or '')[:10]}"
     return name
 
 
@@ -113,6 +121,11 @@ def _pairs(conn: sqlite3.Connection, cve: str) -> list[Pair]:
     ]
 
 
+def _leading(records: Mapping[str, dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+    name = next(name for name in RECORD_ORDER if name in records)
+    return name, records[name]
+
+
 def _not_found(cve: str, sources: Mapping[str, dict[str, Any]]) -> CvelibError:
     gaps = _coverage(sources)
     hint = (
@@ -124,11 +137,21 @@ def _not_found(cve: str, sources: Mapping[str, dict[str, Any]]) -> CvelibError:
 
 
 def _preferred_metric(metrics: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """A CNA's own score first, then CISA's ADP, then anything else; within those, the newest CVSS version."""
+    """A CNA's own score first, then CISA's ADP, NIST's NVD, GitHub's, a score NVD only repeats, then anything
+    else; within those, the newest CVSS version. A metric with no number (a bare OSV vector) is never preferred."""
 
     def weight(metric: dict[str, Any]) -> tuple[int, int]:
         label = str(metric["label"])
-        origin = 2 if label.startswith("CNA") else 1 if "CISA" in label else 0
+        if label.startswith("CNA"):
+            origin = 5
+        elif label == "NVD":
+            origin = 3
+        elif label.startswith("NVD:"):
+            origin = 1
+        elif label.startswith("GHSA"):
+            origin = 2
+        else:
+            origin = 4 if "CISA" in label else 0
         return origin, VERSION_ORDER.get(str(metric["version"]), 0)
 
     scored = [m for m in metrics if m["score"] is not None]
@@ -253,12 +276,18 @@ def read(ref: str, max_tokens: int = 2000) -> dict[str, Any]:
                 )
             raise _not_found(cve, sources)
         # The kernel repository is the kernel CNA's own copy: it decides kernel CVEs even when the list copy differs.
-        primary = records.get("kernel") or records["cvelist"]
-        primary_source = "kernel" if "kernel" in records else "cvelist"
+        primary_source, primary = _leading(records)
         attribution: dict[str, str] = {"record": _label(primary_source, sources.get(primary_source))}
         if "cvelist" in records:
             attribution["registry"] = _label("cvelist", sources.get("cvelist"))
         cvelist = records.get("cvelist")
+        extra = [(name, records[name]) for name in ENRICHMENT if name in records]
+        for name, row in extra:
+            label = _label(name, sources.get(name))
+            if name == "github":
+                ids = dict.fromkeys(str(entry.get("source")) for entry in _load(conn, row, "affected"))
+                label = f"{label}: {', '.join(ids)}"
+            attribution[name] = label
         cite = _cite(cve, attribution)
         # Registry status wins for lifecycle: a CVE rejected upstream is rejected even if a mirror lags.
         state = (cvelist or primary)["state"]
@@ -266,11 +295,15 @@ def read(ref: str, max_tokens: int = 2000) -> dict[str, Any]:
             state = "REJECTED" if "REJECTED" in {state, records["kernel"]["state"]} else state
 
         refs = list(dict.fromkeys(_load(conn, primary, "refs") + (_load(conn, cvelist, "refs") if cvelist else [])))
-        affected = (
-            _load(conn, (cvelist or primary), "affected")
-            if primary_source == "cvelist"
-            else _load(conn, primary, "affected")
-        )
+        for _, row in extra:
+            refs = list(dict.fromkeys(refs + _load(conn, row, "refs")))
+        # The CNA's own entries, then each optional source's, which are marked with where they came from.
+        affected = [] if primary_source in ENRICHMENT else _load(conn, primary, "affected")
+        for _, row in extra:
+            affected = affected + _load(conn, row, "affected")
+        cwes = _load(conn, primary, "cwes") or (_load(conn, cvelist, "cwes") if cvelist else [])
+        for _, row in extra:
+            cwes = cwes or _load(conn, row, "cwes")
         metrics = _metrics(conn, cve)
         kernel_block = _kernel_block(conn, cve, sources)
 
@@ -341,7 +374,7 @@ def read(ref: str, max_tokens: int = 2000) -> dict[str, Any]:
             "title": primary["title"],
             "description": primary["description"],
             "description_source": attribution["record"],
-            "cwe": _load(conn, primary, "cwes") or (_load(conn, cvelist, "cwes") if cvelist else []),
+            "cwe": cwes,
             "cvss": {"preferred": _preferred_metric(metrics), "count": len(metrics)},
             "kev": kev_row,
             "epss": epss_row,
@@ -389,7 +422,7 @@ def search(
     conn = _open()
     try:
         sources = _sources(conn)
-        if not (sources.get("cvelist") or sources.get("kernel")):
+        if not any(sources.get(name) for name in RECORD_ORDER):
             raise CvelibError(
                 "no CVE records have been synced; a first use fetches only the small KEV and EPSS files",
                 "the CVE List is about 650 MB and the kernel CNA a git clone, so they are fetched only on request",
@@ -402,7 +435,12 @@ def search(
                     {"query": text, "hits": [_hit(conn, cve, "", sources, None)], "exact": True}, sources
                 )
 
-        clauses = ["record.state != 'REJECTED'"]
+        # An optional source that lags must not bring back a CVE the registry or the kernel CNA has rejected.
+        clauses = [
+            "record.state != 'REJECTED'",
+            "NOT (record.source IN ('nvd', 'github') AND record.cve IN "
+            "(SELECT cve FROM record WHERE source IN ('cvelist', 'kernel') AND state = 'REJECTED'))",
+        ]
         args: list[Any] = []
         if kev_only:
             clauses.append("record.cve IN (SELECT cve FROM kev)")
@@ -470,7 +508,7 @@ def _hit(
     conn: sqlite3.Connection, cve: str, snippet: str, sources: Mapping[str, dict[str, Any]], origin: str | None
 ) -> dict[str, Any]:
     records = _records(conn, cve)
-    best = records.get("kernel") or records.get("cvelist") or next(iter(records.values()))
+    _, best = _leading(records)
     metrics = _metrics(conn, cve)
     preferred = _preferred_metric(metrics)
     hit: dict[str, Any] = {
@@ -565,7 +603,19 @@ def kernel_check(ref: str, version: str) -> dict[str, Any]:
 
         record = records.get("cvelist") or records.get("kernel")
         if record is None:
-            raise _not_found(cve, sources)
+            if not records:
+                raise _not_found(cve, sources)
+            answer.update(
+                {
+                    "verdict": "unknown",
+                    "reason": "no_registry_record",
+                    "detail": "only NVD or GitHub Advisories have this CVE, and their ranges do not track kernel "
+                    "stable backports",
+                    "source": ", ".join(_label(name, sources.get(name)) for name in ENRICHMENT if name in records),
+                    "confidence": "none",
+                }
+            )
+            return _with_gaps(answer, sources)
         if "kernel" in records and record is records["kernel"] and records["kernel"]["state"] == "REJECTED":
             answer.update(
                 {"verdict": "rejected", "reason": "rejected_by_kernel_cna", "source": _label("kernel", kernel_row)}
@@ -721,7 +771,7 @@ def info(ref: str = "") -> dict[str, Any]:
             records = _records(conn, cve)
             if not records:
                 raise _not_found(cve, sources)
-            best = records.get("kernel") or records.get("cvelist") or next(iter(records.values()))
+            _, best = _leading(records)
             metrics = _metrics(conn, cve)
             preferred = _preferred_metric(metrics)
             kev_row = _kev_block(conn, cve, sources)
@@ -746,6 +796,11 @@ def info(ref: str = "") -> dict[str, Any]:
             "kev_entries": conn.execute("SELECT count(*) FROM kev").fetchone()[0],
             "epss_scores": conn.execute("SELECT count(*) FROM epss").fetchone()[0],
         }
+        for name in config.OPTIONAL_SOURCES:
+            if name in sources:
+                counts[f"{name}_records"] = conn.execute(
+                    "SELECT count(*) FROM record WHERE source=?", (name,)
+                ).fetchone()[0]
         size = index.stat().st_size
         payload: dict[str, Any] = {
             "home": str(home),

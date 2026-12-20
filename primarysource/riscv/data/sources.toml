@@ -1,0 +1,152 @@
+# RISC-V specifications: what the `riscv` collection fetches, from GitHub release assets only.
+# Each document is a PDF attached to a release of the publisher's own repository (github.com redirects to
+# release-assets.githubusercontent.com); URLs were checked 2026-12-19 (HEAD, 200 after the redirect). RISC-V International
+# publishes them under CC-BY-4.0. Each is pinned by sha256 (computed from the file as first fetched 2026-12-19) and `fetch`
+# refuses other bytes. No document text is kept in this repository.
+# See primarysource/elf/data/sources.toml for the field meanings.
+interval = 1
+hosts = ["github.com", "release-assets.githubusercontent.com"]
+
+[[source]]
+doc_id = "riscv-spec"
+number = "RISCV-SPEC"
+title = "The RISC-V Instruction Set Manual: Volume I (unprivileged), Volume II (privileged) and the hypervisor extension"
+version = "riscv-isa-release-eb062f1-2026-12-18 (a commit snapshot of the manual's repository, not a ratified edition)"
+date = "2026-12"
+status = "draft"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv/riscv-isa-manual/releases/download/riscv-isa-release-eb062f1-2026-12-18/riscv-spec.pdf"]
+sha256 = "1a57b2d10c19740c670f0e865fd34c4797591f33cecb224dd29f775dc92c48ca"
+note = "The release tag is a snapshot of the riscv-isa-manual repository at commit eb062f1 (2026-12-18), so its text is a mix of ratified and not-yet-ratified chapters: check a chapter's own status before treating it as ratified. 9.0 MB."
+
+[[source]]
+doc_id = "riscv-abi"
+number = "RISCV-ABI"
+title = "RISC-V ELF psABI Specification"
+version = "v2.0-rc1 (a pre-release, not the final 2.0)"
+date = "2026-12"
+status = "draft"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv-non-isa/riscv-elf-psabi-doc/releases/download/v2.0-rc1/riscv-abi.pdf"]
+sha256 = "b3009a42e6ce58ae6f11ef42a5508dbf575489842e629c1f963df83f6a547105"
+note = "A release candidate: relocation numbers and calling-convention text may still change before 2.0. 0.5 MB."
+
+[[source]]
+doc_id = "riscv-sbi"
+number = "RISCV-SBI"
+title = "RISC-V Supervisor Binary Interface Specification"
+version = "v3.0"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv-non-isa/riscv-sbi-doc/releases/download/v3.0/riscv-sbi.pdf"]
+sha256 = "2fc63fd1ab68d2df302c509763ed893fb5ed8a83523bac9246b98020d0c19cd9"
+note = "Extensions: Base, TIME, IPI, RFENCE, HSM, SRST, PMU, DBCN, SUSP, CPPC, NACL, STA, SSE, FWFT, DBTR, MPXY. 0.7 MB."
+
+[[source]]
+doc_id = "riscv-aia"
+number = "RISCV-AIA"
+title = "The RISC-V Advanced Interrupt Architecture"
+version = "version of 2025-03-12 (file riscv-interrupts-20250312.pdf)"
+date = "2025-03"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv/riscv-aia/releases/download/20250312/riscv-interrupts-20250312.pdf"]
+sha256 = "2d359579dcb84c6d00a1b284db3a7f8ec8c87764d96406a45cbaa9052f04c7c8"
+note = "APLIC, IMSIC, the AIA CSRs and the Smaia/Ssaia extensions. 0.8 MB."
+
+[[source]]
+doc_id = "riscv-iommu"
+number = "RISCV-IOMMU"
+title = "RISC-V IOMMU Architecture Specification"
+version = "release 20260222"
+date = "2026-02"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv-non-isa/riscv-iommu/releases/download/20260222/riscv-iommu.pdf"]
+sha256 = "be2134b407a1a3ce5a9da1779cbdc4b4c641ee50ab32676e0a858e5a04ff2b8e"
+note = "Device context, process context, queues and the register map. 1.0 MB."
+
+[[source]]
+doc_id = "rva23-profile"
+number = "RVA23-PROFILE"
+title = "RISC-V Profiles: RVA23 and RVB23"
+version = "Version 1.0, 2024-10-17, ratified (release rva23-rvb23-ratified)"
+date = "2024-10"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv/riscv-profiles/releases/download/rva23-rvb23-ratified/rva23-profile.pdf"]
+sha256 = "af3519cdbfa1b3f12db6389b0bb9bcae171bf24fffd0dcf51d195ef49aaa9cfc"
+note = "The RVA23U64, RVA23S64 and RVB23 profiles and the extensions each mandates. 0.15 MB."
+
+[[source]]
+doc_id = "riscv-server-platform"
+number = "RISCV-SERVER-PLATFORM"
+title = "RISC-V Server Platform Specification"
+version = "v1.0"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv-non-isa/riscv-server-platform/releases/download/v1.0/riscv-server-platform.pdf"]
+sha256 = "25c3b94b80da01158949d4b3d144ea67e96f45a836a59b57ff96192c5535f2bb"
+note = "The OS-A server platform requirements. 0.24 MB."
+
+[[source]]
+doc_id = "riscv-brs"
+number = "RISCV-BRS"
+title = "RISC-V Boot and Runtime Services (BRS) Specification"
+version = "v1.0.8 (file brs-v1.0.8-20261216.pdf)"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv-non-isa/riscv-brs/releases/download/v1.0.8/brs-v1.0.8-20261216.pdf"]
+sha256 = "65af798109ce89aba788f90b9a0303c5200d0b7435e3dd8a48b209bb0eeeaa7b"
+note = "Firmware and boot requirements (UEFI, ACPI, SMBIOS) for RISC-V platforms. 0.27 MB."
+
+[[source]]
+doc_id = "riscv-uefi"
+number = "RISCV-UEFI"
+title = "RISC-V UEFI Protocol Specification"
+version = "1.0.0"
+date = "2026-12"
+status = "final"
+format = "pdf"
+tables = true
+splitter = "riscv"
+publisher = "RISC-V International"
+licence = "Creative Commons Attribution 4.0 International (CC-BY-4.0), as stated by RISC-V International for its specifications (research of 2026-12-19) and in the PDF's own licence notice. Free to copy and share with attribution; no gate. Kept in the user's own home, never in a repository or image."
+urls = ["https://github.com/riscv-non-isa/riscv-uefi/releases/download/1.0.0/RISCV_UEFI_PROTOCOL-spec.pdf"]
+sha256 = "0ebf3e21024d3e5a7e2e179712ecf384c4b9d6dcd5eb342539903d9d8b371af0"
+note = "EFI_RISCV_BOOT_PROTOCOL. 0.16 MB."

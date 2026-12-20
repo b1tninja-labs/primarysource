@@ -11,9 +11,11 @@ from pathlib import Path
 
 import pytest
 
+from primarysource import index
 from primarysource.errors import LibError
-from primarysource.pdfcorpus import ingest, tables
-from primarysource.pdfcorpus.models import Section
+from primarysource.pdfcorpus import fts, ingest, tables
+from primarysource.pdfcorpus.corpus import Corpus
+from primarysource.pdfcorpus.models import Document, Section
 from primarysource.readers import pdftotext
 
 LAYOUT = (
@@ -122,3 +124,92 @@ def test_a_caption_with_a_dash_before_its_title_is_a_caption() -> None:
         ("123", "Definition of an invented structure <OUT>"),
         ("7", "Another one"),
     ]
+
+
+def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Corpus:
+    """A one-document corpus on disk, its sidecars written by the fetch's own step."""
+    fake_pdftotext(monkeypatch)
+    (tmp_path / "d-1.txt").write_text(LAYOUT, encoding="utf-8", newline="")
+    sections = (Section("1", "Objects", 1, 10), Section("2", "Other", 11, 12))
+    ingest.after_split(tmp_path, "d-1", Path("x.pdf"), LAYOUT, sections)
+    document = Document("d-1", "X 1", "T", "2024-07", "final", "https://example.test/a.pdf", "0", "d-1.txt", sections)
+    return Corpus(root=tmp_path, documents=(document,), prefix="nist_")
+
+
+def test_the_index_records_the_extractor_and_is_stale_when_it_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus = served(tmp_path, monkeypatch)
+    assert tables.load_extractors(tmp_path) == {"d-1": "pdftotext unknown"}
+    fts.build(corpus)
+    conn = fts.open_index(corpus)
+    assert index.read_meta(conn)["extractor"] == "d-1=pdftotext unknown"
+    conn.close()
+    monkeypatch.setattr(pdftotext, "version", lambda: "99.1")
+    tables.record_extractor(tmp_path, "d-1")
+    with pytest.raises(LibError, match="the text extractor changed"):
+        fts.open_index(corpus)
+
+
+def test_a_corpus_with_its_sidecars_beside_the_text_flags_a_read_and_serves_the_table_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The nist and usb fetches write the sidecars beside the text, not under `tables/`."""
+    from primarysource.pdfcorpus import tools
+
+    corpus = served(tmp_path, monkeypatch)
+    shown = tools.read(corpus, "d-1§1")
+    assert "Table 3, Table 4 below is layout text" in shown and "d-1§table-3" in shown
+    assert "warning:" not in tools.read(corpus, "d-1§2")
+    rows = tools.read(corpus, "d-1§table-3")
+    assert "Gizmo 5FC107 M" in rows and "Sprocket 5FC108 O" in rows
+
+
+def test_a_comma_after_the_number_is_a_caption_unless_the_line_is_a_sentence() -> None:
+    layout = (
+        "Table 1, shows the machine types.\n"
+        "Table 1, Byte sizes of machine types\n"
+        "Table 2, Mapping of built-in types.\n"
+        "Table 3, Registers and their use\n"
+    )
+    found = tables.find_tables(layout, layout)
+    assert [(t.number, t.title) for t in found] == [
+        ("1", "Byte sizes of machine types"),
+        ("3", "Registers and their use"),
+    ]
+
+
+def test_a_title_that_starts_with_a_width_is_a_caption_and_a_bare_count_is_not() -> None:
+    layout = (
+        "Table 81 – 32-Bit Widget Information (Type 18) structure\nTable 82 – 64-bit Gadget data\nTable 83 32 4 9\n"
+    )
+    found = tables.find_tables(layout, layout)
+    assert [(t.number, t.title) for t in found] == [
+        ("81", "32-Bit Widget Information (Type 18) structure"),
+        ("82", "64-bit Gadget data"),
+    ]
+
+
+def test_a_raw_text_document_has_its_captions_found_in_the_pages_its_splitter_cleaned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In the SMBIOS PDF a margin number sits in front of a caption in -layout text and hides it."""
+    from primarysource import refdocs
+    from primarysource.pdfcorpus import pages as page_module
+
+    wanted: list[bool] = []
+    raw_pages = [
+        "DSP0000 Invented Specification\n1\nFirst page prose.\n2\n",
+        "DSP0000 Invented Specification\n3\nTable 7 – Widget structure\n4\nName Length\n5\nTable 8 – Widget flags\n",
+    ]
+
+    def read_pages(_pdf: Path, raw: bool = False) -> tuple[list[str], str, bool]:
+        wanted.append(raw)
+        return raw_pages, "pdftotext 4.00", False
+
+    monkeypatch.setattr(page_module, "read_pages", read_pages)
+    fake_pdftotext(monkeypatch, "\f".join(raw_pages).encode())
+    refdocs._write_tables(tmp_path, "d-1", Path("x.pdf"), [], "smbios", False)
+    assert wanted == [True]  # the stored text of this splitter is -raw
+    found = tables.load_tables(tmp_path / "tables", "d-1")
+    assert [(t.number, t.page) for t in found] == [("7", 2), ("8", 2)]

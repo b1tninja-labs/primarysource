@@ -24,8 +24,40 @@ It merges, per CVE, with each field attributed:
 | Linux kernel CNA (`vulns.git`) | kernel descriptions, program files, per-branch fix versions |
 | CISA Known Exploited Vulnerabilities | KEV status and dates |
 | FIRST EPSS | exploit prediction score |
+| NVD CVE API 2.0, or its feed files (optional) | NIST's CVSS, CWE and CPE applicability |
+| GitHub Advisory Database (optional) | affected packages and fixed versions in language ecosystems, CVSS vectors |
 
-NVD, OSV and GitHub Advisories are not ingested yet. [cve-sources.md](cve-sources.md) records how each source is
+The two optional sources are fetched when you name them, and are not part of a plain sync or a first use. Neither
+needs a terms variable: the NVD's data is public domain and the GitHub Advisory Database is CC BY 4.0 (see `NOTICE`).
+Neither has been run against real data here yet:
+
+```
+primarysource cve sync --source nvd,github
+```
+
+`nvd` reads the NVD's CVE API: everything on the first run (about 135 requests of 2,000 records, paced for the
+NVD's limit of 5 requests per 30 seconds, so some 15 minutes), then only what changed since the last run, and no
+more than once every two hours. An API key is optional and only raises the limit: set `NVD_API_KEY` (or
+`PRIMARYSOURCE_CVE_NVD_API_KEY`) and the pause drops from 6.5 s to 0.7 s. `github` takes a shallow, sparse checkout of
+`github/advisory-database` (its `advisories/github-reviewed` directory) under the cve home and updates it in place.
+The network setting (`PRIMARYSOURCE_CVE_NETWORK=offline`) stops both, as it does every fetch.
+
+To load files you already have instead, and with no network:
+
+```
+primarysource cve sync --nvd-feed nvdcve-2.0-2025.json.gz --nvd-feed nvdcve-2.0-modified.json.gz
+primarysource cve sync --github-advisories path/to/advisory-database/advisories/github-reviewed
+```
+
+A file option without `--source` loads only that source. NVD feeds upsert, and an older `lastModified` never
+replaces a newer one. The advisory directory is the whole source: each load replaces what the last one loaded. A
+source never loaded is not named in `partial:`; one that failed or is stale is. A CVE neither the kernel repository
+nor the CVE List has takes its description from NVD, else GitHub. Their `affected` entries follow the CNA's,
+marked `[NVD]` or `[GHSA-...]`, and never answer a kernel version question. Scores rank CNA, CISA-ADP, `NVD`
+(NIST's own), GHSA, then `NVD:<source>` (a score NVD repeats); a GitHub vector has no number and none is computed.
+An advisory that is withdrawn, has no CVE alias or names no package adds nothing.
+
+OSV is not ingested. [cve-sources.md](cve-sources.md) records how each source is
 obtained, what its terms are, and why Grype's database is a cross-check rather than a source.
 
 ## First use
@@ -82,7 +114,9 @@ record is a core document, and the KEV, EPSS, kernel and metric tables share the
 (a shallow sparse clone) live there. Point it at a large disk: a sync refuses to run when it would leave less than
 2 GB free (`CVELIB_MIN_FREE_GB`, or `--force`). Run `primarysource cve sync` daily; every tool reports a source as
 stale past its limit (3 to 7 days). Later syncs use the CVE List's `deltaLog.json`, a KEV ETag and a shallow
-kernel fetch. The kernel tables are updated in place: a file whose digest is unchanged is skipped. The network
+kernel fetch. When the release lists a sha256 digest for the baseline asset, the zip is downloaded through the
+core's pinned fetch: resumed from its `.part` after an interruption, under an `O_EXCL` lock, and kept only if size
+and digest match. The kernel tables are updated in place: a file whose digest is unchanged is skipped. The network
 and read-only settings (`CVELIB_NETWORK`, `PRIMARYSOURCE_CVE_NETWORK`, `..._READONLY`) are read at each sync;
 `offline` or read-only stops it before any request, and `--kernel-tree` / `--cvelist-zip` still load offline.
 
@@ -128,9 +162,10 @@ comes back with a caveat.
 - Kernel CNA data is ingested sparse (`.dyad`, `.json`) from a shallow clone, avoiding `.mbox` and `tools/` files.
 - The CVE List is one daily baseline plus `deltaLog.json` single files, capped at 3,000 per sync, with a fresh
   baseline once the last is 25 days old.
-- NVD waits: since April 2026 NIST no longer enriches every CVE, and the CVE List already carries CNA and CISA ADP
-  scores.
+- NVD is opt-in: since April 2026 NIST no longer enriches every CVE, and the CVE List already carries CNA and CISA
+  ADP scores.
 - Not a scanner (no SBOMs, no package matching), not a publisher, not a reachability engine.
 
-The rows that say what is pinned by a test and what is not are in ROADMAP.md, section 4a: its own fetch and disk reserve (`cve.atomic_download`) and the missing network setting
-(`cve.settings_network`) are what is left of the move.
+The rows that say what is pinned by a test and what is not are in ROADMAP.md, section 4a. What is left of the move is
+`cve.atomic_download`: the disk reserve is this collection's own, and the small fetches and `git` do not go through
+`primarysource.fetch`.
