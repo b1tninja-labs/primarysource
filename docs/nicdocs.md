@@ -56,10 +56,20 @@ Measured on the fetched corpus on 2026-12-20:
 
 | doc_id | pages | sections | notes |
 | --- | --- | --- | --- |
-| `intel-8254x-sdm` | 410 | 451 | register chapter 13 is split per register (`13.4.22` RCTL); a few spurious ids from wrapped headings (`3.3 values are:`) |
-| `intel-82599-ds` | 1064 | 1815 | dotted ids work (`7.1.6`, `8.2.3.8.7`); ids `1` to `8` are list items, not chapters, and the chapters themselves have no entry |
+| `intel-8254x-sdm` | 410 | 533 | the manual's contents pages decide the headings (`splitter = "intel-ds"`); register chapter 13 is split per register (`13.4.22` RCTL); all 15 chapters present; no wrapped sentence is an id |
+| `intel-82599-ds` | 1064 | 1861 | contents pages decide the headings (`splitter = "intel-ds"`): ids `1` to `8` are the chapters (`8` Programming Interface) and `A`, `B` the appendices; dotted ids reach `8.2.3.8.7` |
 | `ms-rndis` | 46 | 82 | complete and matches the contents; message layouts come out as one field per line, in order |
 | `amd-am79c970a-bitsavers` | 222 | one per page (`p1` ... `p222`) | OCR of a scan: unnumbered headings, garbled characters, two columns; `by_page = true` in the list |
+
+The two Intel documents are split by `primarysource/x86docs/intel_ds.py` (`splitter = "intel-ds"`), which reads the
+manual's own contents pages first and treats them as the authority: a heading is a line that carries a contents entry's
+id and title, found in the contents' order after the heading before it, so a numbered list item (`1 ...`) or a wrapped
+sentence that begins with a number is not one. A heading whose number the text extraction lost is found by its whole
+title between its neighbours; a contents entry that carries a second number inside its title (the 8254x chapter 11)
+takes the inner one, and a stale contents number gives way to the one the body prints when that is not another entry's.
+Headings deeper than the contents goes (`8.2.3.8.7`) are added when the parent is found, the number follows its
+previous sibling by at most four and the title is capitalised and short. Table sidecars are unaffected: they are keyed
+by the stored text's lines, not by sections. Re-split with `fetch --force --file DOC_ID=PATH`.
 
 `tables = true` keeps the raw-mode text beside the layout text: `read('intel-8254x-sdm§table-13-67')` returns the RCTL bit
 table with each field beside its bit and initial value, which the layout text of the same page does not (the field names
@@ -79,7 +89,7 @@ Also not included: the Linux driver sources (`nicsrc`), the EtherType registries
 
 ## Tests
 
-`tests/test_nicdocs.py`: the shipped list (`test_the_shipped_source_list_names_five_documents_each_with_an_address_a_file_name_a_size_and_terms`),
+`tests/test_x86docs_intel_ds.py` (the contents-led splitter, on invented pages) and `tests/test_nicdocs.py`: the shipped list (`test_the_shipped_source_list_names_five_documents_each_with_an_address_a_file_name_a_size_and_terms`),
 the gate (`test_a_fetch_is_refused_until_the_owner_accepts_the_terms_and_asks_for_nothing`), robots
 (`test_a_fetch_refuses_an_address_robots_disallows_and_requests_only_robots`,
 `test_robots_that_is_missing_allows_and_robots_that_cannot_be_read_closes_the_host`) size

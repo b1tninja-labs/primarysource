@@ -32,12 +32,13 @@ format = "pdf"
 publisher = "Intel Corporation"
 restricted = true
 tables = true
+splitter = "intel-ds"
 filename = "8254x_GBe_SDM.pdf"
 bytes = 2252534
 licence = "Intel copyright; no licence granting redistribution or local indexing was found. Hosted by the MIT 6.828 course site, a third-party copy, not Intel. Behind the terms gate: the owner reads Intel's notice and accepts it before this is fetched. Kept in the user's own home only."
 urls = ["https://pdos.csail.mit.edu/6.828/2020/readings/8254x_GBe_SDM.pdf"]
 sha256 = "aa6ea7ee1484dcd431a7ca67d2ec5151b006ca3bfbe741c98e14e34edaefdb4b"
-note = "A copy hosted by the MIT 6.828 course (pdos.csail.mit.edu), not by Intel; the course page links it as a reading. Revision, date and title were read from the title page and revision history of the fetched text (Revision 4.0, March 2009). The extracted section list has a few spurious entries where a numbered list item or a wrapped heading was taken for a heading (for example `3.3 values are:`, `13.4.45`): read by the section a search names and check against the table of contents."
+note = "A copy hosted by the MIT 6.828 course (pdos.csail.mit.edu), not by Intel; the course page links it as a reading. Revision, date and title were read from the title page and revision history of the fetched text (Revision 4.0, March 2009). The sections follow the manual's own contents pages (`splitter = \"intel-ds\"`): a numbered line that the contents does not list is not a heading, so a wrapped sentence or list item is not taken for one. The contents of this copy carry stale numbers in chapter 11 (an entry printed `11.2 11.1.2 Next Page Exchanges`); the section keeps the number the body prints. The text extraction loses the number of some headings (chapter 1's `1.3.1`), which are found by their titles in the order the contents gives."
 
 [[source]]
 doc_id = "intel-82599-ds"
@@ -50,12 +51,13 @@ format = "pdf"
 publisher = "Intel Corporation"
 restricted = true
 tables = true
+splitter = "intel-ds"
 filename = "331520_Intel\u00ae 82599 10 GbE Controller Datasheet_rev3_5.pdf"
 bytes = 8046017
 licence = "Intel copyright; Intel.com Terms of Use apply (informational, non-commercial personal use; its bar on bots and bulk download of the site is why the list names one file and paces the request). The terms text was not re-read for this entry. Behind the terms gate. Kept in the user's own home only."
 urls = ["https://cdrdv2-public.intel.com/331520/331520_Intel%C2%AE%2082599%2010%20GbE%20Controller%20Datasheet_rev3_5.pdf"]
 sha256 = "1a3ab2212690051cafb973346513d0c8a7ba9ef45bcfc095b02b3ed7541ca4e3"
-note = "Revision discrepancy, settled by the title page: the file name says rev3_5 and the title page reads Revision 3.5, November 2024, 331520-005; the revision history puts v3.4 at November 2019, so Intel's download page showing v3.4 was an older listing. The extracted section list takes some numbered list items for chapters (ids `1` to `8`, such as `8` Source Ethernet MAC Address near Appendix A) and has no entry for the chapters themselves: use the dotted ids (`7.1.6`, `8.2.3.8.7`)."
+note = "Revision discrepancy, settled by the title page: the file name says rev3_5 and the title page reads Revision 3.5, November 2024, 331520-005; the revision history puts v3.4 at November 2019, so Intel's download page showing v3.4 was an older listing. The sections follow the datasheet's own contents pages (`splitter = \"intel-ds\"`): chapters are `1` to `8` (printed `1.0` ... `8.0`) and the appendices `A` and `B`, so `read intel-82599-ds§8` is Programming Interface; numbered list items are not headings. Dotted ids reach the depth the body prints (`7.1.6`, `8.2.3.8.7`), the deepest ones found under a heading the contents lists."
 
 [[source]]
 doc_id = "amd-am79c970a"
