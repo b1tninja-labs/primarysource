@@ -120,6 +120,14 @@ def listing() -> str:
         lines.append(f"  {source.id}  [{source.kind}, {state}]  {source.title}")
         lines.append(f"      {source.url}")
         lines.append(f"      terms: {source.terms}")
+    from primarysource.sdkheaders import gitmirror
+
+    for git in gitmirror.GIT_SOURCES:
+        lines += [
+            f"  {git.id}  [git, aiogit, not pinned]  {git.title}",
+            f"      {git.url} ({git.branch})",
+            f"      terms: {git.terms}",
+        ]
     lines.append("")
     lines.append("also: import FOLDER reads an installed SDK or WDK with no request at all")
     return "\n".join(lines)

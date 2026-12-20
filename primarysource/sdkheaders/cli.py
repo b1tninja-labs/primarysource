@@ -4,6 +4,7 @@ primarysource sdkheaders import FOLDER [--only PATTERN ...] [--label VERSION] [-
 primarysource sdkheaders import-archive FILE --label VERSION [--prefix DIR] [--only PATTERN ...]
 primarysource sdkheaders sources
 primarysource sdkheaders fetch ID [--yes] [--first] [--max-bytes N]
+primarysource sdkheaders mirror ID [--commit SHA] [--path FILE ...] [--yes]
 primarysource sdkheaders index
 primarysource sdkheaders docs
 primarysource sdkheaders outline <header> [--start N] [--limit N]
@@ -24,7 +25,7 @@ from pathlib import Path
 from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.fsutil import bulk_lock
-from primarysource.sdkheaders import library, remote, store
+from primarysource.sdkheaders import gitmirror, library, remote, store
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -46,6 +47,13 @@ def _parser() -> argparse.ArgumentParser:
     fetch.add_argument("--yes", action="store_true", help="download (without it only a HEAD request is made)")
     fetch.add_argument("--first", action="store_true", help="record the size and sha256 of an unpinned source")
     fetch.add_argument("--max-bytes", type=int, default=remote.DEFAULT_MAX_BYTES)
+    mirror = commands.add_parser(
+        "mirror", help="show the plan to read named files of a git source; --yes makes the requests"
+    )
+    mirror.add_argument("source")
+    mirror.add_argument("--commit", default="", help="a full commit (default: the tip of the source's branch)")
+    mirror.add_argument("--path", action="append", default=[], help="a file in the repository; repeatable")
+    mirror.add_argument("--yes", action="store_true", help="make the requests (without it nothing is contacted)")
     commands.add_parser("index", help="rebuild the search index from what is imported")
     commands.add_parser("docs", help="what is imported")
     out = commands.add_parser("outline", help="a header's declarations with refs")
@@ -77,6 +85,15 @@ def _say(text: str) -> None:
 def _run(args: argparse.Namespace, home: Path) -> int:
     if args.command == "sources":
         return _out(remote.listing())
+    if args.command == "mirror":
+        git = gitmirror.by_id(args.source)
+        if not args.yes:
+            return _out(gitmirror.plan(git, args.path, args.commit))
+        folder, commit, digest = gitmirror.mirror(git, home, paths=args.path, commit=args.commit)
+        return _out(
+            f"mirrored {git.id} at {commit} into {folder} (manifest sha256 {digest}); "
+            f"import it with: primarysource sdkheaders import {folder} --label {git.id}-{commit[:12]}"
+        )
     if args.command == "fetch":
         source = remote.by_id(args.source)
         fetcher = remote.make_fetcher(source)

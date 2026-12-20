@@ -107,3 +107,18 @@ left `(unparsed)`. A structure under `#if` now lists the fields of both sides, e
 anonymous aggregate is flattened as `<union>.<struct>.Name`; a COM interface lists its pure virtual methods; an IDL
 `[default]` on its own is not a field. The extras `sdkheaders-sdk`, `sdkheaders-wdk` and `sdkheaders-webauthn` name the
 sources (standard library only).
+
+## 7. The git mirror of microsoft/webauthn (built 2026-12-20, not yet run)
+
+`primarysource sdkheaders mirror ms-webauthn-git [--commit SHA] [--path FILE ...] [--yes]`, the extra
+`pip install "primarysource[sdkheaders-webauthn]"` (`aiogit`, MIT). Without `--yes` it prints the plan and contacts
+nobody. With `--yes`: one `ls-remote` of `https://github.com/microsoft/webauthn.git` turns the branch (`master`: a
+HEAD request on `raw.githubusercontent.com` answered 404 for `main` and 200 for `master/webauthn.h`, 56,077 bytes,
+2026-12-20) into a full commit, unless `--commit` is given; then the two `aiogit` requests the Multiboot collection uses
+(the commit with no blobs, then only the named files). Every object is checked against its own id and the commit against
+the one asked for; a redirect to another host is refused. The git protocol has no HEAD, so the size is bounded, not
+previewed: 4 MiB in all, 2 MiB a file. Files land in `<home>/git/ms-webauthn-git/<commit>/`, the manifest sha256 in
+`gitpins.json`, and a second mirror of the same commit must match it. `import <folder> --label ms-webauthn-git-<commit12>`
+then reads them like any header. Like the other git collections, this does not read `robots.txt`: smart-HTTP is the
+protocol's own endpoint, not a crawl. The repository's licence is unread; the first `--path LICENSE` (or its real name)
+read is how it gets read.
