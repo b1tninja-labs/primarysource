@@ -1220,10 +1220,19 @@ def run_cli(
     commands.add_parser("list", help="show the documents this collection fetches, with version, status and licence")
     fetch = commands.add_parser("fetch", help="download, pin, extract and index the documents")
     fetch.add_argument("doc_ids", nargs="*", help="only these documents (default: all)")
-    fetch.add_argument("--force", action="store_true", help="fetch again what is already imported")
+    fetch.add_argument(
+        "--force",
+        action="store_true",
+        help="fetch and split again what is already imported; this is the way to re-split after a splitter change "
+        "(`index` does not). To use a copy you have: --force --file DOC_ID=PATH",
+    )
     fetch.add_argument("--repin", action="store_true", help="accept a document whose sha256 differs from its pin")
     fetch.add_argument("--file", action="append", default=[], metavar="DOC_ID=PATH", help="use a copy you have")
-    commands.add_parser("index", help="rebuild the search index from the imported text")
+    commands.add_parser(
+        "index",
+        help="rebuild only the full-text search index from the sections already stored; it does not re-split "
+        "or re-extract anything (to re-split, run `fetch --force`, with --file DOC_ID=PATH for a copy you have)",
+    )
     commands.add_parser("verify", help="recheck what is imported against the pins and the source list")
     args = parser.parse_args(list(argv))
     try:

@@ -10,6 +10,7 @@ Cursors (PLAN.md §5.11): a read stops at its token budget and its `next:` is a 
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -325,6 +326,17 @@ def status_warning(status: str, *, short: bool = False) -> str:
     return said if short else said + ". Check for a current version before relying on it."
 
 
+def _install_record(corpus: Corpus, doc_id: str) -> dict[str, object]:
+    """What `fetch` recorded for `doc_id` in the corpus's `install.json` (version, publisher, licence, retrieval
+    date, source addresses); empty when the collection keeps no such record or it cannot be read."""
+    try:
+        record = json.loads((corpus.root / "install.json").read_text(encoding="utf-8"))
+        found = record["documents"][doc_id]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
 def info(corpus: Corpus, doc: str) -> str:
     d = resolve_doc(corpus, doc)
     out = [
@@ -337,6 +349,18 @@ def info(corpus: Corpus, doc: str) -> str:
         f"sha256: {d.sha256}",
         f"sections: {len(d.sections)}",
     ]
+    recorded = _install_record(corpus, d.doc_id)
+    for key, label in (
+        ("version", "version"),
+        ("publisher", "publisher"),
+        ("licence", "licence"),
+        ("retrieved", "retrieved"),
+    ):
+        if recorded.get(key):
+            out.append(f"{label}: {recorded[key]}")
+    urls = recorded.get("urls")
+    if isinstance(urls, list) and len(urls) > 1:
+        out.extend(f"source: {u}" for u in urls)
     later = corpus.standing(d, corpus.defaults) if corpus.standing is not None else ""
     return render("\n".join(out), {"warning": join_warning(status_warning(d.status), later)})
 
