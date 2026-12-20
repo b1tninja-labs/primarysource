@@ -182,6 +182,8 @@ def cmd_read(args: argparse.Namespace) -> int:
             "Check the PDF before relying on it.",
             file=sys.stderr,
         )
+    if merged := index.merge_warning(edition, number):
+        print(f"\nwarning: {merged}", file=sys.stderr)
     return 0
 
 
@@ -221,12 +223,14 @@ def cmd_compare(args: argparse.Namespace) -> int:
         print(f"§{number} does not exist in {side}; the rule may have moved rather than gone.")
         return 1
     if result.same:
-        print("identical (ignoring whitespace and case)")
+        print("identical, ignoring case, whitespace and punctuation")
         return 0
     for para, sentence in result.removed:
         print(f"- [¶{para}] {sentence}")
     for para, sentence in result.added:
         print(f"+ [¶{para}] {sentence}")
+    for para_a, old, para_b, new in result.symbols:
+        print(f"~ a [¶{para_a}] {old}\n~ b [¶{para_b}] {new}")
     return 0
 
 

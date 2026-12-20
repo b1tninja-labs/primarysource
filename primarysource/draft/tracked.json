@@ -189,6 +189,281 @@
      "txt": "7c4b6de477894bf1d3a985b5d138fcebcf5ab22575dda831d27f532b1ba787f1"
     }
    }
+  },
+  {
+   "name": "draft-ietf-tls-mlkem",
+   "why": "ML-KEM key agreement for TLS 1.3, which tlskit's backends negotiate. In the RFC Editor queue at the check.",
+   "consumers": [
+    "tlskit",
+    "cryptokit"
+   ],
+   "rev_read": "",
+   "rev_seen": "11",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-03-21",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-tls-mldsa",
+   "why": "ML-DSA signature schemes for TLS 1.3. In the RFC Editor queue at the check.",
+   "consumers": [
+    "tlskit",
+    "certpath",
+    "cryptokit"
+   ],
+   "rev_read": "",
+   "rev_seen": "06",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-03-15",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-jenkins-cnsa2-pkix-profile",
+   "why": "The CNSA 2.0 profile of X.509 certificates and CRLs (would obsolete RFC 8603): the certificate algorithm requirements behind the TLS profile.",
+   "consumers": [
+    "tlskit",
+    "certpath",
+    "x509kit"
+   ],
+   "rev_read": "",
+   "rev_seen": "08",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-06-05",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-sshm-strict-kex",
+   "why": "SSH strict key exchange, which sshkit implements.",
+   "consumers": [
+    "sshkit"
+   ],
+   "rev_read": "",
+   "rev_seen": "03",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-05-21",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-sshm-cert",
+   "why": "The SSH certificate format as an sshm WG document; sshkit's notes cite revision 02.",
+   "consumers": [
+    "sshkit"
+   ],
+   "rev_read": "",
+   "rev_seen": "03",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-05-21",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-sshm-composite-sigs",
+   "why": "Composite (classical plus post-quantum) signature algorithms for SSH.",
+   "consumers": [
+    "sshkit"
+   ],
+   "rev_read": "",
+   "rev_seen": "01",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-05-21",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-sshm-hostkey-update",
+   "why": "SSH host key update and rotation, as an sshm WG document.",
+   "consumers": [
+    "sshkit"
+   ],
+   "rev_read": "",
+   "rev_seen": "02",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-05-21",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-sshm-sshsig-format",
+   "why": "The SSH signature (SSHSIG) format, as an sshm WG document.",
+   "consumers": [
+    "sshkit"
+   ],
+   "rev_read": "",
+   "rev_seen": "00",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-05-21",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-sfluhrer-ssh-mldsa",
+   "why": "ML-DSA public key and signature algorithms for SSH.",
+   "consumers": [
+    "sshkit"
+   ],
+   "rev_read": "",
+   "rev_seen": "08",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-03-01",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-harrison-sshm-mlkem",
+   "why": "ML-KEM key exchange for SSH; successor of draft-harrison-mlkem-ssh (expired and replaced), which sshkit's notes cite at -01.",
+   "consumers": [
+    "sshkit"
+   ],
+   "rev_read": "",
+   "rev_seen": "04",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-06-21",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-dnsop-delext",
+   "why": "The DNS delegation extension work namespy's notes cite.",
+   "consumers": [
+    "namespy"
+   ],
+   "rev_read": "",
+   "rev_seen": "14",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-06-07",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-acme-device-attest",
+   "why": "ACME device attestation, which pkikit's ACME rows cite. In the RFC Editor queue at the check.",
+   "consumers": [
+    "pkikit"
+   ],
+   "rev_read": "",
+   "rev_seen": "10",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-02-11",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-aipref-vocab",
+   "why": "AI usage preference vocabulary (the aipref WG): the categories the continuous project cites.",
+   "consumers": [
+    "continuous"
+   ],
+   "rev_read": "",
+   "rev_seen": "09",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-06-17",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-aipref-attach",
+   "why": "Attaching AI usage preferences to content (robots.txt and HTTP header forms).",
+   "consumers": [
+    "continuous"
+   ],
+   "rev_read": "",
+   "rev_seen": "05",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-02-20",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-webbotauth-httpsig-protocol",
+   "why": "Web Bot Auth: HTTP message signatures to authenticate automated clients.",
+   "consumers": [
+    "continuous"
+   ],
+   "rev_read": "",
+   "rev_seen": "01",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-05-02",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-westerbaan-dnssec-mldsa",
+   "why": "ML-DSA algorithm identifiers for DNSSEC.",
+   "consumers": [
+    "cryptokit"
+   ],
+   "rev_read": "",
+   "rev_seen": "04",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-02-12",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-kaizer-dnsop-ml-dsa-mtl-dnssec",
+   "why": "ML-DSA in DNSSEC with Merkle-tree signatures, as cryptokit's notes cite it.",
+   "consumers": [
+    "cryptokit"
+   ],
+   "rev_read": "",
+   "rev_seen": "07",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-06-19",
+   "checked": "2026-12-19",
+   "pins": {}
+  },
+  {
+   "name": "draft-ietf-openpgp-hkp",
+   "why": "The OpenPGP HTTP Keyserver Protocol; successor of draft-gallagher-openpgp-hkp (expired, replaced).",
+   "consumers": [
+    "basilisk"
+   ],
+   "rev_read": "",
+   "rev_seen": "02",
+   "state": "Active",
+   "replaced_by": [],
+   "became_rfc": null,
+   "expires": "2027-05-21",
+   "checked": "2026-12-19",
+   "pins": {}
   }
  ]
 }

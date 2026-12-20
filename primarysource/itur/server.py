@@ -6,7 +6,15 @@ from __future__ import annotations
 from primarysource.itur.spec import SPEC
 from primarysource.pdfcorpus.server import CorpusServer
 
-SERVER = CorpusServer(SPEC)
+
+def status() -> str:
+    from primarysource.itur import paths
+    from primarysource.refdocs import load_sources, status_text
+
+    return status_text(SPEC, load_sources(paths.sources_file()).sources, paths.home())
+
+
+SERVER = CorpusServer(SPEC, status)
 mcp = SERVER.mcp
 
 

@@ -50,3 +50,14 @@ matches the pin.
 - scdoc inline markup (`*bold*`, `_underline_`) is left as written, so a quoted option reads `*--queryformat*`.
 - Links between manual pages (`[text](other.md)`) are left as text; a link graph is a row.
 - `docs/librpm` (Doxygen headers) is not read.
+
+## First use
+
+With nothing imported, the first command or tool that reads data (`docs`, `outline`, `read`, `search`, `cite`)
+fetches the pinned edition itself (about 1.2 MB) and then answers, so a fresh machine needs only
+`pip install "primarysource[rpmdocs,mcp]"`. `status` and `--help` never fetch. The fetch is the same pinned,
+digest-checked import as `primarysource rpmdocs import`, made under the library's import lock so two processes do
+not both download; the pinned edition is the only one fetched, so a ref naming a commit the pin does not cover
+(`@<commit>`) fetches nothing. If the fetch fails or is refused, the "not imported" error is given as it was.
+`PRIMARYSOURCE_NETWORK=offline` or `PRIMARYSOURCE_RPMDOCS_NETWORK=offline` (a read-only process implies it)
+turns it off, and `primarysource rpmdocs import` stays the explicit command. 

@@ -127,6 +127,45 @@ on first use and its digest recorded in `meta.json` (`import --print-pin` prints
 digests are of immutable archive revisions, so a mismatch means damage or a changed archive. `--sha256` pins one
 explicit revision's text from the command line.
 
+## Drafts added from a datatracker read, 2026-12-19
+
+The catalogue also lists live drafts the portfolio's projects cite that no one has fetched yet. Each was read on its
+datatracker page (`https://datatracker.ietf.org/doc/<name>/`, robots.txt read first: it disallows only `/doc/pdf/`)
+and is catalogued with `rev_read` empty, no pins, `rev_seen` (the latest revision shown that day) and `checked`
+2026-12-19. `primarysource draft import --tracked` fetches the latest revision of each from
+`https://www.ietf.org/archive/id/<name>-<rev>.txt`; the first import's digests (`--print-pin`) then go into the entry.
+Until then `info` says "not read, latest seen -NN", and a stale `rev_seen` is for `draft refresh` to correct.
+
+| Draft | Seen | Cited by |
+|---|---|---|
+| `draft-ietf-tls-mlkem` | -11 (RFC Editor queue) | tlskit, cryptokit |
+| `draft-ietf-tls-mldsa` | -06 (RFC Editor queue) | tlskit, certpath, cryptokit |
+| `draft-jenkins-cnsa2-pkix-profile` | -08 | tlskit, certpath, x509kit |
+| `draft-ietf-sshm-strict-kex` | -03 | sshkit |
+| `draft-ietf-sshm-cert` | -03 (notes cite -02) | sshkit |
+| `draft-ietf-sshm-composite-sigs` | -01 | sshkit |
+| `draft-ietf-sshm-hostkey-update` | -02 | sshkit |
+| `draft-ietf-sshm-sshsig-format` | -00 | sshkit |
+| `draft-sfluhrer-ssh-mldsa` | -08 | sshkit |
+| `draft-harrison-sshm-mlkem` | -04 (replaces `draft-harrison-mlkem-ssh`) | sshkit |
+| `draft-ietf-dnsop-delext` | -14 | namespy |
+| `draft-ietf-acme-device-attest` | -10 (RFC Editor queue) | pkikit |
+| `draft-ietf-aipref-vocab`, `-attach` | -09, -05 | continuous |
+| `draft-ietf-webbotauth-httpsig-protocol` | -01 | continuous |
+| `draft-westerbaan-dnssec-mldsa` | -04 | cryptokit |
+| `draft-kaizer-dnsop-ml-dsa-mtl-dnssec` | -07 | cryptokit |
+| `draft-ietf-openpgp-hkp` | -02 (replaces `draft-gallagher-openpgp-hkp`) | basilisk |
+
+Cited but **not** catalogued, because the datatracker shows they are not live drafts on 2026-12-19: now RFC
+(`draft-ietf-tls-keylogfile` is RFC 9850; `draft-miller-ssh-agent` became `draft-ietf-sshm-ssh-agent`, RFC 9987);
+expired (`draft-ietf-sshm-chacha20-poly1305` -04, `draft-miller-sshm-aes-gcm` -01, `draft-miller-secsh-umac`,
+`draft-miller-secsh-compression-delayed`, `draft-ietf-secsh-filexfer` -13, `draft-ietf-secsh-filexfer-extensions` -00,
+`draft-murchison-sasl-login` -00, `draft-vixie-dnsext-dns0x20` -00, `draft-henry-remote-boot-protocol` -00); expired
+and replaced (`draft-harrison-mlkem-ssh`, `draft-gallagher-openpgp-hkp`). Not looked up: the drafts cited only by
+DNSpy, devicespy, ohttp, cryptokit (`draft-kalosha-stb-tls13`) and continuous (`draft-rescorla-anonymous-webbotauth`,
+`draft-car-ai-txt-wellknown`). The entries already catalogued for the sidrops drafts record -29, -29 and -31 and the
+datatracker now shows -31, -34 and -34: they were left as they are.
+
 ## What is not done
 
 The ROADMAP rows are in the coordinator's report. In short: the `.xml` is not segmented; a draft with no `.txt`

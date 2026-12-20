@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from primarysource.itu import corpus, index, text
+from primarysource.itu import cli, corpus, index, mcp, sources, text
 from primarysource.itu.sources import Edition
 
 
@@ -237,6 +237,18 @@ def test_a_clause_far_longer_than_its_siblings_carries_a_warning(
     _build(tmp_path, monkeypatch, "unused", [("8", "Rules")])
     assert "siblings" in index.merge_warning(SYNTHETIC, "8.6")
     assert index.merge_warning(SYNTHETIC, "8.2") == ""
+
+
+def test_the_merge_warning_reaches_the_citation_and_the_command_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    merged = "Annex Q Swallowed (This annex does not form an integral part of this Recommendation.) Text."
+    _fake(tmp_path, monkeypatch, merged)
+    monkeypatch.setattr(sources, "IN_FORCE", (SYNTHETIC, *sources.IN_FORCE))
+    assert "Annex Q" in mcp.itu_cite("T.0§8.1") and "Annex Q" in mcp.itu_read("T.0§8.1")
+    assert "Annex Q" not in mcp.itu_cite("T.0§8.2")
+    assert cli.main(["read", "T.0§8.1"]) == 0
+    assert "Annex Q" in capsys.readouterr().err
 
 
 # --- ia.sentence_rules -------------------------------------------------------------------------------------

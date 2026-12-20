@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from primarysource.itur import TERMS
 from primarysource.itur.paths import corpus_dir
 from primarysource.pdfcorpus.spec import CorpusSpec
 
@@ -26,4 +27,6 @@ SPEC = CorpusSpec(
     ),
     cite_example="Rec. ITU-R SM.1138-3 §p5",
     ref_prefix="itur:",
+    terms=TERMS,
+    network=True,
 )

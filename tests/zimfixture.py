@@ -332,6 +332,17 @@ def footer_of(text: str) -> dict[str, str]:
     return footer
 
 
+def tool_names(server: Any) -> set[str]:
+    import anyio
+    from mcp import Client
+
+    async def drive() -> set[str]:
+        async with Client(server) as client:
+            return {tool.name for tool in (await client.list_tools()).tools}
+
+    return anyio.run(drive)
+
+
 def contract_server() -> Any:
     """The server `primarysource mcp --collection zim` builds."""
     from primarysource import cli as core_cli

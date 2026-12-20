@@ -8,6 +8,7 @@ Nothing is created until a command writes.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from primarysource.home import collection_home
@@ -21,6 +22,12 @@ def home() -> Path:
 
 def corpus_dir() -> Path:
     return home() / "corpus"
+
+
+def probe_home() -> Path:
+    """Where `status` and `auto` look: the corpus when `PRIMARYSOURCE_ELF_CORPUS` moves it, else the home."""
+    moved = os.environ.get("PRIMARYSOURCE_ELF_CORPUS")
+    return Path(moved) if moved else home()
 
 
 def sources_file() -> Path:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pdffixture
@@ -80,3 +81,23 @@ def test_a_fetch_warns_about_a_split_that_disagrees_with_the_outline_and_can_ref
     assert "the split has 2 of the 6 numbered bookmarks" in capsys.readouterr().err
     assert module.run(tmp_path, {"a-1": pdf}, [], 0.9) == 1  # type: ignore[attr-defined]
     assert "a-1: the split has 2 of the 6" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("module", [nist_fetch, usb_fetch], ids=["nist", "usb"])
+def test_a_fetch_uses_the_bookmark_titles_to_choose_the_heading_line(
+    module: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "sources.toml").write_text(SOURCES, encoding="utf-8")
+    pdf = tmp_path / "mine.pdf"
+    pdf.write_bytes(b"%PDF-1.6 invented")
+    text = "1. Scope\nbody\n2. Verify the gasket\nbody\n2. Gaskets\nbody\n"
+    monkeypatch.setattr(module, "find_pdftotext", lambda: "pdftotext")
+    monkeypatch.setattr(module, "extract_text", lambda _pdf: text)
+    monkeypatch.setattr(crosscheck, "outline_titles", lambda _pdf: ["1 Scope", "2 Gaskets"])
+    monkeypatch.setattr(tables, "raw_text", lambda _pdf: "")
+    assert module.run(tmp_path, {"a-1": pdf}, []) == 0  # type: ignore[attr-defined]
+    index = json.loads((tmp_path / "corpus" / "index.json").read_text(encoding="utf-8"))
+    assert [(s["heading"], s["start_line"]) for s in index["documents"][0]["sections"]] == [
+        ("Scope", 1),
+        ("Gaskets", 5),
+    ]

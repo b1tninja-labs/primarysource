@@ -1,8 +1,10 @@
 """The MCP server and the command line for a pkgdocs collection, built from its `Spec`.
 
 Tools carry the collection's prefix (`gitdocs_read`, `pep_search`), answer in text with the fixed footer, and turn a
-`LibError` into an MCP tool error (`isError`) whose text names the remedy. Every tool reads installed files only;
-none fetches or writes (`primarysource <collection> import` is the one command that does, and it is not a tool).
+`LibError` into an MCP tool error (`isError`) whose text names the remedy. Every tool reads installed files; none
+writes, and `status` never fetches. A tool that reads data fetches the pinned edition first when nothing is
+installed (`Library._first_use`), unless the network setting is `offline` or the process is read-only;
+`primarysource <collection> import` is the explicit command, and it is not a tool.
 `mcp` is imported only when a server is built, so the readers and the importer need nothing but the standard
 library.
 """
@@ -173,6 +175,13 @@ def run(spec: Spec, argv: Sequence[str], library: Library | None = None) -> int:
                     f"  skipped: {skipped}\n"
                     f"  included {report.docs} documents; skipped by the build {len(pairs)} selected files"
                     f"{''.join(listed)}\n  installed at {report.path}\n"
+                )
+            if lib.declined:
+                variable = spec.terms.variable
+                print(
+                    f"not fetched: {', '.join(lib.declined)}. Their text states no licence, or one that needs "
+                    f"accepting; read it and, if you accept, set {variable}=1 and import again",
+                    file=sys.stderr,
                 )
             return 0
         if args.command == "status":

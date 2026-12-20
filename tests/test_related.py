@@ -55,5 +55,5 @@ def test_a_parent_number_after_its_own_child_is_a_list_item_not_a_section(monkey
         Section(id="1", heading="Each logical processor has an identifier", start_line=10, end_line=19),
         Section(id="1.1.1", heading="Glossary", start_line=20, end_line=30),
     )
-    monkeypatch.setattr(split, "split_sections", lambda text: found)
+    monkeypatch.setattr(split, "split_sections", lambda text, **_: found)
     assert [s.id for s in _numbered_sections("", 30)] == ["1.1", "1.1.1"]

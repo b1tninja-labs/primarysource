@@ -6,6 +6,10 @@ revision read. Those digests are the pins: an import of a revision that has one 
 revision with no pin is trusted on first use and its digest recorded in the library's `meta.json`; add it here
 after checking it (`primarysource draft import --print-pin`).
 
+A draft added from a datatracker read alone, never fetched, has `rev_read` empty, no pins and `rev_seen`: the latest
+revision the datatracker showed on `checked`. `import` fetches the latest revision either way; the first import's
+digests are then printed with `--print-pin` and moved into the entry, which sets `rev_read`.
+
 The snapshot says "as of `checked`". It is the catalogue's memory, not the datatracker's current word: `info`
 prefers the library's own `status.json` and falls back to this when the draft was never fetched.
 """
@@ -54,6 +58,7 @@ class Tracked:
     expires: str
     checked: str
     pins: dict[str, Pin]
+    rev_seen: str = ""
 
 
 def _digest(value: Any, where: str) -> str | None:
@@ -95,6 +100,7 @@ def parse(raw: str) -> tuple[Terms, dict[str, Tracked]]:
             entry["expires"],
             entry["checked"],
             pins,
+            entry.get("rev_seen", ""),
         )
     return terms, drafts
 

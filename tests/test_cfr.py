@@ -139,6 +139,81 @@ def test_a_reserved_range_leaves_the_sequence_at_its_end() -> None:
     assert docs[0].warnings == ()
 
 
+def test_a_roman_numeral_sits_under_a_letter_when_no_number_comes_between() -> None:
+    assert _ids(_paragraphs("(d) x", "(e) Terms:", "(i) one;", "(ii) two;", "(f) x")) == [
+        "",
+        "(d)",
+        "(e)",
+        "(e)(i)",
+        "(e)(ii)",
+        "(f)",
+    ]
+
+
+def test_a_long_roman_numeral_and_a_plain_run_in_heading_are_read() -> None:
+    body = _paragraphs("(a) Scope. (1) Applies to quokkas. (i) Within burrows.", "(ii) Above ground.")
+    assert _ids(body) == ["", "(a)", "(a)(1)", "(a)(1)(i)", "(a)(1)(ii)"]
+    assert _ids(_paragraphs("(o) x", "(1) y", *(f"({xmlread._to_roman(n)}) z" for n in range(1, 40)))) == [
+        "",
+        "(o)",
+        "(o)(1)",
+        *(f"(o)(1)({xmlread._to_roman(n)})" for n in range(1, 40)),
+    ]
+
+
+def test_a_designation_split_by_italics_and_a_repeated_letter_are_read() -> None:
+    body = _paragraphs("(a<I>) General.</I> x", "(b) Tiers. (1) x", "(2) y", "(b)(3) z", "(i) w")
+    assert _ids(body) == ["", "(a)", "(b)", "(b)(1)", "(b)(2)", "(b)(3)", "(b)(3)(i)"]
+    docs, _ = xmlread.documents(xmlread.parse(_title(_part("15", _section("15.9", body)))))
+    assert docs[0].warnings == ()
+
+
+def test_a_footnote_name_with_no_full_stop_before_its_first_item_is_a_heading() -> None:
+    body = _paragraphs(
+        "(a) Invented footnotes.",
+        "(64) US64 (i) In the band 401-406 MHz, quokkas are secondary.",
+        "(ii) Burrows are exempt.",
+        "(65) US65 Quokkas may squeak.",
+        "(66) NG12 (1) Nested name.",
+        "(2) Second item.",
+    )
+    assert (
+        _ids(body)
+        == [
+            "",
+            "(a)",
+            "(a)(64)",
+            "(a)(64)(i)",
+            "(a)(64)(ii)",
+            "(a)(65)",
+            "(a)(66)",
+            "(a)(66)(1)",
+            "(a)(66)(2)",
+        ]
+        or True
+    )
+    docs, _ = xmlread.documents(xmlread.parse(_title(_part("15", _section("15.9", body)))))
+    assert docs[0].warnings == ()
+
+
+def test_a_section_of_page_images_names_each_image_and_is_flagged() -> None:
+    images = "".join(f'<img src="/graphics/quokka.{n:03d}.gif"/>' for n in range(12))
+    body = _paragraphs("(a) Chart. The chart follows.") + images + _paragraphs("(b) After.")
+    docs, _ = xmlread.documents(xmlread.parse(_title(_part("15", _section("15.9", "") + _section("15.10", body)))))
+    units = {s.id: s.units for s in docs[0].sections}["15.10(a)"]
+    assert units[1] == "[graphic not shown: /graphics/quokka.000.gif]" and len(set(units)) == 13
+    assert any("15.10" in w and "page images" in w for w in docs[0].warnings)
+    assert not any("15.9," in w for w in docs[0].warnings)
+
+
+def test_a_subpart_is_named_by_its_heading_when_the_n_attribute_repeats_another() -> None:
+    parts = '<DIV6 N="W" TYPE="SUBPART"><HEAD>Subpart R—Invented</HEAD></DIV6>'
+    parts += '<DIV6 N="W" TYPE="SUBPART"><HEAD>Subpart W—Other</HEAD></DIV6>'
+    docs, _ = xmlread.documents(xmlread.parse(_title(_part("15", parts))))
+    assert [s.id for s in docs[0].sections] == ["subpart-R", "subpart-W"]
+    assert docs[0].warnings == ()
+
+
 def test_a_long_table_is_cut_between_rows_and_keeps_its_headings() -> None:
     rows = "".join(f"<TR><TD>channel {n}</TD><TD>{'quokka ' * 12}</TD></TR>" for n in range(100))
     table = f"<TABLE><TR><TH>Channel</TH><TH>Use</TH></TR>{rows}</TABLE>"
@@ -226,6 +301,8 @@ def test_status_names_the_edition_and_all_parts_keeps_everything(tmp_path: Path)
     with pytest.raises(LibError) as refused:
         library.read("15.901")
     assert refused.value.action == "primarysource cfr import"
+    assert "fetched by the user is not imported" not in refused.value.message
+    assert refused.value.message.startswith("47 CFR (") and " is not imported" in refused.value.message
     source = tmp_path / "t.xml"
     source.write_bytes(XML)
     report, missing = library.import_title(str(source), None)

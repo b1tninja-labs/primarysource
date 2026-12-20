@@ -1,9 +1,8 @@
-# USB-IF specifications indexed by usblib, chosen by scripts/build_usb_corpus.py from
+# USB-IF specifications indexed by usblib, chosen by scripts/usb_build_usb_corpus.py from
 # data/usb-classification.json (class specification, status current or older-revision).
-# A comment above an entry says the URL is a zip and names the PDF inside it. The choice of PDF and
+# `member` names the PDF inside an entry whose URL is a zip. The choice of PDF and
 # the reason for it are in data/usb-pdf-choice.json. sha256 is recorded in corpus/index.json.
 
-# member 'USB Type-C Connector System Software Interface Revision_3.2 OR Clean.pdf' of the zip
 [[source]]
 doc_id = "usb-type-cr-connector-system-software-interface-ucsi-specification"
 number = "USB-IF USB Type-C Connector System Software Interface (UCSI) Specification Rev 3.2"
@@ -11,6 +10,7 @@ title = "USB Type-C Connector System Software Interface (UCSI) Specification"
 date = "2026-09"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB%20Type-C%20Connector%20System%20Software%20Interface%20Revision_3.2%20OR.zip"
+member = "USB Type-C Connector System Software Interface Revision_3.2 OR Clean.pdf"
 
 [[source]]
 doc_id = "usb-type-c-and-power-delivery-source-power-requirements-compliance-test"
@@ -20,7 +20,6 @@ date = "2026-11"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB-C%20Source%20Power%20Test%20Specification%20V1.2%202026%2011%2004.pdf"
 
-# member 'USB_PD_R3.3_V1.0_2026_10_16.pdf' of the zip
 [[source]]
 doc_id = "usb-power-delivery"
 number = "USB-IF USB Power Delivery R3.3 V1.0"
@@ -28,8 +27,8 @@ title = "USB Power Delivery"
 date = "2026-10"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB_PD_R3.3_V1.0.zip"
+member = "USB_PD_R3.3_V1.0_2026_10_16.pdf"
 
-# member 'USB 3.2 Revision 1.1.pdf' of the zip
 [[source]]
 doc_id = "usb-32-revision-11-june-2022"
 number = "USB-IF USB 3.2 Revision 1.1 - June 2022"
@@ -37,8 +36,8 @@ title = "USB 3.2 Revision 1.1 - June 2022"
 date = "2022-06"
 status = "final"
 url = "https://www.usb.org/sites/default/files/usb_32_202206_1.zip"
+member = "USB 3.2 Revision 1.1.pdf"
 
-# member 'USB4 Logical Layer CTS Rev 2.9 - CLEAN.pdf' of the zip
 [[source]]
 doc_id = "usb4cv-compliance-test-specification"
 number = "USB-IF USB4CV Compliance Test Specification Per-part: Logical Layer 2.9"
@@ -46,8 +45,8 @@ title = "USB4CV Compliance Test Specification"
 date = "2026-10"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB4_CTSs_2026_10.zip"
+member = "USB4 Logical Layer CTS Rev 2.9 - CLEAN.pdf"
 
-# member 'USB PD3 CTS Q4 2026 OR.pdf' of the zip
 [[source]]
 doc_id = "usb-power-delivery-compliance-test-specification-0"
 number = "USB-IF USB Power Delivery Compliance Test Specification Q4 2026 OR"
@@ -55,8 +54,8 @@ title = "USB Power Delivery Compliance Test Specification"
 date = "2026-10"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB%20PD3%20CTS%20Q4%202026%20OR.zip"
+member = "USB PD3 CTS Q4 2026 OR.pdf"
 
-# member 'Audio4_with_Errata_and ECN_through_October_09_2026.pdf' of the zip
 [[source]]
 doc_id = "usb-audio-devices-release-40-and-adopters-agreement"
 number = "USB-IF USB Audio Devices Release 4.0 and Adopters Agreement"
@@ -64,6 +63,7 @@ title = "USB Audio Devices Release 4.0 and Adopters Agreement"
 date = "2026-10"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB%20Audio%20v4.0_0_0.zip"
+member = "Audio4_with_Errata_and ECN_through_October_09_2026.pdf"
 
 [[source]]
 doc_id = "usb-device-class-definition-audio-devices-release-20-errata-and-ecn-through"
@@ -81,7 +81,6 @@ date = "2026-04"
 status = "final"
 url = "https://usb.org/sites/default/files/USB2%20Electrical%20Compliance%20Specification%20v1.08.pdf"
 
-# member 'USB Type-C Spec R2.5 - March 2026.pdf' of the zip
 [[source]]
 doc_id = "usb-type-cr-cable-and-connector-specification-release-25"
 number = "USB-IF USB Type-C Cable and Connector Specification Release 2.5"
@@ -89,8 +88,8 @@ title = "USB Type-C Cable and Connector Specification Release 2.5"
 date = "2026-03"
 status = "final"
 url = "https://usb.org/sites/default/files/USB%20Type-C%202.5%20Release%20202603.zip"
+member = "USB Type-C Spec R2.5 - March 2026.pdf"
 
-# member 'USB4 Specification 2.0 November 2025 - CLEAN.pdf' of the zip
 [[source]]
 doc_id = "usb4r-specification-v20"
 number = "USB-IF USB4 Specification v2.0"
@@ -98,8 +97,8 @@ title = "USB4 Specification v2.0"
 date = "2025-11"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB4%20Specification%20November%202025.zip"
+member = "USB4 Specification 2.0 November 2025 - CLEAN.pdf"
 
-# member 'NCM11_20260205.pdf' of the zip
 [[source]]
 doc_id = "usb-communications-class-subclass-specifications-network-control-model-devices-v11"
 number = "USB-IF USB Communications Class Subclass Specifications for Network Control Model Devices v1.1"
@@ -107,8 +106,8 @@ title = "USB Communications Class Subclass Specifications for Network Control Mo
 date = "2026-02"
 status = "final"
 url = "https://www.usb.org/sites/default/files/NCM11_20260205.zip"
+member = "NCM11_20260205.pdf"
 
-# member 'USB4  Electrical Compliance Test Specification Ver2 1p0 no watermark official release clean.pdf' of the zip
 [[source]]
 doc_id = "usb4-electrical-compliance-test-specification"
 number = "USB-IF USB4 Electrical Compliance Test Specification Router Assembly v2 GEN4 ECTS Rev 1.0"
@@ -116,6 +115,7 @@ title = "USB4 Electrical Compliance Test Specification"
 date = "2025-06"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB4%20Electrical%20Test%20Specifications_02.2026.zip"
+member = "USB4  Electrical Compliance Test Specification Ver2 1p0 no watermark official release clean.pdf"
 
 [[source]]
 doc_id = "hid-usage-tables-17"
@@ -133,7 +133,6 @@ date = "2025-10"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB_Type-C_Shared_Capacity_Interoperabiltiy_CTS_1.0.pdf"
 
-# member 'USB 3.2 CV Compliance Tests-ver 1.22.pdf' of the zip
 [[source]]
 doc_id = "usb3cv-and-xhcicv-compliance-test-specifications"
 number = "USB-IF USB3CV and XHCICV Compliance Test Specifications USB 3.2 CV CTS 1.22"
@@ -141,8 +140,8 @@ title = "USB3CV and XHCICV Compliance Test Specifications"
 date = "2019-07"
 status = "final"
 url = "https://usb.org/sites/default/files/USB3CV_XHCICV_CTSs_August_2025%201_0.zip"
+member = "USB 3.2 CV Compliance Tests-ver 1.22.pdf"
 
-# member 'usb_20.pdf' of the zip
 [[source]]
 doc_id = "usb-20-specification"
 number = "USB-IF USB 2.0 Specification"
@@ -150,8 +149,8 @@ title = "USB 2.0 Specification"
 date = "2000-04"
 status = "final"
 url = "https://www.usb.org/sites/default/files/usb_20_20250603.zip"
+member = "usb_20.pdf"
 
-# member 'CDC120_with_Errata_and_ECN_through_Apr_3_2025.pdf' of the zip
 [[source]]
 doc_id = "class-definitions-communication-devices-12"
 number = "USB-IF Class definitions for Communication Devices 1.2"
@@ -159,6 +158,7 @@ title = "Class definitions for Communication Devices 1.2"
 date = "2007-02"
 status = "final"
 url = "https://www.usb.org/sites/default/files/CDC1.2_WMC1.1_012011_0.zip"
+member = "CDC120_with_Errata_and_ECN_through_Apr_3_2025.pdf"
 
 [[source]]
 doc_id = "usb-active-cable-thermal-compliance-test-specification"
@@ -184,7 +184,6 @@ date = "2024-08"
 status = "final"
 url = "https://usb.org/sites/default/files/Embedded%20USB2%20Version%202.0%20Supplement%20to%20the%20USB%202.0%20Specification_0.pdf"
 
-# member 'eUSB2_1p2_20211217.pdf' of the zip
 [[source]]
 doc_id = "embedded-usb2-eusb2-physical-layer-supplement-usb-revision-20-specification-rev-12"
 number = "USB-IF Embedded USB2 (eUSB2) Physical Layer Supplement to the USB Revision 2.0 Specification, Rev. 1.2"
@@ -192,8 +191,8 @@ title = "Embedded USB2 (eUSB2) Physical Layer Supplement to the USB Revision 2.0
 date = "2021-12"
 status = "final"
 url = "https://www.usb.org/sites/default/files/eUSB2_0_20240927.zip"
+member = "eUSB2_1p2_20211217.pdf"
 
-# member 'usb_type-c_locking_connector_specification_rev_1_0_20160309.pdf' of the zip
 [[source]]
 doc_id = "usb-type-cr-locking-connector-specification"
 number = "USB-IF USB Type-C Locking Connector Specification Rev 1.0"
@@ -201,6 +200,7 @@ title = "USB Type-C Locking Connector Specification"
 date = "2016-03"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB%20Type-C%20Locking%20Connector%20Specification.zip"
+member = "usb_type-c_locking_connector_specification_rev_1_0_20160309.pdf"
 
 [[source]]
 doc_id = "usb-32-link-layer-test-specification"
@@ -234,7 +234,6 @@ date = "2022-11"
 status = "final"
 url = "https://www.usb.org/sites/default/files/Electrical_Compliance_Test%20Specification_Linear_Re_Driver_Active_Cable_LRD_rev1p0.pdf"
 
-# member 'USB4™ Thunderbolt3™ Compatibility CTS Rev 1.1 - CLEAN.pdf' of the zip
 [[source]]
 doc_id = "usb4tm-thunderbolt3tm-compatibility-compliance-test-specification"
 number = "USB-IF USB4 Thunderbolt3 Compatibility Compliance Test Specification Rev 1.1"
@@ -242,6 +241,7 @@ title = "USB4 Thunderbolt3 Compatibility Compliance Test Specification"
 date = "2022-09"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB4%20TBT3-Compatibility%20CTS%20Rev%201.1.zip"
+member = "USB4™ Thunderbolt3™ Compatibility CTS Rev 1.1 - CLEAN.pdf"
 
 [[source]]
 doc_id = "usb-type-cr-port-controller-interface-specification"
@@ -275,7 +275,6 @@ date = "2013-09"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB%20BC%201.2%20Compliance%20Plan%20rev%201.2.pdf"
 
-# member 'USB Billboard Revision 1.2.2 - CLEAN.pdf' of the zip
 [[source]]
 doc_id = "billboard-device-class-spec-revision-122-and-adopters-agreement"
 number = "USB-IF Billboard Device Class Spec Revision 1.2.2 and Adopters Agreement"
@@ -283,6 +282,7 @@ title = "Billboard Device Class Spec Revision 1.2.2 and Adopters Agreement"
 date = "2021-01"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB%20Billboard%20Rev%201.2.2%2020210209.zip"
+member = "USB Billboard Revision 1.2.2 - CLEAN.pdf"
 
 [[source]]
 doc_id = "usb-class-definition-midi-devices-v20"
@@ -348,7 +348,6 @@ date = "2020-05"
 status = "final"
 url = "https://www.usb.org/sites/default/files/pdcv11.pdf"
 
-# member 'USB 3.1 Legacy Cable and Connector Revision 1.0.pdf' of the zip
 [[source]]
 doc_id = "usb-31-legacy-cable-and-connector-revision-10"
 number = "USB-IF USB 3.1 Legacy Cable and Connector Revision 1.0"
@@ -356,8 +355,8 @@ title = "USB 3.1 Legacy Cable and Connector Revision 1.0"
 date = "2017-06"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB%203.1%20Legacy%20Cable%20and%20Connector%20Revision%201.0.zip"
+member = "USB 3.1 Legacy Cable and Connector Revision 1.0.pdf"
 
-# member 'BC1.2 plus errata 2012-3-15.pdf' of the zip
 [[source]]
 doc_id = "battery-charging-v12-spec-and-adopters-agreement"
 number = "USB-IF Battery Charging v1.2 Spec and Adopters Agreement"
@@ -365,6 +364,7 @@ title = "Battery Charging v1.2 Spec and Adopters Agreement"
 date = "2010-12"
 status = "final"
 url = "https://www.usb.org/sites/default/files/BCv1.2_070312_0.zip"
+member = "BC1.2 plus errata 2012-3-15.pdf"
 
 [[source]]
 doc_id = "android-based-targeted-host-compliance-test-specification-v100"
@@ -374,7 +374,6 @@ date = "2019-02"
 status = "final"
 url = "https://www.usb.org/sites/default/files/Targeted%20Host%20Compliance%20Test%20Specification%20v1.00.pdf"
 
-# member 'USB Authentication Mapping Specification 20190118.pdf' of the zip
 [[source]]
 doc_id = "usb-authentication-specification-rev-10-ecn-and-errata-through-january-7-2019"
 number = "USB-IF USB Authentication Specification Rev. 1.0 with ECN and Errata through January 7, 2019"
@@ -382,8 +381,8 @@ title = "USB Authentication Specification Rev. 1.0 with ECN and Errata through J
 date = "2019-01"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB%20Authentication%20Specification%20Rev%201.0%20with%20ECN%20and%20Errata%20through%20January%207%2C%202019.zip"
+member = "USB Authentication Mapping Specification 20190118.pdf"
 
-# member 'USB-C Bridge Rev 1 1 - Clean.pdf' of the zip
 [[source]]
 doc_id = "usb-type-cr-bridge-specification-v11"
 number = "USB-IF USB Type-C Bridge Specification v1.1"
@@ -391,6 +390,7 @@ title = "USB Type-C Bridge Specification v1.1"
 date = "2017-10"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB_Type-C_Bridge_Spec110117.zip"
+member = "USB-C Bridge Rev 1 1 - Clean.pdf"
 
 [[source]]
 doc_id = "universal-serial-bus-31-legacy-connectors-and-cable-assemblies-compliance-document"
@@ -400,7 +400,6 @@ date = "2018-04"
 status = "final"
 url = "https://www.usb.org/sites/default/files/CabConn_Legacy_3_1_Compliance_Rev_1_1.pdf"
 
-# member 'MBIM MultiFlow v1.0.pdf' of the zip
 [[source]]
 doc_id = "usb-multiflow-extension-mobile-broadband-interface-model-v10-and-adopters"
 number = "USB-IF USB Multiflow Extension for Mobile Broadband Interface Model v1.0 and Adopters Agreement"
@@ -408,6 +407,7 @@ title = "USB Multiflow Extension for Mobile Broadband Interface Model v1.0 and A
 date = "2017-07"
 status = "final"
 url = "https://www.usb.org/sites/default/files/MBIMMultiflow10.zip"
+member = "MBIM MultiFlow v1.0.pdf"
 
 [[source]]
 doc_id = "usb-31usb-type-ctm-desktop-front-panel-cable-and-connector-implementation-document"
@@ -433,7 +433,6 @@ date = "2016-09"
 status = "final"
 url = "https://www.usb.org/sites/default/files/documents/pd_fw_update_specification_rev_1_0_20160915b.pdf"
 
-# member 'MA USB v1.0a-final.pdf' of the zip
 [[source]]
 doc_id = "media-agnostic-usb-v10a-spec-and-adopters-agreement"
 number = "USB-IF Media Agnostic USB v1.0a Spec and Adopters Agreement"
@@ -441,6 +440,7 @@ title = "Media Agnostic USB v1.0a Spec and Adopters Agreement"
 date = "2015-07"
 status = "final"
 url = "https://www.usb.org/sites/default/files/Media_Agnostic_USB_v1.0a.zip"
+member = "MA USB v1.0a-final.pdf"
 
 [[source]]
 doc_id = "usb-31-debug-class-specification-debug-devices-rev-10"
@@ -474,7 +474,6 @@ date = "2013-05"
 status = "final"
 url = "https://www.usb.org/sites/default/files/OTG3andEH_Compliance_Plan_1.0.pdf"
 
-# member 'UASP Bootability Rev 1.0.pdf' of the zip
 [[source]]
 doc_id = "usb-mass-storage-class-specification-uasp-bootability-v10-and-adopters-agreement"
 number = "USB-IF USB Mass Storage Class Specification for UASP Bootability v1.0 and Adopters Agreement"
@@ -482,6 +481,7 @@ title = "USB Mass Storage Class Specification for UASP Bootability v1.0 and Adop
 date = "2013-03"
 status = "final"
 url = "https://www.usb.org/sites/default/files/UASP_Bootability_Rev_1_0.zip"
+member = "UASP Bootability Rev 1.0.pdf"
 
 [[source]]
 doc_id = "mbim-compliance-testing-v10"
@@ -491,7 +491,6 @@ date = "2013-02"
 status = "final"
 url = "https://www.usb.org/sites/default/files/MBIM-Compliance-1.0.pdf"
 
-# member 'MBIM v1 0 - errata-1.pdf' of the zip
 [[source]]
 doc_id = "mobile-broadband-interface-model-v10-errata-1-and-adopters-agreement"
 number = "USB-IF Mobile Broadband Interface Model v1.0 Errata -1 and Adopters Agreement"
@@ -499,8 +498,8 @@ title = "Mobile Broadband Interface Model v1.0 Errata -1 and Adopters Agreement"
 date = "2013-05"
 status = "final"
 url = "https://usb.org/sites/default/files/MBIM10Errata1_073013.zip"
+member = "MBIM v1 0 - errata-1.pdf"
 
-# member 'IPP USB Specification.pdf' of the zip
 [[source]]
 doc_id = "ipp-protocol-10"
 number = "USB-IF IPP Protocol 1.0"
@@ -508,8 +507,8 @@ title = "IPP Protocol 1.0"
 date = "2012-12"
 status = "final"
 url = "https://usb.org/sites/default/files/IPP_0.zip"
+member = "IPP USB Specification.pdf"
 
-# member '2012-08-02-CDC120_errata.pdf' of the zip
 [[source]]
 doc_id = "errata-updates-cdc-v12-and-wmc-v11-dec-2012"
 number = "USB-IF Errata updates for CDC v1.2 and WMC v1.1 as of DEC-2012"
@@ -517,8 +516,8 @@ title = "Errata updates for CDC v1.2 and WMC v1.1 as of DEC-2012"
 date = "2012-12"
 status = "final"
 url = "https://www.usb.org/sites/default/files/CDC1.2_WMC1.1_052013.zip"
+member = "2012-08-02-CDC120_errata.pdf"
 
-# member 'UVC 1.5 Class specification.pdf' of the zip
 [[source]]
 doc_id = "video-class-v15-document-set"
 number = "USB-IF Video Class v1.5 document set"
@@ -526,6 +525,7 @@ title = "Video Class v1.5 document set"
 date = "2012-08"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB_Video_Class_1_5.zip"
+member = "UVC 1.5 Class specification.pdf"
 
 [[source]]
 doc_id = "usb-go-and-embedded-host-automated-compliance-plan-go-embedded-host-supplement"
@@ -535,7 +535,6 @@ date = "2012-07"
 status = "final"
 url = "https://www.usb.org/sites/default/files/otgeh_compliance_plan_1_2.pdf"
 
-# member 'USB Thin Card Specification Rev1.0 2012-06-21.pdf' of the zip
 [[source]]
 doc_id = "usb-thin-card-v10-and-adopters-agreement"
 number = "USB-IF USB Thin Card v1.0 and Adopters Agreement"
@@ -543,6 +542,7 @@ title = "USB Thin Card v1.0 and Adopters Agreement"
 date = "2012-06"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB_Thin_Card.zip"
+member = "USB Thin Card Specification Rev1.0 2012-06-21.pdf"
 
 [[source]]
 doc_id = "usb-device-class-definition-audiovideo-devices-basic-device-profile-bdp"
@@ -576,7 +576,6 @@ date = "2012-05"
 status = "final"
 url = "https://usb.org/sites/default/files/documents/usb_otg_and_eh_3-0_release_1_1_10may2012.pdf"
 
-# member 'AVFunction v1.0.pdf' of the zip
 [[source]]
 doc_id = "audiovideo-device-class-v10-spec-and-adopters-agreement"
 number = "USB-IF Audio/Video Device Class v1.0 Spec and Adopters Agreement"
@@ -584,8 +583,8 @@ title = "Audio/Video Device Class v1.0 Spec and Adopters Agreement"
 date = "2011-12"
 status = "final"
 url = "https://www.usb.org/sites/default/files/USB_AV_Specification_Rev_1.0.zip"
+member = "AVFunction v1.0.pdf"
 
-# member 'MTPforUSB-IFv1.1.pdf' of the zip
 [[source]]
 doc_id = "media-transfer-protocol-v11-spec-and-mtp-v11-adopters-agreement"
 number = "USB-IF Media Transfer Protocol v.1.1 Spec and MTP v.1.1 Adopters Agreement"
@@ -593,8 +592,8 @@ title = "Media Transfer Protocol v.1.1 Spec and MTP v.1.1 Adopters Agreement"
 date = "2011-04"
 status = "final"
 url = "https://www.usb.org/sites/default/files/MTPv1_1.zip"
+member = "MTPforUSB-IFv1.1.pdf"
 
-# member 'NCM10-20101124-track.pdf' of the zip
 [[source]]
 doc_id = "network-control-model-devices-specification-v10-and-errata-and-adopters-agreement"
 number = "USB-IF Network Control Model Devices Specification v1.0 and errata and Adopters Agreement"
@@ -602,6 +601,7 @@ title = "Network Control Model Devices Specification v1.0 and errata and Adopter
 date = "2010-11"
 status = "superseded"
 url = "https://www.usb.org/sites/default/files/NCM10_012011.zip"
+member = "NCM10-20101124-track.pdf"
 
 [[source]]
 doc_id = "mass-storage-class-specification-overview-14"
@@ -611,7 +611,6 @@ date = "2010-02"
 status = "final"
 url = "https://www.usb.org/sites/default/files/Mass_Storage_Specification_Overview_v1.4_2-19-2010.pdf"
 
-# member 'BasicAudioDevice-10.pdf' of the zip
 [[source]]
 doc_id = "audio-device-class-spec-basic-audio-devices-v10-and-adopters-agreement"
 number = "USB-IF Audio Device Class Spec for Basic Audio Devices v1.0 and Adopters Agreement"
@@ -619,8 +618,8 @@ title = "Audio Device Class Spec for Basic Audio Devices v1.0 and Adopters Agree
 date = "2009-11"
 status = "final"
 url = "https://www.usb.org/sites/default/files/BasicAudioDevice-10.zip"
+member = "BasicAudioDevice-10.pdf"
 
-# member 'UASP Rev 1.0.pdf' of the zip
 [[source]]
 doc_id = "usb-attached-scsi-protocol-uasp-v10-and-adopters-agreement"
 number = "USB-IF USB Attached SCSI Protocol (UASP) v1.0 and Adopters Agreement"
@@ -628,6 +627,7 @@ title = "USB Attached SCSI Protocol (UASP) v1.0 and Adopters Agreement"
 date = "2009-06"
 status = "final"
 url = "https://www.usb.org/sites/default/files/uasp_1_0.zip"
+member = "UASP Rev 1.0.pdf"
 
 [[source]]
 doc_id = "standard-host-side-certified-wireless-usb-connection-context-storage-windows"
@@ -637,7 +637,6 @@ date = "2009-01"
 status = "final"
 url = "https://www.usb.org/sites/default/files/WUSB_host_connection_context_v1.0.pdf"
 
-# member 'healthcare_1.0.pdf' of the zip
 [[source]]
 doc_id = "personal-healthcare-rev-10"
 number = "USB-IF Personal Healthcare Rev. 1.0"
@@ -645,6 +644,7 @@ title = "Personal Healthcare Rev. 1.0"
 date = "2007-11"
 status = "final"
 url = "https://www.usb.org/sites/default/files/Personal_Healthcare_1.zip"
+member = "healthcare_1.0.pdf"
 
 [[source]]
 doc_id = "cables-and-connectors-class-20"
@@ -654,7 +654,6 @@ date = "2007-08"
 status = "final"
 url = "https://www.usb.org/sites/default/files/CabConn20.pdf"
 
-# member 'Msc-lock-1.0.pdf' of the zip
 [[source]]
 doc_id = "lockable-mass-storage-specification-10-and-adopters-agreement"
 number = "USB-IF Lockable Mass Storage Specification 1.0 and Adopters Agreement"
@@ -662,8 +661,8 @@ title = "Lockable Mass Storage Specification 1.0 and Adopters Agreement"
 date = "2007-08"
 status = "final"
 url = "https://www.usb.org/sites/default/files/Lockable_Mass_Storage_Spec_and_Adopters_Agreement.zip"
+member = "Msc-lock-1.0.pdf"
 
-# member 'Audio20 final.pdf' of the zip
 [[source]]
 doc_id = "audio-devices-rev-20-and-adopters-agreement"
 number = "USB-IF Audio Devices Rev. 2.0 and Adopters Agreement"
@@ -671,8 +670,8 @@ title = "Audio Devices Rev. 2.0 and Adopters Agreement"
 date = "2006-05"
 status = "superseded"
 url = "https://www.usb.org/sites/default/files/Audio2.0_final.zip"
+member = "Audio20 final.pdf"
 
-# member 'USB_Video_Class_1.1.pdf' of the zip
 [[source]]
 doc_id = "video-class-v11-document-set"
 number = "USB-IF Video Class v1.1 document set"
@@ -680,6 +679,7 @@ title = "Video Class v1.1 document set"
 date = "2005-06"
 status = "superseded"
 url = "https://www.usb.org/sites/default/files/USB_Video_Class_1_1_090711.zip"
+member = "USB_Video_Class_1.1.pdf"
 
 [[source]]
 doc_id = "smart-card-iccd-version-10"
@@ -737,7 +737,6 @@ date = "2003-06"
 status = "final"
 url = "https://usb.org/sites/default/files/usb_msc_cbi_1.1.pdf"
 
-# member 'USBTMC_1_00.pdf' of the zip
 [[source]]
 doc_id = "test-measurement-class-specification"
 number = "USB-IF Test & Measurement Class Specification Rev 1.0"
@@ -745,6 +744,7 @@ title = "Test & Measurement Class Specification"
 date = "2003-04"
 status = "final"
 url = "https://usb.org/sites/default/files/USBTMC_1_006a.zip"
+member = "USBTMC_1_00.pdf"
 
 [[source]]
 doc_id = "content-security-method-2-usb-digital-transmission-content-protection"
@@ -762,7 +762,6 @@ date = "2000-07"
 status = "final"
 url = "https://www.usb.org/sites/default/files/usbdi10.pdf"
 
-# member 'usb_still_img10.pdf' of the zip
 [[source]]
 doc_id = "still-image-capture-device-definition-10-and-errata-16-mar-2007"
 number = "USB-IF Still Image Capture Device Definition 1.0 and Errata as of 16-Mar-2007"
@@ -770,6 +769,7 @@ title = "Still Image Capture Device Definition 1.0 and Errata as of 16-Mar-2007"
 date = "2000-07"
 status = "final"
 url = "https://www.usb.org/sites/default/files/usb_still_img10.zip"
+member = "usb_still_img10.pdf"
 
 [[source]]
 doc_id = "irda-bridge-device-definition-10"
