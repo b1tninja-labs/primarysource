@@ -145,8 +145,10 @@ class Preflight:
     """What is known about a file before any byte of it is requested."""
 
     url: str
-    size: int
+    size: int | None
+    """None only when the publisher sends no length and the source names a `max_bytes` cap."""
     content_type: str
+    cap: int = 0
 
 
 class Pacer:
@@ -323,17 +325,31 @@ def preflight(
         raise _wall(name, source, f"it serves {content_type or 'something that is not declared'}, not a PDF")
     length = reply.headers.get("content-length", "").strip()
     if not length.isdigit():
+        # Some servers leave the size out of a HEAD answer: ask for the headers of a GET and read no body.
+        pacer.wait()
+        probe = opener("GET", reply.final_url)
+        probe.body.close()
+        check_url(probe.final_url, source.hosts)
+        if probe.status == 200 and probe.headers.get("content-type", "").split(";")[0].strip().lower() in PDF_TYPES:
+            length = probe.headers.get("content-length", "").strip()
+    if not length.isdigit() and source.max_bytes is None:
         raise LibError(
             f"{url}: the publisher did not report a size",
             "nothing was downloaded: a size must be shown before you confirm",
         )
     if reply.final_url != url:
         _robots_allows(opener, pacer, reply.final_url)
+    if not length.isdigit():
+        return Preflight(reply.final_url, None, content_type, min(source.max_bytes or 0, MAX_BYTES))
     return Preflight(reply.final_url, int(length), content_type)
 
 
 def describe(source: Source, url: str, pre: Preflight) -> str:
-    size = f"{pre.size:,} bytes"
+    size = (
+        f"{pre.size:,} bytes"
+        if pre.size is not None
+        else f"not reported by the publisher (it sends the file in chunks); at most {pre.cap:,} bytes are accepted"
+    )
     note = f"\n  terms: {source.terms_note}" if source.terms_note else ""
     return f"  file: {source.file_name}\n  from: {pre.url}\n  size: {size}{note}"
 
@@ -365,13 +381,19 @@ def _download(opener: Opener, pacer: Pacer, url: str, pre: Preflight, dest: Path
                     if len(head) >= 5 and head != b"%PDF-":
                         raise LibError(f"{url} did not send a PDF", "it may be a page behind a login; nothing stored")
                 size += len(chunk)
-                if size > MAX_BYTES or size > pre.size:
-                    raise LibError(f"{url} sent more than the {pre.size} bytes it announced", "")
+                if (
+                    size > MAX_BYTES
+                    or (pre.size is None and size > pre.cap)
+                    or (pre.size is not None and size > pre.size)
+                ):
+                    raise LibError(
+                        f"{url} sent more than the {pre.size or pre.cap} bytes allowed", "nothing was stored"
+                    )
                 digest.update(chunk)
                 out.write(chunk)
         if head != b"%PDF-" and size:
             raise LibError(f"{url} did not send a PDF", "it may be a page behind a login; nothing was stored")
-        if size == 0 or size != pre.size:
+        if size == 0 or (pre.size is not None and size != pre.size):
             raise LibError(f"{url} sent {size} bytes, the HEAD reply said {pre.size}", "run the command again")
         os.replace(part, dest)
     except BaseException:
@@ -510,7 +532,11 @@ def _fetch_locked(
                 "nothing was downloaded: a download needs your explicit yes",
                 "read the file name, source and size above; to download, run the same command with --yes",
             )
-        if ask("download this file? [y/N] ").strip().lower() not in ("y", "yes"):
+        try:
+            answer = ask("download this file? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
             raise LibError("nothing was downloaded: you did not answer yes", "")
     size, sha256 = _download(opener, pacer, pre.url, pre, dest)
     _record(home, source, pre.url, size, sha256)

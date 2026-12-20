@@ -48,6 +48,9 @@ class Source:
     url: str | None = None
     refusal: str = ""
     """Non-empty: why this document is never fetched, in words for the owner (it is the error text)."""
+    max_bytes: int | None = None
+    """Set only for a publisher that sends the file with no length: the preview says so, and more than this many bytes
+    is refused. None (the default) means a missing size refuses the fetch."""
     form: GuestForm | None = None
     """The guest-access form the publisher puts in front of the file, when it has one and allows guests."""
     terms_note: str = ""

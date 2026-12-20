@@ -9,7 +9,7 @@ from __future__ import annotations
 import io
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http.client import HTTPMessage
 from pathlib import Path
 from typing import Any
@@ -21,7 +21,7 @@ from primarysource import registry
 from primarysource.c706 import SPEC as C706
 from primarysource.c706 import name_file as c706_name
 from primarysource.errors import LibError
-from primarysource.localpdf import download
+from primarysource.localpdf import LocalPdfSpec, download
 from primarysource.localpdf.download import Pacer, Reply
 from primarysource.localpdf.sources import Source
 from primarysource.localpdf.store import read_record
@@ -393,10 +393,40 @@ def test_a_head_without_a_size_is_refused_before_any_download(tmp_path: Path) ->
     def sizeless() -> Reply:
         return Reply(200, {"content-type": "application/pdf"}, URL, io.BytesIO(b""))
 
-    opener = net({f"HEAD {URL}": sizeless})
+    opener = net({f"HEAD {URL}": sizeless, f"GET {URL}": sizeless})
     with pytest.raises(LibError, match="did not report a size"):
         fetch(tmp_path, opener)
-    assert ("GET", URL) not in opener.calls
+    assert not (tmp_path / "c706.pdf").exists()
+
+
+def test_a_size_left_out_of_a_head_is_read_from_the_headers_of_a_get(tmp_path: Path) -> None:
+    def sizeless() -> Reply:
+        return Reply(200, {"content-type": "application/pdf"}, URL, io.BytesIO(b""))
+
+    opener = net({f"HEAD {URL}": sizeless})
+    code, out = fetch(tmp_path, opener)
+    assert code == 0 and (tmp_path / "c706.pdf").read_bytes() == PDF
+    assert f"{len(PDF):,} bytes" in "\n".join(out)
+
+
+def test_an_unreadable_stdin_counts_as_no(tmp_path: Path) -> None:
+    def eof(_prompt: str) -> str:
+        raise EOFError
+
+    opener = net()
+    with pytest.raises(LibError, match="did not answer yes"):
+        download.run_fetch(
+            C706,
+            tmp_path,
+            "c706",
+            url=URL,
+            opener=opener,
+            pacer=pacer()[0],
+            interactive=True,
+            ask=eof,
+            out=lambda _t: None,
+        )
+    assert not (tmp_path / "c706.pdf").exists()
 
 
 def test_an_existing_file_or_an_unreadable_manifest_stops_the_fetch_before_any_request(tmp_path: Path) -> None:
@@ -604,3 +634,46 @@ def test_fetch_all_keeps_going_after_a_refusal_and_reports_it(tmp_path: Path) ->
     )
     assert code == 1 and guest.posted == []
     assert "PRIMARYSOURCE_T10_GUEST_EMAIL" in "\n".join(out) and "not done" in out[-1]
+
+
+def chunked(body: bytes) -> Callable[[], Reply]:
+    return lambda: Reply(200, {"content-type": "application/pdf"}, URL, io.BytesIO(body))
+
+
+def capped(limit: int) -> LocalPdfSpec:
+    return replace(C706, sources=(replace(C706.sources[0], max_bytes=limit),))
+
+
+def test_a_source_with_a_cap_downloads_a_file_sent_without_a_length(tmp_path: Path) -> None:
+    opener = net({f"HEAD {URL}": chunked(b""), f"GET {URL}": chunked(PDF)})
+    out: list[str] = []
+    code = download.run_fetch(
+        capped(len(PDF) + 10),
+        tmp_path,
+        "c706",
+        url=URL,
+        yes=True,
+        opener=opener,
+        pacer=pacer()[0],
+        interactive=False,
+        out=out.append,
+    )
+    assert code == 0 and (tmp_path / "c706.pdf").read_bytes() == PDF
+    assert "not reported by the publisher" in "\n".join(out)
+
+
+def test_a_file_longer_than_the_cap_is_refused_and_nothing_is_kept(tmp_path: Path) -> None:
+    opener = net({f"HEAD {URL}": chunked(b""), f"GET {URL}": chunked(PDF)})
+    with pytest.raises(LibError, match="allowed"):
+        download.run_fetch(
+            capped(len(PDF) - 1),
+            tmp_path,
+            "c706",
+            url=URL,
+            yes=True,
+            opener=opener,
+            pacer=pacer()[0],
+            interactive=False,
+            out=lambda _t: None,
+        )
+    assert not (tmp_path / "c706.pdf").exists() and not (tmp_path / "c706.pdf.part").exists()

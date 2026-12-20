@@ -93,3 +93,18 @@ non-PDF answer is refused and explained. The T10 sources are enabled but T10's s
 source has no verified URL, so `--url` must be an address taken from the publisher's page. Each result is recorded in
 `sources.json` in the collection's home (URL, UTC time, size, sha256). Importing your own copy:
 `primarysource t10 import <file> --accept-terms`.
+
+
+## ATA, AHCI and NVMe (added 2026-12-20)
+
+Asked for by the hvworker session (ATA PIO semantics, AHCI and NVMe register layouts). Three local-PDF collections,
+each with a confirmed `fetch` (robots.txt, `HEAD`, file name, source and size shown, `--yes` to download):
+
+| Collection | What | Result on 2026-12-20 |
+|---|---|---|
+| `ahci` | Intel Serial ATA AHCI 1.3.1 (`intel.com`, public PDF) | fetched: 1,705,346 bytes, 137 pages. Intel sends it with no length, so the source carries an 8 MiB cap and the preview says the size was not reported |
+| `nvme` | NVM Express Base 2.0 (6,988,716 bytes), 1.4c (4,832,211), 1.4 (4,806,266), the archived revisions nvmexpress.org links | fetched and indexed. The current 2.4 release has no link on the pages read: import it from your own copy as `nvme-base-2.4.pdf` |
+| `t13` | ATA8-ACS, ACS-2 to ACS-7 project drafts linked from t13.org | refused: every file answers `HTTP 403` (t13.org says downloads need a subscription and login). Import your own PDFs: `primarysource t13 import <folder> --accept-terms` |
+
+The approved ACS standards (INCITS 452-2008, 482-2012, and ACS-3 and ACS-4) are sold through ANSI and are only ever
+imported from the owner's copy. NVMe and Intel's pages gave no licence wording that was read; the preview shows that.

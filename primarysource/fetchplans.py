@@ -80,6 +80,16 @@ PLANS: tuple[Plan, ...] = (
     Plan("can", OWNER, (), "import your PDF: primarysource can import --accept-terms"),
     Plan("t10", OWNER, (), "import your PDFs: primarysource t10 import --accept-terms; drafts are members-only"),
     Plan("c706", OWNER, (), "import your PDF: primarysource c706 import --accept-terms; fetch needs --url and --yes"),
+    Plan(
+        "t13", OWNER, (), "import your PDFs: primarysource t13 import --accept-terms; t13.org downloads need a login"
+    ),
+    Plan(
+        "nvme",
+        OWNER,
+        (),
+        "import your PDFs: primarysource nvme import --accept-terms; fetch the archived revisions with --yes",
+    ),
+    Plan("ahci", OWNER, (), "import your PDF: primarysource ahci import --accept-terms; fetch ahci-1.3.1 with --yes"),
     Plan("sae", OWNER, (), "import your PDFs: primarysource sae import --accept-terms"),
     Plan("dmtf", OWNER, (), "import your PDFs: primarysource dmtf import <folder> --accept-terms"),
     Plan("chm", OWNER, (), "import your .chm files: primarysource chm import"),
