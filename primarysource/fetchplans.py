@@ -29,6 +29,13 @@ PLANS: tuple[Plan, ...] = (
         "GPL; git, two requests, a few hundred KB; also fetches on first use",
         once=True,
     ),
+    Plan(
+        "multiboot",
+        OPEN,
+        (("import",),),
+        "copying-permission notice; git, two requests, ~60 KB; needs aiogit; also fetches on first use",
+        once=True,
+    ),
     Plan("man", OPEN, (("import",),), "Linux man-pages, per-page licences, 2.8 MB", once=True),
     Plan("plan9", OPEN, (("import",),), "MIT; 68 MB downloaded for 3 MB of text", once=True),
     Plan("dotnet", OPEN, (("import",),), "MIT, six small files", once=True),
