@@ -112,3 +112,17 @@ def test_a_second_set_of_files_of_the_same_commit_has_its_own_digest(tmp_path: P
     gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, reader=fake.read, environ={})
     gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, paths=["other.h"], reader=fake.read, environ={})
     assert sorted(gitmirror._pins(tmp_path)) == [f"gadget-git@{COMMIT}:gadget.h", f"gadget-git@{COMMIT}:other.h"]
+
+
+def test_a_source_with_no_paths_mirrors_the_whole_repository_and_says_so(tmp_path: Path) -> None:
+    whole = gitmirror.GitSource("whole", "t", SOURCE.url, "trunk", (), "")
+    assert "every file of the commit" in gitmirror.plan(whole, [], COMMIT)
+    seen: list[Sequence[str]] = []
+
+    def everything(url: str, commit: str, paths: Sequence[str]) -> tuple[dict[str, bytes], str]:
+        seen.append(paths)
+        return {"a.h": BODY, "docs/LICENSE": b"MIT", "sub/dir/b.idl": b"x"}, ""
+
+    folder, _, _ = gitmirror.mirror(whole, tmp_path, commit=COMMIT, reader=everything, environ={})
+    assert seen == [()] and (folder / "docs" / "LICENSE").read_bytes() == b"MIT"
+    assert f"whole@{COMMIT}:*" in gitmirror._pins(tmp_path)

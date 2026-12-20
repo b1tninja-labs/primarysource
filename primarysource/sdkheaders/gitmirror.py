@@ -17,8 +17,11 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from primarysource import settings
@@ -31,6 +34,8 @@ GIT_PINS_FILE = "gitpins.json"
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
 """The ceiling on all the files together; a larger repository path list is refused, not downloaded."""
 MAX_MEMBER_BYTES = 2 * 1024 * 1024
+MAX_FILES = 400
+MAX_DEPTH = 8
 
 Resolver = Callable[[str], Mapping[str, str]]
 Reader = Callable[[str, str, Sequence[str]], tuple[dict[str, bytes], str]]
@@ -43,6 +48,7 @@ class GitSource:
     url: str
     branch: str
     paths: tuple[str, ...]
+    """The files to read; empty means the whole repository (every file of the commit, within the ceiling)."""
     terms: str
     commit: str = ""
     """The pinned commit, when one has been read; `mirror` uses it unless `--commit` says otherwise."""
@@ -54,10 +60,10 @@ WEBAUTHN = GitSource(
     title="microsoft/webauthn: webauthn.h at a pinned commit, read over the git protocol",
     url="https://github.com/microsoft/webauthn.git",
     branch="master",
-    paths=("webauthn.h", "LICENSE"),
+    paths=(),
     terms="MIT, Copyright (c) Microsoft Corporation (its LICENSE at the pinned commit, read 2026-12-20)",
     commit="ef82c157125a0490e05f6ea82a7adb1b8e1bad08",
-    manifest_sha256="7489ec5e255163a5c0d6493e23b6e305d5113c678a9e77b1b63da1835b825a99",
+    manifest_sha256="e57fce0edb5b2554a7fa431f1c7b5a5340f986514c4f6adddcf704c80bc2bc71",
 )
 GIT_SOURCES: tuple[GitSource, ...] = (WEBAUTHN,)
 
@@ -88,10 +94,11 @@ def plan(source: GitSource, paths: Sequence[str], commit: str = "") -> str:
     """What `mirror --yes` would request. Contacts nobody."""
     commit = commit or source.commit
     chosen = check_paths(paths or source.paths)
+    what = f"the {len(chosen)} named file(s): {', '.join(chosen)}" if chosen else "every file of the commit"
     steps = [] if commit else [f"1. ls-remote of {source.url} (refs/heads/{source.branch}) to find its commit"]
     steps += [
         f"{len(steps) + 1}. fetch commit {commit or 'found above'} with no files (its trees, tens of kilobytes)",
-        f"{len(steps) + 2}. fetch the {len(chosen)} named file(s): {', '.join(chosen)}",
+        f"{len(steps) + 2}. fetch {what}",
     ]
     return "\n".join(
         [
@@ -122,12 +129,79 @@ def default_resolver(url: str) -> Mapping[str, str]:
 
 
 def default_reader(url: str) -> Reader:
-    limits = fetch.Limits(member_bytes=MAX_MEMBER_BYTES, total_bytes=MAX_TOTAL_BYTES, members=16)
+    limits = fetch.Limits(member_bytes=MAX_MEMBER_BYTES, total_bytes=MAX_TOTAL_BYTES, members=MAX_FILES)
 
     def read(_url: str, commit: str, paths: Sequence[str]) -> tuple[dict[str, bytes], str]:
-        return aiogitfetch._read(url, commit, paths, limits, fetch.DEFAULT_THROTTLE)  # noqa: SLF001
+        if paths:
+            return aiogitfetch._read(url, commit, paths, limits, fetch.DEFAULT_THROTTLE)  # noqa: SLF001
+        return _read_repository(url, commit, limits)
 
     return read
+
+
+def _read_repository(url: str, commit: str, limits: fetch.Limits) -> tuple[dict[str, bytes], str]:
+    """Every file of `commit`, at depth 1: the commit and its trees with no blobs, then every blob in one request,
+    each object checked against its own id and the commit against the one asked for."""
+    work = Path(tempfile.mkdtemp(prefix="primarysource-aiogit-"))
+    try:
+        return asyncio.run(_fetch_repository(url, commit, limits, work))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+async def _fetch_repository(url: str, commit: str, limits: fetch.Limits, work: Path) -> tuple[dict[str, bytes], str]:
+    try:
+        from aiogit import AiogitError, NativePackStore, ObjectExtractor, fetch_pack
+    except ImportError:
+        raise LibError(
+            "mirroring needs the aiogit package", 'install it with: pip install "primarysource[sdkheaders-webauthn]"'
+        ) from None
+    git_dir = work / ".git"
+    store = NativePackStore(git_dir / "objects" / "pack")
+    try:
+        fetch.DEFAULT_THROTTLE.wait()
+        first = await fetch_pack(url, [commit], depth=1, filter_spec="blob:none", max_bytes=20_000_000)
+        store.save(first.pack_data)
+        extractor = ObjectExtractor(git_dir)
+        body = await extractor.extract_object(commit)
+        if body is None or aiogitfetch._oid("commit", body) != commit:  # noqa: SLF001
+            raise LibError(f"{url} gave a commit that is not {commit}", "the ref moved, or the mirror disagrees")
+        tree = extractor.parse_commit(body)
+        if tree is None:
+            raise LibError(f"commit {commit} names no tree", "the source is damaged")
+        wanted: dict[str, str] = {}
+        pending = [("", tree)]
+        while pending:
+            prefix, oid = pending.pop()
+            for entry in await extractor.extract_tree(oid):
+                name = f"{prefix}{entry.name}"
+                if entry.is_tree:
+                    if name.count("/") >= MAX_DEPTH:
+                        raise LibError(f"{name} is nested too deep", "the ceiling is a guard against a hostile tree")
+                    pending.append((f"{name}/", entry.oid))
+                elif entry.is_blob:
+                    wanted[name] = entry.oid
+                if len(wanted) > limits.members:
+                    raise LibError(f"more than {limits.members:,} files", "name the files with --path instead")
+        fetch.DEFAULT_THROTTLE.wait()
+        second = await fetch_pack(url, sorted(set(wanted.values())), max_bytes=limits.total_bytes + 20_000_000)
+        store.save(second.pack_data)
+        reader = ObjectExtractor(git_dir)
+        files: dict[str, bytes] = {}
+        total = 0
+        for name, oid in wanted.items():
+            data = await reader.extract_object(oid)
+            if data is None or aiogitfetch._oid("blob", data) != oid:  # noqa: SLF001
+                raise LibError(f"{name!r} did not match its object id {oid}", "the source is damaged")
+            total += len(data)
+            if len(data) > limits.member_bytes or total > limits.total_bytes:
+                raise LibError(f"{name!r}: over the byte ceiling", "name the files you want with --path")
+            files[name] = data
+    except AiogitError as exc:
+        raise LibError(f"could not read {url}: {exc}", "check the network and the address") from exc
+    stamp = aiogitfetch._COMMIT_TIME.search(body)  # noqa: SLF001
+    date = datetime.fromtimestamp(int(stamp[1]), UTC).isoformat() if stamp else ""
+    return files, date
 
 
 def mirror(
@@ -156,7 +230,7 @@ def mirror(
     files, date = (reader or default_reader(source.url))(source.url, commit, chosen)
     digest = manifest_digest(files)
     pins = _pins(home)
-    key = f"{source.id}@{commit}:{','.join(sorted(chosen))}"
+    key = f"{source.id}@{commit}:{','.join(sorted(chosen)) or '*'}"
     known = pins.get(key)
     if not known and commit == source.commit and source.manifest_sha256 and chosen == source.paths:
         known = {"manifest_sha256": source.manifest_sha256}

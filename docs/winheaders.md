@@ -148,3 +148,17 @@ by name: the 63 `EXPERIMENTAL_*` symbols it has beyond the GitHub copy were rena
 `webauthnplugin.h`. **The GitHub commit is the newer of the two for the plugin API; the installed SDK 10.0.26100.0 is
 the older, `EXPERIMENTAL_` form.** Which one a given Windows build exports is a question about that build's DLL, not
 about either header.
+
+### 7.3 The whole repository (the owner's instruction, 2026-12-20: "mirror the entire repo, then access it via the mirror")
+
+§7.1 and §7.2 read named files, which was narrower than asked. `ms-webauthn-git` now has no `paths`: `mirror ms-webauthn-git
+--yes` reads **every file** of the pinned commit (the commit and its trees with no blobs, then all blobs in one request;
+at most 400 files, 4 MiB in all, 2 MiB a file, depth 8), and `--path` is only for narrowing. Run 2026-12-20 against
+`https://github.com/microsoft/webauthn.git` at `ef82c157125a0490e05f6ea82a7adb1b8e1bad08`: 8 files, 101,632 bytes
+(`.gitignore` 5,582; `LICENSE` 1,162; `README.md` 1,728; `SECURITY.md` 2,757; `pluginauthenticator.h` 8,593;
+`pluginauthenticator.idl` 3,052; `webauthn.h` 56,077; `webauthnplugin.h` 22,681); manifest sha256
+`e57fce0edb5b2554a7fa431f1c7b5a5340f986514c4f6adddcf704c80bc2bc71`, now in the catalogue and enforced on every mirror.
+The mirror is at `C:\Users\jcapella\AppData\Local\primarysource\sdkheaders\git\ms-webauthn-git\<commit>\`
+(placed there from the verified scratch copy, no second request). Reading goes through it:
+`primarysource sdkheaders import "<that folder>" --label ms-webauthn-git-ef82c157125a` (the terms variable is the owner's;
+it is not set on this machine). The three headers import; the `.idl` and the Markdown stay in the mirror as files.
