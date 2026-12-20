@@ -158,7 +158,7 @@ def test_the_collection_is_registered_with_an_empty_extra_a_home_variable_and_it
     from primarysource.openssh.server import server
 
     names = [t.name for t in asyncio.run(server.list_tools())]
-    assert names == [f"openssh_{n}" for n in ("read", "outline", "search", "cite", "docs", "status")]
+    assert names == [f"openssh_{n}" for n in ("read", "outline", "search", "cite", "docs", "status", "skipped")]
 
 
 # -- the fetch ----------------------------------------------------------------------------------------------------
