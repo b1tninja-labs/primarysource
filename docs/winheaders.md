@@ -175,3 +175,50 @@ revision it came from. The per-revision digest in `gitpins.json` is an internal 
 `--commit` for a held one, must give the same bytes); the catalogue no longer carries one, and the owner never types it.
 `--commit SHA` still holds a source to one revision when a comparison needs it. The `--import` step is still behind the
 terms variable, which is the owner's.
+
+## 8. Index and search work, 2026-12-20 (second session; parse and index in memory, the gate untouched)
+
+Measured on `um` and `shared` of the installed 10.0.26100.0 with the collection's own functions into **in-memory**
+SQLite databases. Nothing was written to disk, no header text left the process, and `PRIMARYSOURCE_SDKHEADERS_ACCEPT_TERMS`
+was not set by this session.
+
+| Measure | Value |
+|---|---|
+| Headers / bytes | 1,798 (`header_files`, the folders' subfolders included; the first probe counted 1,756) / 119 MB |
+| Declarations | 430,580: 299,193 macros, 33,172 functions, 25,251 typedefs, 23,834 structs, 22,252 variables, 9,599 GUIDs, 8,594 COM interfaces, 8,296 enums, 389 unions; 66,734 enumerators |
+| Parse | 7.7 s; reading the fields, parameters and methods of 90,000 declarations: 10.5 s, no exception; 212,865 fields, 109,834 parameters, 48,662 interface methods |
+| Whole store in memory (files, decls, names, members, uses) | 29 s, 477 MB (the header text is 119 MB of it) |
+| Rows | names 524,687; members 371,361; uses 622,143 |
+| Search index (FTS5, core `index.py`) | 226 MB without the identifier words, **275 MB with them (+22%)**; 20 s to build |
+
+What is **new** (code in `primarysource/sdkheaders/`, tests in `tests/test_sdkheaders_search.py`):
+
+- **Identifier words.** `pbClientDataJSON`, `dwVersion` and `WEBAUTHN_CLIENT_DATA` are split into words (a leading
+  `pb`/`dw`/`cb`/`pwsz`... is dropped when something follows it). A section's title carries the words of its name; a
+  last block, `words: ...`, carries the words of its name and of every field, parameter and method. It is in the
+  index only: `read` and `cite` never show it, and a search snippet may. `client data json` now finds
+  `WEBAUTHN_CLIENT_DATA` first; before, a camel-case field name was one opaque token.
+- **Field, parameter and method names are looked up exactly.** `search cbSize` lists each declaration with a field,
+  parameter or method of that name and its type, after any declaration of that name and before the text hits. A
+  name that is only a field is not a ref: `read sdkheaders:cbSize` still says it is not declared.
+- **`sdkheaders xref NAME`** (and the MCP tool `sdkheaders_xref`): where the name is declared, how many fields,
+  parameters and methods carry it, and which declarations mention it in a type or (for a macro) in a body, grouped
+  by header. A declaration's other names (`PWEBAUTHN_...` pointer typedefs, the `_TAG`) are searched too. It reads
+  type text; it does not preprocess.
+- **`#pragma pack` is reported, not applied.** A struct, union or typedef under `#pragma pack(push, N)` or between
+  `<pshpackN.h>` and `<poppack.h>` shows `packing: ...` with the line of the directive, and the footer says it is not
+  applied. No structure size or field offset is computed anywhere: that needs the type sizes of every `typedef`
+  chain, the target's data model, alignment attributes and `#if` evaluation, which is a compiler's work.
+- **An older import still reads.** A database written before the `members` and `uses` tables exists searches without
+  them, `xref` says to import again, and the next import creates them.
+
+Still unresolved: both sides of every `#if` are read; macro-generated declarations are missed (69% of what is
+declared is a macro, and a macro that builds a declaration is not expanded); C++ is read as far as it looks like C;
+`uses` is a textual reading of types, so a use through a macro or a `decltype` is missed; an array bound written as a
+macro is not evaluated (so no size); a bitfield layout is not computed; the index repeats the header text (the file
+table and the index body are two copies, about 120 MB each here), and the core `index.py` offers no content-less
+mode, so reducing that is a change to the shared core, not made here.
+A real import with the index, and so a search over the real index, still waits for the owner's variable. The three
+`webauthn` headers were not looked at beyond the parse.
+
+The projecthub question (a shell for header parsing) is answered in `docs/sdkheaders-shell.md`.
