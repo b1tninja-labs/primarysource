@@ -57,6 +57,10 @@ linuxhv = []
 linuxdoc = ["aiogit>=0.2"]
 # QEMU docs/specs at a tag, branch or commit: the standard library and the `git` program.
 qemuspecs = []
+# The Model Context Protocol specification at a tag: the standard library and the `git` program.
+mcpspec = []
+# Ghidra help for the PDB feature at a release tag: the standard library and the `git` program.
+ghidrahelp = []
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
 distdocs = []

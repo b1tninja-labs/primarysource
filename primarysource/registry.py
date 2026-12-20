@@ -57,6 +57,8 @@ BUILTIN: dict[str, str] = {
     "linuxhv": "primarysource.linuxhv:COLLECTION",
     "linuxdoc": "primarysource.linuxdoc:COLLECTION",
     "qemuspecs": "primarysource.qemuspecs:COLLECTION",
+    "mcpspec": "primarysource.mcpspec:COLLECTION",
+    "ghidrahelp": "primarysource.ghidrahelp:COLLECTION",
     "linuxsrc": "primarysource.linuxsrc:COLLECTION [linuxsrc]",
     "iso": "primarysource.iso:ISO [iso]",
     "iec": "primarysource.iec:IEC",

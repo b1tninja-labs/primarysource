@@ -116,6 +116,8 @@ INDEXED: dict[str, Probe] = {
     "linuxhv": _pkgdocs("linuxhv"),
     "linuxdoc": _pkgdocs("linuxdoc"),
     "qemuspecs": Probe("primarysource qemuspecs fetch"),
+    "mcpspec": _pkgdocs("mcpspec"),
+    "ghidrahelp": _pkgdocs("ghidrahelp"),
     "linuxsrc": Probe("primarysource linuxsrc index", serves_without_index=False),
     "distdocs": _pkgdocs("distdocs"),
     "systemddocs": _pkgdocs("systemddocs"),
