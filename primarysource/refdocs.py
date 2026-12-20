@@ -763,14 +763,27 @@ def pdf_to_text(
     return lines, sections, len(pages), extractor
 
 
-def _write_tables(root: Path, doc_id: str, pdf: Path, lines: Sequence[str]) -> None:
+def _write_tables(
+    root: Path,
+    doc_id: str,
+    pdf: Path,
+    lines: Sequence[str],
+    splitter: str = "",
+    raw: bool = False,
+) -> None:
     """The raw-mode sidecars of `pdf` in `root/tables`. A form feed is put at the start of each page's first line
     so the table regions' line numbers are the stored text's (`pdfcorpus.tables`). A page is found by the pages
-    `pdftotext` gives, which `read_pages` also uses."""
+    `pdftotext` gives, which `read_pages` also uses. A document whose stored text is `-raw` (`raw`, or a splitter in
+    `x86docs.RAW`) has its captions found in those pages, as its splitter cleaned them: in `-layout` text the margin
+    line numbers of the SMBIOS PDF sit in front of a caption and hide it."""
     from primarysource.pdfcorpus import tables
     from primarysource.pdfcorpus.pages import read_pages
 
-    pages, _extractor, _created = read_pages(pdf)
+    pages, _extractor, _created = read_pages(pdf, raw=raw or splitter in x86docs.RAW)
+    if splitter == "smbios":
+        from primarysource.x86docs import smbios
+
+        pages = smbios.clean(pages)
     layout = "\n\f".join(pages)
     folder = root / "tables"
     folder.mkdir(parents=True, exist_ok=True)
@@ -1096,7 +1109,7 @@ def fetch_sources(
                     source.raw,
                 )
                 if source.tables:
-                    _write_tables(root, source.doc_id, part, lines)
+                    _write_tables(root, source.doc_id, part, lines, source.splitter, source.raw)
             elif source.format == "txt":
                 lines, sections = text_to_sections(bodies[0].decode("utf-8", errors="replace"))
                 extractor, pages = "text reader", 1

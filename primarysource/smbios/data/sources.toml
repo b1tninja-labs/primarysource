@@ -15,6 +15,7 @@ status = "final"
 format = "pdf"
 publisher = "DMTF"
 splitter = "smbios"
+tables = true
 licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents for uses consistent with this purpose [promoting enterprise and systems management and interoperability], provided that correct attribution is given. As DMTF specifications may be revised from time to time, the particular version and release date should always be noted.' No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
 urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.10.0.pdf"]
 sha256 = "5da593bc5cfa65591797d7988c331bcdccfbb6f1494631384af091f2a33497b0"

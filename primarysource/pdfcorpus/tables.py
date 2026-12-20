@@ -29,7 +29,7 @@ from primarysource.errors import LibError
 from primarysource.readers import pdftotext
 
 _CAPTION = re.compile(
-    r"^\f*\s*Table\s+(?P<number>(?:[A-Z][-.])?[A-Z]?\d+(?:[-.]\d+)*)[.:]?\s+(?:(?:[\u2014\u2013]|--)\s+)?(?P<title>[A-Z]\S.*?)\s*$"
+    r"^\f*\s*Table\s+(?P<number>(?:[A-Z][-.])?[A-Z]?\d+(?:[-.]\d+)*)(?P<sep>[.:,]?)\s+(?:(?:[\u2014\u2013]|--)\s+)?(?P<title>(?:[A-Z]|\d+-[A-Za-z])\S.*?)\s*$"
 )
 _LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
 _MAX_TITLE = 160
@@ -93,6 +93,8 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
             m = _CAPTION.match(line)
             if m is None or _LEADER.search(line) or len(m.group("title")) > _MAX_TITLE:
                 continue
+            if m.group("sep") == "," and m.group("title").endswith("."):
+                continue  # "Table 4, C/C++ type variants by data model." is a sentence, not a caption
             found.append((at, page_index, m.group("number"), m.group("title")))
     regions: list[TableRegion] = []
     for k, (at_line, page_index, number, title) in enumerate(found):
