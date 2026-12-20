@@ -125,6 +125,9 @@ class SourceList:
     sources: tuple[Source, ...]
     interval: float = 1.0
     """Seconds between requests, from `interval = ...` in the list (a slow host can be given more)."""
+    robots_open: tuple[str, ...] = ()
+    """`robots_open = [hosts]`: hosts whose unreadable robots.txt counts as no rules, on the owner's
+    explicit instruction (a readable robots.txt that disallows the path still refuses it)."""
     robots: bool = False
     """`robots = true` in the list: each host's `robots.txt` is read before its first request and a disallowed
     address is refused."""
@@ -239,6 +242,7 @@ def parse_sources(text: str) -> SourceList:
         tuple(sources),
         interval,
         robots=bool(data.get("robots", False)),
+        robots_open=tuple(str(h) for h in data.get("robots_open", ())),
     )
 
 
@@ -255,8 +259,11 @@ def new_fetcher(
     transport: Transport | None = None,
     interval: float = 1.0,
     robots: bool = False,
+    robots_open: Sequence[str] = (),
 ) -> Fetcher:
-    return Fetcher(hosts, transport, min_interval=interval, collection=collection, robots=robots)
+    return Fetcher(
+        hosts, transport, min_interval=interval, collection=collection, robots=robots, robots_open=robots_open
+    )
 
 
 # --- HTML -------------------------------------------------------------------------------------------------------
@@ -281,7 +288,9 @@ _NOT_A_SCRIPT = re.compile(
 
 
 def _plain_fetcher(listed: SourceList, collection: str) -> Fetcher:
-    return new_fetcher(listed.hosts, collection, interval=listed.interval, robots=listed.robots)
+    return new_fetcher(
+        listed.hosts, collection, interval=listed.interval, robots=listed.robots, robots_open=listed.robots_open
+    )
 
 
 def keep_marks_plain(markup: str) -> str:
@@ -1103,7 +1112,14 @@ def autofetch(spec: CorpusSpec, sources_file: Path, home: Path, transport: Trans
         return
     listed = load_sources(sources_file)
     chosen = [s for s in select(listed.sources, []) if not s.restricted]
-    fetcher = new_fetcher(listed.hosts, spec.name, transport, interval=listed.interval, robots=listed.robots)
+    fetcher = new_fetcher(
+        listed.hosts,
+        spec.name,
+        transport,
+        interval=listed.interval,
+        robots=listed.robots,
+        robots_open=listed.robots_open,
+    )
     report = fetch_sources(spec, chosen, fetcher, home=home)
     failed = [o for o in report.outcomes if o.status in ("failed", "changed")]
     if failed and len(failed) == len(report.outcomes):

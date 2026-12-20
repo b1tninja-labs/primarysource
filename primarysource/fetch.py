@@ -222,8 +222,10 @@ class Fetcher:
         environ: Mapping[str, str] | None = None,
         check: Callable[[str], None] | None = None,
         robots: bool = False,
+        robots_open: Sequence[str] = (),
     ) -> None:
         self._robots = robots
+        self._robots_open = frozenset(robots_open)
         self._rules: dict[str, urllib.robotparser.RobotFileParser] = {}
         self._hosts = tuple(hosts)
         self._check = check or (lambda url: check_url(url, self._hosts))
@@ -250,7 +252,9 @@ class Fetcher:
         """Refuse `url` if its host's `robots.txt` disallows it to this importer (RFC 9309). The file is asked for
         once per host, paced like any request. A 4xx answer other than 429 means no rules; any other failure to
         read it means the host is treated as closed, as the RFC says. 401 and 403 are also treated as closed, stricter
-        than the RFC: a host that refuses the robots.txt request is refusing automated clients."""
+        than the RFC: a host that refuses the robots.txt request is refusing automated clients. A host named in
+        `robots_open` (the owner's explicit instruction, recorded in the source list) is read as having no rules
+        when its robots.txt cannot be read; a robots.txt that can be read and disallows the path still wins."""
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname or ""
         rules = self._rules.get(host)
@@ -262,7 +266,10 @@ class Fetcher:
                 body = self._transport(robots_url, ROBOTS_MAX)
             except LibError as exc:
                 status = re.search(r"HTTP (\d{3})", exc.message)
-                if status is None or not status.group(1).startswith("4") or status.group(1) in ("401", "403", "429"):
+                unreadable = (
+                    status is None or not status.group(1).startswith("4") or status.group(1) in ("401", "403", "429")
+                )
+                if unreadable and host not in self._robots_open:
                     raise LibError(
                         f"{robots_url} could not be read ({exc.message}), so {host} is treated as closed to "
                         "automated clients",

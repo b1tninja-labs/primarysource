@@ -179,3 +179,18 @@ def test_a_bytes_field_that_is_not_a_positive_integer_is_refused() -> None:
         refdocs.parse_sources(_block('bytes = "big"\n'))
     with pytest.raises(LibError, match="bytes"):
         refdocs.parse_sources(_block("bytes = 0\n"))
+
+
+def test_a_host_named_in_robots_open_is_read_as_open_when_robots_cannot_be_read_but_a_disallow_still_wins() -> None:
+    forbidden = _Transport(robots_error=LibError(f"{URL}: HTTP 403", ""))
+    Fetcher(
+        ["docs.example.test"], forbidden, robots=True, robots_open=["docs.example.test"], sleep=lambda s: None
+    ).get(URL, 10_000_000)
+    assert forbidden.urls == ["https://docs.example.test/robots.txt", URL]
+    disallowing = _Transport(robots=b"User-agent: *\nDisallow: /\n")
+    with pytest.raises(LibError, match="disallows"):
+        Fetcher(
+            ["docs.example.test"], disallowing, robots=True, robots_open=["docs.example.test"], sleep=lambda s: None
+        ).get(URL, 10_000_000)
+    shipped = refdocs.load_sources(nicdocs_paths.sources_file())
+    assert set(shipped.robots_open) <= set(shipped.hosts)

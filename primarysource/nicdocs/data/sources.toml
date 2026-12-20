@@ -7,6 +7,10 @@
 # in this repository.
 interval = 5
 robots = true
+# On the owner's explicit instruction in chat (2026-12-19) an unreadable robots.txt at these two hosts counts as no rules:
+# cdrdv2-public.intel.com answers 403 to it and www.amd.com does not answer. A robots.txt that can be read and disallows
+# the path is still obeyed, and the User-Agent stays the importer's own.
+robots_open = ["cdrdv2-public.intel.com", "www.amd.com"]
 hosts = [
     "pdos.csail.mit.edu",
     "cdrdv2-public.intel.com",
@@ -48,7 +52,7 @@ filename = "331520_Intel\u00ae 82599 10 GbE Controller Datasheet_rev3_5.pdf"
 bytes = 8046017
 licence = "Intel copyright; Intel.com Terms of Use apply (informational, non-commercial personal use; its bar on bots and bulk download of the site is why the list names one file and paces the request). The terms text was not re-read for this entry. Behind the terms gate. Kept in the user's own home only."
 urls = ["https://cdrdv2-public.intel.com/331520/331520_Intel%C2%AE%2082599%2010%20GbE%20Controller%20Datasheet_rev3_5.pdf"]
-sha256 = ""
+sha256 = "1a3ab2212690051cafb973346513d0c8a7ba9ef45bcfc095b02b3ed7541ca4e3"
 note = "Revision discrepancy: the file name on Intel's download service says rev3_5 and Intel's page for document 331520 says v3.4. Neither was read from the PDF; the title page of the fetched file decides, and `version` here should be corrected after the first fetch. The list's date is when this entry was written."
 
 [[source]]
