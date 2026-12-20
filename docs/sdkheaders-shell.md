@@ -1,7 +1,7 @@
 # Would a projecthub shell help with parsing and indexing headers?
 
 Proposal, 2026-12-20. Nothing was registered, generated, pushed or opened in projecthub, on GitHub or anywhere: this
-note is the whole deliverable. What a shell is was read from `D:\code\projecthub` (`README.md`, `docs/agents.md`,
+note is the whole deliverable. What a shell is was read from `D:\code\projecthub` (`docs/agents.md`,
 `src/projecthub/shells/`: `generate.py`, `verify.py`, `data/`, `templates/`). `D:\code\projecthub\AGENTS.md` does not
 exist; the workspace `D:\code\AGENTS.md` and `docs/agents.md` were read instead.
 
@@ -21,8 +21,9 @@ owns. Work state moves to GitHub Project 1.
 1. **Take the parser out of primarysource into its own small library** (working name `cdecl`: the part of
    `sdkheaders` that knows C, not Windows): `parse.py`, `structure.py`, `values.py`, `packing.py` and the identifier
    splitter, standard library only, bytes in, declarations out, no SQLite and no terms gate. Today they sit under a
-   collection that is gated for one vendor's licence, but nothing in them is Windows-specific; the same code reads
-   Linux uapi headers (`kerneldocs`, `linuxsrc` already hold C), EDK2 (`tianocore`), and a USB or ACPI header. A
+   collection that is gated for one vendor's licence, but nothing in them is Windows-specific; the same code could read
+   any C header tree (Linux uapi, EDK2): collections for them exist (`linuxsrc`, `tianocore`); whether they hold headers
+   this parser suits was not checked. A
    library with no corpus has no reason to sit behind a terms gate.
 2. **Turn the limits into a matrix.** `docs/winheaders.md` §4 and §7 list what is not resolved (an `#if` side, a
    macro-built declaration, packing, bound macros, C++). In a shell each is a `ROADMAP.md` row with a test that
@@ -39,7 +40,7 @@ owns. Work state moves to GitHub Project 1.
 |---|---|
 | Registration | an entry in projecthub's registry and data tables (`names`, `position`: tier, wave and dependencies, each transcribed from `PORTFOLIO.md`, which stays the authority and has to be changed first); a `PORTFOLIO.md` row; a repository; an issue per obligation row for `sync --check`. Each is the owner's decision and an outward-facing change: none was made. |
 | Fit | the templates are written for RFC protocol libraries (a `rfclib` rule file, RFC-keyed rows). A C-parser has no RFC. `generate --plan` mentions a "registered non-shell project", so a cheaper route exists: register it as a plain project with a `ROADMAP.md`, a `pyproject.toml` and `docs/plan.md`, and take only `verify`. Not tested here. |
-| Move | the primarysource rule is "move code behind the tests that already pin it, and the library then imports it". The tests that pin the parser are in `tests/test_sdkheaders.py`, `test_sdkheaders_structure.py` and `test_sdkheaders_search.py`; they move with it, and primarysource's sdkheaders keeps tests for the store, the index and the gate. About 1,100 lines of source and 60 tests. Two copies for a time would drift, which is what the repository exists to end. |
+| Move | the primarysource rule is "move code behind the tests that already pin it, and the library then imports it". The tests that pin the parser are in `tests/test_sdkheaders.py`, `test_sdkheaders_structure.py` and `test_sdkheaders_search.py`; they move with it, and primarysource's sdkheaders keeps tests for the store, the index and the gate. About 900 lines of source (`parse`, `structure`, `values`, `packing`) and the tests that exercise them. Two copies for a time would drift, which is what the repository exists to end. |
 | Coordination | other sessions edit primarysource; `AGENTS.md` there says the sibling libraries are changed under their own `AGENTS.md`. The move is one session's change, and primarysource's dependency on the new package is a new extra. |
 | Running cost | `verify` over the workspace is a pass of every project; one more project adds its gates (here about 10 s of tests). |
 
