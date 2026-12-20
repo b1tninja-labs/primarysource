@@ -38,12 +38,12 @@ in `sources.toml`; `pins.json` records the first rendering and a later one is re
 `rndis§RNDIS_MSG_INIT`, `vmxnet3-defs§Vmxnet3_RxDesc`). The comment directly above a declaration belongs to it. Lines
 before the first declaration are `preamble`. A name declared twice (both arms of an `#ifdef`) gets `-2`, `-3` in file order; a prototype (`prototype name`) or `struct x;` (`forward struct x`) never takes the bare id from a definition of the same name, so `hyperv-net§netvsc_device` is the struct and `netvsc_device-2` its forward declaration. A name
 that starts with an underscore is written with a `u` in front (`u__free_netvsc_device`); an anonymous enum is named by
-its first enumerator. `outline('<doc_id>')` lists the names with their line ranges. The e1000 pages are cut at their
+its first enumerator, and each later enumerator has its own section. `outline('<doc_id>')` lists the names with their line ranges. The e1000 pages are cut at their
 headings like any HTML page.
 
 The splitter (`primarysource/readers/csource.py`) is a line scanner, not a C parser: nothing is preprocessed, a
 declaration is recognised by starting in column 0, and a declaration written in an unusual style can be named
-imperfectly. An anonymous enum is one section named by its first enumerator, so `vmxnet3-defs§VMXNET3_REG_VRRS` holds every register offset of that enum and another enumerator is found by `search`, not by name. A closing `#endif` of an include guard and any `#include` after a `#define` stay in the section above, because every line belongs to exactly one section. Check the heading of a section before relying on its name.
+imperfectly. An anonymous enum (and a `typedef enum {...}`) gives every enumerator a section of its own, `enumerator <NAME>`, so `vmxnet3-defs§VMXNET3_REG_CMD` resolves; the enum's own section is named by its first enumerator (or the typedef name) and holds the opening and that enumerator, and a tagged enum stays one section. Enumerators that share a line stay together. `#include` lines after the first declaration are the section `includes` (`includes-2`, ...), and the closing `#endif` lines at the end of the file are the section `trailer`, so an include guard does not stay in the last declaration. A comment at the end of a code line belongs to that line, not to the declaration below. Check the heading of a section before relying on its name.
 
 ## 3. Licence
 

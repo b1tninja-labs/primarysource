@@ -81,8 +81,47 @@ def test_a_repeated_name_gets_a_suffix_and_every_line_is_in_one_section() -> Non
 
 def test_an_anonymous_enum_is_named_by_its_first_enumerator_and_a_leading_underscore_gets_a_u() -> None:
     found = _sections("enum {\n\tQUOKKA_FIRST = 1,\n\tQUOKKA_NEXT,\n};\nstatic void __hidden(void)\n{\n}\n")
-    assert found["QUOKKA_FIRST"] == ("enum QUOKKA_FIRST", 1, 4)
+    assert found["QUOKKA_FIRST"] == ("enum QUOKKA_FIRST", 1, 2)
     assert found["u__hidden"] == ("function __hidden", 5, 7)
+
+
+def test_every_enumerator_of_an_anonymous_enum_is_a_section_of_its_own() -> None:
+    text = (
+        "/* regs */\nenum {\n\tREG_A = 1,\n\t/* the next one */\n\tREG_B = FUNC(1, 2), REG_C,\n"
+        "#ifdef BIG\n\tREG_D,\n#endif\n\tREG_E\n};\n"
+        "typedef enum {\n\tTY_A,\n\tTY_B,\n} ty_t;\n"
+        "enum tagged { TAG_A,\n\tTAG_B };\n"
+        "enum { ONE_LINE_A, ONE_LINE_B };\n"
+    )
+    lines, sections = c_to_text(text)
+    found = {s.id: (s.heading, s.start_line, s.end_line) for s in sections}
+    assert found["REG_A"] == ("enum REG_A", 1, 3)
+    assert found["REG_B"] == ("enumerator REG_B", 4, 6)  # the comment above belongs to it; REG_C shares its line
+    assert "REG_C" not in found
+    assert found["REG_D"] == ("enumerator REG_D", 7, 8)
+    assert found["REG_E"] == ("enumerator REG_E", 9, 10)
+    assert found["ty_t"][0].startswith("typedef") and found["TY_B"] == ("enumerator TY_B", 13, 14)
+    assert "TAG_B" not in found  # a tagged enum is one section named by its tag
+    assert found["ONE_LINE_A"][0] == "enum ONE_LINE_A" and "ONE_LINE_B" not in found
+    assert [n for s in sections for n in range(s.start_line, s.end_line + 1)] == list(range(1, len(lines) + 1))
+
+
+def test_closing_guard_lines_and_later_includes_are_sections_of_their_own() -> None:
+    text = (
+        "#ifndef WOMBAT_H\n#define WOMBAT_H\n#include <a.h>\n#include <b.h>\n\n"
+        "struct wombat {\n\tint a;\n};\n"
+        "static int run(void)\n{\n#ifdef X\n\treturn 1;\n#endif\n\treturn 0;\n}\n\n"
+        "#endif /* WOMBAT_H */\n"
+    )
+    lines, sections = c_to_text(text)
+    found = {s.id: (s.heading, s.start_line, s.end_line) for s in sections}
+    assert found["WOMBAT_H"][1:] == (2, 2)
+    assert found["includes"] == ("includes after the first declaration", 3, 5)
+    assert found["wombat"][1:] == (6, 8)
+    assert found["run"][1:] == (9, 16)  # an #endif inside a body is not the trailer
+    assert found["trailer"] == ("closing preprocessor lines", 17, 17)
+    assert [n for s in sections for n in range(s.start_line, s.end_line + 1)] == list(range(1, len(lines) + 1))
+    assert "trailer" not in _sections("#ifdef X\nstruct a { int b; };\n#endif\nstruct c { int d; };\n")
 
 
 def test_a_definition_gets_the_bare_id_and_the_forward_declaration_or_prototype_gets_a_suffix() -> None:
@@ -113,7 +152,8 @@ def test_shapes_from_driver_headers_are_cut_whole() -> None:
     )
     lines, sections = c_to_text(text)
     found = {s.id: (s.heading, s.start_line, s.end_line) for s in sections}
-    assert found["RING_A"] == ("enum RING_A", 1, 5)
+    assert found["RING_A"] == ("enum RING_A", 1, 3)
+    assert found["RING_B"] == ("enumerator RING_B", 4, 5)
     assert found["ring_next"] == ("function ring_next", 6, 10)
     assert found["pkt_hdr"] == ("struct pkt_hdr", 11, 22)  # #if arms, an anonymous union and a trailing attribute
     assert found["anon_var"][0] == "variable anon_var"

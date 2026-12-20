@@ -21,6 +21,8 @@ from primarysource.pdfcorpus.models import Section
 
 _DEFINE = re.compile(r"#\s*define\s+(\w+)")
 _TAGGED = re.compile(r"\b(struct|union|enum)\s+(\w+)\s*$")
+_INCLUDE = re.compile(r"#\s*include\b")
+_ENDIF = re.compile(r"#\s*endif\b")
 _IDENT = re.compile(r"[A-Za-z_]\w*")
 _NOT_A_NAME = {"__packed", "__attribute__", "packed", "__aligned", "__rcu", "const", "volatile"}
 _SAFE = re.compile(r"[^0-9A-Za-z._()-]")
@@ -132,6 +134,8 @@ def _scan(lines: Sequence[str]) -> list[_Found]:
             match = _DEFINE.match(lines[index])
             if match:
                 found.append(_Found(index, match[1], "#define"))
+            elif _INCLUDE.match(lines[index]) and found and found[-1].kind != "includes":
+                found.append(_Found(index, "includes", "includes"))
             index = _directive_end(lines, index) + 1
             continue
         if text[:1].isspace() or text.lstrip().startswith("}"):
@@ -145,12 +149,28 @@ def _scan(lines: Sequence[str]) -> list[_Found]:
         opened = False
         needs_semicolon = False
         done = False
+        enum_mode = False
+        expect = False
+        paren = 0
+        enumerators: list[tuple[int, str]] = []
         while index < count and not done:
             piece = clean[index]
             if piece[:1] == "#":
                 index = _directive_end(lines, index) + 1
                 continue
-            for char in piece:
+            for col, char in enumerate(piece):
+                if enum_mode and opened and depth == 1:
+                    if char == "(":
+                        paren += 1
+                    elif char == ")":
+                        paren = max(0, paren - 1)
+                    elif char == "," and paren == 0:
+                        expect = True
+                    elif expect and (char.isalpha() or char == "_"):
+                        ident = _IDENT.match(piece, col)
+                        if ident:
+                            enumerators.append((index, ident[0]))
+                            expect = False
                 if not opened:
                     if char == ";":
                         done = True
@@ -160,6 +180,8 @@ def _scan(lines: Sequence[str]) -> list[_Found]:
                         depth = 1
                         body.append(" ")
                         head = " ".join("".join(header).split())
+                        enum_mode = head.split()[-1:] == ["enum"]
+                        expect = enum_mode
                         needs_semicolon = (
                             head.startswith("typedef")
                             or "=" in head
@@ -192,14 +214,28 @@ def _scan(lines: Sequence[str]) -> list[_Found]:
             # a prototype or `struct x;`: it names the thing but is not its definition
             kind = "prototype" if kind == "function" else f"forward {kind}"
         found.append(_Found(start, name, kind))
+        if enum_mode:
+            # every enumerator of an enum with no tag is a section of its own, so `file§ENUMERATOR` resolves; the
+            # first one of a bare `enum {` is already the name of the enum's section
+            last = start
+            for line, enumerator in enumerators:
+                if line > last and not (kind == "enum" and enumerator == name):
+                    found.append(_Found(line, enumerator, "enumerator"))
+                    last = line
+    last_line = count - 1
+    while last_line >= 0 and (not clean[last_line].strip() or _ENDIF.match(clean[last_line])):
+        last_line -= 1
+    first_endif = next((i for i in range(last_line + 1, count) if _ENDIF.match(clean[i])), None)
+    if found and first_endif is not None and first_endif > found[-1].start:
+        found.append(_Found(first_endif, "trailer", "trailer"))
     return found
 
 
 def _comment_start(lines: Sequence[str], clean: Sequence[str], start: int, floor: int) -> int:
     """The first line of the comment block that ends on the line above `start` (or `start`), not above `floor`."""
     above = start - 1
-    if above < floor or not lines[above].strip():
-        return start
+    if above < floor or not lines[above].strip() or clean[above].strip():
+        return start  # nothing above, or code with a comment after it: that comment is the line's own
     tail = lines[above].rstrip()
     if tail.startswith("//"):
         while above - 1 >= floor and lines[above - 1].lstrip().startswith("//"):
@@ -254,7 +290,11 @@ def split_c(lines: Sequence[str]) -> list[Section]:
         else:
             seen[base] = seen.get(base, 1) + 1
             sid = f"{base}-{seen[base]}"
-        heading = "file header and includes" if name == "preamble" else f"{kind} {name}"
+        heading = {
+            "preamble": "file header and includes",
+            "includes": "includes after the first declaration",
+            "trailer": "closing preprocessor lines",
+        }.get(kind or name) or f"{kind} {name}"
         sections.append(Section(sid, heading, first + 1, last + 1))
     return sections
 
