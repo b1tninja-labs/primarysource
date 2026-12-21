@@ -27,7 +27,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     fetch.add_argument("targets", nargs="*", help="[<repo>//]<path>[@<refspec>]; none means the catalogue at v6.6")
     fetch.add_argument("--force", action="store_true", help="fetch again a file that is already imported")
-    commands.add_parser("index", help="rebuild the search index from what is imported")
+    commands.add_parser("index", help="cut what is imported into sections again and rebuild the search index")
     listing = commands.add_parser("list", help="the catalogue and what is imported")
     listing.add_argument("prefix", nargs="?", default="")
     listing.add_argument("--limit", type=int, default=200)

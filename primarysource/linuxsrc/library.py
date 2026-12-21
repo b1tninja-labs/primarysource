@@ -318,8 +318,17 @@ class Library:
         return index.rebuild(edition.index_path, documents, rebuild_command=REBUILD)
 
     def reindex(self) -> list[tuple[str, int]]:
-        """Rebuild the search index of every imported edition from what is stored; no network."""
-        return [(e.commit, self._build_index(e)) for e in self.home.editions()]
+        """Cut every imported file again from its stored text and rebuild the search index of every edition; no
+        network. This is how files imported by an older scanner get the current section ids."""
+        done = []
+        for edition in self.home.editions():
+            for path in sorted(edition.files):
+                stored = edition.load(path)
+                found = cut(stored.text)
+                if (found.sections, found.warnings) != (stored.sections, stored.warnings):
+                    edition.recut(path, found.sections, found.warnings)
+            done.append((edition.commit, self._build_index(edition)))
+        return done
 
     # -- sections --------------------------------------------------------------------------------------------
 

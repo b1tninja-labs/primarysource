@@ -90,6 +90,16 @@ class Edition:
     def index_path(self) -> Path:
         return self.path / INDEX
 
+    def recut(self, path: str, sections: tuple[CSection, ...], warnings: tuple[str, ...]) -> None:
+        """Replace the sections of an imported file, for a scanner that now cuts its stored text differently."""
+        target = self.path / "files" / (urllib.parse.quote(path, safe="") + ".json")
+        data = _read_json(target)
+        data["sections"] = [s.to_json() for s in sections]
+        data["warnings"] = list(warnings)
+        _write_json(target, data)
+        self.files[path]["sections"] = len(sections)
+        _write_json(self.path / "edition.json", self.record)
+
     def load(self, path: str) -> StoredFile:
         if path not in self.files:
             raise LibError(

@@ -313,6 +313,63 @@ def test_the_two_arms_of_a_conditional_do_not_both_count_and_a_repeated_name_is_
     assert result.warnings == ()
 
 
+def _ids(text: str) -> list[str]:
+    return [s.id for s in cut(text).sections if s.kind != "head"]
+
+
+def test_an_annotation_macro_is_not_taken_for_the_name() -> None:
+    text = (
+        "static int demo_fixup __read_mostly = 6;\n"
+        "static const struct demo_id demo_quirks[] __initconst = {\n\t{ },\n};\n"
+        "static unsigned long demo_mask __ro_after_init;\n"
+        'static struct demo_stat demo_stats __section(".data") __aligned(sizeof(long));\n'
+        "static void demo_unlock(struct demo_dev *dev) __releases(&dev->lock)\n{\n}\n"
+        "static int __demo_command(void)\n{\n\treturn 0;\n}\n"
+    )
+    assert _ids(text) == ["demo_fixup", "demo_quirks", "demo_mask", "demo_stats", "demo_unlock", "__demo_command"]
+
+
+def test_a_name_on_the_line_after_its_type_is_not_run_together_with_it() -> None:
+    text = (
+        "enum demo_range\ndemo_default_range(const struct demo_mode *mode);\n"
+        "static int\ndemo_probe_bus(void)\n{\n\treturn 0;\n}\n"
+        "void\ndemo_fill_frame(struct demo_frame *frame,\n\t\tint quant);\n"
+        "typedef struct {\n\tint a;\n} __packed\ndemo_t;\n"
+    )
+    assert _ids(text) == ["demo_default_range", "demo_probe_bus", "demo_fill_frame", "typedef demo_t"]
+
+
+def test_a_function_type_and_a_pointer_to_a_function_are_named() -> None:
+    text = (
+        "typedef int demo_read_fn(void *context, int block);\n"
+        "typedef void (*demo_cb_t)(int);\n"
+        "static void (*demo_hook)(struct demo_dev *, const void *data);\n"
+        "static bool (*demo_filter)(unsigned char data,\n\t\t\t     struct demo_dev *dev);\n"
+    )
+    assert _ids(text) == ["typedef demo_read_fn", "typedef demo_cb_t", "demo_hook", "demo_filter"]
+
+
+def test_the_definition_owns_the_bare_name_and_prototypes_are_numbered_after_it() -> None:
+    text = (
+        "static void demo_clocks(struct demo_par *par);\n"
+        "static struct demo_block demo_notifier;\n"
+        "#ifdef DEMO_CLK\n"
+        "static void demo_clocks(struct demo_par *par)\n{\n}\n"
+        "#else\n"
+        "static void demo_clocks(struct demo_par *par) { }\n"
+        "#endif\n"
+        "static struct demo_block demo_notifier = {\n\t.next = 0,\n};\n"
+    )
+    found = [(s.id, s.kind, s.first) for s in cut(text).sections]
+    assert found == [
+        ("demo_clocks.3", "declaration", 1),
+        ("demo_notifier.2", "variable", 2),
+        ("demo_clocks", "function", 4),
+        ("demo_clocks.2", "function", 8),
+        ("demo_notifier", "variable", 10),
+    ]
+
+
 def test_unbalanced_braces_give_a_warning_not_a_failure() -> None:
     result = cut("int f(void)\n{\n\tif (1) {\n}\nint g(void);\n")
     assert result.warnings and any("balance" in w for w in result.warnings)
@@ -577,6 +634,21 @@ def test_index_rebuilds_from_what_is_stored_without_the_network(tmp_path: Path, 
     before = len(kernel.requests)
     assert lib.reindex() and len(kernel.requests) == before
     assert "demo_remove" in lib.search("demo_remove")
+
+
+def test_index_cuts_a_stored_file_again_so_an_older_scanners_names_are_replaced(
+    tmp_path: Path, kernel: Kernel
+) -> None:
+    lib = imported(tmp_path, kernel)
+    edition = lib.home.editions()[0]
+    now = edition.load(DEMO)
+    old = tuple(dataclasses.replace(s, id="__old_name") if s.id == "demo_remove" else s for s in now.sections)
+    edition.recut(DEMO, old, ("stale",))
+    before = len(kernel.requests)
+    lib.reindex()
+    stored = lib.home.editions()[0].load(DEMO)
+    assert (stored.sections, stored.warnings) == (now.sections, now.warnings)
+    assert "§demo_remove:" in lib.search("demo_remove") and len(kernel.requests) == before
 
 
 def test_files_versions_and_status_say_what_is_pinned_imported_and_allowed(tmp_path: Path, kernel: Kernel) -> None:
