@@ -39,6 +39,14 @@ REPO = gitrefs.Repo(
     aliases=("qemu/qemu",),
 )
 SUBDIR = "docs/specs"
+EXTRA = (
+    "docs/system/devices/virtio/virtio-gpu.rst",
+    "docs/interop/vhost-user-gpu.rst",
+    "docs/system/devices/usb.rst",
+    "docs/system/keys.rst.inc",
+)
+"""Four pages outside `docs/specs/`, named one by one (the owner approved exactly these paths). A document's id is its
+file name without `.rst`; `keys.rst.inc` is not an `.rst` file, so its id is the whole name."""
 EVIDENCE = ("COPYING", "LICENSE", "docs/about/license.rst")
 _TAG = re.compile(r"v\d+\.\d+\.\d+(?:-rc\d+)?")
 SOURCES = tuple(Source(m, strip=0, subdir=SUBDIR) for m in REPO.mirrors)
@@ -48,7 +56,7 @@ PIN = Pin(
     commit=COMMIT,
     label="v11.2.0",
     date="2026-12-16",
-    files_sha256="ad859dbb59af21a9eaaa40bdcb3fe05ab453a71415745624f1cd2b0126893c30",
+    files_sha256="9bdf469bf1c8bccc7db3b175a9cfc57d06f9338bc7dc3729a47122e6efd469e2",
     sources=SOURCES,
     refspec="v11.2.0",
     ref_kind=gitrefs.TAG,
@@ -67,10 +75,13 @@ LICENCE = Licence(
 )
 
 _SPDX = re.compile(r"SPDX-License-Identifier:\s*([^\n]+)")
+_HEADER = re.compile(r"licensed under the terms of the GNU GPL,\s+version 2 or later")
+HEADER_LICENCE = "GPL-2.0-or-later (file header: GNU GPL, version 2 or later)"
 _TAIL = re.compile(r"\s*(\*/|-->)\s*$")
 UNTAGGED = "GPL-2.0-or-later (QEMU LICENSE: a file with no licensing information)"
 NOT_TEXT = "not UTF-8 text"
 BAD_ID = "id not a valid document name"
+DUPLICATE_ID = "id already used by another file"
 _ID = re.compile(ID_PATTERN)
 
 
@@ -140,27 +151,37 @@ def build(files: Mapping[str, bytes], pin: Pin) -> Build:
     docs: list[Doc] = []
     skipped: Counter[str] = Counter()
     paths: dict[str, list[str]] = {}
+    taken: set[str] = set()
 
     def skip(path: str, why: str) -> None:
         skipped[why] += 1
-        paths.setdefault(why, []).append(f"{SUBDIR}/{path}")
+        paths.setdefault(why, []).append(path if path in EXTRA else f"{SUBDIR}/{path}")
 
     for path in sorted(files):
+        extra = path in EXTRA
+        where = path if extra else f"{SUBDIR}/{path}"
+        name = path.rsplit("/", 1)[-1]
         try:
-            ident = escape_id(path[: -len(".rst")])
+            ident = escape_id(name.removesuffix(".rst") if extra else path[: -len(".rst")])
         except UnicodeEncodeError:
             ident = ""
         if _ID.fullmatch(ident) is None:
             skip(path, BAD_ID)
             continue
+        if ident in taken:
+            skip(path, DUPLICATE_ID)
+            continue
+        taken.add(ident)
         try:
             doc = read_rst(files[path], ident)
-            tag = _SPDX.search(decode(files[path], path))
+            text = decode(files[path], path)
+            tag = _SPDX.search(text)
         except LibError:
             skip(path, NOT_TEXT)
             continue
-        licence = _TAIL.sub("", tag.group(1)).strip() if tag else UNTAGGED
-        meta = {"path": f"{SUBDIR}/{path}", "sha256": hashlib.sha256(files[path]).hexdigest()}
+        fallback = HEADER_LICENCE if _HEADER.search(text) else UNTAGGED
+        licence = _TAIL.sub("", tag.group(1)).strip() if tag else fallback
+        meta = {"path": where, "sha256": hashlib.sha256(files[path]).hexdigest()}
         meta["licence"] = licence
         docs.append(doc.with_meta(**meta))
     return Build(tuple(docs), {}, skipped, paths)
@@ -184,10 +205,11 @@ SPEC = Spec(
     doc_pattern=ID_PATTERN,
     resolve_pin=resolve_pin,
     list_versions=list_versions,
-    fetch_pin=gitfetch.GitSubtree(SUBDIR, "qemuspecs", EVIDENCE),
+    fetch_pin=gitfetch.GitSubtree(SUBDIR, "qemuspecs", EVIDENCE, extra=EXTRA),
     instructions=(
-        "QEMU's developer specifications (docs/specs/ of the QEMU repository: standard-vga, ramfb, edid, pci-ids, "
-        "virtio-gpu, vhost-user-gpu, fw_cfg, the ACPI and PCI device notes, the index, ...) from the user's "
+        "QEMU's developer specifications (docs/specs/ of the QEMU repository, plus virtio-gpu, vhost-user-gpu, usb "
+        "and keys.rst.inc: standard-vga, pci-ids, fw_cfg, the ACPI and PCI device notes, the index, ...) from the "
+        "user's "
         "imported copy. Loop: qemuspecs_search('<words>') -> qemuspecs_outline('standard-vga') -> "
         "qemuspecs_read('<ref>'). A document id is its file name without .rst. Name the edition after @: a tag "
         "(standard-vga@v9.2.0, imported the first time a ref names it), a branch (@master, resolved to a commit when "
@@ -199,6 +221,6 @@ SPEC = Spec(
     example_refs=(
         "qemuspecs:standard-vga§Standard VGA",
         "qemuspecs:standard-vga@v9.2.0§Standard VGA",
-        "qemuspecs:edid@master",
+        "qemuspecs:virtio-gpu@master",
     ),
 )
