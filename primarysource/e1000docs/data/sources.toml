@@ -1,0 +1,48 @@
+# Intel e1000 family manuals: what the `e1000docs` collection fetches, one file each. The 8254x entry repeats the one in
+# `nicdocs` (same file, same pin) so that this collection is complete on its own; the 8257x entry has no `bytes` because
+# the publisher's listing gives only "4.4 MB": the sha256 below is the one SourceForge's file listing reports (read
+# 2026-12-21), and the fetch refuses any other bytes. `robots = true` makes fetch read each host's robots.txt before its
+# first request. Every source is behind the terms gate. No document text is kept in this repository.
+interval = 5
+robots = true
+hosts = [
+    "pdos.csail.mit.edu",
+    "downloads.sourceforge.net",
+    "sourceforge.net",
+]
+
+[[source]]
+doc_id = "intel-8254x-sdm"
+number = "8254x SDM"
+title = "PCI/PCI-X Family of Gigabit Ethernet Controllers Software Developer's Manual (8254x)"
+version = "Revision 4.0, March 2009 (Intel document 317453006EN; covers 82540EP/EM, 82541xx, 82544GC/EI, 82545GM/EM, 82546GB/EB, 82547xx)"
+date = "2009-03"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+restricted = true
+tables = true
+splitter = "intel-ds"
+filename = "8254x_GBe_SDM.pdf"
+bytes = 2252534
+licence = "Intel copyright; no licence granting redistribution or local indexing was found. Hosted by the MIT 6.828 course site, a third-party copy, not Intel. Behind the terms gate: the owner reads Intel's notice and accepts it before this is fetched. Kept in the user's own home only."
+urls = ["https://pdos.csail.mit.edu/6.828/2020/readings/8254x_GBe_SDM.pdf"]
+sha256 = "aa6ea7ee1484dcd431a7ca67d2ec5151b006ca3bfbe741c98e14e34edaefdb4b"
+note = "The same file as `nicdocs`'s intel-8254x-sdm, a copy hosted by the MIT 6.828 course, not by Intel. Sections follow the manual's own contents pages (`splitter = \"intel-ds\"`). A copy already on disk can be imported without the network: `--file intel-8254x-sdm=PATH`."
+
+[[source]]
+doc_id = "intel-8257x-osdm"
+number = "316080-009"
+title = "PCIe GbE Controllers Open Source Software Developer's Manual (82571EB/82572EI, 82573E/V/L, 631xESB/632xESB, 82563EB/82564EB)"
+version = "Revision 1.8, June 2008 (Intel document 316080-009), as the mirror's cover page was reported; not yet read from the file"
+date = "2008-06"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+restricted = true
+tables = true
+filename = "OpenSDM_8257x-18.pdf"
+licence = "Intel copyright and disclaimers on its cover; published by Intel on the e1000 SourceForge project as an open-source developer's manual. The licence text was not read. Behind the terms gate: the owner reads the notice on the file's first pages and accepts it before this is fetched. Kept in the user's own home only."
+urls = ["https://downloads.sourceforge.net/project/e1000/8257x%20Developer%20Manual/Revision%201.8/OpenSDM_8257x-18.pdf"]
+sha256 = "54a660583cc2076d657a61dc5d31f814aea755ce4fb9cf8d8635337b6e9f8c7c"
+note = "From the e1000 project's own SourceForge file area (listing dated 2008-07-11, about 4.4 MB, 5,111 downloads when read). SourceForge answers a download with a redirect to one of its mirrors; the host list allows the redirect targets seen at the first fetch. The title, version and revision above come from a search listing and must be checked against the title page after the first fetch. It is the hardware of the e1000e driver (82571/82572/82573), not the 82574L, which has its own datasheet."

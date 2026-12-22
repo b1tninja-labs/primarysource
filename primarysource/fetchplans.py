@@ -74,6 +74,13 @@ PLANS: tuple[Plan, ...] = (
         gate=True,
     ),
     Plan(
+        "e1000docs",
+        OPEN,
+        (("fetch",),),
+        "2 PDFs, about 7 MB, both behind the terms gate; reads robots.txt, 5 s apart",
+        gate=True,
+    ),
+    Plan(
         "nicsrc",
         OPEN,
         (("fetch",),),

@@ -89,6 +89,7 @@ BUILTIN: dict[str, str] = {
     "card": "primarysource.card:COLLECTION [card]",
     "hvspec": "primarysource.hvspec:COLLECTION [hvspec]",
     "nicdocs": "primarysource.nicdocs:COLLECTION [nicdocs]",
+    "e1000docs": "primarysource.e1000docs:COLLECTION [e1000docs]",
     "amd": "primarysource.amd:COLLECTION [amd]",
     "intel": "primarysource.intel:COLLECTION [intel]",
     "smbios": "primarysource.smbios:COLLECTION [smbios]",
