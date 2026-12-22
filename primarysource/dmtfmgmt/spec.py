@@ -20,7 +20,7 @@ SPEC = CorpusSpec(
         "the CIM Query Language dsp0202; Cloud Auditing (CADF) dsp0262; CIMI dsp0263 and CIMI-CIM dsp0264; DASH "
         "implementation requirements dsp0232; the management profile usage guide dsp1001 and the virtualization "
         "profiles dsp1042 and dsp1057; Alert Standard Format dsp0136; CMDBf dsp0252; "
-        "NC-SI dsp0222 (a manual import: dmtf.org disallows automated fetching of it, so it is "
+        "NC-SI dsp0222 (a manual import: it is taken from the owner's own copy, so it is "
         "read from the owner's own copy with `fetch dsp0222 --file dsp0222=PATH`). The CIM core specifications are "
         "in the `dmtf` collection, the schema in `cimschema`, SMBIOS in `smbios`, PMCI in `pmci` and Redfish in "
         "`redfish`. Tools are named dmtfmgmt_<tool>. search('<words>') -> read('<doc_id>§<section>') -> "

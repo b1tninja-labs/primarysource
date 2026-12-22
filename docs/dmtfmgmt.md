@@ -39,7 +39,7 @@ Each document's own copyright notice (read 2026-12-19) gives one of two wordings
 
 2153 sections in all for the first fifteen (the audit below says what they are).
 
-`dsp0222` is a manual entry (`manual = true`, `urls = []`): dmtf.org's robots.txt disallows automated fetching of that file, so a bare `fetch` never takes it and nothing is requested. The owner saves it in a browser and runs `primarysource dmtfmgmt fetch dsp0222 --file dsp0222=PATH`; the bytes are checked against the sha256 in `sources.toml`. Its licence line is from the document's own copyright notice, read 2026-12-21.
+`dsp0222` is a manual entry (`manual = true`, `urls = []`): a bare `fetch` never takes it and nothing is requested. dmtf.org's robots.txt (read 2026-12-21) allows the path for the importer's token, so this is a choice, not a prohibition; the `pmci` collection lists the same file with an automated fetch. The owner saves it in a browser and runs `primarysource dmtfmgmt fetch dsp0222 --file dsp0222=PATH`; the bytes are checked against the sha256 in `sources.toml`. Its licence line is from the document's own copyright notice, read 2026-12-21.
 
 Left out, and why:
 
