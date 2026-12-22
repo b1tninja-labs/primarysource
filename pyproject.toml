@@ -187,6 +187,8 @@ globalplatform = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []
+# Yubico developer documentation (primarysource/yubico/): HTML pages fetched with the standard library.
+yubico = []
 
 [project.scripts]
 primarysource = "primarysource.cli:main"
@@ -228,6 +230,8 @@ select = ["E", "F", "I", "UP", "S", "B", "SIM"]
 "primarysource/uefi/*" = ["S310"]
 # msos downloads the Open Specifications zips from Microsoft's own hosts.
 "primarysource/msos/*" = ["S310"]
+# yubico downloads a fixed list of pages from developers.yubico.com, docs.yubico.com and raw.githubusercontent.com.
+"primarysource/yubico/*" = ["S310"]
 
 [tool.mypy]
 strict = true

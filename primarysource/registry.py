@@ -123,6 +123,7 @@ BUILTIN: dict[str, str] = {
     "compfmt": "primarysource.compfmt:COLLECTION",
     "archfmt": "primarysource.archfmt:COLLECTION",
     "dtspec": "primarysource.dtspec:COLLECTION",
+    "yubico": "primarysource.yubico:YUBICO",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")
