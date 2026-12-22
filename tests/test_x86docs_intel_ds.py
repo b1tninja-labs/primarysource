@@ -163,3 +163,31 @@ def test_a_heading_whose_title_starts_with_a_quantity_is_not_taken_for_a_list_it
     assert found["3.3"].heading == "10 Mbps Operation"
     # `3.3.1 3 values are:` starts with a list number and a lower-case word: still not a heading
     assert "3.3.1" not in found
+
+
+_PROSE_CONTENTS = """Contents
+5.0   Link Behaviour ............................................ 3
+5.1   Speed Fallback ............................................ 3
+5.2   Flow Gate ................................................. 4
+   5.2.1   Gate Open ............................................ 4
+   5.2.3   Gate Closed .......................................... 5
+6.0   Next Chapter ............................................. 6
+"""
+
+
+def test_a_wrapped_sentence_under_a_heading_is_not_taken_for_a_deeper_heading() -> None:
+    pages = [
+        "Title page\n",
+        _PROSE_CONTENTS,
+        "5.0   Link Behaviour\n\nprose\n\n5.1   Speed Fallback\n\n"
+        "5.1.1  Fallback is a feature of the invented controller that lets the part retreat gracefully to\n"
+        "       a slower rate whenever the cable misbehaves during training.\n\n"
+        "5.2   Flow Gate\n\nprose\n\n5.2.1  Gate Open\n\nprose\n\n"
+        "5.2.2  Gate Half Open Mode\n\nprose\n\n5.2.3  Gate Closed\n\nprose\n\n6.0   Next Chapter\n\nprose\n",
+    ]
+    _lines, sections = intel_ds.split(pages)
+    found = _by_id(sections)
+    # the sentence is a paragraph, however its first line is numbered
+    assert "5.1.1" not in found
+    # a short capitalised title in the same gap is still a heading, a lower-case preposition or two included
+    assert found["5.2.2"].heading == "Gate Half Open Mode"
