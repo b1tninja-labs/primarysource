@@ -61,6 +61,8 @@ qemuspecs = []
 multiboot = ["aiogit>=0.2"]
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
+# QEMU source files at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
+qemusrc = []
 distdocs = []
 systemddocs = []
 uapi = []

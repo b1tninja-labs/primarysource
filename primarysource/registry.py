@@ -59,6 +59,7 @@ BUILTIN: dict[str, str] = {
     "qemuspecs": "primarysource.qemuspecs:COLLECTION",
     "multiboot": "primarysource.multiboot:COLLECTION",
     "linuxsrc": "primarysource.linuxsrc:COLLECTION [linuxsrc]",
+    "qemusrc": "primarysource.qemusrc:COLLECTION [qemusrc]",
     "iso": "primarysource.iso:ISO [iso]",
     "iec": "primarysource.iec:IEC",
     "gm": "primarysource.gm:COLLECTION [gm]",
