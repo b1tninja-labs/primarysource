@@ -19,6 +19,8 @@ class File:
     about: str
     blob: str
     sha256: str
+    licence: str = ""
+    """The licence the file's head stated when it was pinned (a catalogue that records it); empty if not recorded."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,11 @@ class Manifest:
     """The commit the default tag points at."""
     repos: dict[str, Repo]
     files: tuple[File, ...]
+    collection: str = "linuxsrc"
+    """The collection this list belongs to (it names itself in errors)."""
+    scm_paths: bool = True
+    """Whether a `<...>.git` path under `/pub/scm/` on git.kernel.org may be named as a repository. A collection
+    that reads one repository only sets this false."""
 
     def file(self, path: str) -> File | None:
         return next((f for f in self.files if f.path == path), None)
@@ -53,7 +60,8 @@ class Manifest:
         if name in self.repos:
             return self.repos[name]
         if (
-            name.endswith(".git")
+            self.scm_paths
+            and name.endswith(".git")
             and ".." not in name
             and all(part and part != "." for part in name.split("/"))
             and name.split("/")[0].islower()
@@ -61,9 +69,13 @@ class Manifest:
             known = next((r for r in self.repos.values() if r.name == name), None)
             return known or Repo(name, name, SCM + name, SCM + name)
         raise LibError(
-            f"{name!r} is not a repository linuxsrc knows",
-            f"use an alias ({', '.join(sorted(self.repos))}) or a path under /pub/scm/ ending in .git, "
-            "such as linux/kernel/git/torvalds/linux.git",
+            f"{name!r} is not a repository {self.collection} knows",
+            f"use an alias ({', '.join(sorted(self.repos))})"
+            + (
+                " or a path under /pub/scm/ ending in .git, such as linux/kernel/git/torvalds/linux.git"
+                if self.scm_paths
+                else ""
+            ),
         )
 
     def by_name(self, name: str) -> Repo:
@@ -91,10 +103,11 @@ def load(path: Path = SOURCES) -> Manifest:
             commit=str(defaults["commit"]),
             repos=repos,
             files=tuple(
-                File(str(f["path"]), str(f["about"]), str(f["blob"]), str(f["sha256"])) for f in data["file"]
+                File(str(f["path"]), str(f["about"]), str(f["blob"]), str(f["sha256"]), str(f.get("licence", "")))
+                for f in data["file"]
             ),
+            collection=str(defaults.get("collection", "linuxsrc")),
+            scm_paths=bool(defaults.get("scm_paths", True)),
         )
     except (OSError, KeyError, ValueError, TypeError) as exc:
-        raise LibError(
-            f"the linuxsrc source list at {path} is unreadable ({exc})", "reinstall primarysource"
-        ) from exc
+        raise LibError(f"the source list at {path} is unreadable ({exc})", "reinstall primarysource") from exc
