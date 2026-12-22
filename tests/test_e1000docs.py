@@ -38,9 +38,10 @@ def test_the_shipped_list_names_the_8254x_sdm_and_the_8257x_osdm_pinned_and_behi
     # the 8254x entry is the one nicdocs pins: the same file, so the same size and digest
     assert by_id["intel-8254x-sdm"].size == 2252534
     assert by_id["intel-8254x-sdm"].sha256.startswith("aa6ea7ee")
-    # the 8257x publisher gives no byte count, so none is claimed, and its revision is flagged as unread
-    assert by_id["intel-8257x-osdm"].size == 0 and "not yet read" in by_id["intel-8257x-osdm"].version
-    assert by_id["intel-8257x-osdm"].urls[0].startswith("https://downloads.sourceforge.net/project/e1000/")
+    # the 8257x file: the size read from the fetched file, and an address on the host whose robots.txt allows it
+    assert by_id["intel-8257x-osdm"].size == 4426933 and "Revision 1.8" in by_id["intel-8257x-osdm"].version
+    assert by_id["intel-8257x-osdm"].urls[0].startswith("https://sourceforge.net/projects/e1000/files/")
+    assert "master.dl.sourceforge.net" in listed.hosts
 
 
 def test_a_local_copy_is_imported_without_a_request_and_a_different_file_is_refused(tmp_path: Path) -> None:

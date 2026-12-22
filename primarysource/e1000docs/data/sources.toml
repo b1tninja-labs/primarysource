@@ -1,7 +1,6 @@
 # Intel e1000 family manuals: what the `e1000docs` collection fetches, one file each. The 8254x entry repeats the one in
-# `nicdocs` (same file, same pin) so that this collection is complete on its own; the 8257x entry has no `bytes` because
-# the publisher's listing gives only "4.4 MB": the sha256 below is the one SourceForge's file listing reports (read
-# 2026-12-21), and the fetch refuses any other bytes. `robots = true` makes fetch read each host's robots.txt before its
+# `nicdocs` (same file, same pin) so that this collection is complete on its own; the 8257x entry's sha256 was taken from SourceForge's file
+# listing (read 2026-12-21) before the fetch and the fetched file matched it; a fetch of other bytes is refused. `robots = true` makes fetch read each host's robots.txt before its
 # first request. Every source is behind the terms gate. No document text is kept in this repository.
 interval = 5
 robots = true
@@ -9,6 +8,7 @@ hosts = [
     "pdos.csail.mit.edu",
     "downloads.sourceforge.net",
     "sourceforge.net",
+    "master.dl.sourceforge.net",
 ]
 
 [[source]]
@@ -34,7 +34,7 @@ note = "The same file as `nicdocs`'s intel-8254x-sdm, a copy hosted by the MIT 6
 doc_id = "intel-8257x-osdm"
 number = "316080-009"
 title = "PCIe GbE Controllers Open Source Software Developer's Manual (82571EB/82572EI, 82573E/V/L, 631xESB/632xESB, 82563EB/82564EB)"
-version = "Revision 1.8, June 2008 (Intel document 316080-009), as the mirror's cover page was reported; not yet read from the file"
+version = "Revision 1.8, June 2008 (Intel document 316080-009)"
 date = "2008-06"
 status = "final"
 format = "pdf"
@@ -42,7 +42,8 @@ publisher = "Intel Corporation"
 restricted = true
 tables = true
 filename = "OpenSDM_8257x-18.pdf"
+bytes = 4426933
 licence = "Intel copyright and disclaimers on its cover; published by Intel on the e1000 SourceForge project as an open-source developer's manual. The licence text was not read. Behind the terms gate: the owner reads the notice on the file's first pages and accepts it before this is fetched. Kept in the user's own home only."
-urls = ["https://downloads.sourceforge.net/project/e1000/8257x%20Developer%20Manual/Revision%201.8/OpenSDM_8257x-18.pdf"]
+urls = ["https://sourceforge.net/projects/e1000/files/8257x%20Developer%20Manual/Revision%201.8/OpenSDM_8257x-18.pdf/download"]
 sha256 = "54a660583cc2076d657a61dc5d31f814aea755ce4fb9cf8d8635337b6e9f8c7c"
-note = "From the e1000 project's own SourceForge file area (listing dated 2008-07-11, about 4.4 MB, 5,111 downloads when read). SourceForge answers a download with a redirect to one of its mirrors; the host list allows the redirect targets seen at the first fetch. The title, version and revision above come from a search listing and must be checked against the title page after the first fetch. It is the hardware of the e1000e driver (82571/82572/82573), not the 82574L, which has its own datasheet."
+note = "From the e1000 project's own SourceForge file area (listing dated 2008-07-11, about 4.4 MB, 5,111 downloads when read). SourceForge answers a download with a redirect to one of its mirrors; the host list allows the redirect targets seen at the first fetch. Fetched 2026-12-21: 4,426,933 bytes, sha256 equal to the one SourceForge lists; the title page reads 316080-009, Revision 1.8, and the revision history gives June 2008. The first try, at downloads.sourceforge.net, was refused because that host's robots.txt disallows the path; the address now is sourceforge.net's own `/download` one, which its robots.txt allows, and it redirects to master.dl.sourceforge.net. It is the hardware of the e1000e driver (82571/82572/82573), not the 82574L, which has its own datasheet."
