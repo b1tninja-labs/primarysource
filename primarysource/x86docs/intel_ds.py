@@ -215,8 +215,13 @@ def _descends(sec: str, parent: str) -> bool:
 
 
 def _plausible(title: str) -> bool:
-    """A heading's text: starts with a capital letter or a digit and is short."""
-    return bool(re.match(r"[A-Z0-9]", title)) and not _NUMBER.match(title) and len(title) <= MAX_TITLE_LINE
+    """A heading's text: starts with a capital letter or a digit and is short. A title that begins with another
+    section number (`3.1 Foo`) or a list number (`3 values are:`, `2. Foo`) is not one; a title that
+    merely begins with a quantity, a plain integer then a capitalised word (`10 Mbps Operation`), is."""
+    if not re.match(r"[A-Z0-9]", title) or len(title) > MAX_TITLE_LINE:
+        return False
+    number = _NUMBER.match(title)
+    return not number or ("." not in number[0] and title[number.end() :][:1].isupper())
 
 
 def _number(sec: str) -> int:

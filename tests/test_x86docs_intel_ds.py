@@ -127,3 +127,39 @@ def test_locate_reports_a_contents_entry_the_body_does_not_show() -> None:
     heads, unmatched = intel_ds.locate(pages, lines, owner)
     assert "2.1.2" in unmatched
     assert "2.1.2" not in [h[0] for h in heads]
+
+
+_STALE_CONTENTS = """Contents
+3.0   Link Layer ............................................... 3
+3.1   Start Up ................................................. 3
+3.3   Wrap Check ............................................... 4
+   3.2.1   Probe Step ........................................... 5
+   3.2.2   Settle Step .......................................... 5
+4.0   Next Chapter ............................................. 6
+"""
+
+
+def _stale_pages() -> list[str]:
+    return [
+        "Title page\n",
+        _STALE_CONTENTS,
+        "3.0   Link Layer\n\nprose\n\n3.1   Start Up\n\nprose\n\n3.2  Wrap Check\n\nprose\n\n"
+        "3.2.1  Probe Step\n\nprose\n\n3.2.2  Settle Step\n\nprose\n\n"
+        "3.3  10 Mbps Operation\n\nprose\n\n3.3.1 3 values are:\n4.0   Next Chapter\n\nprose\n",
+    ]
+
+
+def test_a_contents_entry_with_a_stale_number_takes_the_number_printed_in_the_body() -> None:
+    _lines, sections = intel_ds.split(_stale_pages())
+    found = _by_id(sections)
+    # the contents says 3.3 for the heading the body numbers 3.2
+    assert found["3.2"].heading == "Wrap Check"
+
+
+def test_a_heading_whose_title_starts_with_a_quantity_is_not_taken_for_a_list_item() -> None:
+    # 3.3 is taken by the stale entry above, so the body's `3.3  10 Mbps Operation` is only found by `deepen`
+    _lines, sections = intel_ds.split(_stale_pages())
+    found = _by_id(sections)
+    assert found["3.3"].heading == "10 Mbps Operation"
+    # `3.3.1 3 values are:` starts with a list number and a lower-case word: still not a heading
+    assert "3.3.1" not in found
