@@ -57,6 +57,8 @@ linuxhv = []
 linuxdoc = ["aiogit>=0.2"]
 # QEMU docs/specs at a tag, branch or commit: the standard library and the `git` program.
 qemuspecs = []
+# The Multiboot Specification from GRUB's git repository: aiogit (MIT) speaks the git protocol, no git program.
+multiboot = ["aiogit>=0.2"]
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
 distdocs = []

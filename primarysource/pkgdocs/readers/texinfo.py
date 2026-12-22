@@ -103,7 +103,7 @@ _DEFS = {
 _DEF_ANY = {**_DEFS, **{f"{k}x": v for k, v in _DEFS.items()}}
 _DROP_LINE = _words(
     "setfilename settitle_ c comment cindex findex vindex kindex pindex tindex dircategory finalout "
-    "paragraphindent exampleindent firstparagraphindent documentencoding documentlanguage "
+    "paragraphindent footnotestyle exampleindent firstparagraphindent documentencoding documentlanguage "
     "allowcodebreaks clear_ need page sp vskip contents shortcontents summarycontents "
     "setchapternewpage everyheading everyfooting oddheading evenheading oddfooting evenfooting "
     "headings synindex syncodeindex defindex defcodeindex fonttextsize smallbook afourpaper "
@@ -700,6 +700,8 @@ def read_texinfo(files: Mapping[str, bytes], root: str, doc_id: str, values: Map
             if command == "end" and stripped[4:].strip() == block:
                 emit_block(block_lines)
                 block, block_lines = None, []
+            elif block != "verbatim" and stripped in ("@group", "@end group"):
+                pass  # a keep-together mark inside an example, not text
             else:
                 block_lines.append(inline(text.rstrip()))
             continue

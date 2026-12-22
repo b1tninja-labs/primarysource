@@ -9,7 +9,15 @@ A section is a span of whole lines with a stable id:
   `block_<first macro>`, that holds them;
 - `head`: everything above the first of these (the licence line, the includes, the opening comment).
 
-The comment directly above an item (no blank line between) belongs to it. A name used twice is `name.2`, `name.3`.
+The comment directly above an item (no blank line between) belongs to it.
+
+A name used twice is `name.2`, `name.3`. The bare name goes to the definition: a function with a body, a variable
+with an initialiser, a macro call that defines one. Prototypes and tentative variables are numbered after every
+definition of the name, each group in file order, so `§name` reads the code however many times it was declared first.
+Two definitions (the arms of a conditional) keep their file order.
+
+The kernel's annotation macros (`__read_mostly`, `__initconst`, `__releases(x)`; the list is `_ANNOTATIONS`) are
+dropped before a name is taken. The list is explicit because `__` also starts real names (`__i8042_command`).
 
 The scan is a brace counter over the text with comments and string literals blanked, so it needs the file to be
 balanced; at a preprocessor `#else` or `#elif` the depth returns to where the `#if` was, so the two arms of a
@@ -93,7 +101,19 @@ def mask(text: str) -> str:
 _AGGREGATE = re.compile(r"\b(struct|union|enum)\b\s*(\w+)?\s*$")
 _DEFINE = re.compile(r"#\s*define\s+([A-Za-z_]\w*)")
 _DIRECTIVE = re.compile(r"#\s*(\w+)")
-_ATTRIBUTE = re.compile(r"__attribute__\s*\(\(.*?\)\)|\b__packed\b|\b__aligned\s*\([^)]*\)")
+_ANNOTATIONS = """
+__acquires __aligned __alloc_size __always_inline __always_unused __bitwise __cacheline_aligned
+____cacheline_aligned __cacheline_aligned_in_smp ____cacheline_aligned_in_smp
+____cacheline_internodealigned_in_smp __cleanup __cold __const __counted_by __cpuidle __deprecated __exit
+__exit_p __exitconst __exitdata __force __format_arg __free __guarded_by __init __initconst __initdata
+__initdata_memblock __initdata_or_module __iomem __latent_entropy __malloc __maybe_unused __must_check
+__must_hold __noclone __noinline __nonstring __noreturn __packed __percpu __pmem __printf __pt_guarded_by
+__pure __randomize_layout __rcu __read_mostly __ref __refconst __refdata __releases __ro_after_init __scanf
+__section __used __user __visible __weak
+"""
+_ATTRIBUTE = re.compile(
+    r"__attribute__\s*\(\(.*?\)\)|\b(?:" + "|".join(_ANNOTATIONS.split()) + r")\b(?:\s*\((?:[^()]|\([^()]*\))*\))?"
+)
 _MACRO_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
 _POINTER = re.compile(r"\(\s*\*\s*(\w+)\s*\)")
 _KEYWORDS = frozenset({"if", "for", "while", "switch", "return", "sizeof"})
@@ -149,6 +169,7 @@ class _Scan:
             self.lines.pop()
         self.masked = mask(text).split("\n")
         self.found: list[tuple[str, str, str, int, int]] = []  # id, kind, title, first, last
+        self.tentative: set[tuple[str, int]] = set()  # (name, first) of a variable declared without an initialiser
         self.runs: list[list[tuple[str, int, int]]] = []
         self.warnings: list[str] = []
         self._run: list[tuple[str, int, int]] = []
@@ -165,8 +186,10 @@ class _Scan:
             first -= 1
         return first
 
-    def add(self, kind: str, name: str, first: int, last: int, comment: bool = True) -> None:
+    def add(self, kind: str, name: str, first: int, last: int, comment: bool = True, tentative: bool = False) -> None:
         start = self.with_comment(first) if comment else first
+        if tentative:
+            self.tentative.add((name, start))
         self.found.append((name, kind, self.title_of(first), start, last))
 
     def flush_run(self) -> None:
@@ -185,9 +208,10 @@ class _Scan:
         if not head or (head.startswith("extern ") and "(" not in head and "=" not in head):
             return
         if head.startswith("typedef"):
-            name = _declarator(head)
+            # a function type (`typedef int name(args)`) is named before its group, a pointer to one inside `(*name)`
+            called = _group_name(head)[0] if head.endswith(")") else None
             pointer = _POINTER.search(head)
-            name = pointer.group(1) if pointer else name
+            name = called or (pointer.group(1) if pointer else _declarator(head))
             if name:
                 self.add("typedef", f"typedef {name}", first, last)
             return
@@ -195,7 +219,12 @@ class _Scan:
             return  # a forward declaration
         if "(" in head and "=" not in head.split("(", 1)[0]:
             name, words = _group_name(head)
-            if name is None or name in _KEYWORDS:
+            if name is None:  # `int (*name)(args);`: a variable that points to a function
+                pointer = _POINTER.search(head)
+                if pointer:
+                    self.add("variable", pointer.group(1), first, last, tentative="=" not in head)
+                return
+            if name in _KEYWORDS:
                 return
             if _MACRO_NAME.fullmatch(name):
                 inner = re.match(r"\(\s*(\w+)", head[_group_start(head) :])
@@ -206,7 +235,7 @@ class _Scan:
             return
         name = _declarator(head)
         if name:
-            self.add("variable", name, first, last)
+            self.add("variable", name, first, last, tentative="=" not in head)
 
     def open_item(self, text: str, number: int, first: int) -> _Item | None:
         head = " ".join(_ATTRIBUTE.sub(" ", text).split())
@@ -311,6 +340,10 @@ class _Scan:
                     else:
                         header_first = header_first or number
                         header.append(char)
+            # the end of a line separates words like any other white space: `int` and `name(` on two lines
+            if header and header[-1] != " ":
+                header.append(" ")
+            tail.append(" ")
         self.flush_run()
         if depth != 0 or item is not None:
             self.warnings.append(f"the braces do not balance (depth {depth} at the end); later items may be missing")
@@ -333,15 +366,23 @@ def cut(text: str) -> Cut:
     entries.sort(key=lambda e: (e[3], 0 if e[1] == "block" else 1, -e[4]))
 
     seen: dict[str, int] = {}
+    numbers: dict[int, int] = {}  # position in `entries` -> the n of `name.n`
     sections: list[CSection] = []
     first_line = entries[0][3] if entries else len(scan.lines) + 1
     if any(line.strip() for line in scan.lines[: first_line - 1]):
         sections.append(CSection("head", "head", "start of the file", 1, first_line - 1))
         seen["head"] = 1
+
+    def declares_only(position: int) -> bool:
+        base, kind, _, first, _, _ = entries[position]
+        return kind == "declaration" or (kind == "variable" and (base, first) in scan.tentative)
+
+    for position in sorted(range(len(entries)), key=declares_only):  # stable: definitions first, then file order
+        base = entries[position][0]
+        seen[base] = numbers[position] = seen.get(base, 0) + 1
     actual: dict[str, str] = {}
-    for base, kind, title, first, last, block in entries:
-        count = seen.get(base, 0) + 1
-        seen[base] = count
+    for position, (base, kind, title, first, last, block) in enumerate(entries):
+        count = numbers[position]
         ident = base if count == 1 else f"{base}.{count}"
         if kind == "block":
             actual[base] = ident
