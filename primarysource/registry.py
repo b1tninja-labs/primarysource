@@ -59,6 +59,7 @@ BUILTIN: dict[str, str] = {
     "qemuspecs": "primarysource.qemuspecs:COLLECTION",
     "multiboot": "primarysource.multiboot:COLLECTION",
     "linuxsrc": "primarysource.linuxsrc:COLLECTION [linuxsrc]",
+    "qemusrc": "primarysource.qemusrc:COLLECTION [qemusrc]",
     "iso": "primarysource.iso:ISO [iso]",
     "iec": "primarysource.iec:IEC",
     "gm": "primarysource.gm:COLLECTION [gm]",
@@ -79,6 +80,8 @@ BUILTIN: dict[str, str] = {
     "cimschema": "primarysource.cimschema:COLLECTION",
     "sysvabi": "primarysource.sysvabi:COLLECTION",
     "supplychain": "primarysource.supplychain:COLLECTION",
+    "openssh": "primarysource.openssh:COLLECTION",
+    "secureboot": "primarysource.secureboot:COLLECTION",
     "truststore": "primarysource.truststore:COLLECTION",
     "plan9": "primarysource.plan9:COLLECTION",
     "dotnet": "primarysource.dotnet:COLLECTION",
@@ -89,6 +92,7 @@ BUILTIN: dict[str, str] = {
     "card": "primarysource.card:COLLECTION [card]",
     "hvspec": "primarysource.hvspec:COLLECTION [hvspec]",
     "nicdocs": "primarysource.nicdocs:COLLECTION [nicdocs]",
+    "e1000docs": "primarysource.e1000docs:COLLECTION [e1000docs]",
     "amd": "primarysource.amd:COLLECTION [amd]",
     "intel": "primarysource.intel:COLLECTION [intel]",
     "smbios": "primarysource.smbios:COLLECTION [smbios]",
@@ -115,6 +119,7 @@ BUILTIN: dict[str, str] = {
     "kerneldocs": "primarysource.kerneldocs:COLLECTION",
     "cdrom": "primarysource.cdrom:COLLECTION",
     "compfmt": "primarysource.compfmt:COLLECTION",
+    "archfmt": "primarysource.archfmt:COLLECTION",
     "dtspec": "primarysource.dtspec:COLLECTION",
 }
 

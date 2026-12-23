@@ -1,0 +1,284 @@
+# qemusrc: what the collection pre-pins. The listed files of QEMU at the commit of the tag v11.2.0. Any other path is
+# fetched only when a human runs `primarysource qemusrc fetch <path>[@<refspec>]` naming it; nothing is crawled and no
+# search fetches.
+#
+# Files are read with the `git` program from github.com/qemu/qemu.git (a blobless, single-commit fetch, then only the
+# blobs of the named paths): no web page is requested, so robots.txt does not come into it. Only that repository is
+# read: scm_paths = false refuses a git.kernel.org path.
+#
+# Each file records `blob`, the git object id of its bytes, and `sha256`, the digest of the same bytes, both at the
+# pinned commit, and the `licence` its head states (the SPDX tag, else the header wording, else unverified). A fetch
+# refuses bytes that match neither digest. No QEMU text is kept in this repository.
+interval = 2
+
+[defaults]
+collection = "qemusrc"
+scm_paths = false
+repo = "qemu"
+refspec = "v11.2.0"
+commit = "88504569ca0b866453260fbc01f7990bbbf40b47"
+
+# `url` is where git reads from; `canonical` is the page the project cites itself by (never requested here).
+[repos.qemu]
+name = "qemu/qemu"
+url = "https://github.com/qemu/qemu.git"
+canonical = "https://gitlab.com/qemu-project/qemu"
+
+[[file]]
+path = "hw/display/ramfb.c"
+about = "ramfb: a framebuffer the guest firmware configures through fw_cfg"
+blob = "f477bdcc2186eede65fa23354ce1b7799745af1b"
+sha256 = "46ac925a0f76d09c41137f0a66b300b8872241e6108169b38423c7cff1554001"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/display/ramfb-standalone.c"
+about = "ramfb as a standalone device"
+blob = "9427009acc8bdde8332b4dddbbf4cb6e5976bb73"
+sha256 = "3ba3f400b121bee865b93dea2bf69af286866cc8bf1117891772fb40a681507e"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "hw/display/edid-generate.c"
+about = "EDID block generation"
+blob = "2cb819675e0b545d3de8a52cf10ac3ee940c7a20"
+sha256 = "df5ac1902c4b7542b6d47d3dbefc80f52aec12c2c67c37ef455cda31cec5df86"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/display/edid-region.c"
+about = "EDID exposed as an MMIO region"
+blob = "f1596fba9a9c43f01d7fe82f8f8f767e40418d8d"
+sha256 = "c6190851681c4015d1bbc64eab95369f2e98dd9d058d09a87ffdeaedab211fcc"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "hw/display/i2c-ddc.c"
+about = "DDC over I2C: an EDID served on the monitor's I2C bus"
+blob = "1fddc5807a0faed3e95f7f9cda44959a66a3365f"
+sha256 = "090c3844d14ed7b57c1c67f76843aef4023aa897aa7c0db39a345201fdd47af7"
+licence = "GPL-2.0-only (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/display/bochs-display.c"
+about = "bochs-display: a VBE display without VGA legacy"
+blob = "5f3ba80f9906e2d39969e0306b3b025f085336ad"
+sha256 = "090a3bb9ccbc5c75cfa3084f1770fd70b0e13f15572d3c8b9f010271536a89bb"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/display/virtio-gpu.c"
+about = "virtio-gpu device: 2D commands, scanouts and resources"
+blob = "d248e50abcb60cd10ae4797b82e9bc66a1083141"
+sha256 = "70c38ac9e8ae723ba4574726c8e4d4b1b98b19ebddcf33c7606fa2849e655eac"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/display/virtio-gpu-base.c"
+about = "virtio-gpu base class: scanouts, EDID, config"
+blob = "270fbaae102901dd6dbfd2ce5bdf8fb96f9b77bb"
+sha256 = "3e473f8e28da6a9fdd63e0d2fa823456e81a6cceb2a0141082c81e20e4719949"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/display/virtio-vga.c"
+about = "virtio-vga: virtio-gpu with a VGA front end"
+blob = "2ae649c91ae5a8dbe91a9dbc5ea39479fe6cb4b4"
+sha256 = "246e7dc21bbaa2af81c2081d7a444e88eb64071e9e17e82fce2348070579a641"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "hw/display/virtio-vga.h"
+about = "virtio-vga types"
+blob = "0bd9db1ceea6f1ca9dd77b67b6d354245228ecfa"
+sha256 = "2a650126b28008a0e30e5447b1d41ef14e4082dde19dc46d5c24e94a66e447f2"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "hw/display/vhost-user-gpu.c"
+about = "vhost-user-gpu device"
+blob = "32e7d9638f68ffa9e92dbdf223ddbfc4851d3396"
+sha256 = "d3cae85d55f67b9d60614878b03373f86b8037bfa18b649785f538ce3bd2b1da"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/display/bochs-vbe.h"
+about = "Bochs VBE register definitions"
+blob = "bc2f046eee7a4f422139c6085dc6f6b94f3b118d"
+sha256 = "a72518caebd6dfcdb45ee45e97fed47a4909f48a688613188d59d5f9a4820731"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "include/hw/display/edid.h"
+about = "EDID generation interface"
+blob = "91c0a428af0840c7731b0043c033acbf70d34553"
+sha256 = "9862a5f2f86e7fefbcea897b70a8b8b47ec761c9ab3f652b3db6a079229dc43b"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "include/hw/display/i2c-ddc.h"
+about = "DDC over I2C interface"
+blob = "94b5880587460fb9763a14418eccf89b58265b31"
+sha256 = "ee02a19eccd0185491910a410aab8c2182abb44ebba0a2051e325a92eb0a01fa"
+licence = "GPL-2.0-only (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/display/ramfb.h"
+about = "ramfb interface"
+blob = "172aa6dc89e808dcc07e0751effd265efd34775d"
+sha256 = "e765995a755236893493375ddadf239b2fa8f2b2ecc8d475aa1903c2e11850b0"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "include/hw/display/vga.h"
+about = "VGA helper declarations"
+blob = "a79aa2909b25424b157becb9dd66e407dfddec9b"
+sha256 = "d66139874b5e310d5fe6ae592567cbd833bb22553ea3ca291f7fe33899c0c244"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/virtio/virtio-gpu.h"
+about = "virtio-gpu device state and interface"
+blob = "631dfc63a4d4fe7de333147b86afa6459a6d5daa"
+sha256 = "29a3b15c9ddeabcc55ca1683a567768bb4370813515043bedd3d3d1b1fecd71c"
+licence = "GPL-2.0-only (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/virtio/virtio-gpu-bswap.h"
+about = "virtio-gpu byte-order helpers"
+blob = "dd1975e2d402c0d2295950143ea019a92da72df2"
+sha256 = "941a078abb029997fdd2c926024ea267c613e7723020fd42df4cc7203effccf1"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/virtio/virtio-gpu-pci.h"
+about = "virtio-gpu PCI proxy types"
+blob = "225cbbc2e459ceee111d20e28dd3956dc5af93a2"
+sha256 = "e02074bc032ba0d269d57f845c693fe19d96c247f5389e2c9b1ecd7b540fa7cd"
+licence = "GPL-2.0-only (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/virtio/virtio-gpu-pixman.h"
+about = "virtio-gpu pixman helpers"
+blob = "4dba782758dcd44ce31322adc4593d8a8cb8b67c"
+sha256 = "f0f406c638472e1d4825e27c4625f1ef0619050ca23171707493acdceb3019ed"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/standard-headers/linux/virtio_gpu.h"
+about = "virtio-gpu wire structures (standard header)"
+blob = "c67f50f56cd12812a97ab938eeaeb83d2976e40c"
+sha256 = "93d832a5cfd7390c448ce2e81950da42d806736b13bfdeaf7611cc252d39b651"
+licence = "BSD-3-Clause (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/virtio/virtio-input.h"
+about = "virtio-input device types"
+blob = "1e94f8a03dbe7e92d379ea51289553e22b2f0f31"
+sha256 = "34cf6aeb9717d3ff6ba0107ef437d08db915119e49f9925ed5769f54881a89f2"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "include/standard-headers/linux/virtio_input.h"
+about = "virtio-input wire structures (standard header)"
+blob = "a98a7974c2b2e83023bf58989178cc9cdc7b7483"
+sha256 = "0f11d6608fc4a4c06a2083b9578e6f3feafcf980367e32c4c6a06bdefec276c2"
+licence = "BSD-3-Clause (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/input/virtio-input.c"
+about = "virtio-input base device"
+blob = "6494cfbbe82dad8d37177d976681655b1214fec8"
+sha256 = "0c3cecb7be4b5a115358643ca95788fa111d17efe41ecb3c0124bf73c7d4aad5"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/input/virtio-input-hid.c"
+about = "virtio-input keyboard, mouse and tablet"
+blob = "38c338d836c081948b6497514c0b5e7003f73776"
+sha256 = "857ae5ef6840b58f3e5b446cbbd6e94dcd56c1e0072516bea7f5c89e9ce51a9f"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/input/virtio-input-host.c"
+about = "virtio-input passthrough of a host evdev device"
+blob = "0d01e00cfcb5c8b038ec2d33695f639f240a03dc"
+sha256 = "ca07f80aba59eb2d97a24c6ce76fed94319e42e7277611073a3ed7fb5868d72d"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/input/ps2.c"
+about = "PS/2 keyboard and mouse"
+blob = "9d96dddde662016e1615ce92ea5606df6c5f9636"
+sha256 = "41f9d064181e3b292c79f88eba16445b18813421c3c17813769b8bb81d7975b2"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/input/ps2.h"
+about = "PS/2 interface"
+blob = "d0c532a38f2c9d5454c9301ecd8e76658e0d907d"
+sha256 = "5dc582b7cc192e1466dd3c01c8c7287ce4ff8a933d2073ad30ac2759bad82c93"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/input/hid.c"
+about = "USB HID keyboard, mouse and tablet state machines"
+blob = "0f28827554e376c7c3eea3d48f96146ec9b44804"
+sha256 = "583b803df07e7f9c46a56b189c4dda519f4ab7e30973e6dbe1472f3d5126ceda"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/input/hid.h"
+about = "HID interface"
+blob = "6a9d7bf466ec5293f86f48fe4f3d00e34d5971f4"
+sha256 = "bfe5028ed2fbb28a0ac4f3ac04c1495e0db0459243448abf139a6748e0c5f028"
+licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "contrib/vhost-user-gpu/vhost-user-gpu.c"
+about = "vhost-user-gpu backend program"
+blob = "f70b34c179f3984a216b1c8185497cda0d8fa46c"
+sha256 = "1a5c48b5e4a02c9acce4dbb097f0e73267761f5bdcb5c659045d17e6dc8e3010"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "contrib/vhost-user-gpu/vugpu.h"
+about = "vhost-user-gpu backend types"
+blob = "aaf2870cb24dae8de1307641be9e5110fdba0d5c"
+sha256 = "a719768e13c725a44b484768ee8c6b337bf79d28b9bd7d4e1f4bcfd8a76cabf7"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "contrib/vhost-user-gpu/virgl.c"
+about = "vhost-user-gpu virgl rendering"
+blob = "0ef4b9d8c903dd05f1f4225c42489125d164ae87"
+sha256 = "aa31a58cbbe878705b79a32f707f590fa46ab5092b72f457a55e9c683c78173b"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "contrib/vhost-user-gpu/virgl.h"
+about = "vhost-user-gpu virgl interface"
+blob = "17078783a50f2af5b481c3292fde5c205b2201b2"
+sha256 = "360556299d1f11aea05044cc1f23aa31b852cd749bb44ba733c1dd9c56c19f44"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "contrib/vhost-user-gpu/vugbm.c"
+about = "vhost-user-gpu GBM buffers"
+blob = "e2d8385fd857e32694659eac55584ae28e889d1c"
+sha256 = "7ace3fc63c1dca21abf3f3e642472dbe25d2a8e8f3e65fba7cd01e5e8cc44ae4"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "contrib/vhost-user-gpu/vugbm.h"
+about = "vhost-user-gpu GBM interface"
+blob = "82bc4934e1baf5385a38780740e9421ae7cd31be"
+sha256 = "7b601d8170b9dd7ad5e7f388c74ad7147cfad3b602df5f8096f767483626509f"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "contrib/vhost-user-input/main.c"
+about = "vhost-user-input backend program"
+blob = "f3362d41ac45d6f13422cf799e77df4a829b17b4"
+sha256 = "cf8bd99bcc22036954dc3a194212fda1e2a084736f92c35fe0205e53c383ffc5"
+licence = "GPL-2.0-or-later (header wording, no SPDX tag)"

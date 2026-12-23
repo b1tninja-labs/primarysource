@@ -1,6 +1,6 @@
 """`primarysource linuxsrc ...`: the collection's own commands.
 
-fetch [PATH[@REFSPEC] ...] [--force]                     fetch the named files (default: the 14 catalogued, at v6.6)
+fetch [PATH[@REFSPEC] ...] [--force]                     fetch the named files (default: the catalogue, at its tag)
 index                                                    rebuild the search index of every imported edition
 list [PREFIX] [--toml]                                   the catalogue and what is imported; --toml: digests to pin
 versions                                                 the imported editions and the commits they resolved to
@@ -12,22 +12,24 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from primarysource.errors import LibError
 from primarysource.linuxsrc.library import Library
 from primarysource.linuxsrc.refs import parse_target
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="primarysource linuxsrc", description="Linux kernel source files")
+def _parser(name: str = "linuxsrc", description: str = "Linux kernel source files") -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog=f"primarysource {name}", description=description)
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser(
         "fetch", help="fetch the named files with git (a blobless single-commit fetch, then their blobs)"
     )
-    fetch.add_argument("targets", nargs="*", help="[<repo>//]<path>[@<refspec>]; none means the catalogue at v6.6")
+    fetch.add_argument(
+        "targets", nargs="*", help="[<repo>//]<path>[@<refspec>]; none means the catalogue at the default tag"
+    )
     fetch.add_argument("--force", action="store_true", help="fetch again a file that is already imported")
-    commands.add_parser("index", help="rebuild the search index from what is imported")
+    commands.add_parser("index", help="cut what is imported into sections again and rebuild the search index")
     listing = commands.add_parser("list", help="the catalogue and what is imported")
     listing.add_argument("prefix", nargs="?", default="")
     listing.add_argument("--limit", type=int, default=200)
@@ -64,13 +66,21 @@ def _write(text: str) -> None:
         sys.stdout.write(text)
 
 
-def main(argv: Sequence[str], library: Library | None = None) -> int:
-    args = _parser().parse_args(list(argv))
-    lib = library or Library()
+def main(
+    argv: Sequence[str],
+    library: Library | None = None,
+    *,
+    name: str = "linuxsrc",
+    description: str = "Linux kernel source files",
+    make: Callable[[], Library] = Library,
+) -> int:
+    """The commands of a source collection. `qemusrc` calls this with its own `name`, `description` and `make`."""
+    args = _parser(name, description).parse_args(list(argv))
+    lib = library or make()
     try:
         if args.command == "fetch":
             lines = []
-            for done in lib.fetch([parse_target(t) for t in args.targets], force=args.force):
+            for done in lib.fetch([parse_target(t, name) for t in args.targets], force=args.force):
                 lines.append(
                     f"{done.state}: {done.path}@{done.refspec} ({done.kind}) -> commit {done.commit}\n"
                     f"  {done.size} bytes, git blob {done.blob}, sha256 {done.sha256}, {done.sections} sections"

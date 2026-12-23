@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -304,6 +305,16 @@ def test_store_refuses_a_commit_that_is_not_hex_and_find_reports_ambiguity(tmp_p
         store.find(base, "ab", "demo", "h")
     with pytest.raises(LibError, match="no imported edition of demo"):
         store.find(base, "ff", "demo", "h")
+
+
+def test_two_imports_in_the_same_second_are_ordered_by_install_not_by_commit_name(tmp_path: Path) -> None:
+    base = tmp_path / "b"
+    doc = Doc("d", "D", Unit.BLOCK, (Sec("1", "S", 1, "s", ("x",)),))
+    older = store.write_edition(base, "aa" + "0" * 38, {"imported": "2026-01-01T00:00:00+00:00"}, [doc])
+    newer = store.write_edition(base, "bb" + "0" * 38, {"imported": "2026-01-01T00:00:00+00:00"}, [doc])
+    os.utime(older / store.RECORD, ns=(1_000_000_000, 1_000_000_000))
+    os.utime(newer / store.RECORD, ns=(2_000_000_000, 2_000_000_000))
+    assert [e.commit[:2] for e in store.installed(base)] == ["bb", "aa"]  # the newest install first, tie or not
 
 
 def test_the_index_refuses_a_missing_file_and_a_different_schema(tmp_path: Path) -> None:

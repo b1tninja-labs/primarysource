@@ -17,6 +17,7 @@ import os
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from primarysource import __version__, gitrefs, settings
@@ -33,9 +34,9 @@ BytesRunner = Callable[[Sequence[str], Path | None], bytes]
 """Runs `git <args>` in a directory and returns its standard output as bytes; a failure is a `LibError`."""
 
 
-def run_git_bytes(args: Sequence[str], cwd: Path | None = None) -> bytes:
+def run_git_bytes(args: Sequence[str], cwd: Path | None = None, user_agent: str = USER_AGENT) -> bytes:
     """`git` as `gitfetch.run_git` runs it, but the standard output is returned undecoded (a blob's bytes)."""
-    command = ["git", "-c", f"http.userAgent={USER_AGENT}", "-c", "core.hooksPath=", *args]
+    command = ["git", "-c", f"http.userAgent={user_agent}", "-c", "core.hooksPath=", *args]
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "GIT_CONFIG_NOSYSTEM": "1"}
     try:
         done = subprocess.run(  # noqa: S603 - fixed program, arguments built here
@@ -75,20 +76,23 @@ class ObjectStore:
         cat: BytesRunner | None = None,
         throttle: fetch.Throttle | None = None,
         allow_local: bool = False,
+        collection: str = COLLECTION,
+        user_agent: str = USER_AGENT,
     ) -> None:
         if not url.startswith("https://") and not allow_local:
             raise fetch.Refused(f"refusing {url!r}: only https sources are read", "")
         self.directory = directory
         self.url = url
         self._git = runner
-        self._cat = cat or run_git_bytes
+        self._cat: BytesRunner = cat or partial(run_git_bytes, user_agent=user_agent)
+        self.collection = collection
         self._wait = throttle or fetch.DEFAULT_THROTTLE
         self._local = ["-c", "protocol.file.allow=always"] if allow_local else []
 
     def refs(self) -> dict[str, str]:
         """`{ref: commit}` of the remote's tags and branches (one request)."""
         return gitfetch.ls_remote(
-            self.url, COLLECTION, runner=self._git, throttle=self._wait, allow_local=bool(self._local)
+            self.url, self.collection, runner=self._git, throttle=self._wait, allow_local=bool(self._local)
         )
 
     def _prepare(self) -> None:
@@ -112,7 +116,7 @@ class ObjectStore:
         self._prepare()
         if self._has(commit + "^{commit}"):
             return
-        settings.settings(COLLECTION).require_network(f"commit {commit[:12]} of {self.url}")
+        settings.settings(self.collection).require_network(f"commit {commit[:12]} of {self.url}")
         self._wait.wait()
         self._git(
             [*self._local, "fetch", "-q", "--depth", "1", "--filter=blob:none", "--no-tags", "origin", commit],
@@ -145,7 +149,7 @@ class ObjectStore:
         wanted = self.blob_ids(commit, paths)
         blobs: list[Blob] = []
         for path, oid in wanted.items():
-            settings.settings(COLLECTION).require_network(f"{path} of {self.url}")
+            settings.settings(self.collection).require_network(f"{path} of {self.url}")
             self._wait.wait()  # git fetches a blob it does not have from the remote, one request each
             data = self._cat([*self._local, "cat-file", "blob", oid], self.directory)
             if len(data) > MAX_BLOB_BYTES:

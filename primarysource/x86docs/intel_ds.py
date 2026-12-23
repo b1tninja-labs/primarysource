@@ -22,7 +22,7 @@ Text before the first heading is the section `front` (the title page, the revisi
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from primarysource.pdfcorpus.models import Section
 from primarysource.x86docs import close, lines_of
@@ -43,6 +43,10 @@ MAX_DEPTH = 7
 """The deepest id the parser reads (`8.2.3.8.7.1`)."""
 MAX_TITLE_LINE = 120
 """A heading found by its title alone is on a line no longer than this."""
+PROSE_WORDS = 3
+"""A line with this many lower-case words of five letters or more is a sentence, not a title (`SmartSpeed is an
+enhancement to Auto-Negotiation that enables ...`): a title is capitalised, and the longest it keeps in lower case
+is a preposition or a conjunction."""
 MAX_DIGITS = 4
 """The most letters-and-digits a footnote mark or page number adds to a heading line."""
 LONG_TITLE = 24
@@ -207,7 +211,9 @@ def locate(
         claimed.add(sec)
         heads.append((sec, headings[position], index + 1))
         low = index
-    return deepen(lines, heads, first, {head[0] for head in heads} | set(unmatched)), unmatched
+    return deepen(
+        lines, heads, first, {head[0] for head in heads} | set(unmatched), {s for s, _t in entries}
+    ), unmatched
 
 
 def _descends(sec: str, parent: str) -> bool:
@@ -215,8 +221,16 @@ def _descends(sec: str, parent: str) -> bool:
 
 
 def _plausible(title: str) -> bool:
-    """A heading's text: starts with a capital letter or a digit and is short."""
-    return bool(re.match(r"[A-Z0-9]", title)) and not _NUMBER.match(title) and len(title) <= MAX_TITLE_LINE
+    """A heading's text: starts with a capital letter or a digit and is short. A line with `PROSE_WORDS` or more
+    long lower-case words is a wrapped sentence. A title that begins with another
+    section number (`3.1 Foo`) or a list number (`3 values are:`, `2. Foo`) is not one; a title that
+    merely begins with a quantity, a plain integer then a capitalised word (`10 Mbps Operation`), is."""
+    if not re.match(r"[A-Z0-9]", title) or len(title) > MAX_TITLE_LINE:
+        return False
+    if len(re.findall(r"(?<![\w/-])[a-z]{5,}[.,;:]?(?![\w/-])", title)) >= PROSE_WORDS:
+        return False
+    number = _NUMBER.match(title)
+    return not number or ("." not in number[0] and title[number.end() :][:1].isupper())
 
 
 def _number(sec: str) -> int:
@@ -224,7 +238,11 @@ def _number(sec: str) -> int:
 
 
 def deepen(
-    lines: Sequence[str], heads: Sequence[tuple[str, str, int]], first: int, listed: set[str]
+    lines: Sequence[str],
+    heads: Sequence[tuple[str, str, int]],
+    first: int,
+    listed: set[str],
+    contents_ids: Collection[str] = frozenset(),
 ) -> list[tuple[str, str, int]]:
     """`heads` with the headings the contents does not list: it stops a level or two above the deepest headings
     (the 82599 datasheet's contents has `7.1.6` but not `7.1.6.2`). A line that begins with an id the contents does
@@ -245,9 +263,18 @@ def deepen(
         by_parent: dict[str, list[tuple[int, str, str]]] = {}
         for index, sec, rest in sorted(level):
             parent = sec.rsplit(".", 1)[0]
-            if parent not in found or not _plausible(rest):
+            if not _plausible(rest):
                 continue
-            start = found[parent][0] - 1
+            if parent in found:
+                start = found[parent][0] - 1
+            else:
+                # a parent the contents lists is a heading, even when the body numbers it otherwise
+                below = [
+                    line for other, (line, _t) in found.items() if parent in contents_ids and _descends(other, parent)
+                ]
+                if not below:
+                    continue
+                start = min(below) - 2
             end = next(
                 (line - 1 for other, (line, _t) in ordered if line - 1 > start and not _descends(other, parent)),
                 len(lines),

@@ -74,6 +74,13 @@ PLANS: tuple[Plan, ...] = (
         gate=True,
     ),
     Plan(
+        "e1000docs",
+        OPEN,
+        (("fetch",),),
+        "2 PDFs, about 7 MB, both behind the terms gate; reads robots.txt, 5 s apart",
+        gate=True,
+    ),
+    Plan(
         "nicsrc",
         OPEN,
         (("fetch",),),
@@ -135,6 +142,12 @@ PLANS: tuple[Plan, ...] = (
         HOLD,
         (("fetch",),),
         "14 files, 270 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
+    ),
+    Plan(
+        "qemusrc",
+        HOLD,
+        (("fetch",),),
+        "37 files, about 340 KB, over git from the GitHub mirror of QEMU (no web page); held until the owner runs it",
     ),
     Plan("itu", HOLD, (("sync", "--all"),), "ITU website terms: personal, non-commercial use; 29 editions"),
     Plan("usb", HOLD, (("fetch",),), "licence to evaluate, not to redistribute; 102 documents"),

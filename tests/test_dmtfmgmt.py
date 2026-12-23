@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
@@ -28,7 +29,10 @@ DOC_IDS = {
     "dsp1057",
     "dsp0136",
     "dsp0252",
+    "dsp0222",
 }
+
+MANUAL = {"dsp0222"}
 
 
 def entries() -> list[dict[str, object]]:
@@ -46,6 +50,10 @@ def test_the_source_list_is_pinned_pdfs_from_dmtf_only() -> None:
         sha = str(source["sha256"])
         assert len(sha) == 64 and set(sha) <= set("0123456789abcdef")
         urls = list(source["urls"])  # type: ignore[call-overload]
+        if source["doc_id"] in MANUAL:
+            assert urls == [] and source["manual"] is True and "robots.txt" in str(source["licence"])
+            assert urlparse(str(source["cite_url"])).hostname == "www.dmtf.org"
+            continue
         assert len(urls) == 1
         url = str(urls[0])
         parsed = urlparse(url)
@@ -95,3 +103,49 @@ def test_the_sources_load_with_the_shared_loader() -> None:
 
     listed = load_sources(paths.sources_file())
     assert [s.doc_id for s in listed.sources] == [str(e["doc_id"]) for e in entries()]
+
+
+def test_the_manual_nc_si_entry_is_never_requested_and_is_imported_from_a_file(tmp_path: Path) -> None:
+    import dataclasses
+
+    from pdffixture import make_pdf
+
+    from primarysource import refdocs
+
+    listed = refdocs.load_sources(paths.sources_file())
+    entry = next(s for s in listed.sources if s.doc_id == "dsp0222")
+    assert entry.manual and entry.urls == () and entry.sha256
+    # a bare fetch leaves every manual entry alone
+    assert "dsp0222" not in {s.doc_id for s in refdocs.select(listed.sources, [])}
+
+    calls: list[str] = []
+
+    def transport(url: str, max_bytes: int) -> bytes:
+        calls.append(url)
+        raise AssertionError(f"the network was asked for {url}")
+
+    fetcher = refdocs.new_fetcher(listed.hosts, "dmtfmgmt", transport, 0)
+    pdf = make_pdf([["1 Widgets", "A widget has a tag."]], [("1 Widgets", 0, 0)])
+    local = tmp_path / "invented.pdf"
+    local.write_bytes(pdf)
+    # the pinned digest is the owner's real file; this invented file is checked with the pin cleared
+    invented = dataclasses.replace(entry, sha256="", splitter="")
+    report = refdocs.fetch_sources(
+        SPEC,
+        [invented],
+        fetcher,
+        home=tmp_path,
+        root=tmp_path / "corpus",
+        files={"dsp0222": local},
+    )
+    assert [o.status for o in report.outcomes] == ["imported"] and calls == []
+    # with the real pin in place, other bytes are refused and still nothing is requested
+    refused = refdocs.fetch_sources(
+        SPEC,
+        [entry],
+        fetcher,
+        home=tmp_path / "b",
+        root=tmp_path / "b" / "corpus",
+        files={"dsp0222": local},
+    )
+    assert calls == [] and refused.outcomes[0].status != "imported"

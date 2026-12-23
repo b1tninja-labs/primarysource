@@ -12,7 +12,7 @@ from primarysource import autoserve, cli, registry, status
 from primarysource.fetchall import OPEN
 from primarysource.fetchplans import PLANS
 
-NAMES = ("nicdocs", "nicsrc", "ethertypes")
+NAMES = ("nicdocs", "nicsrc", "ethertypes", "e1000docs")
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -26,7 +26,7 @@ def test_the_fetch_plans_mark_the_gated_sources_and_leave_the_gpl_source_open() 
     table = {p.name: p for p in PLANS}
     for name in NAMES:
         assert table[name].kind == OPEN and table[name].steps, name
-    assert table["nicdocs"].gate and table["ethertypes"].gate
+    assert table["nicdocs"].gate and table["ethertypes"].gate and table["e1000docs"].gate
     assert not table["nicsrc"].gate
 
 

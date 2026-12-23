@@ -1,5 +1,6 @@
 # Ethernet controller documents: what the `nicdocs` collection fetches, one file each.
-# A source with `sha256 = ""` has not been fetched (amd-am79c970a); the others are pinned. `bytes` is the length the publisher's
+# Every source is pinned by sha256; amd-am79c970a was pinned from a browser copy the owner imported with --file.
+# `bytes` is the length the publisher's
 # file was reported to have; a fetch of another length is refused. The first fetch prints the full sha256 of each file; the
 # owner reads it, then pins it here as `sha256 = "..."` (fetch refuses other bytes afterwards) or, until then, relies on
 # `pins.json`, which records the first digest and refuses a later change without --repin. `version`, `date` and the revision
@@ -65,8 +66,8 @@ note = "Revision discrepancy, settled by the title page: the file name says rev3
 doc_id = "amd-am79c970a"
 number = "21510"
 title = "Am79C970A PCnet-PCI II datasheet (AMD publication 21510)"
-version = "Revision not read from the file (the file name is 21510.pdf)"
-date = "2026-12"
+version = "Publication 21510 Rev E, Amendment 0 (title page)"
+date = "2000-08"
 status = "final"
 format = "pdf"
 publisher = "Advanced Micro Devices, Inc."
@@ -76,8 +77,8 @@ filename = "21510.pdf"
 bytes = 2142319
 licence = "AMD copyright; the file is in AMD's archived technical documents. AMD's terms were not read and no licence for local indexing was found. Behind the terms gate: the owner reads AMD's notice and accepts it before this is fetched. Kept in the user's own home only."
 urls = ["https://www.amd.com/content/dam/amd/en/documents/archived-tech-docs/datasheets/21510.pdf"]
-sha256 = ""
-note = "An archived datasheet of a 1990s part (the PCnet family that VMware's emulated vlance and QEMU's pcnet follow). The title is inferred from the part number and publication number, not read from the PDF. The list's date is when this entry was written."
+sha256 = "2700a5ab16e4b390e2d67e5cbb4062596790bcba5470ac7d7c33b81d637a700c"
+note = "An archived datasheet of a 1990s part (the PCnet family that VMware's emulated vlance and QEMU's pcnet follow). The title is inferred from the part number and publication number, not read from the PDF. The list's date is when this entry was written. The network fetch of www.amd.com times out for an honest client, so this copy was saved from a browser by the owner and imported with `--file amd-am79c970a=PATH`; the size and sha256 above were checked on that copy."
 
 [[source]]
 doc_id = "ms-rndis"

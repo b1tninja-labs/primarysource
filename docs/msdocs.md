@@ -308,3 +308,7 @@ The addresses under `virtualization/hyper-v-on-windows/user-guide/` that the not
 ```
 primarysource msdocs fetch --family hyperv-guest --family exfat
 ```
+
+## 12. Hyper-V architecture, integration services and AddKvpItems (added 2026-12-19)
+
+Read from hvworker's notes. `hyperv-architecture` (`windows-server/virtualization/hyper-v/architecture`, family `hyperv`; its glossary names the VM worker process), `hyperv-integration-services` (`.../manage/manage-hyper-v-integration-services`, family `hyperv-guest`) and `addkvpitems-msvm-virtualsystemmanagementservice` (family `hyperv-wmi`, now 22 pages). The addresses were loaded once with `Accept: text/markdown` and answered 200 without a redirect; none has been through the converter. `msdocs fetch --family hyperv-guest` fetches the second.

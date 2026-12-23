@@ -31,6 +31,11 @@ VGA = (
 )
 VGA2 = VGA.replace("0x10", "0x20")
 EDID = "EDID\n====\n\nBlocks\n------\n\nSprocket blocks.\n"
+USB = "USB\n===\n\nControllers\n-----------\n\nThe widget bus has a gizmo port.\n"
+HEADED = (
+    "..\n  Licence: This work is licensed under the terms of the GNU GPL,\n           version 2 or later. "
+    "See the COPYING file in the top-level\n           directory.\n\nGPU\n===\n\nA doohickey channel.\n"
+)
 LICENCE = "Invented licence statement.\n"
 
 
@@ -48,6 +53,8 @@ def git(cwd: Path, *args: str) -> str:
 def _build_repo(root: Path) -> dict[str, str]:
     (root / "docs" / "specs").mkdir(parents=True)
     (root / "docs" / "about").mkdir(parents=True)
+    (root / "docs" / "system" / "devices").mkdir(parents=True)
+    (root / "docs" / "interop").mkdir(parents=True)
     git(root, "init", "-q", "-b", "master")
     git(root, "config", "uploadpack.allowFilter", "true")
     git(root, "config", "uploadpack.allowAnySHA1InWant", "true")
@@ -59,6 +66,10 @@ def _build_repo(root: Path) -> dict[str, str]:
     (root / "docs/about/license.rst").write_text(LICENCE, encoding="utf-8")
     (root / "COPYING").write_text("Invented COPYING.\n", encoding="utf-8")
     (root / "LICENSE").write_text("Invented LICENSE.\n", encoding="utf-8")
+    (root / "docs/system/devices/usb.rst").write_text(USB, encoding="utf-8")
+    (root / "docs/system/devices/neighbour.rst").write_text("Neighbour\n=========\n\nnot named\n", encoding="utf-8")
+    (root / "docs/system/keys.rst.inc").write_text("Keys\n====\n\nSprocket keys.\n", encoding="utf-8")
+    (root / "docs/interop/vhost-user-gpu.rst").write_text(HEADED, encoding="utf-8")
     (root / "outside.rst").write_text("Outside\n=======\n\nnot in specs\n", encoding="utf-8")
     git(root, "add", ".")
     git(root, "commit", "-q", "-m", "one")
@@ -83,7 +94,7 @@ def local_spec(repo: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> Spec:
         catalogue, "_refs", lambda: gitrefs.parse_ls_remote(local_runner(["ls-remote", repo["url"]], None))
     )
     fetcher = gitfetch.GitSubtree(
-        "docs/specs", "qemuspecs", catalogue.EVIDENCE, runner=local_runner, allow_local=True
+        "docs/specs", "qemuspecs", catalogue.EVIDENCE, runner=local_runner, allow_local=True, extra=catalogue.EXTRA
     )
     pin = dataclasses.replace(
         catalogue.PIN, commit=repo["first"], label="v1.0.0", refspec="v1.0.0", sources=sources, files_sha256=None
@@ -303,3 +314,36 @@ def test_the_git_calls_name_primarysource_and_are_spaced_and_index_rebuilds_from
     edition.index_path.unlink()
     assert "documents" in cli.reindex(library)[0]
     assert "gasket" in library.search("gasket")
+
+
+def test_named_extra_files_outside_the_specs_folder_are_documents_with_their_own_paths_and_licences(
+    world: World,
+) -> None:
+    listing = world.library.docs()
+    for name in ("usb", "keys.rst.inc", "vhost-user-gpu", "standard-vga"):
+        assert name in listing
+    assert "neighbour" not in listing and "virtio-gpu" not in listing  # unnamed, and absent: not an error
+    assert "doohickey" in world.library.search("doohickey")
+    assert "gizmo" in world.library.search("gizmo")
+
+
+def test_extra_paths_are_built_with_their_full_path_and_a_licence_header_is_read_when_there_is_no_spdx_tag() -> None:
+    files = {
+        "docs/interop/vhost-user-gpu.rst": HEADED.encode(),
+        "docs/system/keys.rst.inc": b"Keys\n====\n\nx\n",
+        "standard-vga.rst": VGA.encode(),
+    }
+    built = catalogue.build(files, catalogue.PIN)
+    by_id = {d.id: d for d in built.docs}
+    assert set(by_id) == {"vhost-user-gpu", "keys.rst.inc", "standard-vga"}
+    assert by_id["vhost-user-gpu"].meta["path"] == "docs/interop/vhost-user-gpu.rst"
+    assert by_id["vhost-user-gpu"].meta["licence"] == catalogue.HEADER_LICENCE
+    assert by_id["keys.rst.inc"].meta["licence"] == catalogue.UNTAGGED
+    assert by_id["standard-vga"].meta["path"] == "docs/specs/standard-vga.rst"
+
+
+def test_an_extra_file_whose_id_is_already_taken_is_skipped_with_its_reason() -> None:
+    files = {"usb.rst": b"A\n=\n\nx\n", "docs/system/devices/usb.rst": b"B\n=\n\ny\n"}
+    built = catalogue.build(files, catalogue.PIN)
+    assert len(built.docs) == 1
+    assert built.skipped == {catalogue.DUPLICATE_ID: 1}

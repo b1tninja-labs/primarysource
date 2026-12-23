@@ -61,16 +61,23 @@ qemuspecs = []
 multiboot = ["aiogit>=0.2"]
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
+# QEMU source files at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
+qemusrc = []
 distdocs = []
 systemddocs = []
 uapi = []
 kerneldocs = []
 cdrom = []
 compfmt = []
+archfmt = []
 dtspec = []
 sysvabi = []
 # Software supply-chain specifications (primarysource/supplychain/): pinned git trees, standard library only.
 supplychain = []
+# The OpenSSH PROTOCOL files and man pages (primarysource/openssh/): pinned git trees behind a terms gate, standard library only.
+openssh = []
+# Secure Boot support material (primarysource/secureboot/): pinned git trees, standard library only.
+secureboot = []
 truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
@@ -158,6 +165,7 @@ tcg = ["pypdf>=5"]
 card = ["pypdf>=5"]
 hvspec = ["pypdf>=5"]
 nicdocs = ["pypdf>=5"]
+e1000docs = ["pypdf>=5"]
 amd = ["pypdf>=5"]
 intel = ["pypdf>=5"]
 smbios = ["pypdf>=5"]

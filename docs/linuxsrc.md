@@ -79,7 +79,7 @@ copy into `sources.toml`. Other paths are cited by the blob id, file digest and 
 
 ```
 primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 14 at v6.6
-primarysource linuxsrc index                       rebuild the search index of every imported edition (no network)
+primarysource linuxsrc index                       cut the imported files into sections again, rebuild the index (no network)
 primarysource linuxsrc list [PREFIX] [--toml]      the catalogue, what is imported, or the digests to pin
 primarysource linuxsrc versions                    imported editions: repo, refspecs -> commit, files, how it was read
 primarysource linuxsrc status                      pin, catalogue, network setting, what is imported, licence
@@ -94,9 +94,24 @@ MCP tools (`primarysource mcp --collection linuxsrc`): `linuxsrc_read`, `_outlin
 A C file is cut by a brace counter over the text with comments and string literals blanked; it runs no preprocessor.
 Functions, declarations, `struct`/`union`/`enum`/`typedef`, initialised tables and `#define`s (a multi-line macro is
 one section) are named; two or more consecutive `#define` lines are also a block; the lines above the first item are
-`head`. At `#else` the brace depth returns to the `#if`, so both arms of a conditional do not count. A file the scan
-cannot balance is still cut and carries a `warning:`. An item hidden behind a macro that looks like a type may be
-unnamed; read it by line range.
+`head`. A function type (`typedef int name(args)`) and a pointer to a function (`(*name)(args)`) are named. At `#else` the brace depth returns to the `#if`, so both arms of a conditional do not count. A file the scan
+cannot balance is still cut and carries a `warning:`.
+
+Kernel annotation macros are not names: `int edid_fixup __read_mostly = 6;` is `§edid_fixup`, and `__releases(x)`
+after a parameter list leaves the function's name. The scanner drops a listed set (`_ANNOTATIONS` in `csections.py`);
+one that is not listed can still be taken for the name. A bare macro call (`ATTRIBUTE_GROUPS(x);`,
+`module_init(x);`, `EXPORT_SYMBOL(x);`) is not a section; read it by line range.
+
+**A repeated name.** The bare name belongs to the definition (a function body, a variable with an initialiser, a macro
+call that defines one), so `§name` reads the code. Prototypes and tentative variables are `name.2`, `name.3`, numbered
+after every definition, each group in file order. Two definitions, as in the arms of `#if`/`#else`, keep their file
+order: the first is `name`.
+
+**Ids can change with the scanner, not with the file.** The ids above are stored when a file is imported. After an
+upgrade, `primarysource linuxsrc index` cuts the stored text again, with no request. Line-range refs
+(`:100-140`) do not depend on the scanner; a section ref does, so cite by line range where the exact span must hold.
+Editions imported before this change call a definition that followed a prototype `name.2`; after `index` it is `name`
+and the prototype is `name.2`.
 
 ## Licence
 
