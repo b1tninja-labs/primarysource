@@ -176,3 +176,12 @@ def test_the_cli_reads_what_sync_stored(
     monkeypatch.setenv("PRIMARYSOURCE_YUBICO_HOME", str(tmp_path))
     assert cli.main(["yubico", "read", "invented§RESET"]) == 0
     assert "Reset forgets every widget." in capsys.readouterr().out
+
+
+def test_a_relative_link_keeps_its_scheme(tmp_path: Path) -> None:
+    linked = SDK_HTML.replace("The SDK list wrapper.", 'See <a href="other.html">other</a>.')
+    site = Site()
+    site.files[SDK_URL] = linked
+    sync.sync_pages(tmp_path, ["sdk"], transport=site)
+    text = library.read("sdk§LIST", home=tmp_path)
+    assert "(https://docs.yubico.com/invented/other.html)" in text
