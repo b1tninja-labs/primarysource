@@ -17,8 +17,10 @@ and is not read.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Mapping
+from dataclasses import replace
 
 from primarysource import gitrefs
 from primarysource.errors import LibError
@@ -71,16 +73,35 @@ def _stem(path: str) -> str:
     return path.rsplit(".", 1)[0]
 
 
+_QUOTE = re.compile(r"(?i)</?blockquote\b[^<>]*>")
+_HEADING = re.compile(r"(?is)<h([1-6])\b[^<>]*>(.*?)</h\1>")
+_NAME = re.compile(r"""(?i)<a\s+(?:name|id)\s*=\s*["']([^"']+)["']""")
+
+
+def _anchors(page: str) -> dict[str, str]:
+    """Heading text -> the `<a name>` inside that heading, which the page's own links use."""
+    found: dict[str, str] = {}
+    for match in _HEADING.finditer(page):
+        name = _NAME.search(match.group(2))
+        if name:
+            found[" ".join(re.sub(r"<[^<>]*>", "", match.group(2)).split())] = name.group(1)
+    return found
+
+
 def build(files: Mapping[str, bytes], pin: Pin) -> Build:
     docs: list[Doc] = []
     skipped: Counter[str] = Counter()
     for path in sorted(files):
         try:
-            page = html.convert(decode(files[path], path), path)
+            # The pages indent their sections with <blockquote>, which would turn each heading into quoted text.
+            source = _QUOTE.sub("", decode(files[path], path))
+            page = html.convert(source, path)
             doc = read_markdown(page.markdown.encode("utf-8"), _stem(path), page.title or _stem(path))
         except LibError:
             skipped["not UTF-8 text"] += 1
             continue
+        names = _anchors(source)
+        doc = replace(doc, sections=tuple(replace(s, anchor=names.get(s.title, s.anchor)) for s in doc.sections))
         docs.append(doc.with_meta(path=f"{SUBDIR}/{path}", licence="Apache-2.0"))
     return Build(tuple(docs), {}, skipped)
 

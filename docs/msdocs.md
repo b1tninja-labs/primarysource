@@ -328,13 +328,14 @@ primarysource msdocs fetch --family symstore
 Where to read what (sections are Learn's anchor slugs; `outline` lists them):
 
 - Public server address, `srv*cache*https://msdl.microsoft.com/download/symbols`, TLS 1.2 or later, `.symfix`:
-  `microsoft-public-symbols`. The page points to the licence terms and does not state them.
+  `microsoft-public-symbols`. It summarises the licence terms (debugging and testing use, no unauthorised use) and links them.
 - Two-tier layout and `index2.txt`, the `000Admin` folder (`convertstore.exe`), the single-tier tree: `symbol-store-folder-tree`.
   `configuring-the-registry` (UriTiers) says the presence of `index2.txt` in the root marks a 2-tier store and gives both
   path forms, with `file.ptr` and a compressed `widget.dl_` as the candidate names.
-- `file.ptr`, `refs.ptr`, a lookup directory from time stamp and image size (images) or signature and age (`.pdb`):
-  `symbol-storage-format`, `symstore`, `file-system-references-and-symbol-files`, `handling-file-pointers`. `000admin`
-  holds one file per transaction plus `server.txt` and `history.txt`: `symstore-transactions`.
+- `file.ptr`, `refs.ptr`, a lookup directory from time stamp and image size or signature and age: `symbol-storage-format`
+  (`file.ptr` also in `configuring-the-registry`); `symstore` states the lookup rule; `handling-file-pointers` covers
+  pointers added with `/p`; `file-system-references-and-symbol-files` is about 8.3 short file names. `000admin` holds one
+  file per transaction plus `server.txt` and `history.txt`: `symstore-transactions`.
 - Compression: `symstore-command-line-options` (`/compress [CAB|ZIP]`), `advanced-symsrv-use` (a compressed file stays
   compressed in mid-level stores and is expanded in the bottom store; HTTP and compressed stores always use a downstream store).
 - Proxying and caching: `symproxy`, `installing-symproxy`, `configuring-iis-for-symproxy`, `configuring-the-registry`,
@@ -346,17 +347,18 @@ Where to read what (sections are Learn's anchor slugs; `outline` lists them):
 
 A licence agreement between the user and Microsoft, accepted by using the server, including through third-party tools.
 Paraphrased: the Symbol Items (symbols, binaries and executables served) may be downloaded in any number of copies,
-including inside an internal corporate network, solely for debugging and testing the user's own software as used with
-Microsoft software, or as Microsoft otherwise authorises. Section 5 forbids reverse engineering beyond that debugging
-purpose, removing Microsoft's notices, unlawful use, and "share, publish, rent, or lease" of the Symbol Items or offering
-them as stand-alone offerings to others. The server may collect usage data (section 2), updates may be installed
-automatically, there is no support, and damages are capped at US$5. The page also says the server supports TLS 1.2 or
-later only and asks that problems be reported to the address on that page. Consequence for a caching proxy: a private
-cache for one's own debugging fits section 1; a cache that serves Microsoft's files to others is the case section 5(d)
-names, so that needs Microsoft's authorisation (this is a reading of the text, not legal advice).
+including deployment inside an internal corporate network, solely for performance, security or functional debugging and
+testing of the user's own software as used with Microsoft software, or as Microsoft otherwise authorises. Section 5
+forbids reverse engineering beyond that debugging purpose, removing Microsoft's notices, unlawful use, and "share,
+publish, rent, or lease" of the Symbol Items or offering them as stand-alone offerings to others. The server may collect
+usage data (section 2), updates may be installed automatically, Microsoft is not obliged to provide support, and only
+direct damages are recoverable, up to US$5. Consequence for a caching proxy: section 1 expressly covers deployment
+inside an internal corporate network for those purposes; serving Microsoft's files beyond that is where section 5(d)
+applies and needs Microsoft's authorisation (a reading of the text, not legal advice). TLS 1.2 or later and the address
+for reporting problems are on `microsoft-public-symbols`, not in the licence.
 
 ### Searched for and not found (also in `msdocs info`)
 
 `pingme.txt` (no match in any of the pages), the rule for compressed file names ending in `_`, a prose statement of the
 PDB signature-plus-age directory name, and guessed addresses `symbol-server-and-symbol-stores`, `symsrv-ini`,
-`using-symstore` (404). The first and last of these stay `unconfirmed` for symkit.
+`using-symstore` (404). `pingme.txt` and the compressed-name rule stay `unconfirmed` against Microsoft's pages for symkit.

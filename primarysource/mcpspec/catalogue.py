@@ -18,14 +18,18 @@ Ids are `<revision>/<path without .mdx>`: `2025-06-18/server/tools`, `2026-07-28
 
 from __future__ import annotations
 
+import html
+import re
 from collections import Counter
 from collections.abc import Mapping
+from dataclasses import replace
 
 from primarysource import gitrefs
 from primarysource.errors import LibError
 from primarysource.pkgdocs import gitfetch
 from primarysource.pkgdocs.fetch import Source
 from primarysource.pkgdocs.model import Doc
+from primarysource.pkgdocs.readers._common import decode
 from primarysource.pkgdocs.readers.markdown import read_markdown
 from primarysource.pkgdocs.runtime import Build, Licence, Pin, Spec, TreeSpec
 
@@ -71,15 +75,38 @@ def include(path: str) -> bool:
     return revision in REVISIONS and bool(rest) and path.endswith(".mdx")
 
 
+_SIGNATURE = re.compile(r'<div class="tsd-signature">(.*?)</div>', re.DOTALL)
+_BREAK = re.compile(r"<br\s*/?>|</(?:p|section|div|aside|li|ul|ol|pre)>")
+_TAG = re.compile(r"</?(?:a|aside|br|code|div|em|h[1-6]|li|ol|p|pre|section|span|strong|svg|ul|use)\b[^<>]*>")
+
+
+def _plain(fragment: str) -> str:
+    """HTML to text. Tags go first, so an escaped `&lt;T&gt;` in a type survives as text."""
+    return html.unescape(_TAG.sub("", _BREAK.sub("\n", fragment))).replace("\xa0", " ")
+
+
+def schema_markdown(text: str) -> str:
+    """`schema.mdx` is generated HTML between Markdown headings: each signature becomes a fenced block and the rest
+    plain text, so a declaration can be read and quoted."""
+    text = _SIGNATURE.sub(lambda m: f"\n```ts\n{_plain(m.group(1)).strip()}\n```\n", text)
+    parts = re.split(r"(?ms)^(```.*?^```)$", text)
+    return "".join(part if i % 2 else _plain(part) for i, part in enumerate(parts))
+
+
 def build(files: Mapping[str, bytes], pin: Pin) -> Build:
     docs: list[Doc] = []
     skipped: Counter[str] = Counter()
     for path in sorted(files):
         try:
-            doc = read_markdown(files[path], path[: -len(".mdx")])
+            data = files[path]
+            if path.endswith("/schema.mdx"):
+                data = schema_markdown(decode(data, path)).encode("utf-8")
+            doc = read_markdown(data, path[: -len(".mdx")])
         except LibError:
             skipped["not UTF-8 text"] += 1
             continue
+        revision = path.partition("/")[0]
+        doc = replace(doc, title=f"{doc.title} (MCP {revision})")
         docs.append(doc.with_meta(path=f"{SUBDIR}/{path}", licence="Apache-2.0 AND MIT"))
     return Build(tuple(docs), {}, skipped)
 

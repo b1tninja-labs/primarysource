@@ -3,7 +3,7 @@
 One tree, `spec`, MDX: `docs/specification/<revision>/` of `modelcontextprotocol/modelcontextprotocol` at the commit of the
 tag `2026-07-28` (`5f5440bb26a6`, 2026-07-28). It holds four revisions: `2025-03-26`, `2025-06-18`, `2025-11-25` and
 `2026-07-28` (the newest released). The moving `draft/` folder and `2024-11-05` are not read. Measured 2026-12-20: 93
-documents, 1,609 sections, 5,269 blocks, 2.2 MB selected.
+documents, 1,606 sections, 6,717 blocks, 2.2 MB selected.
 
 Import: `primarysource mcpspec import` (`git` over HTTPS, one commit with no blobs and then the blobs of
 `docs/specification/`; the repository is about 100 MB, so no tarball). Serve: `primarysource mcp --collection mcpspec`.
@@ -30,9 +30,17 @@ Projects, LLC). Recorded as `Apache-2.0 AND MIT`; placement **layer**; the licen
   `.../basic/authorization/security-considerations`. 2026-07-28 restructures the transports into a folder and replaces the
   initialize lifecycle with per-request metadata; its `versioning` §4 has the compatibility matrix.
 
-An MDX page is read as Markdown: front matter gives the title, and JSX tags such as `<Note>` stay in the text.
+An MDX page is read as Markdown: front matter gives the title, to which the revision is added (`Tools (MCP
+2025-06-18)`, so a citation does not show only the tag of the tree), and JSX tags such as `<Note>` stay in the text.
+`schema.mdx` is generated HTML: its signatures become `ts` blocks and the rest plain text.
+
+## Corrected upstream since the tag
+
+Checked 2026-12-23: 23 pages of `2026-07-28` differ on the repository's `main` (about 370 lines, schema included), among
+them `basic/authorization/index` (a `GET /mcp` example became a POST with new headers), `client/elicitation` (the
+required parameters and allowed schema types) and `server/tools` (`description` is now optional). This collection holds
+the text of the tag. Check the website before relying on a detail. The 2025 revisions were not compared with `main`.
 
 ## Not done
 
-`2024-11-05` and `draft` are not imported. The `schema.mdx` pages are generated HTML-in-Markdown; they search and read but
-are long. The text has not been compared with the website.
+`2024-11-05` and `draft` are not imported, nor are the images. The text has not been compared with the website.

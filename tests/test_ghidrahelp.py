@@ -15,7 +15,8 @@ from primarysource.pkgdocs.runtime import Library
 
 PAGE = (
     b"<HTML><HEAD><TITLE>Load Widget</TITLE></HEAD><BODY><H1>Load Widget</H1>"
-    b"<H2><A name='Stores'></A>Stores and Storage</H2><BLOCKQUOTE><P>Invented store words.</P>"
+    b"<H2><A name='Stores'></A>Stores and Storage</H2><BLOCKQUOTE><H3><A name='Marker'></A>Marker File</H3>"
+    b"<P>Invented store words.</P>"
     b"<UL><LI>A marker file named <CODE>invented.txt</CODE> sits at the root.</LI></UL></BLOCKQUOTE></BODY></HTML>"
 )
 
@@ -35,7 +36,8 @@ def test_a_page_becomes_sections_named_by_its_headings_and_a_bad_file_is_skipped
     built = ghidrahelp.build({"LoadWidget.html": PAGE, "bad.html": b"\xff"}, ghidrahelp.PIN)
     assert [d.id for d in built.docs] == ["LoadWidget"]
     assert built.docs[0].title == "Load Widget"
-    assert any(s.title == "Stores and Storage" for s in built.docs[0].sections)
+    anchors = {s.title: s.anchor for s in built.docs[0].sections}
+    assert anchors["Stores and Storage"] == "Stores" and anchors["Marker File"] == "Marker"
     assert built.docs[0].meta["path"].endswith("/topics/Pdb/LoadWidget.html")
     assert dict(built.skipped) == {"not UTF-8 text": 1}
 

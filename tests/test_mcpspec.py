@@ -36,7 +36,7 @@ def test_each_page_is_id_d_by_revision_and_path_with_its_licence_recorded() -> N
     files = {"2025-06-18/server/tools.mdx": MDX, "2025-03-26/server/tools.mdx": MDX, "2025-06-18/bad.mdx": b"\xff"}
     built = mcpspec.build(files, mcpspec.PIN)
     assert [d.id for d in built.docs] == ["2025-03-26/server/tools", "2025-06-18/server/tools"]
-    assert built.docs[1].title == "Tools"
+    assert built.docs[1].title == "Tools (MCP 2025-06-18)"
     assert built.docs[1].meta["path"] == "docs/specification/2025-06-18/server/tools.mdx"
     assert dict(built.skipped) == {"not UTF-8 text": 1}
 
@@ -69,3 +69,14 @@ def test_an_import_through_a_fetcher_installs_the_pinned_files_and_reads_a_ref(t
     assert [r.tree for r in reports] == ["spec"] and all(r.pinned for r in reports)
     assert "Invented structuredContent words." in library.read("2025-06-18/server/tools§Tool Result")
     assert "2025-06-18/server/tools" in library.search("isError")
+
+
+def test_the_generated_schema_html_becomes_readable_text_and_fenced_signatures() -> None:
+    page = (
+        '### `Widget`\n\n<div class="tsd-signature"><span>interface</span> Widget &#x7B;<br/>&nbsp;&nbsp;'
+        '<a href="#w-&#x5F;meta">&#x5F;meta</a>?: Map&lt;string&gt;;<br/>}</div>'
+        " <div><p>An invented widget.</p></div>\n"
+    )
+    text = mcpspec.schema_markdown(page)
+    assert "```ts\ninterface Widget {\n  _meta?: Map<string>;\n}\n```" in text
+    assert "An invented widget." in text and "<span" not in text and "&#x" not in text

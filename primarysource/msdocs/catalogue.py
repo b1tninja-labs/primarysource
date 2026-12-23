@@ -573,14 +573,15 @@ NOT_FOUND: tuple[Missing, ...] = (
         "The rule for compressed symbol file names (ending in an underscore) in a store",
         "not found as a naming rule: symstore-command-line-options describes /compress [CAB|ZIP] and "
         "advanced-symsrv-use says a compressed file is kept compressed in mid-level stores and expanded in the "
-        "bottom-most store. The underscore name appears only as an example in configuring-the-registry (UriTiers: "
-        "/widget.dll/<index>/widget.dll|widget.dl_|file.ptr); no page states the rule for forming it.",
+        "bottom-most store. Underscore names appear only as examples in configuring-the-registry (UriTiers: "
+        "widget.dl_ beside widget.dll and file.ptr; UriFilter: foo.pd_ for HTTP and UNC compressed requests); "
+        "no page states the rule for forming them.",
     ),
     Missing(
         "The 32-hex-digit PDB signature plus age directory name, spelled out",
         "not found as one statement: symstore says lookups use signature and age for a .pdb and time stamp and size "
-        "for an image, and symbol-storage-format shows directory names built from them (an image's time stamp and "
-        "size in hex). Read the examples; the GUID form of the PDB directory is not described in words.",
+        "for an image, and symbol-storage-format shows .dbg and .pdb directory examples only; the GUID form of the "
+        "PDB directory is not described in words.",
     ),
     Missing(
         "Pages named symbol-server-and-symbol-stores, symsrv-ini, using-symstore (Learn address guesses)",
