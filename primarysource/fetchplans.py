@@ -126,9 +126,9 @@ PLANS: tuple[Plan, ...] = (
         "x86platform",
         OPEN,
         (("fetch",),),
-        "7 device references (about 3 MB) from two university mirrors and 5 Intel documents from cdrdv2.intel.com, "
-        "whose robots.txt disallows it; all behind the terms gate; the TI datasheet is import-only: "
-        "x86platform fetch --file tl16c550c=PATH",
+        "7 device references and the BIOS Boot Specification (about 3 MB) from university mirrors "
+        "and 5 Intel documents from cdrdv2.intel.com, whose robots.txt disallows it; all behind the terms gate; "
+        "the TI datasheet and Plug and Play BIOS are import-only: x86platform fetch --file DOC_ID=PATH",
         gate=True,
     ),
     Plan("riscv", OPEN, (("fetch",),), "9 PDFs (14 MB, CC-BY-4.0) from github.com release assets; no gate"),

@@ -1,5 +1,6 @@
 """x86platform: the source list (Intel's five fetched from cdrdv2 behind the terms gate, the TI document
-import-only, seven university mirrors pinned and gated) and the splitter for 1990s device datasheets.
+import-only, seven university mirrors pinned and gated, two BIOS
+specifications not yet downloaded) and the splitter for 1990s device datasheets.
 
 The pages are invented: they copy the layout of a datasheet's headings and register tables, never its words.
 """
@@ -15,12 +16,13 @@ from primarysource.x86platform import paths
 
 INTEL = {"vt-d", "tdx-module", "tdx-1.0", "pch-100-vol2", "pch-200-vol2"}
 MIRRORS = {"ioapic-82093aa", "mp-spec-1.4", "8259a", "82c54", "pc16550d", "m48t86", "hpet-1.0a"}
+BIOS_SPECS = {"bios-boot-1.01", "pnp-bios-1.0a"}
 
 
 def test_the_intel_documents_are_fetched_despite_the_robots_disallow_and_ti_is_import_only() -> None:
     listed = load_sources(paths.sources_file())
     by_id = {s.doc_id: s for s in listed.sources}
-    assert set(by_id) == INTEL | MIRRORS | {"tl16c550c"}
+    assert set(by_id) == INTEL | MIRRORS | BIOS_SPECS | {"tl16c550c"}
     for doc_id in INTEL:
         source = by_id[doc_id]
         assert not source.manual and source.restricted and len(source.urls) == 1, source.doc_id
@@ -44,8 +46,22 @@ def test_the_mirrors_are_pinned_gated_and_from_the_two_university_hosts_only() -
         hosts = {urlsplit(u).hostname for d in MIRRORS for u in by_id[d].urls}
     assert hosts == {"pdos.csail.mit.edu", "courses.cs.washington.edu"}
     # The Intel hosts are named because getContent redirects to cdrdv2-public.intel.com
-    assert set(listed.hosts) == hosts | {"cdrdv2.intel.com", "cdrdv2-public.intel.com"}
+    assert set(listed.hosts) == hosts | {"cdrdv2.intel.com", "cdrdv2-public.intel.com", "www.scs.stanford.edu"}
     assert "stand-in for the Motorola MC146818" in by_id["m48t86"].note
+
+
+def test_the_bios_specifications_are_gated_unread_and_the_http_one_is_import_only() -> None:
+    by_id = {s.doc_id: s for s in load_sources(paths.sources_file()).sources}
+    for doc_id in BIOS_SPECS:
+        source = by_id[doc_id]
+        assert source.restricted and not source.sha256, doc_id  # nothing downloaded, so nothing to pin
+        assert source.licence.startswith("not read yet"), doc_id
+    boot = by_id["bios-boot-1.01"]
+    assert not boot.manual and boot.size == 183180
+    assert boot.urls == ("https://www.scs.stanford.edu/05au-cs240c/lab/specsbbs101.pdf",)
+    pnp = by_id["pnp-bios-1.0a"]
+    assert pnp.manual and pnp.urls == () and pnp.size == 198965
+    assert "http://www.osdever.net/documents/PNPBIOSSpecification-v1.0a.pdf" in pnp.note
 
 
 def test_the_collection_is_registered_with_its_prefix() -> None:
