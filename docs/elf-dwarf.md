@@ -3,7 +3,7 @@
 Two collections for the binary-format readers (ELF, DWARF): the System V gABI and the processor ABI supplements
 (`elf`), the DWARF standards and the GNU debug-information notes (`dwarf`). Each is a `pdfcorpus`-style collection,
 the same shape as `bluetooth`: `search` -> `read` -> `cite`, plus `outline` and `info`, served as `elf_*` and
-`dwarf_*` after the MCP server restarts.
+`dwarf_*` after the MCP server restarts (or `primarysource_reload`, with `--collection auto`).
 
 `sysvabi` (`docs/sysvabi.md`) also serves the gABI, the x86-64, i386 and RISC-V psABIs and the Arm ELF and DWARF
 documents, built from their sources where a repository holds them. `elf` and `dwarf` read the published PDFs and
