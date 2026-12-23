@@ -90,3 +90,29 @@ its terms have been read.
 
 Every download and every new licence acceptance in steps 3 to 6 is asked of the owner first, with file, source and
 size.
+
+## 5. Prepared on 2026-12-23
+
+No document or source file was downloaded for any of this.
+
+- **Step 1 done:** the served checkout was moved to `25b6610`. `multiboot` still needs `aiogit` in the server's venv.
+- **Step 2 ready:** `claude/pc-tables-cpu-arch-merge` (`fe98511`) merges the `cpu-arch` branch into `main` (`dd50309`);
+  4885 tests, ruff and mypy pass. Not on `main`. It includes that branch's fetch of TI's TL16C550C datasheet, whose
+  site terms forbid automated extraction, and existing indexes need rebuilding for some of its changes.
+- **Step 3, checked by tree metadata at Linux v6.6** (`ffc253263a13`), 18 files, 336,284 bytes, all from
+  github.com/torvalds/linux; licences are read from each file's SPDX tag at fetch:
+  `include/uapi/linux/pci_regs.h`, `arch/x86/include/asm/pci_x86.h`, `arch/x86/pci/irq.c`, `arch/x86/pci/direct.c`,
+  `arch/x86/pci/mmconfig-shared.c`, `arch/x86/include/asm/mpspec_def.h`, `arch/x86/kernel/mpparse.c`,
+  `arch/x86/include/asm/desc_defs.h`, `arch/x86/include/asm/segment.h`, `arch/x86/boot/pm.c`,
+  `arch/x86/include/asm/bios_ebda.h`, `arch/x86/kernel/ebda.c`, `arch/x86/include/uapi/asm/bootparam.h`,
+  `arch/x86/include/asm/e820/types.h`, `include/acpi/actbl.h`, `include/acpi/actbl2.h`, `include/linux/dmi.h`,
+  `drivers/firmware/dmi_scan.c`. Which of `actbl2.h` and `actbl3.h` holds the MCFG structure is checked after the fetch.
+- **Step 4, scoped** at `edk2-stable202611` (`556dcfb466e9`): a new `edk2src` collection built like `qemusrc`, since
+  `tianocore` reads only prose. 31 headers under `MdePkg/Include/IndustryStandard/`, 1,404,502 bytes: `Pci.h`,
+  `Pci22.h`, `Pci23.h`, `Pci30.h`, `PciCodeId.h`, `PciExpress21.h`, `30`, `31`, `40`, `50`, `60`, `70`,
+  `MemoryMappedConfigurationSpaceAccessTable.h`, `SmBios.h`, `LegacyBiosMpTable.h`, `Acpi.h`, `Acpi10.h`, `20`, `30`,
+  `40`, `50`, `51`, `60` to `67`, `AcpiAml.h`. `License.txt` reads as BSD-2-Clause-Patent (read through a summary).
+  No header there is named for `$PIR`. Two shared changes are needed: the first-use tag pattern, and CRLF line ends.
+- **Step 5, on `claude/pc-tables-bios-specs`** (`7ecc1ae`): `bios-boot-1.01` is listed as fetchable and
+  `pnp-bios-1.0a` as local import (plain HTTP only). Notices unread, no sha256. Once merged, a bare
+  `x86platform fetch --accept-terms` downloads the BIOS Boot Specification.
