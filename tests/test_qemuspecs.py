@@ -347,3 +347,14 @@ def test_an_extra_file_whose_id_is_already_taken_is_skipped_with_its_reason() ->
     built = catalogue.build(files, catalogue.PIN)
     assert len(built.docs) == 1
     assert built.skipped == {catalogue.DUPLICATE_ID: 1}
+
+
+def test_help_names_fetch_and_index_and_index_help_rebuilds_nothing(capsys: pytest.CaptureFixture[str]) -> None:
+    from primarysource.qemuspecs import cli
+
+    for argv, wanted in ((["--help"], ("fetch", "index", "import")), (["index", "--help"], ("search index",))):
+        with pytest.raises(SystemExit) as stopped:
+            cli.main(argv)
+        assert stopped.value.code == 0
+        out = capsys.readouterr().out
+        assert all(word in out for word in wanted)
