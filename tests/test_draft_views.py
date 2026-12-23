@@ -251,6 +251,14 @@ def test_info_on_a_tracked_draft_not_yet_fetched_shows_the_catalogue_snapshot(tm
         views.info(Store(tmp_path), "draft-nobody-nothing")
 
 
+def test_info_on_a_pinned_draft_whose_catalogue_snapshot_is_behind_names_the_latest_seen_revision(
+    tmp_path: Path,
+) -> None:
+    text = views.info(Store(tmp_path), "draft-ietf-sidrops-aspa-verification")
+    assert "revision read -29, latest seen -34" in text
+    assert "latest: -34" in views.list_tracked(Store(tmp_path))
+
+
 def test_list_shows_tracked_and_stored_drafts_with_state(alive: Store) -> None:
     text = views.list_tracked(alive)
     assert f"{NAME}  stored: -03  latest: -03  state: Active" in text

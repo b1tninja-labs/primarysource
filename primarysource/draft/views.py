@@ -301,6 +301,7 @@ def info(store: Store, text: str) -> str:
             f"catalogue snapshot, checked {tracked.checked or 'never'}: state {tracked.state or 'unknown'}, "
             + (
                 f"revision read -{tracked.rev_read}"
+                + (f", latest seen -{tracked.rev_seen}" if tracked.rev_seen > tracked.rev_read else "")
                 if tracked.rev_read
                 else f"not read, latest seen -{tracked.rev_seen or '?'}"
             )
@@ -362,7 +363,7 @@ def list_tracked(store: Store) -> str:
             f"-{status.rev}"
             if status
             else (
-                f"-{tracked.rev_read or tracked.rev_seen}"
+                f"-{max(tracked.rev_read, tracked.rev_seen)}"
                 if tracked and (tracked.rev_read or tracked.rev_seen)
                 else "-"
             )

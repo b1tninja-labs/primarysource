@@ -404,6 +404,7 @@ HYPERV_V2 = {
     "msvm-guestcommunicationservice",
     "hyperv-v2-querying-networking",
     "hyperv-v2-portal",
+    "addkvpitems-msvm-virtualsystemmanagementservice",
 }
 
 
@@ -520,7 +521,7 @@ def test_fetch_takes_a_whole_family_and_refuses_an_unknown_one(
     monkeypatch.setenv(catalogue.TERMS.variable, "1")  # a dry run asks nothing of Microsoft; the gate still checks
     assert main(["fetch", "--family", "hyperv-wmi", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "would fetch 21 documents" in out and "msvm-securityservice-setkeyprotector" in out
+    assert "would fetch 22 documents" in out and "msvm-securityservice-setkeyprotector" in out
     assert main(["fetch", "--family", "nonesuch", "--dry-run"]) == 1
     assert "not a catalogued family" in capsys.readouterr().err
 

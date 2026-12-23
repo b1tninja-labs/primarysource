@@ -80,6 +80,8 @@ BUILTIN: dict[str, str] = {
     "cimschema": "primarysource.cimschema:COLLECTION",
     "sysvabi": "primarysource.sysvabi:COLLECTION",
     "supplychain": "primarysource.supplychain:COLLECTION",
+    "openssh": "primarysource.openssh:COLLECTION",
+    "secureboot": "primarysource.secureboot:COLLECTION",
     "truststore": "primarysource.truststore:COLLECTION",
     "plan9": "primarysource.plan9:COLLECTION",
     "dotnet": "primarysource.dotnet:COLLECTION",
@@ -117,6 +119,7 @@ BUILTIN: dict[str, str] = {
     "kerneldocs": "primarysource.kerneldocs:COLLECTION",
     "cdrom": "primarysource.cdrom:COLLECTION",
     "compfmt": "primarysource.compfmt:COLLECTION",
+    "archfmt": "primarysource.archfmt:COLLECTION",
     "dtspec": "primarysource.dtspec:COLLECTION",
 }
 
