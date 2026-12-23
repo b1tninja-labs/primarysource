@@ -2,7 +2,7 @@
 
 A fixed list of eleven pages: the OATH, PIV, management and OTP interfaces as Yubico publishes them on
 developers.yubico.com and docs.yubico.com, and `ykdef.h` from the archived `yubikey-personalization` repository. It
-exists so that the `ykit` project (D:\code\yubikeykit) can cite Yubico's own text instead of memory.
+exists so that the `ybkit` project (D:\code\yubikeykit) can cite Yubico's own text instead of memory.
 
 ```
 primarysource yubico docs                       # the list, each page's kind and interface, what is fetched
