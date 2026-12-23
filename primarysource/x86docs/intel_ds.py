@@ -221,16 +221,19 @@ def _descends(sec: str, parent: str) -> bool:
 
 
 def _plausible(title: str) -> bool:
-    """A heading's text: starts with a capital letter or a digit and is short. A line with `PROSE_WORDS` or more
-    long lower-case words is a wrapped sentence. A title that begins with another
-    section number (`3.1 Foo`) or a list number (`3 values are:`, `2. Foo`) is not one; a title that
-    merely begins with a quantity, a plain integer then a capitalised word (`10 Mbps Operation`), is."""
+    """A heading's text, or a wrapped sentence's (`_sentence`): starts with a capital letter or a digit and is short.
+    A title that begins with another section number (`3.1 Foo`) or a list number (`3 values are:`, `2. Foo`) is not
+    one; a title that merely begins with a quantity, a plain integer then a capitalised word (`10 Mbps Operation`),
+    is."""
     if not re.match(r"[A-Z0-9]", title) or len(title) > MAX_TITLE_LINE:
-        return False
-    if len(re.findall(r"(?<![\w/-])[a-z]{5,}[.,;:]?(?![\w/-])", title)) >= PROSE_WORDS:
         return False
     number = _NUMBER.match(title)
     return not number or ("." not in number[0] and title[number.end() :][:1].isupper())
+
+
+def _sentence(title: str) -> bool:
+    """A line with `PROSE_WORDS` or more long lower-case words is a wrapped sentence, not a heading."""
+    return len(re.findall(r"(?<![\w/-])[a-z]{5,}[.,;:]?(?![\w/-])", title)) >= PROSE_WORDS
 
 
 def _number(sec: str) -> int:
@@ -247,7 +250,11 @@ def deepen(
     """`heads` with the headings the contents does not list: it stops a level or two above the deepest headings
     (the 82599 datasheet's contents has `7.1.6` but not `7.1.6.2`). A line that begins with an id the contents does
     not list is a heading when its parent is a heading found, it falls inside the parent's text, it carries a title
-    (`_plausible`) and its number follows the sibling before it by at most `GAP` and precedes the one after it."""
+    (`_plausible`) and its number follows the sibling before it by at most `GAP` and precedes the one after it.
+
+    A numbered sentence that passes those tests is no heading, but the body still numbers from it: a title under it
+    (no sentence, and without a full stop or a comma that a sentence would have) is a heading (`Link Speed` in the
+    8254x manual)."""
     found = {sec: (line, title) for sec, title, line in heads}
     pool = [
         (index, sec, rest)
@@ -255,6 +262,7 @@ def deepen(
         if sec not in listed
         for index, rest in entries
     ]
+    sentences: dict[str, int] = {}  # id -> line index of a numbered sentence that stands where a heading would
     depth = 2
     while pool and depth <= MAX_DEPTH:
         level = [(index, sec, " ".join(rest.split())) for index, sec, rest in pool if sec.count(".") + 1 == depth]
@@ -267,6 +275,8 @@ def deepen(
                 continue
             if parent in found:
                 start = found[parent][0] - 1
+            elif parent in sentences and not _sentence(rest) and not re.search(r"[.,;:](\s|$)", rest):
+                start = sentences[parent]
             else:
                 # a parent the contents lists is a heading, even when the body numbers it otherwise
                 below = [
@@ -290,7 +300,11 @@ def deepen(
             for index, sec, rest in items:
                 before = max((number for line, number in siblings if line <= index), default=0)
                 after = min((number for line, number in siblings if line > index + 1), default=MAX_NUMBER)
-                if before < _number(sec) < after and _number(sec) <= before + GAP:
+                if not (before < _number(sec) < after and _number(sec) <= before + GAP):
+                    continue
+                if _sentence(rest):
+                    sentences[sec] = index
+                else:
                     found[sec] = (index + 1, rest)
                     siblings.append((index + 1, _number(sec)))
                     siblings.sort()
