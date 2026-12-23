@@ -75,6 +75,7 @@ def splitter(name: str) -> Splitter:
         "smbios": smbios.split,
         "dmtf": dmtf.split,
         "mips": mips.split,
+        "mips-pra": mips.split_numbered,
         "riscv": riscv.split,
         "datasheet": datasheet.split,
         "datasheet-numbered": datasheet.split_numbered,
@@ -86,6 +87,18 @@ def splitter(name: str) -> Splitter:
         raise KeyError(f"no splitter named {name!r}") from None
 
 
-NAMES = ("sdm", "apm", "ppr", "smbios", "dmtf", "mips", "riscv", "datasheet", "datasheet-numbered", "intel-ds")
+NAMES = (
+    "sdm",
+    "apm",
+    "ppr",
+    "smbios",
+    "dmtf",
+    "mips",
+    "mips-pra",
+    "riscv",
+    "datasheet",
+    "datasheet-numbered",
+    "intel-ds",
+)
 RAW = frozenset({"sdm", "smbios", "datasheet"})
 """Splitters that read `pdftotext -raw` pages: the SDM's opcode tables keep each row on one line that way."""

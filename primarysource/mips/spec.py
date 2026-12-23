@@ -14,7 +14,8 @@ SPEC = CorpusSpec(
     default_dir=corpus_dir,
     instructions=(
         "MIPS architecture documents, imported by the user from their own copies of the PDFs (the publisher's "
-        "document site is gone, so nothing is downloaded): the MIPS32 and MIPS64 Architecture for Programmers "
+        "document site is gone; only md00086 and md00090 can be fetched, from an unofficial course mirror): "
+        "the MIPS32 and MIPS64 Architecture for Programmers "
         "volumes (md00086 and md00087, Vol. II the instruction set; md00090, Vol. III the privileged resource "
         "architecture), microMIPS32 (md00582), the DSP, MSA, VZ and MT modules (md00374, md00868, md00846, "
         "md00452) and the MIPS ABIs Described document (md00305). Tools are named "
