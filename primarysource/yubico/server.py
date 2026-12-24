@@ -17,8 +17,9 @@ from primarysource.yubico import library
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
 
 INSTRUCTIONS = (
-    "Yubico's published developer documentation for the YubiKey OATH, PIV, management and OTP interfaces, from the "
-    "owner's own fetch of developers.yubico.com and docs.yubico.com. Every page names its kind: a specification is "
+    "Yubico's published developer documentation for the YubiKey OATH, PIV, OpenPGP, management and OTP interfaces, "
+    "from the owner's own fetch of developers.yubico.com and docs.yubico.com. Every page names its kind: a "
+    "specification is "
     "Yubico's description of a protocol, a reference or sdk-manual is not one, and source is code. Pages carry no "
     "version; the footer gives the fetch date and sha256. Loop: yubico_search('<words>') -> yubico_read('<ref>'). "
     "Refs: 'ykoath§LIST' (a heading by its text or slug), '...¶2' (its 2nd block). yubico_outline('<doc>') lists "

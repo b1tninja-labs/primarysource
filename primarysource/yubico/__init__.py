@@ -1,6 +1,6 @@
 """Yubico's published developer documentation for the YubiKey interfaces, from the owner's own fetch.
 
-A fixed list of pages (`catalogue.py`): the OATH, PIV, management and OTP pages on developers.yubico.com and
+A fixed list of pages (`catalogue.py`): the OATH, PIV, OpenPGP, management and OTP pages on developers.yubico.com and
 docs.yubico.com, and one C header. `primarysource yubico sync` fetches them politely (after reading each host's
 `robots.txt`), keeps the bytes as published with their sha256 under `$PRIMARYSOURCE_HOME/yubico/`, and a read
 converts the stored page. The pages carry no version or date, so nothing is pinned in this package: the digest is

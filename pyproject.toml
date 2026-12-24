@@ -189,6 +189,8 @@ globalplatform = ["pypdf>=5"]
 virtio = []
 # Yubico developer documentation (primarysource/yubico/): HTML pages fetched with the standard library.
 yubico = []
+# GnuPG protocol documents (primarysource/gnupg/): HTML with the standard library; pypdf extracts the two PDFs at sync.
+gnupg = ["pypdf>=5"]
 
 [project.scripts]
 primarysource = "primarysource.cli:main"

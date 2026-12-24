@@ -4,7 +4,8 @@ Each entry says what kind of document it is, because they are not alike: a `spec
 description of a device-level protocol, a `reference` is a guide that does not call itself a specification, an
 `sdk-manual` is documentation of Yubico's SDK that happens to show APDUs, and `source` is code. A result from
 any of them names its kind. The URLs were located on 2026-12-21 from search digests and have not been read
-whole: `sync` reports a page that does not open.
+whole (the two OpenPGP pages: given by the owner on 2026-12-23, not opened): `sync` reports a page that does not
+open.
 """
 
 from __future__ import annotations
@@ -52,6 +53,14 @@ PAGES: tuple[Page, ...] = (
     ),
     Page("piv-attestation", "PIV Attestation", DEV + "PIV/Introduction/PIV_attestation.html", "reference", "piv"),
     Page("piv-commands", "PIV commands", SDK + "application-piv/commands.html", "sdk-manual", "piv"),
+    Page("pgp-attestation", "OpenPGP attestation", DEV + "PGP/Attestation.html", "reference", "openpgp"),
+    Page(
+        "openpgp-enhancements",
+        "YubiKey 5.2.3 Enhancements to OpenPGP 3.4",
+        DEV + "PGP/YubiKey_5.2.3_Enhancements_to_OpenPGP_3.4.html",
+        "reference",
+        "openpgp",
+    ),
     Page(
         "config-reference",
         "YubiKey 5 Series Configuration Reference Guide",

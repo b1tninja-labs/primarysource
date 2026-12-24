@@ -1,6 +1,6 @@
 # yubico: Yubico's developer documentation for the YubiKey interfaces
 
-A fixed list of eleven pages: the OATH, PIV, management and OTP interfaces as Yubico publishes them on
+A fixed list of thirteen pages: the OATH, PIV, OpenPGP, management and OTP interfaces as Yubico publishes them on
 developers.yubico.com and docs.yubico.com, and `ykdef.h` from the archived `yubikey-personalization` repository. It
 exists so that the `ybkit` project (D:\code\yubikeykit) can cite Yubico's own text instead of memory.
 
@@ -20,12 +20,13 @@ primarysource mcp --collection yubico           # yubico_read, _search, _outline
 | kind | meaning | pages |
 |---|---|---|
 | `specification` | Yubico's own description of a device-level protocol | `ykoath`, `piv-extensions` |
-| `reference` | a guide that does not call itself a specification | `config-reference`, `piv-attestation` |
+| `reference` | a guide that does not call itself a specification | `config-reference`, `piv-attestation`, `pgp-attestation`, `openpgp-enhancements` |
 | `sdk-manual` | documentation of Yubico's SDK that shows APDUs; secondary | `oath-commands`, `piv-commands`, `set-device-info`, `otp-commands`, `otp-read-status`, `otp-configure-slot` |
 | `source` | code, read as one fenced block | `ykdef` |
 
 No versioned specification was found for the management or OTP interface. The catalogue's URLs were located on
-2026-12-21 from search digests and have not all been read whole; `sync` reports a page that does not open.
+2026-12-21 from search digests and have not all been read whole (the two OpenPGP pages were given by the owner on
+2026-12-23 and have not been opened); `sync` reports a page that does not open.
 
 ## Fetching
 

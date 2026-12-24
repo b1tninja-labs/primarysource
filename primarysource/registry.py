@@ -124,6 +124,7 @@ BUILTIN: dict[str, str] = {
     "archfmt": "primarysource.archfmt:COLLECTION",
     "dtspec": "primarysource.dtspec:COLLECTION",
     "yubico": "primarysource.yubico:YUBICO",
+    "gnupg": "primarysource.gnupg:GNUPG",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")
