@@ -67,6 +67,20 @@ def test_the_packaged_catalogue_is_well_formed_and_registered(monkeypatch: pytes
     assert "yubico" in registry.BUILTIN
 
 
+def test_the_sdk_guide_pages_the_owner_named_are_catalogued_as_sdk_manual(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()
+    named = (
+        "sdk-programming-guide/bio-mpe.html",
+        "application-otp/yubico-otp.html",
+        "application-otp/commands-get-device-info.html",
+        "application-piv/apdu/verify.html",
+        "application-piv/apdu/reset-piv.html",
+        "application-piv/apdu/set-mgmt-key.html",
+    )
+    kinds = {page.url: page.kind for page in catalogue.PAGES}
+    assert [kinds.get(catalogue.SDK + path) for path in named] == ["sdk-manual"] * len(named)
+
+
 def test_sync_keeps_the_bytes_and_records_their_digest(tmp_path: Path) -> None:
     results = sync.sync_pages(tmp_path, ["invented", "def"], transport=Site())
     assert [r.id for r in results] == ["invented", "def"]

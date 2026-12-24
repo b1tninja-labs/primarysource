@@ -17,7 +17,8 @@ from primarysource.yubico import library
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
 
 INSTRUCTIONS = (
-    "Yubico's published developer documentation for the YubiKey OATH, PIV, OpenPGP, management and OTP interfaces, "
+    "Yubico's published developer documentation for the YubiKey OATH, PIV, OpenPGP, management, OTP and Bio "
+    "interfaces, "
     "from the owner's own fetch of developers.yubico.com and docs.yubico.com. Every page names its kind: a "
     "specification is "
     "Yubico's description of a protocol, a reference or sdk-manual is not one, and source is code. Pages carry no "

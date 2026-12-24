@@ -1,7 +1,8 @@
 """Fetch the catalogued pages into `$PRIMARYSOURCE_HOME/yubico/`, politely, and record what arrived.
 
-One request per second, to the three hosts in `catalogue.HOSTS` only, after reading each host's `robots.txt` (a 404
-means it states no rule); a URL robots.txt disallows is never requested. The bytes are kept as published under
+One request per second, to the three hosts in `catalogue.HOSTS` only, through `primarysource.fetch.Fetcher` with
+`robots=True` (a 404 for `robots.txt` states no rule); a URL it disallows is never requested.
+The bytes are kept as published under
 `pages/<id>.bin`; `manifest.json` records each page's URL, size, sha256 and the time fetched, and a page whose digest
 changed since the last sync is reported. Nothing is converted here: reading does that.
 """
@@ -13,10 +14,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.robotparser import RobotFileParser
 
 from primarysource.errors import LibError
-from primarysource.fetch import USER_AGENT, Fetcher, Transport
+from primarysource.fetch import Fetcher, Transport
 from primarysource.fsutil import atomic_write, sha256
 from primarysource.yubico import catalogue
 
@@ -47,49 +47,22 @@ def page_path(home: Path, doc_id: str) -> Path:
     return home / "pages" / f"{doc_id}.bin"
 
 
-class Gate:
-    """A `Fetcher` that reads each host's `robots.txt` first and refuses a URL it disallows for this crawler."""
-
-    def __init__(self, fetcher: Fetcher) -> None:
-        self._fetcher = fetcher
-        self._rules: dict[str, RobotFileParser] = {}
-
-    def _for(self, host: str) -> RobotFileParser:
-        if host not in self._rules:
-            rules = RobotFileParser()
-            try:
-                text = self._fetcher.get(f"https://{host}/robots.txt", 1024 * 1024).decode("utf-8", "replace")
-            except LibError as exc:
-                if "HTTP 404" not in exc.message:
-                    raise
-                text = ""
-            rules.parse(text.splitlines())
-            self._rules[host] = rules
-        return self._rules[host]
-
-    def get(self, url: str, limit: int) -> bytes:
-        host = url.split("/")[2]
-        if not self._for(host).can_fetch(USER_AGENT.split()[0], url):
-            raise LibError(f"robots.txt disallows {url}", "this collection does not fetch what robots.txt refuses")
-        return self._fetcher.get(url, limit)
-
-
 def _fetcher(transport: Transport | None) -> Fetcher:
     if transport is None:
-        return Fetcher(catalogue.HOSTS, collection="yubico")
-    return Fetcher(catalogue.HOSTS, transport, min_interval=0, collection="yubico")
+        return Fetcher(catalogue.HOSTS, collection="yubico", robots=True)
+    return Fetcher(catalogue.HOSTS, transport, min_interval=0, collection="yubico", robots=True)
 
 
 def sync_pages(home: Path, only: Sequence[str] = (), *, transport: Transport | None = None) -> list[Result]:
     """Fetch the named pages (all if none), store them, update the manifest. A page that fails is reported in its
     result and the rest go on, so one moved page does not lose the others."""
     chosen = [catalogue.page(name) for name in only] if only else list(catalogue.PAGES)
-    gate = Gate(_fetcher(transport))
+    fetcher = _fetcher(transport)
     manifest = read_manifest(home)
     results: list[Result] = []
     for item in chosen:
         try:
-            data = gate.get(item.url, MAX_PAGE)
+            data = fetcher.get(item.url, MAX_PAGE)
         except LibError as exc:
             results.append(Result(item.id, 0, "", f"failed: {exc.message}"))
             continue

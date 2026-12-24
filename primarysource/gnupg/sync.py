@@ -1,7 +1,7 @@
 """Fetch the catalogued documents into `$PRIMARYSOURCE_HOME/gnupg/`, politely, and record what arrived.
 
-One request per second, to gnupg.org only, after reading its `robots.txt` (`yubico.sync.Gate`). Bytes are kept as
-published under `pages/<id>.bin`; `manifest.json` records each URL, size, sha256 and fetch time. An index page
+One request per second, to gnupg.org only, after reading its `robots.txt` (`Fetcher`, `robots=True`). Bytes are
+kept as published under `pages/<id>.bin`; `manifest.json` records each URL, size, sha256 and fetch time. An index page
 (`Page.follow`) also brings the sibling pages it links to, recorded with its id as `parent`. A PDF is extracted
 once, here, with `readers.pdf`, into `text/<id>.json`, so reading needs no pypdf.
 """
@@ -22,7 +22,6 @@ from primarysource.fetch import Fetcher, Transport
 from primarysource.fsutil import atomic_write, sha256
 from primarysource.gnupg import catalogue
 from primarysource.readers import pdf
-from primarysource.yubico.sync import Gate
 
 MANIFEST = "manifest.json"
 MAX_PAGE = 4 * 1024 * 1024
@@ -109,15 +108,15 @@ def child_links(item: catalogue.Page, data: bytes) -> list[tuple[str, str, str]]
 
 def _fetcher(transport: Transport | None) -> Fetcher:
     if transport is None:
-        return Fetcher(catalogue.HOSTS, collection="gnupg")
-    return Fetcher(catalogue.HOSTS, transport, min_interval=0, collection="gnupg")
+        return Fetcher(catalogue.HOSTS, collection="gnupg", robots=True)
+    return Fetcher(catalogue.HOSTS, transport, min_interval=0, collection="gnupg", robots=True)
 
 
 def _store(
-    gate: Gate, home: Path, manifest: dict[str, dict[str, object]], doc_id: str, url: str, limit: int
+    fetcher: Fetcher, home: Path, manifest: dict[str, dict[str, object]], doc_id: str, url: str, limit: int
 ) -> tuple[Result, bytes | None]:
     try:
-        data = gate.get(url, limit)
+        data = fetcher.get(url, limit)
     except LibError as exc:
         return Result(doc_id, 0, "", f"failed: {exc.message}"), None
     digest = sha256(data)
@@ -145,7 +144,7 @@ def _extract(home: Path, doc_id: str, data: bytes) -> str:
 
 
 def _children(
-    gate: Gate, home: Path, manifest: dict[str, dict[str, object]], item: catalogue.Page, data: bytes
+    fetcher: Fetcher, home: Path, manifest: dict[str, dict[str, object]], item: catalogue.Page, data: bytes
 ) -> list[Result]:
     links = child_links(item, data)
     wanted = links[: catalogue.MAX_CHILDREN]
@@ -158,7 +157,7 @@ def _children(
         del manifest[stale]
         page_path(home, stale).unlink(missing_ok=True)
     for doc_id, url, title in wanted:
-        result, child = _store(gate, home, manifest, doc_id, url, MAX_PAGE)
+        result, child = _store(fetcher, home, manifest, doc_id, url, MAX_PAGE)
         if child is not None:
             manifest[doc_id].update(parent=item.id, title=title)
         results.append(result)
@@ -169,18 +168,18 @@ def sync_pages(home: Path, only: Sequence[str] = (), *, transport: Transport | N
     """Fetch the named documents (all if none) and the pages their indexes link to, and update the manifest. One
     that fails is reported in its result and the rest go on."""
     chosen = [catalogue.page(name) for name in only] if only else list(catalogue.PAGES)
-    gate = Gate(_fetcher(transport))
+    fetcher = _fetcher(transport)
     manifest = read_manifest(home)
     results: list[Result] = []
     for item in chosen:
         limit = pdf.MAX_BYTES if item.fmt == "pdf" else MAX_PAGE
-        result, data = _store(gate, home, manifest, item.id, item.url, limit)
+        result, data = _store(fetcher, home, manifest, item.id, item.url, limit)
         if data is not None and item.fmt == "pdf":
             failure = _extract(home, item.id, data)
             result = Result(result.id, result.size, result.sha256, failure or result.note)
         results.append(result)
         if data is not None and item.follow:
-            results.extend(_children(gate, home, manifest, item, data))
+            results.extend(_children(fetcher, home, manifest, item, data))
     payload = {"collection": "gnupg", "terms": catalogue.TERMS, "pages": dict(sorted(manifest.items()))}
     atomic_write(home / MANIFEST, (json.dumps(payload, indent=2) + "\n").encode("utf-8"))
     return results

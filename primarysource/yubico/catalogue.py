@@ -4,8 +4,10 @@ Each entry says what kind of document it is, because they are not alike: a `spec
 description of a device-level protocol, a `reference` is a guide that does not call itself a specification, an
 `sdk-manual` is documentation of Yubico's SDK that happens to show APDUs, and `source` is code. A result from
 any of them names its kind. The URLs were located on 2026-12-21 from search digests and have not been read
-whole (the two OpenPGP pages: given by the owner on 2026-12-23, not opened): `sync` reports a page that does not
-open.
+whole (the two OpenPGP pages: given by the owner on 2026-12-23, not opened).
+Six more SDK guide pages (Bio multi-protocol, Yubico OTP, get device info, PIV verify,
+reset and set management key) were also named by the owner on 2026-12-23 and have not been opened; their titles
+here are ours, from the addresses. `sync` reports a page that does not open.
 """
 
 from __future__ import annotations
@@ -74,6 +76,30 @@ PAGES: tuple[Page, ...] = (
         SDK + "application-u2f/apdu/set-device-info.html",
         "sdk-manual",
         "management",
+    ),
+    Page(
+        "bio-mpe",
+        "YubiKey Bio Multi-protocol Edition",
+        SDK + "sdk-programming-guide/bio-mpe.html",
+        "sdk-manual",
+        "bio",
+    ),
+    Page("yubico-otp", "Yubico OTP", SDK + "application-otp/yubico-otp.html", "sdk-manual", "otp"),
+    Page(
+        "get-device-info",
+        "Get device info",
+        SDK + "application-otp/commands-get-device-info.html",
+        "sdk-manual",
+        "management",
+    ),
+    Page("piv-verify", "PIV verify APDU", SDK + "application-piv/apdu/verify.html", "sdk-manual", "piv"),
+    Page("piv-reset", "PIV reset APDU", SDK + "application-piv/apdu/reset-piv.html", "sdk-manual", "piv"),
+    Page(
+        "piv-set-mgmt-key",
+        "PIV set management key APDU",
+        SDK + "application-piv/apdu/set-mgmt-key.html",
+        "sdk-manual",
+        "piv",
     ),
     Page("otp-commands", "OTP commands and APDUs", SDK + "application-otp/otp-commands.html", "sdk-manual", "otp"),
     Page(

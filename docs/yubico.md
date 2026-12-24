@@ -1,6 +1,6 @@
 # yubico: Yubico's developer documentation for the YubiKey interfaces
 
-A fixed list of thirteen pages: the OATH, PIV, OpenPGP, management and OTP interfaces as Yubico publishes them on
+A fixed list of nineteen pages: the OATH, PIV, OpenPGP, management, OTP and Bio interfaces as Yubico publishes them on
 developers.yubico.com and docs.yubico.com, and `ykdef.h` from the archived `yubikey-personalization` repository. It
 exists so that the `ybkit` project (D:\code\yubikeykit) can cite Yubico's own text instead of memory.
 
@@ -21,12 +21,17 @@ primarysource mcp --collection yubico           # yubico_read, _search, _outline
 |---|---|---|
 | `specification` | Yubico's own description of a device-level protocol | `ykoath`, `piv-extensions` |
 | `reference` | a guide that does not call itself a specification | `config-reference`, `piv-attestation`, `pgp-attestation`, `openpgp-enhancements` |
-| `sdk-manual` | documentation of Yubico's SDK that shows APDUs; secondary | `oath-commands`, `piv-commands`, `set-device-info`, `otp-commands`, `otp-read-status`, `otp-configure-slot` |
+| `sdk-manual` | documentation of Yubico's SDK that shows APDUs; secondary | `oath-commands`, `piv-commands`, `set-device-info`, `get-device-info`, `otp-commands`, `otp-read-status`, `otp-configure-slot`, `yubico-otp`, `piv-verify`, `piv-reset`, `piv-set-mgmt-key`, `bio-mpe` |
 | `source` | code, read as one fenced block | `ykdef` |
 
 No versioned specification was found for the management or OTP interface. The catalogue's URLs were located on
 2026-12-21 from search digests and have not all been read whole (the two OpenPGP pages were given by the owner on
 2026-12-23 and have not been opened); `sync` reports a page that does not open.
+
+`bio-mpe`, `yubico-otp`, `get-device-info`, `piv-verify`, `piv-reset` and `piv-set-mgmt-key` are SDK guide pages
+under `docs.yubico.com/yesdk/users-manual/`, named by the owner on 2026-12-23 and not yet fetched or opened. Their
+titles are this package's, from the addresses. A corpus fetched before they were added still reads; `docs` shows
+them as `not fetched` until `sync --only <id>`.
 
 ## Fetching
 

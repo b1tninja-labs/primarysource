@@ -31,7 +31,6 @@ _UNSAFE_IN_REF = re.compile(r"[:#¶§]")
 _HEADING_LINE = re.compile(r"#{1,6}(?: |$)")
 _TERM = re.compile(r"\w+", re.UNICODE)
 MAX_QUERY_TERMS = 16
-_ONE_SLASH = re.compile(r"\]\(https:/(?!/)")
 
 
 def grammar() -> RefGrammar:
@@ -63,7 +62,6 @@ def to_markdown(item: Page, data: bytes) -> bytes:
     text = data.decode("utf-8", "replace")
     if item.fmt == "html":
         body = html_reader.convert(text, item.url).markdown
-        body = _ONE_SLASH.sub("](https://", body)  # the reader joins relative links as paths, losing a slash
         if not re.match(r"\s*#\s", body):
             body = f"# {item.title}\n\n{body}"
         return body.encode("utf-8")

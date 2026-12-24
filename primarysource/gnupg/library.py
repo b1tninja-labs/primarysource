@@ -33,7 +33,6 @@ _HEADING_LINE = re.compile(r"#{1,6}(?: |$)")
 _CLAUSE = re.compile(r"(?:\d+|[A-Z])(?:\.\d+)*")
 _TERM = re.compile(r"\w+", re.UNICODE)
 MAX_QUERY_TERMS = 16
-_ONE_SLASH = re.compile(r"\]\(https:/(?!/)")
 
 
 def grammar() -> RefGrammar:
@@ -62,7 +61,6 @@ def default_home() -> Path:
 
 def html_document(item: Page, data: bytes) -> markdown.MarkdownDocument:
     text = html_reader.convert(data.decode("utf-8", "replace"), item.url).markdown
-    text = _ONE_SLASH.sub("](https://", text)  # the reader joins relative links as paths, losing a slash
     if not re.match(r"\s*#\s", text):
         text = f"# {item.title}\n\n{text}"
     return markdown.parse(text)
