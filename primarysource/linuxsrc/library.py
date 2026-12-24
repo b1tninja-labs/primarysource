@@ -101,8 +101,8 @@ class Library:
     """The collection's installed editions. `home` replaces the collection home (tests); `objects` builds the
     `ObjectStore` a fetch reads a repository through, `environ` is the settings' environment.
 
-    A collection that serves the source files of another repository (`qemusrc`) subclasses this and sets the class
-    attributes below; nothing else is copied.
+    A collection that serves the source files of another repository (`qemusrc`, `edk2src`) subclasses this and
+    sets the class attributes below; nothing else is copied.
     """
 
     NAME = NAME
@@ -116,6 +116,8 @@ class Library:
     NO_LICENCE = NO_TAG
     """What a file with no SPDX tag is recorded as."""
     USER_AGENT = gitobjects.USER_AGENT
+    TAG = _TAG
+    """What a release tag of the repository looks like: a catalogue path at one is imported on first use."""
     WHERE = "the repository named in each edition"
 
     def __init__(
@@ -134,6 +136,10 @@ class Library:
     def licence_of(self, text: str) -> str:
         """The licence recorded for a file's text; a subclass may read more of the head than the SPDX tag."""
         return licence_of(text, self.NO_LICENCE)
+
+    def decode(self, data: bytes) -> str:
+        """A file's bytes as the text that is cut, stored and read; the digests are of the bytes, not of this."""
+        return data.decode("utf-8")
 
     @property
     def rebuild(self) -> str:
@@ -179,7 +185,7 @@ class Library:
             if edition is not None and target.path in edition.files:
                 return _Where(edition, alias, refspec, kind, resolved, tuple(defaulted)), edition.load(target.path)
         pinned = self.manifest.file(target.path) is not None
-        if auto and pinned and (_TAG.fullmatch(refspec) or not target.refspec and target.repo is None):
+        if auto and pinned and (self.TAG.fullmatch(refspec) or not target.refspec and target.repo is None):
             self.fetch([Target(target.path, target.repo, refspec)])
             return self._where(target, auto=False)
         shown = format_target(Target(target.path, target.repo, target.refspec or refspec))
@@ -261,7 +267,7 @@ class Library:
                 digest = sha256(blob.data)
                 pin = self._pin(repo, found.commit, blob.path, digest, blob.oid)
                 try:
-                    text = blob.data.decode("utf-8")
+                    text = self.decode(blob.data)
                 except UnicodeDecodeError as exc:
                     raise LibError(
                         f"{blob.path} is not UTF-8 text ({exc.reason})", f"{self.NAME} serves text files"

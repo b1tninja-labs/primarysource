@@ -149,6 +149,12 @@ PLANS: tuple[Plan, ...] = (
         (("fetch",),),
         "37 files, about 340 KB, over git from the GitHub mirror of QEMU (no web page); held until the owner runs it",
     ),
+    Plan(
+        "edk2src",
+        HOLD,
+        (("fetch",),),
+        "31 headers, 1.4 MB, over git from EDK II on GitHub (no web page); held until the owner runs it",
+    ),
     Plan("itu", HOLD, (("sync", "--all"),), "ITU website terms: personal, non-commercial use; 29 editions"),
     Plan("usb", HOLD, (("fetch",),), "licence to evaluate, not to redistribute; 102 documents"),
     Plan("bluetooth", HOLD, (("fetch",),), "evaluation licence; about 874 MB and 85 minutes"),

@@ -121,6 +121,7 @@ INDEXED: dict[str, Probe] = {
     "ghidrahelp": _pkgdocs("ghidrahelp"),
     "linuxsrc": Probe("primarysource linuxsrc index", serves_without_index=False),
     "qemusrc": Probe("primarysource qemusrc index", serves_without_index=False),
+    "edk2src": Probe("primarysource edk2src index", serves_without_index=False),
     "distdocs": _pkgdocs("distdocs"),
     "systemddocs": _pkgdocs("systemddocs"),
     "uapi": _pkgdocs("uapi"),

@@ -74,7 +74,7 @@ def main(
     description: str = "Linux kernel source files",
     make: Callable[[], Library] = Library,
 ) -> int:
-    """The commands of a source collection. `qemusrc` calls this with its own `name`, `description` and `make`."""
+    """The commands of a source collection. `qemusrc` and `edk2src` pass their `name`, `description` and `make`."""
     args = _parser(name, description).parse_args(list(argv))
     lib = library or make()
     try:
