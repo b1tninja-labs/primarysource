@@ -1,7 +1,9 @@
 # Redfish schema data: the ZIPs `primarysource redfish schema fetch` downloads, from dmtf.org only.
 # Each is pinned by sha256 (computed from the file as first fetched 2026-12-19); `fetch` refuses other bytes.
 # The ZIPs are kept in the user's own home and read in place; nothing from them is in this repository.
+# robots = true: the host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 hosts = ["www.dmtf.org"]
 
 [[bundle]]
