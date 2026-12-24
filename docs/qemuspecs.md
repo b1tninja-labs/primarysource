@@ -1,6 +1,6 @@
 # qemuspecs: QEMU's developer specifications, at a tag, a branch or a commit
 
-Recorded 2026-12-19. It serves `docs/specs/` of the QEMU repository (reStructuredText), and four named pages from elsewhere in the tree, through `pkgdocs`, like
+Recorded 2026-12-19. It serves `docs/specs/` of the QEMU repository (reStructuredText), and five named pages from elsewhere in the tree, through `pkgdocs`, like
 `gitdocs` and `linuxhv`, with one addition the others lack: **a ref names the edition**.
 
 ```
@@ -47,7 +47,7 @@ with `@<that commit>`. (This reuses the `status:` key; PLAN.md §5 says so.)
   CC-BY-SA-4.0; the specs are not website content, so the repository's own statements below decide.
 - `github.com/qemu/qemu`, the project's official mirror (same commits), is read with `git` over HTTPS:
   `ls-remote` for the tags, then `fetch --depth 1 --filter=blob:none` of one commit and a sparse checkout of
-  `docs/specs`, the licence files and the four named extra files (the owner approved exactly those paths; with extras the
+  `docs/specs`, the licence files and the five named extra files (the owner approved exactly those paths; with extras the
   checkout names files, not directories, so no neighbouring page is fetched). github.com's robots.txt disallows web paths (`/*/archive/`, `/*/tree/`,
   `/*/raw/`, `*/tarball/`), not the git protocol, and a tarball would be the whole repository. `codeload.github.com`
   was not used for the same reason.
@@ -66,33 +66,34 @@ Read from the files fetched with the pinned import (their sha256 and text are in
   Only a few directories (`bsd-user/`, `linux-user/`, `hw/vfio/`, `hw/xen/xen_pt*`) are v2 only.
 - `docs/about/license.rst`: QEMU is released under GPL version 2 and points to `LICENSE`.
 - `COPYING`: the GPL version 2 text.
-- Of the 43 documents, 5 carry their own `SPDX-License-Identifier: GPL-2.0-or-later` (the four `docs/specs` ones and
+- Of the 44 documents, 5 carry their own `SPDX-License-Identifier: GPL-2.0-or-later` (the four `docs/specs` ones and
   `virtio-gpu`); `vhost-user-gpu` has a header, "This work is licensed under the terms of the GNU GPL, version 2 or
-  later", recorded as `GPL-2.0-or-later (file header: GNU GPL, version 2 or later)`; the other 37 (`usb` and `keys.rst.inc`
+  later", recorded as `GPL-2.0-or-later (file header: GNU GPL, version 2 or later)`; the other 38 (`qcow2`, `usb` and `keys.rst.inc`
   among them) have no statement and are recorded as `GPL-2.0-or-later (QEMU LICENSE: a file with no licensing
   information)`. A file's tag wins, then a header, then the repository rule.
 
 Placement is **layer**, as for `gitdocs`: GPL asks that the licence and source stay available; `status` and every
 `cite` name the repository and commit. These are QEMU's notes on its own devices, not a standard.
 
-## What is in it (v11.2.0, 43 documents)
+## What is in it (v11.2.0, 44 documents)
 
 `index`, `standard-vga`, `pci-ids`, `fw_cfg`, `edu`, `ivshmem-spec`, `pvpanic`, `vmcoreinfo`, `vmgenid`, `tpm`, `spdm`,
 `rocker`, `pci-serial`, `pci-testdev`, `iommu-testdev`, the `acpi_*` notes, `ppc-*`, `riscv-*`, `s390x-secure-ipl`,
-`sev-guest-firmware`, `rapl-msr`, `fsi`, `aspeed-intc`, `virt-ctlr`, `vmlaunchupdate`, `vmw_pvscsi-spec`, and four pages named one by one in `catalogue.EXTRA`: `virtio-gpu`
+`sev-guest-firmware`, `rapl-msr`, `fsi`, `aspeed-intc`, `virt-ctlr`, `vmlaunchupdate`, `vmw_pvscsi-spec`, and five pages named one by one in `catalogue.EXTRA`: `virtio-gpu`
 (`docs/system/devices/virtio/virtio-gpu.rst`), `vhost-user-gpu` (`docs/interop/vhost-user-gpu.rst`), `usb`
 (`docs/system/devices/usb.rst`) and `keys.rst.inc` (`docs/system/keys.rst.inc`, an include fragment, so its id keeps the
-whole file name). A document id
+whole file name), and `qcow2` (`docs/interop/qcow2.rst`, the image format). A document id
 is its file name without `.rst`; a path the id grammar cannot spell is written `%XX` (as in `linuxdoc`).
 
-Pin: manifest digest of the selected files `9bdf469bf1c8bccc7db3b175a9cfc57d06f9338bc7dc3729a47122e6efd469e2`
-(43 files, 305,158 bytes), recorded by the real fetch on 2026-12-21; the 39 `docs/specs` files are unchanged (the
+Pin: manifest digest of the selected files `7eff4f51873df173c8b7c01a286ad8e597f5f28b396e746d5153dfd6f63d2e29`
+(44 files, 345,190 bytes), recorded by the real fetch on 2026-12-23; the 39 `docs/specs` files are unchanged (the
 earlier digest, `ad859dbb...3c30`, covered them alone, 272,165 bytes), and the commit is the same. sha256 of the four
 additions: `virtio-gpu` `e3469221938940851c2578b3c8cc7069547a2555ede18a2f92ae6a7c082c09c3` (8,824 bytes),
 `vhost-user-gpu` `0c9954cc17422ec5cb5dd93493a6e16587270ec59efa86009415bc17ca5c349a` (7,621), `usb`
 `13c4c6116e3ea270b39b0ccdfa7a962d8d5aedee6646e3c84bf0de98f9088bd3` (15,401), `keys.rst.inc`
 `a96eea84a0ea6a51cc3b4835409b9163e4dfcb5f1515ef9fe4aa1780db6578a4` (1,147); each document also records its own path and
-sha256. The
+sha256. `qcow2` is `55c4d0fa03fe0690f444b3ed5ba58e7b075b7ba3f30778a6087e92ac6bc0d5d4` (40,032 bytes), the same bytes at v11.1.4
+(commit `d82d183997549b1c62836a19621dad1cb48fbaf5`, imported on request as `qcow2@v11.1.4`, not pinned). The
 commit date is 2026-12-16. The default is the highest non-candidate tag the mirror lists that day; each document records
 its path and the sha256 of its bytes. `qemuspecs versions` lists the 533 tags and the branches.
 

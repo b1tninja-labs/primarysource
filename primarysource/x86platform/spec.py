@@ -13,10 +13,10 @@ SPEC = CorpusSpec(
     index_command="primarysource x86platform index",
     default_dir=corpus_dir,
     instructions=(
-        "x86 platform documents. Fetched from cdrdv2.intel.com behind the terms gate: Intel VT-d (vt-d), Intel TDX "
-        "(tdx-module, tdx-1.0) and the Intel 100 and 200 series PCH datasheets volume 2 (pch-100-vol2, "
-        "pch-200-vol2: LPC, RTC, SMBus, SPI, GPIO and the other register sets). The TI TL16C550C UART "
-        "(tl16c550c) is import-only, from the user's own copy. Fetched from unofficial university-course mirrors "
+        "x86 platform documents. Fetched from cdrdv2.intel.com and ti.com behind the terms gate: Intel VT-d (vt-d), "
+        "Intel TDX (tdx-module, tdx-1.0), the Intel 100 and 200 series PCH datasheets volume 2 (pch-100-vol2, "
+        "pch-200-vol2: LPC, RTC, SMBus, SPI, GPIO and the other register sets) and the TI TL16C550C UART "
+        "(tl16c550c). Fetched from unofficial university-course mirrors "
         "the user approved (check the revision on each title page): the 82093AA I/O APIC (ioapic-82093aa), the "
         "MultiProcessor Specification 1.4 (mp-spec-1.4), the 8259A PIC (8259a), the 82C54 PIT (82c54), the "
         "PC16550D UART (pc16550d), the M48T86 RTC (m48t86, a stand-in for the MC146818, which has no available "

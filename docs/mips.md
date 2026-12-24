@@ -6,6 +6,7 @@ download from, and the collection records why.
     primarysource mips list
     primarysource mips fetch --file md00087=PATH     # import your copy of a document
     primarysource mips fetch md00086 --accept-terms  # the unofficial LSU mirror (see below), one request
+    primarysource mips fetch md00090 --accept-terms  # Volume III from the same site, one request
     primarysource mcp --collection mips              # mips_search, mips_read, mips_outline, mips_info, mips_cite
 
 Home: `$PRIMARYSOURCE_MIPS_HOME`, else `$PRIMARYSOURCE_HOME/mips`. The extra `[mips]` is `pypdf`; `pdftotext` does the
@@ -30,8 +31,22 @@ copy carries its own terms. Nothing is kept in a repository or image.
 | `md00452` | the multithreading (MT) module |
 | `md00305` | MIPS ABIs Described |
 
-Titles are as the owner listed them; `date` is when the source was listed, not the document's. Only `md00086` has been
-seen as a file.
+Titles are as the owner listed them; `date` is when the source was listed, not the document's, except for `md00086` and
+`md00090`, the two that have been seen as files.
+
+## Volume III from the same mirror (md00090)
+
+`https://www.ece.lsu.edu/ee4720/doc/mips32-r6-3.pdf`, added with the owner's approval on 2026-12-23 and behind the same
+terms gate. The site's robots.txt does not disallow the path. The title page says "Document Number: MD00090",
+"Revision 6.02", "July 10, 2015"; it is pinned by sha256 `1f16bb9b83fff84f...`. No official MIPS copy was found.
+
+It is a numbered volume, so it uses `splitter = "mips-pra"` (the shared splitter, with the colon the contents puts after
+each number removed) and has `§table-N` reads. The instruction splitter read its table rows as instructions and lost the
+sections between them.
+
+- The heading of §9.21 (Wired) is not in the PDF's text, so its text is inside `§9.20`.
+- A short query such as `Status register` does not rank `§9.32` first. Add the field names, or read `§9.32` (Status),
+  `§9.36` (Cause), `§9.29` (EntryHi), `§9.33` (IntCtl).
 
 ## The unofficial LSU mirror (md00086)
 
@@ -142,5 +157,5 @@ Fixed at the cause, with `tests/test_mips_split.py` (invented pages):
   stemming does not split it). Search the mnemonic.
 - **`appendix-B` (the revision history) names every instruction**, so it appears as a hit for many queries. It is
   document text, and `revision history` finds it.
-- MIPS64 (`DADDIU`, `DDIV`...), the privileged architecture (CP0 registers, exception priorities), microMIPS and the
-  modules are other documents (`md00087`, `md00090`, `md00582`, ...) and are not imported.
+- MIPS64 (`DADDIU`, `DDIV`...), microMIPS and the modules, VZ included, are other documents (`md00087`, `md00582`,
+  `md00846`, ...) and are not imported.

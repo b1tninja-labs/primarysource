@@ -58,6 +58,8 @@ BUILTIN: dict[str, str] = {
     "linuxdoc": "primarysource.linuxdoc:COLLECTION",
     "qemuspecs": "primarysource.qemuspecs:COLLECTION",
     "multiboot": "primarysource.multiboot:COLLECTION",
+    "mcpspec": "primarysource.mcpspec:COLLECTION",
+    "ghidrahelp": "primarysource.ghidrahelp:COLLECTION",
     "linuxsrc": "primarysource.linuxsrc:COLLECTION [linuxsrc]",
     "qemusrc": "primarysource.qemusrc:COLLECTION [qemusrc]",
     "iso": "primarysource.iso:ISO [iso]",
@@ -121,6 +123,8 @@ BUILTIN: dict[str, str] = {
     "compfmt": "primarysource.compfmt:COLLECTION",
     "archfmt": "primarysource.archfmt:COLLECTION",
     "dtspec": "primarysource.dtspec:COLLECTION",
+    "yubico": "primarysource.yubico:YUBICO",
+    "gnupg": "primarysource.gnupg:GNUPG [gnupg]",
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9]*")

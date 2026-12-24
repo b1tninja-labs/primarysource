@@ -6,7 +6,7 @@ A file of the kernel is addressed by repository, refspec and path, cut into sect
     linuxsrc:stable//drivers/hid/hid-hyperv.c@linux-6.6.y§mousevsc_on_receive¶3
     linuxsrc:drivers/input/serio/i8042.c@<40 hex digits>:100-140
 
-**What is fetched, and when.** Fourteen paths are pinned in `data/sources.toml`. A ref that names one of them at a tag
+**What is fetched, and when.** 32 paths are pinned in `data/sources.toml`. A ref that names one of them at a tag
 imports it on first use (a tag does not move), when the network setting allows. Every other path, and any branch or
 commit, is fetched only by `primarysource linuxsrc fetch <path>[@<refspec>]`, run by a person; no read, search or list
 ever requests anything else, and nothing is crawled.

@@ -2,8 +2,9 @@
 
 `x86platform` holds the chipset and classic PC device documents an x86 firmware or emulator author reaches for: the Intel
 VT-d and TDX specifications, the 100 and 200 series PCH datasheets, the 8259A, 8254 and IOAPIC, the MultiProcessor
-Specification, HPET, the 16550 UART and a 146818-style RTC, and the BIOS Boot and Plug and Play BIOS specifications. Seven device references are fetched from two university mirrors, five are Intel documents behind the terms
-gate, one datasheet is local import only, and the two BIOS specifications (below) are listed but not yet downloaded.
+Specification, HPET, the 16550 UART and a 146818-style RTC, and the BIOS Boot and Plug and Play BIOS specifications.
+Seven device references are fetched from two university mirrors, six documents (Intel's five and TI's one) are fetched
+behind the terms gate, and of the two BIOS specifications (below) one is fetched and one is listed only.
 
     primarysource x86platform list
     primarysource x86platform fetch --accept-terms              # every address in the list, one request a second
@@ -13,7 +14,7 @@ gate, one datasheet is local import only, and the two BIOS specifications (below
 Home: `$PRIMARYSOURCE_X86PLATFORM_HOME`, else `$PRIMARYSOURCE_HOME/x86platform`. The extra `[x86platform]` is `pypdf`;
 `pdftotext` does the extraction.
 
-## Intel documents and the TI datasheet
+## Intel and TI documents (all fetched, all behind the terms gate)
 
 | doc_id | document | address |
 | --- | --- | --- |
@@ -22,7 +23,7 @@ Home: `$PRIMARYSOURCE_X86PLATFORM_HOME`, else `$PRIMARYSOURCE_HOME/x86platform`.
 | `tdx-1.0` | Intel TDX 1.0, 344425-005 | `https://cdrdv2.intel.com/v1/dl/getContent/733568` |
 | `pch-100-vol2` | 100 series chipset family PCH datasheet, volume 2, 332691 | `https://cdrdv2.intel.com/v1/dl/getContent/332691` |
 | `pch-200-vol2` | 200 series chipset family PCH datasheet, volume 2, 335193 | `https://cdrdv2.intel.com/v1/dl/getContent/335193` |
-| `tl16c550c` | TI TL16C550C UART with FIFOs | `https://www.ti.com/lit/ds/symlink/tl16c550c.pdf` (import only) |
+| `tl16c550c` | TI TL16C550C UART with FIFOs | `https://www.ti.com/lit/ds/symlink/tl16c550c.pdf` |
 
 **robots.txt.** `cdrdv2.intel.com/robots.txt` reads `Disallow: /` (2026-12-19), so no automated client may request these
 documents. This collection was written with the five Intel documents as local import only (`manual = true`,
@@ -32,10 +33,12 @@ them with those addresses behind the terms gate, with a note that the owner chos
 confirm: none of these five was requested while this collection was built, and none of them has been seen, so the
 section parser for them is the shared one, unchecked.
 
-**Why TI's is not fetched.** `www.ti.com/robots.txt` allows `/lit/` (crawl delay 1 s), but its terms of use (read
+**Why TI's is fetched.** `www.ti.com/robots.txt` allows `/lit/` (crawl delay 1 s), but its terms of use (read
 2026-12-19) forbid "data mining, robots, or similar data scraping or extraction methods in connection with TI Services".
-The robots file and the terms disagree; the collection follows the terms and requests nothing from ti.com. The PC16550D
-mirror below carries the same register set.
+The robots file and the terms disagree; the owner decided on 2026-12-20 to fetch this one datasheet anyway, as the
+`intel` collection did for cdrdv2.intel.com: one request a second, behind the terms gate, never a bulk crawl. The
+fetched file (2.35 MB, sha256 `3ef2d687...`, pinned) confirms the document number SLLS177 and the 16C550 name. The
+PC16550D mirror below carries the same register set.
 
 ## Unofficial mirrors (the user approved these; each behind the terms gate and pinned)
 
@@ -133,11 +136,19 @@ HPET, 22 for the IOAPIC; ids `1.0` become `1`, and a heading's own number is not
 On for `vt-d`, `tdx-module`, `tdx-1.0`, `pch-100-vol2`, `pch-200-vol2`, `82c54`, `ioapic-82093aa`, `hpet-1.0a` and `mp-spec-1.4`: each
 `§table-N` read was compared with `pdftotext -layout` of the page it names (vt-d 3 and 28, tdx-1.0 2.1, tdx-module 1.4, pch 5-2,
 1-1, 4-1, 2-1, mp-spec 4-14, 5-1, ioapic 5, hpet 3, 82c54 1) and returns the captioned table; a table that continues over pages
-(the PCH register summaries) is read from its first page, where the first caption is. **Left off: `m48t86`**, whose contents list
-ends `Pack. Mech. Data 24` with no dot leader, so Tables 16 and 18 are found on page 4 (the contents) and `§table-16` would
-return that page, not the package drawing on page 24. `8259a`, `pc16550d` and `tl16c550c` have no `Table N` captions, so a sidecar
+(the PCH register summaries) is read from its first page, where the first caption is. **`m48t86` is on too** (2026-12-20): its contents list ends `Pack. Mech. Data24` and `Data. . . 26` with no usable leader, so
+Tables 16 and 18 were first found on page 4. `tables.find_tables` now drops a caption that a later page repeats once its
+trailing page number is taken off (a contents row), so `§table-16` and `§table-18` read pages 24 and 26. `8259a`, `pc16550d` and `tl16c550c` have no `Table N` captions, so a sidecar
 would be empty. Shared changes for this: `_CAPTION` also takes a title that begins with a width (`32-Bit`) and a comma after the
 number; `refdocs._write_tables` reads a `-raw` splitter's pages as the splitter cleaned them. Tests: `tests/test_pdfcorpus_tables.py`.
+
+### Re-check, 2026-12-20 (72 invented developer questions, top five, expected section by hand)
+
+54 hit before, 59 after. Two root causes: a contents list outranked the body (`mp-spec-1.4§contents`, `m48t86§table-of-contents`
+now rank at half weight with the index), and document titles lacked the names a developer types (`UART`, `RTC`, `CMOS`,
+`MC146818`, `IOAPIC`, `PIC`, `MP`): the titles in the source list now carry them. The 13 left are queries with a word that
+no section holds (`SP/EN`, `femtoseconds` is spelled `femptoseconds` in the HPET text, `spec`) and PCH sections that
+describe the same legacy device.
 
 ### Gaps that no splitter can close
 

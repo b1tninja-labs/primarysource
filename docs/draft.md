@@ -33,7 +33,8 @@ else; draft is not implied by rfc. Add `--collection draft` to that entry, or gi
 or, where `--collection auto` exists (`primarysource/autoserve.py`), use `--collection auto`: it serves every
 collection whose home folder holds any data, so `draft` is served once `$PRIMARYSOURCE_HOME/draft/` is not empty (a
 status from `draft refresh` counts), and the `primarysource_collections` tool says why any other is not. Either way,
-restart the client (stdio servers are started once per session). With several collections in one process
+restart the client (stdio servers are started once per session); a server already running with `auto` can instead be
+asked to `primarysource_reload`. With several collections in one process
 the tools are named `draft_read`, `draft_search`, `draft_outline`, `draft_info`, `draft_cite`, `draft_list`.
 Drafts are imported by a person (`primarysource draft import --tracked`); the server never fetches.
 

@@ -27,4 +27,5 @@ SPEC = CorpusSpec(
     ),
     cite_example="AMD64 Architecture Programmer's Manual Vol. 2 §15.2",
     ref_prefix="amd:",
+    blend_search=True,
 )

@@ -59,6 +59,10 @@ linuxdoc = ["aiogit>=0.2"]
 qemuspecs = []
 # The Multiboot Specification from GRUB's git repository: aiogit (MIT) speaks the git protocol, no git program.
 multiboot = ["aiogit>=0.2"]
+# The Model Context Protocol specification at a tag: the standard library and the `git` program.
+mcpspec = []
+# Ghidra help for the PDB feature at a release tag: the standard library and the `git` program.
+ghidrahelp = []
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
 # QEMU source files at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
@@ -183,6 +187,10 @@ globalplatform = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []
+# Yubico developer documentation (primarysource/yubico/): HTML pages fetched with the standard library.
+yubico = []
+# GnuPG protocol documents (primarysource/gnupg/): HTML with the standard library; pypdf extracts the two PDFs at sync.
+gnupg = ["pypdf>=5"]
 
 [project.scripts]
 primarysource = "primarysource.cli:main"

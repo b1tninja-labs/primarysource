@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from primarysource.pdfcorpus.spec import CorpusSpec
 from primarysource.smbios.paths import corpus_dir
+from primarysource.x86docs.smbios import type_adjust
 
 SPEC = CorpusSpec(
     name="smbios",
@@ -25,4 +26,6 @@ SPEC = CorpusSpec(
     ),
     cite_example="SMBIOS Reference Specification (DSP0134) §7.18",
     ref_prefix="smbios:",
+    blend_search=True,
+    rank_adjust=type_adjust,
 )

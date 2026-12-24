@@ -14,7 +14,8 @@ per corpus, also names the `pdftotext` each text came from):
 - `<doc_id>.tables.json`, `{"raw_file": ..., "tables": [{"number", "title", "page", "layout_start", "layout_end",
   "raw_start", "raw_end"}]}`, 1-based inclusive line ranges. A table's layout range runs to the line before the next
   caption or to the end of its page; the raw range is the whole page (a table that continues on the next page is
-  followed by the next entry's page, not merged).
+  followed by the next entry's page, not merged). A caption with nothing but running-foot lines after it is at the
+  foot of its page, so its raw range also covers the next page, where the body is).
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ _CAPTION = re.compile(
 )
 _LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
 _MAX_TITLE = 160
+_PAGE_NUMBER = re.compile(r"[\s.]*\d{1,4}$")
+_FOOT_LINES = 2  # running foot lines (document title, section and page number) after a caption at a page foot
 
 
 @dataclasses.dataclass(frozen=True)
@@ -80,6 +83,21 @@ def _page_ranges(lines: list[str]) -> list[tuple[int, int]]:
     return ranges
 
 
+def _without_contents_rows(found: list[tuple[int, int, str, str]]) -> list[tuple[int, int, str, str]]:
+    """A caption that a later page repeats, once its trailing page number (`Data24`, `Data. . . 26`: a contents row
+    whose leader is too short or missing) is taken off, is a row of the contents list, not the caption."""
+    keep: list[tuple[int, int, str, str]] = []
+    for k, (line, page, number, title) in enumerate(found):
+        bare = _PAGE_NUMBER.sub("", title).rstrip(" .")
+        later = any(
+            n == number and p > page and t.rstrip(" .") == bare and bare != title.rstrip(" .")
+            for _, p, n, t in found[k + 1 :]
+        )
+        if not later:
+            keep.append((line, page, number, title))
+    return keep
+
+
 def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
     """Every table caption in the layout text, with its page's range in the raw text. Contents rows (dot leaders)
     and captions that cite another table ("Table 3 shows ...", a lower-case title) are not captions."""
@@ -96,12 +114,16 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
             if m.group("sep") == "," and m.group("title").endswith("."):
                 continue  # "Table 4, C/C++ type variants by data model." is a sentence, not a caption
             found.append((at, page_index, m.group("number"), m.group("title")))
+    found = _without_contents_rows(found)
     regions: list[TableRegion] = []
     for k, (at_line, page_index, number, title) in enumerate(found):
         end = layout_ranges[page_index][1]
         if k + 1 < len(found) and found[k + 1][1] == page_index:
             end = found[k + 1][0] - 1
         raw_start, raw_end = raw_ranges[min(page_index, len(raw_ranges) - 1)]
+        foot = [text for text in layout[at_line:end] if text.strip()]
+        if len(foot) <= _FOOT_LINES and page_index + 1 < len(raw_ranges):
+            raw_end = raw_ranges[page_index + 1][1]  # the caption ends its page: the body is on the next one
         regions.append(TableRegion(number, title, page_index + 1, at_line, end, raw_start, raw_end))
     return regions
 

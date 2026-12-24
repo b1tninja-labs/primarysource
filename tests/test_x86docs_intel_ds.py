@@ -191,3 +191,23 @@ def test_a_wrapped_sentence_under_a_heading_is_not_taken_for_a_deeper_heading() 
     assert "5.1.1" not in found
     # a short capitalised title in the same gap is still a heading, a lower-case preposition or two included
     assert found["5.2.2"].heading == "Gate Half Open Mode"
+
+
+def test_a_title_under_a_numbered_sentence_is_a_heading_and_the_sentence_is_not() -> None:
+    pages = [
+        "Title page\n",
+        _PROSE_CONTENTS,
+        "5.0   Link Behaviour\n\nprose\n\n5.1   Speed Fallback\n\nprose\n\n5.2   Flow Gate\n\nprose\n\n"
+        "5.2.1  Gate Open\n\nprose\n\n"
+        "5.2.2  Whenever the invented gate settles the driver should arrange another harmless pause before\n"
+        "5.2.2.1  Draining. The count\n"
+        "5.2.2.2\n"
+        "       Idle Timer\n\nprose\n\n"
+        "5.2.2.3  Afterwards software ought to inspect whichever register reports the outcome\n\n"
+        "5.2.3  Gate Closed\n\nprose\n\n6.0   Next Chapter\n\nprose\n",
+    ]
+    _lines, sections = intel_ds.split(pages)
+    found = _by_id(sections)
+    assert found["5.2.2.2"].heading == "Idle Timer"
+    # neither the sentence that numbers it, nor the numbered sentences and fragments around it, is a heading
+    assert not {"5.2.2", "5.2.2.1", "5.2.2.3"} & set(found)

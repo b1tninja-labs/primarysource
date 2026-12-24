@@ -57,19 +57,30 @@ def _fetch(tmp_path: Path, transport: _Transport, block: str | None = None) -> r
     return refdocs.fetch_sources(SPEC, listed.sources, fetcher, home=tmp_path, root=tmp_path / "corpus")
 
 
-def test_the_shipped_source_list_names_five_documents_each_with_an_address_a_file_name_a_size_and_terms() -> None:
+def test_the_shipped_source_list_names_six_documents_each_with_an_address_a_file_name_a_size_and_terms() -> None:
     listed = refdocs.load_sources(nicdocs_paths.sources_file())
     by_id = {s.doc_id: s for s in listed.sources}
-    assert set(by_id) == {"intel-8254x-sdm", "intel-82599-ds", "amd-am79c970a", "amd-am79c970a-bitsavers", "ms-rndis"}
+    assert set(by_id) == {
+        "intel-8254x-sdm",
+        "intel-82599-ds",
+        "amd-am79c970a",
+        "amd-am79c970a-bitsavers",
+        "ms-rndis",
+        "dsp0222",
+    }
     assert listed.robots and listed.interval >= 5
     for source in listed.sources:
         assert source.format == "pdf" and source.filename.endswith(".pdf"), source.doc_id
         assert source.licence and source.publisher and source.size > 0, source.doc_id
-        assert source.restricted, source.doc_id  # every one is behind PRIMARYSOURCE_NICDOCS_ACCEPT_TERMS
+        # every one is behind PRIMARYSOURCE_NICDOCS_ACCEPT_TERMS except dsp0222, whose licence grants
+        # reproduction with attribution and needs no acceptance
+        assert source.restricted == (source.doc_id != "dsp0222"), source.doc_id
         assert source.sha256 == "" or len(source.sha256) == 64, source.doc_id  # pinned after the first fetch
         assert urlsplit(source.urls[0]).hostname in listed.hosts, source.doc_id
     assert by_id["intel-8254x-sdm"].size == 2252534 and by_id["intel-82599-ds"].size == 8046017
     assert by_id["amd-am79c970a"].size == 2142319 and by_id["ms-rndis"].size == 829369
+    assert by_id["dsp0222"].size == 1915842 and by_id["dsp0222"].splitter == "dmtf"
+    assert "may reproduce DMTF specifications and documents" in by_id["dsp0222"].licence
     # the discrepancy and the archive status are recorded where a reader of `info` sees them
     assert "v3.4" in by_id["intel-82599-ds"].note and "rev3_5" in by_id["intel-82599-ds"].note
     assert "WinArchive" in by_id["ms-rndis"].note and "was read" in by_id["ms-rndis"].licence
@@ -113,7 +124,8 @@ def test_the_list_command_prints_every_document_and_says_it_needs_the_terms(
 
     assert main(["list"]) == 0
     out = capsys.readouterr().out
-    assert out.count("needs ACCEPT_TERMS") == 5 and "ms-rndis" in out
+    assert out.count("needs ACCEPT_TERMS") == 5 and "ms-rndis" in out  # dsp0222's licence needs no acceptance
+    assert "dsp0222" in out and out.count("dsp0222") == 1
 
 
 def test_a_fetch_is_refused_until_the_owner_accepts_the_terms_and_asks_for_nothing(

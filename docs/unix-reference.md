@@ -15,7 +15,8 @@ library). Import: `primarysource man import`, `primarysource info import [--tree
 --collection posix`. Tools: `man_read|outline|search|cite|docs|status`, `info_` likewise, and `posix_read|outline|
 search|grep|pages|info`. The status tool of a `pkgdocs` collection is what reports versions and what is imported
 (`man_status`, `info_status`); `primarysource status` reports the indexes. A running MCP server loads its collections
-at start: **restart it** (and add `--collection man --collection info` if it is started with an explicit list).
+at start: **restart it** (and add `--collection man --collection info` if it is started with an explicit list). A server started with
+`--collection auto` can instead be asked to `primarysource_reload` (`docs/mcp-auto.md`).
 
 ## 1. `man`: Linux man-pages 6.20
 

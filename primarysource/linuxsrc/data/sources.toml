@@ -1,5 +1,7 @@
-# linuxsrc: what the collection pre-pins. Fourteen files of the Linux kernel at the commit of the tag v6.6 (the commit
-# linuxdoc pins: primarysource.linuxdoc.catalogue.COMMIT). Any other path is fetched only when a human runs
+# linuxsrc: what the collection pre-pins. Thirty-two files of the Linux kernel at the commit of the tag v6.6 (the commit
+# linuxdoc pins: primarysource.linuxdoc.catalogue.COMMIT): first the video, input and HID drivers and their headers,
+# then the PC firmware and platform tables (PCI and ECAM, $PIR, MP tables, descriptor tables, the EBDA, the boot
+# protocol and E820, ACPI, SMBIOS/DMI). Any other path is fetched only when a human runs
 # `primarysource linuxsrc fetch <path>[@<refspec>]` naming it; nothing is crawled and no search fetches.
 #
 # Files are read with the `git` program from the repository's URL below (a blobless, single-commit fetch, then only the
@@ -120,3 +122,111 @@ path = "drivers/input/keyboard/atkbd.c"
 about = "the AT and PS/2 keyboard driver"
 blob = "c92e544c792df830ed7814c101a8f0b3664f8a2f"
 sha256 = "e18585107d6577b9d8c381f07022c32433821b8056eb89d096307f2c26056f36"
+
+[[file]]
+path = "include/uapi/linux/pci_regs.h"
+about = "PCI and PCI Express configuration space register offsets, bits and capability ids"
+blob = "e5f558d9649396faed564c9156ab3d03b9aaa7ab"
+sha256 = "918f235c57a81a1a1be30c6c466e20b836b2dacb0862dee487cd643bc9cc8225"
+
+[[file]]
+path = "arch/x86/include/asm/pci_x86.h"
+about = "x86 PCI internals: configuration access, ECAM regions and the $PIR IRQ routing table"
+blob = "70533fdcbf02c9a6fce1dedfd80694a5a5e9d837"
+sha256 = "185f7b3cd9125df8f1cf9126fe1902c4bfc774ba329ee9b3c8818fb47928cbab"
+
+[[file]]
+path = "arch/x86/pci/irq.c"
+about = "PCI interrupt routing on x86: the BIOS $PIR table and the chipset IRQ routers"
+blob = "0de436316a1dd147c057ac6b2db56701e357834f"
+sha256 = "5c6f0f1a8ddf525d866feef8059e455614aa4e5ce7d9db4ecf73016253b75a51"
+
+[[file]]
+path = "arch/x86/pci/direct.c"
+about = "PCI configuration access through I/O ports 0xCF8/0xCFC (mechanisms 1 and 2)"
+blob = "a51074c559824320fffbfefa07c82f55dbc178c6"
+sha256 = "c0dae951c62cc36cea53371d46dc0f51b0c34eae386a8cbc81439a6d61d2e6a1"
+
+[[file]]
+path = "arch/x86/pci/mmconfig-shared.c"
+about = "memory-mapped PCI configuration (ECAM): finding and checking the MCFG regions"
+blob = "4b3efaa82ab7c14a747cea8dbe50ad6645cf1981"
+sha256 = "356ec10a6b680b612f8fcd8f01fca0c253982b28316d723796597eb4928271a0"
+
+[[file]]
+path = "arch/x86/include/asm/mpspec_def.h"
+about = "the Intel MultiProcessor Specification table structures"
+blob = "6fb923a343098c3e01b67d7fd134d2d0677daff7"
+sha256 = "3da13ee0cd47e029be9405171b60075a730e84916817dc881c8c8f90cfd4a6ea"
+
+[[file]]
+path = "arch/x86/kernel/mpparse.c"
+about = "the parser of the MultiProcessor tables"
+blob = "b223922248e9f0af271a0fa69b19afb495b9840f"
+sha256 = "4b951a835408b01274d555b2f21f1c1b23fb2378514fbd77a6d48f696271ebe6"
+
+[[file]]
+path = "arch/x86/include/asm/desc_defs.h"
+about = "segment descriptor, gate and IDT entry structures"
+blob = "f7e7099af595c98aa53611949c008a7beae33cbb"
+sha256 = "22b45058714342bce4c1f1118c42923b50b0c1237da27fae7177f3b6682a955c"
+
+[[file]]
+path = "arch/x86/include/asm/segment.h"
+about = "segment selectors and the layout of the GDT"
+blob = "9d6411c6592050e03cc6d66fcffaef2d7511b13a"
+sha256 = "a8f4b49d3bcab9f5dd009199aa4eef9a76e81737e25894d0a2b8d9d0e8f643ea"
+
+[[file]]
+path = "arch/x86/boot/pm.c"
+about = "the real-mode setup code's switch to protected mode"
+blob = "40031a614712002d9f11d2606b37fd8cd809d269"
+sha256 = "ce25878cb33ac52aae7855e0780fd3478a9f865f21c6371dca36989cb315b739"
+
+[[file]]
+path = "arch/x86/include/asm/bios_ebda.h"
+about = "the address of the Extended BIOS Data Area"
+blob = "4d5a17e2febe87e583f4eed66570659ca84b4dc1"
+sha256 = "0772ce8d25823580425aa9641fe7fcb9492f3d88d60b6e80a66d5ca20f7551fc"
+
+[[file]]
+path = "arch/x86/kernel/ebda.c"
+about = "reserving the EBDA and BIOS memory below 1 MiB"
+blob = "38e7d597b6604d95fa381c2e487e5f85b1e6d646"
+sha256 = "32b3a9a449dd285954c004fc2ffb57b67330dae1ee20e7f1f15f7d5822e5c505"
+
+[[file]]
+path = "arch/x86/include/uapi/asm/bootparam.h"
+about = "struct boot_params and setup_header: the x86 boot protocol"
+blob = "01d19fc223463d17eb6dcef28c9ca471abfa7aa2"
+sha256 = "e747dc0605f760a7873bfbb9bf6f95bebbc940fa2934a5a82c1966812190eed8"
+
+[[file]]
+path = "arch/x86/include/asm/e820/types.h"
+about = "the E820 memory map types and tables"
+blob = "314f75d886d08a979dd63ebce1d150926959d202"
+sha256 = "93ed4ad5ebdd366550453d35a3cbce531b46394686bc531db56353626cea2e2f"
+
+[[file]]
+path = "include/acpi/actbl.h"
+about = "ACPI table header, RSDP, RSDT, XSDT, FADT and FACS structures"
+blob = "451f6276da494f38ffc92a65c74ebfe966f86453"
+sha256 = "448319627811329c327506d383a95c089579f6f8e635a045a581ecb4d7450ddf"
+
+[[file]]
+path = "include/acpi/actbl2.h"
+about = "the ACPI table structures AEST to TDEL of ACPICA's actbl2.h, MADT and MCFG among them"
+blob = "3751ae69432f1285533a61db8e0c31d42ed5fa31"
+sha256 = "6504c9d973897fe9115fcce3caca113d43ee42e1ddba2c30bc4e94430538582c"
+
+[[file]]
+path = "include/linux/dmi.h"
+about = "the kernel's DMI (SMBIOS) interface"
+blob = "927f8a8b7a1dddff8bec506bd14b970bd1691119"
+sha256 = "7ac204e4c1d9395936a2f55dc9e3e528e93d1a4e71b9e220b9290c8239b0ac83"
+
+[[file]]
+path = "drivers/firmware/dmi_scan.c"
+about = "finding and decoding the SMBIOS and DMI tables"
+blob = "015c95a825d315e02b586ece662d8c43cd484428"
+sha256 = "774707de150579d85cd1c572c077461da64914758710603354086a4d3dc47fe6"

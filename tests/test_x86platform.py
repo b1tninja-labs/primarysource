@@ -1,6 +1,5 @@
-"""x86platform: the source list (Intel's five fetched from cdrdv2 behind the terms gate, the TI document
-import-only, seven university mirrors pinned and gated, two BIOS
-specifications not yet downloaded) and the splitter for 1990s device datasheets.
+"""x86platform: the source list (Intel's five and TI's one fetched behind the terms gate, seven university mirrors
+pinned and gated, two BIOS specifications of which one is fetched) and the splitter for 1990s device datasheets.
 
 The pages are invented: they copy the layout of a datasheet's headings and register tables, never its words.
 """
@@ -19,7 +18,7 @@ MIRRORS = {"ioapic-82093aa", "mp-spec-1.4", "8259a", "82c54", "pc16550d", "m48t8
 BIOS_SPECS = {"bios-boot-1.01", "pnp-bios-1.0a"}
 
 
-def test_the_intel_documents_are_fetched_despite_the_robots_disallow_and_ti_is_import_only() -> None:
+def test_the_intel_and_ti_documents_are_fetched_despite_the_terms_and_are_gated_and_pinned() -> None:
     listed = load_sources(paths.sources_file())
     by_id = {s.doc_id: s for s in listed.sources}
     assert set(by_id) == INTEL | MIRRORS | BIOS_SPECS | {"tl16c550c"}
@@ -31,9 +30,9 @@ def test_the_intel_documents_are_fetched_despite_the_robots_disallow_and_ti_is_i
         assert "robots.txt" in source.note and "disregard" in source.note, source.doc_id
         assert "Terms of Use" in source.licence, source.doc_id  # Intel's terms, as the `intel` collection states them
     ti = by_id["tl16c550c"]
-    assert ti.manual and ti.restricted and ti.urls == ()
-    assert "https://www.ti.com/lit/ds/symlink/tl16c550c.pdf" in ti.note
-    assert "scraping" in ti.licence
+    assert not ti.manual and ti.restricted and len(ti.urls) == 1
+    assert urlsplit(ti.urls[0]).hostname == "www.ti.com" and len(ti.sha256) == 64
+    assert "terms of use" in ti.licence and "disregard" in ti.note  # the terms gate is what TI's scraping clause buys
 
 
 def test_the_mirrors_are_pinned_gated_and_from_the_two_university_hosts_only() -> None:
@@ -45,8 +44,9 @@ def test_the_mirrors_are_pinned_gated_and_from_the_two_university_hosts_only() -
         assert "unofficial" in source.note.lower()
         hosts = {urlsplit(u).hostname for d in MIRRORS for u in by_id[d].urls}
     assert hosts == {"pdos.csail.mit.edu", "courses.cs.washington.edu"}
-    # The Intel hosts are named because getContent redirects to cdrdv2-public.intel.com
-    assert set(listed.hosts) == hosts | {"cdrdv2.intel.com", "cdrdv2-public.intel.com", "www.scs.stanford.edu"}
+    # The Intel hosts are named because getContent redirects to cdrdv2-public.intel.com; www.ti.com serves tl16c550c
+    other = {"cdrdv2.intel.com", "cdrdv2-public.intel.com", "www.ti.com", "www.scs.stanford.edu"}
+    assert set(listed.hosts) == hosts | other
     assert "stand-in for the Motorola MC146818" in by_id["m48t86"].note
 
 

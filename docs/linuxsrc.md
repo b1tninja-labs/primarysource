@@ -1,7 +1,7 @@
 # linuxsrc: Linux kernel source files, cited by repository, refspec and path
 
-`linuxsrc` serves **source files** of the Linux kernel (the drivers and headers a Hyper-V guest, a framebuffer or an
-input stack is written against), cut into sections you can cite. `linuxdoc` serves the kernel's `Documentation/`;
+`linuxsrc` serves **source files** of the Linux kernel (the drivers and headers a Hyper-V guest, a framebuffer, an
+input stack or PC firmware tables are written against), cut into sections you can cite. `linuxdoc` serves the kernel's `Documentation/`;
 this is the code.
 
 ## Ref grammar
@@ -43,11 +43,15 @@ A tag or branch is resolved to a **commit** when a file is fetched, and the comm
 
 ## What is fetched
 
-- **Fourteen paths are pre-pinned** in `primarysource/linuxsrc/data/sources.toml`, at the commit of `v6.6`
+- **Thirty-two paths are pre-pinned** in `primarysource/linuxsrc/data/sources.toml`, at the commit of `v6.6`
   (`ffc253263a13...`, the commit `linuxdoc` pins): `include/uapi/linux/{screen_info,virtio_gpu,virtio_input,input-event-codes}.h`,
   `include/drm/drm_edid.h`, `drivers/gpu/drm/drm_edid.c`, `drivers/video/fbdev/{efifb,simplefb,hyperv_fb}.c`,
   `drivers/gpu/drm/hyperv/hyperv_drm_proto.c`, `drivers/hid/hid-hyperv.c`, `drivers/input/serio/{hyperv-keyboard,i8042}.c`,
-  `drivers/input/keyboard/atkbd.c`.
+  `drivers/input/keyboard/atkbd.c`; and, for the PC platform, `include/uapi/linux/pci_regs.h`,
+  `arch/x86/include/asm/{pci_x86,mpspec_def,desc_defs,segment,bios_ebda}.h`, `arch/x86/pci/{irq,direct,mmconfig-shared}.c`,
+  `arch/x86/kernel/{mpparse,ebda}.c`, `arch/x86/boot/pm.c`, `arch/x86/include/uapi/asm/bootparam.h`,
+  `arch/x86/include/asm/e820/types.h`, `include/acpi/{actbl,actbl2}.h`, `include/linux/dmi.h`,
+  `drivers/firmware/dmi_scan.c`. `actbl.h` includes `actbl1.h` and `actbl3.h`, which are not in the catalogue.
 - A ref naming one of them **at a tag** imports it on first use (a tag does not move), as `linuxdoc` does for a tag,
   when the network setting allows.
 - Every other path, and any branch or commit, is fetched **only** by a person running
@@ -78,7 +82,7 @@ copy into `sources.toml`. Other paths are cited by the blob id, file digest and 
 ## Commands
 
 ```
-primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 14 at v6.6
+primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 32 at v6.6
 primarysource linuxsrc index                       cut the imported files into sections again, rebuild the index (no network)
 primarysource linuxsrc list [PREFIX] [--toml]      the catalogue, what is imported, or the digests to pin
 primarysource linuxsrc versions                    imported editions: repo, refspecs -> commit, files, how it was read
@@ -116,8 +120,8 @@ and the prototype is `name.2`.
 ## Licence
 
 The kernel is GPL-2.0-only (`COPYING`; `Documentation/process/license-rules.rst`), and each file carries its own SPDX
-tag, recorded as read from the head (`GPL-2.0-only`, `GPL-2.0 WITH Linux-syscall-note` for uapi headers, others
-possible). A file with no tag says so rather than guessing. Placement is **volume**: the files are fetched into the
+tag, recorded as read from the head (`GPL-2.0-only` or `GPL-2.0`, `GPL-2.0 WITH Linux-syscall-note` for uapi headers,
+`BSD-3-Clause OR GPL-2.0` for the ACPICA headers, others possible). A file with no tag says so rather than guessing. Placement is **volume**: the files are fetched into the
 owner's home and are not baked into an image. No kernel text is in this repository; the tests use invented C.
 
 ## Where things are

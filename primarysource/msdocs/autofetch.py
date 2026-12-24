@@ -26,7 +26,7 @@ from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
 from primarysource.msdocs import catalogue, importer, store
 
-FAMILIES = frozenset({"tlfs", "whp", "hyperv-guest", "pdb", "codeview"})
+FAMILIES = frozenset({"tlfs", "whp", "hyperv-guest", "pdb", "codeview", "symstore"})
 ENABLED = True
 """False switches the first-use fetch off for the process (tests that must never reach the network)."""
 FETCHER: Callable[[], Fetcher] | None = None

@@ -522,3 +522,13 @@ def test_the_search_tool_the_server_offers_is_this_one() -> None:
 
     assert "register, instruction or feature the query names" in (server.search.__doc__ or "")
     assert server.SERVER.search is server.search and index.query_terms("a b")
+
+
+def test_a_register_the_query_names_is_shown_before_the_registers_a_phrase_of_it_means(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(curated, "CONCEPTS", ((("zed stage", "zed phase"), ("FEAT_ZED", "ZED_EL2", "FEAT_ZED")),))
+    # three lines are shown: the named register leads, the phrase's names follow, none twice
+    lines = library.related("zed stage ZED_EL2 trap", home=home)
+    assert lines[0].startswith("arm:reg/ZED_EL2") and sum(x.startswith("arm:reg/ZED_EL2") for x in lines) == 1
+    assert any(x.startswith("arm:feat/FEAT_ZED") for x in lines)

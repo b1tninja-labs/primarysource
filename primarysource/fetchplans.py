@@ -141,7 +141,7 @@ PLANS: tuple[Plan, ...] = (
         "linuxsrc",
         HOLD,
         (("fetch",),),
-        "14 files, 270 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
+        "32 files, about 830 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
     ),
     Plan(
         "qemusrc",
@@ -171,6 +171,8 @@ PLANS: tuple[Plan, ...] = (
     Plan("cve", HOLD, (("sync",),), "CVE terms of use; about 650 MB, 1.3 GB on disk; needs git"),
     Plan("zim", HOLD, (("sync", "--group", "languages-core", "web-testing", "infra"),), "about 123 MB; needs libzim"),
     Plan("iec", HOLD, (("sync", "--free"),), "needs an IEC account and orders on it; no licence reading"),
+    Plan("yubico", HOLD, (("sync",),), "Yubico grants no licence to redistribute; 19 pages, one request a second"),
+    Plan("gnupg", HOLD, (("sync",),), "no licence reading; 4 documents and the pages two indexes link to"),
     # --- owner: nothing to download -----------------------------------------------------------------------------
     Plan("posix", OWNER, (), "import the Open Group archive you downloaded: primarysource posix import <susv5.tgz>"),
     Plan("ieee802", OWNER, (), "needs an IEEE Xplore account and a browser; see docs/ieee.md"),
