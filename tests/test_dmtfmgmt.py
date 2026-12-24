@@ -8,9 +8,10 @@ from urllib.parse import urlparse
 
 import pytest
 
-from primarysource import registry
+from primarysource import refdocs, registry
 from primarysource.dmtfmgmt import COLLECTION, paths
 from primarysource.dmtfmgmt.spec import SPEC
+from primarysource.errors import LibError
 from primarysource.x86docs import NAMES
 
 DOC_IDS = {
@@ -66,6 +67,27 @@ def test_the_source_list_is_pinned_pdfs_from_dmtf_only() -> None:
 def test_the_hosts_are_dmtf_and_the_pace_is_one_request_a_second() -> None:
     data = tomllib.loads(paths.sources_file().read_text(encoding="utf-8"))
     assert data["hosts"] == ["www.dmtf.org"] and data["interval"] >= 1
+
+
+def test_the_shipped_list_has_robots_txt_read_first_and_a_disallowed_address_is_not_requested() -> None:
+    listed = refdocs.load_sources(paths.sources_file())
+    assert listed.robots and listed.robots_open == ()
+    requested: list[str] = []
+
+    def transport(url: str, max_bytes: int) -> bytes:
+        requested.append(url)
+        if url.endswith("/robots.txt"):
+            return b"User-agent: primarysource-importer\nDisallow: /invented-closed/\n"
+        return b"invented"
+
+    fetcher = refdocs.new_fetcher(
+        listed.hosts, "dmtfmgmt", transport, listed.interval, listed.robots, listed.robots_open
+    )
+    fetcher._sleep = lambda seconds: None  # no real waiting between requests
+    with pytest.raises(LibError, match="disallows /invented-closed/x.pdf"):
+        fetcher.get("https://www.dmtf.org/invented-closed/x.pdf", 1000)
+    assert requested == ["https://www.dmtf.org/robots.txt"]
+    assert fetcher.get("https://www.dmtf.org/invented-open/x.pdf", 1000) == b"invented"
 
 
 def test_every_document_uses_the_dmtf_splitter() -> None:
