@@ -73,10 +73,10 @@ is not a section; read it by line range. The 37 files cut with no `warning:`.
 
 ## Licence
 
-QEMU's licence is per file and mixed, so it is read from each file, never assumed. The head is checked for an SPDX tag
+Each file's licence is read from its own head, never assumed. The head is checked for an SPDX tag
 (recorded as written), then for the project's standard header wording, which is recognised and recorded as
 `<id> (header wording, no SPDX tag)`; a file whose head states neither is `unverified: no SPDX tag and no licence wording
-in the file head`, and nothing is inferred from the repository's `COPYING`. At `v11.2.0` none of the 37 files carries an
+in the file head`, and nothing is inferred from repository-level files. At `v11.2.0` none of the 37 files carries an
 SPDX tag. Findings:
 
 | licence recorded | files |

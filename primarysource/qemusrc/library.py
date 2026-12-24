@@ -67,8 +67,8 @@ class Library(_Base):
     SOURCES = SOURCES
     NO_LICENCE = UNVERIFIED
     LICENCE_LINE = (
-        "licence: per file, the SPDX tag in its head, else the header wording, else unverified "
-        "(QEMU's own COPYING and LICENSE are GPL-2.0 with files under other terms); placement: volume"
+        "licence: per file, read from its own head (the SPDX tag, else the header wording); a file whose head states "
+        "none is unverified; nothing is inferred from repository-level files; placement: volume"
     )
     USER_AGENT = USER_AGENT
     WHERE = "https://github.com/qemu/qemu.git"
