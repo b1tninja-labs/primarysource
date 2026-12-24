@@ -31,7 +31,8 @@ A collection's own `read <ref>` and `cite <ref>` take the loose spellings `prima
 old single-collection commands (`rfclib mcp`) stay compatible, and two collections with the same bare names are
 refused at startup. `--collection auto` serves every collection with data; `--exclude-collection NAME`
 (repeatable) takes one out, and `--only-tools search,read,cite` keeps only the tools with those unprefixed names,
-so a client is not flooded. Neither option changes anything when absent.
+so a client is not flooded. With `auto`,
+`primarysource_reload` picks up new data. Neither option changes anything when absent.
 
 stdout and stderr are made UTF-8 for every command except `mcp` (refs carry § and ¶, which a Windows code page
 prints as noise); an explicit PYTHONIOENCODING is honoured. See `primarysource/console.py`.
@@ -52,7 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Union, get_args, get_origin
 
-from primarysource import autoserve, registry, scaffold, serve, terms
+from primarysource import autoserve, registry, reload, revision, scaffold, serve, terms
 from primarysource.console import utf8_console
 from primarysource.envfile import load_env
 from primarysource.errors import LibError
@@ -105,7 +106,7 @@ def _parser() -> argparse.ArgumentParser:
         default=[],
         metavar="NAMES",
         help="keep only the tools whose unprefixed name is listed, e.g. search,read,cite,lookup "
-        "(comma separated, repeatable); `primarysource_collections` is always kept",
+        "(comma separated, repeatable); `primarysource_collections` and `primarysource_reload` are always kept",
     )
     mcp.add_argument("--transport", default="stdio", help="stdio (one server per client) or http (one shared server)")
     mcp.add_argument("--host", default="127.0.0.1", help="http: address to bind; there is no authentication")
@@ -302,6 +303,7 @@ def build_server(
 
     `auto` among the names adds every registered collection that has local data (`autoserve`); one of those that
     cannot be built is skipped and reported by the `primarysource_collections` tool, where a named one is an error.
+    With `auto` the server also has `primarysource_reload`, which looks for data again (`reload`).
     `exclude` takes collections out of `auto` (reported as excluded); `only_tools` keeps tools by unprefixed name."""
     unique = list(dict.fromkeys(names))
     if exclude and autoserve.AUTO not in unique:
@@ -315,61 +317,54 @@ def build_server(
     keep = frozenset(t.strip() for item in only_tools for t in item.split(",") if t.strip())
     if only_tools and not keep:
         raise LibError("--only-tools names no tool", "give a list such as search,read,cite")
-    detection = autoserve.detect(exclude=exclude) if autoserve.AUTO in unique else None
+    auto = autoserve.AUTO in unique
+    started = revision.head() if auto else None  # before the collections' modules are loaded
+    detection = autoserve.detect(exclude=exclude) if auto else None
     skipped = dict(detection.skipped) if detection else {}
     wanted = [n for n in unique if n != autoserve.AUTO]
     wanted += [n for n in (detection.served if detection else ()) if n not in wanted]
-    named = set(unique)
+    named = frozenset(unique)
+
+    def make(name: str) -> scaffold.Served | None:
+        collection = registry.load(name)
+        # A sync-only collection declares no server: it has no MCP tools, so it is not served.
+        if not collection.server:
+            return None
+        return scaffold.Served(collection.name, collection.title, collection_server(collection))
+
     served: list[scaffold.Served] = []
     for name in wanted:
         try:
-            collection = registry.load(name)
-            # A sync-only collection declares no server: it has no MCP tools, so it is not served.
-            if not collection.server:
-                continue
-            served.append(scaffold.Served(collection.name, collection.title, collection_server(collection)))
+            item = make(name)
         except Exception as exc:  # noqa: BLE001 - an auto-detected collection must never stop the others
             if name in named:
                 raise
             skipped[name] = f"cannot start: {getattr(exc, 'message', None) or exc}"
+            continue
+        if item is not None:
+            served.append(item)
     if not served:
         raise LibError(
             f"none of {', '.join(unique)} serves MCP tools",
             "name a collection that serves tools, or import data for one so that auto finds it",
         )
-    while True:
-        try:
-            server = scaffold.compose(served, bare=bare, **({"only_tools": keep} if only_tools else {}))
-            break
-        except scaffold.ToolFilterError:
-            raise
-        except LibError as exc:
-            # a clash (--bare-names): drop the later claimant that was not named; other failures, the last one
-            owners = getattr(exc, "owners", None)
-            drop = next(
-                (s for s in reversed(served) if s.name not in named and (owners is None or s.name in owners)), None
-            )
-            if drop is None:
-                raise
-            served.remove(drop)
-            skipped[drop.name] = f"cannot be served beside the others: {exc.message}"
-            if not served:
-                raise
+    server = scaffold.compose_dropping(served, named, skipped, bare=bare, only_tools=keep)
     for item in served:
         skipped.pop(item.name, None)
-    if detection is not None:
-        final = autoserve.Detection(tuple(s.name for s in served), skipped)
-
-        def primarysource_collections() -> str:
-            """Which collections this server serves, and why each other registered collection is not served."""
-            return autoserve.report(final)
-
-        from mcp.types import ToolAnnotations
-
-        read_only = ToolAnnotations(
-            read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False
+    if auto:
+        reload.install(
+            reload.Live(
+                server,
+                served,
+                skipped,
+                make,
+                named,
+                exclude=tuple(exclude),
+                bare=bare,
+                keep=keep,
+                started=started,
+            )
         )
-        scaffold.add_tools(server, (primarysource_collections,), annotations=read_only)
     return server
 
 
@@ -442,6 +437,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         server = build_server(
             args.collection, bare=args.bare_names, exclude=args.exclude_collection, only_tools=args.only_tools
         )
+        if autoserve.AUTO in args.collection and transport == "stdio":
+            reload.advertise_tool_changes(server)
         checkout = Path(__file__).resolve().parents[1]
         if "worktrees" in checkout.parts:
             print(
