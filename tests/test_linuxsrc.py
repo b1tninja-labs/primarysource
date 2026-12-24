@@ -250,10 +250,28 @@ CATALOGUE = (
     "drivers/input/serio/hyperv-keyboard.c",
     "drivers/input/serio/i8042.c",
     "drivers/input/keyboard/atkbd.c",
+    "include/uapi/linux/pci_regs.h",
+    "arch/x86/include/asm/pci_x86.h",
+    "arch/x86/pci/irq.c",
+    "arch/x86/pci/direct.c",
+    "arch/x86/pci/mmconfig-shared.c",
+    "arch/x86/include/asm/mpspec_def.h",
+    "arch/x86/kernel/mpparse.c",
+    "arch/x86/include/asm/desc_defs.h",
+    "arch/x86/include/asm/segment.h",
+    "arch/x86/boot/pm.c",
+    "arch/x86/include/asm/bios_ebda.h",
+    "arch/x86/kernel/ebda.c",
+    "arch/x86/include/uapi/asm/bootparam.h",
+    "arch/x86/include/asm/e820/types.h",
+    "include/acpi/actbl.h",
+    "include/acpi/actbl2.h",
+    "include/linux/dmi.h",
+    "drivers/firmware/dmi_scan.c",
 )
 
 
-def test_the_manifest_pins_exactly_the_fourteen_approved_paths_at_the_linuxdoc_commit() -> None:
+def test_the_manifest_pins_exactly_the_thirty_two_approved_paths_at_the_linuxdoc_commit() -> None:
     manifest = load()
     assert tuple(f.path for f in manifest.files) == CATALOGUE
     assert manifest.commit == LINUXDOC_COMMIT and manifest.refspec == "v6.6" and manifest.repo == "torvalds"
