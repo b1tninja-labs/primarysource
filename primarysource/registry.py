@@ -62,6 +62,7 @@ BUILTIN: dict[str, str] = {
     "ghidrahelp": "primarysource.ghidrahelp:COLLECTION",
     "linuxsrc": "primarysource.linuxsrc:COLLECTION [linuxsrc]",
     "qemusrc": "primarysource.qemusrc:COLLECTION [qemusrc]",
+    "edk2src": "primarysource.edk2src:COLLECTION [edk2src]",
     "iso": "primarysource.iso:ISO [iso]",
     "iec": "primarysource.iec:IEC",
     "gm": "primarysource.gm:COLLECTION [gm]",

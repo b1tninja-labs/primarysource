@@ -67,6 +67,8 @@ ghidrahelp = []
 linuxsrc = []
 # QEMU source files at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
 qemusrc = []
+# EDK II source headers at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
+edk2src = []
 distdocs = []
 systemddocs = []
 uapi = []
