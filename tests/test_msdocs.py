@@ -847,3 +847,30 @@ def test_every_document_that_disagrees_with_files_is_catalogued_and_says_what() 
     assert len(catalogue.DISAGREES) >= 20
     known = {e.id for e in catalogue.ENTRIES}
     assert set(catalogue.DISAGREES) <= known and all(len(v) > 20 for v in catalogue.DISAGREES.values())
+
+
+def test_the_symbol_store_pages_are_catalogued_from_learn() -> None:
+    found = {e.id: e for e in catalogue.ENTRIES if e.family == "symstore"}
+    assert {
+        "microsoft-public-symbols",
+        "symbol-stores-and-symbol-servers",
+        "symbol-store-folder-tree",
+        "symbol-storage-format",
+        "symstore",
+        "symproxy",
+        "symbol-path",
+        "http-symbol-stores",
+        "firewalls-and-proxy-servers",
+        "agestore",
+        "microsoft-symbol-server-license-terms",
+    } <= set(found)
+    assert found["symbol-store-folder-tree"].url == (
+        catalogue.LEARN_BASE + "windows-hardware/drivers/debugger/symbol-store-folder-tree"
+    )
+    assert found["microsoft-symbol-server-license-terms"].url == (
+        catalogue.LEARN_BASE + "legal/windows-sdk/microsoft-symbol-server-license-terms"
+    )
+    assert all(e.kind == catalogue.LEARN for e in found.values())
+    assert len(found) >= 36  # may only grow
+    assert {"symstore"} <= autofetch.FAMILIES
+    assert any("pingme.txt" in m.topic for m in catalogue.NOT_FOUND)

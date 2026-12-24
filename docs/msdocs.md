@@ -312,3 +312,53 @@ primarysource msdocs fetch --family hyperv-guest --family exfat
 ## 12. Hyper-V architecture, integration services and AddKvpItems (added 2026-12-19)
 
 Read from hvworker's notes. `hyperv-architecture` (`windows-server/virtualization/hyper-v/architecture`, family `hyperv`; its glossary names the VM worker process), `hyperv-integration-services` (`.../manage/manage-hyper-v-integration-services`, family `hyperv-guest`) and `addkvpitems-msvm-virtualsystemmanagementservice` (family `hyperv-wmi`, now 22 pages). The addresses were loaded once with `Accept: text/markdown` and answered 200 without a redirect; none has been through the converter. `msdocs fetch --family hyperv-guest` fetches the second.
+
+## 13. Symbol stores, symbol servers and the public symbol server (`symstore`, added 2026-12-20)
+
+Asked for by symkit (a caching symbol-server proxy, `D:\code\symkit`), whose protocol notes could cite no document of the
+store layout. 36 Learn pages under `windows-hardware/drivers/debugger/` plus the public symbol server's licence terms
+(`legal/windows-sdk/microsoft-symbol-server-license-terms`), all loaded with `Accept: text/markdown` on 2026-12-20 and
+imported with the ordinary fetcher; the ids are the address tails (`msdocs:symbol-store-folder-tree`). The family is in
+`autofetch.FAMILIES`, so a page downloads the first time it is read. The list is `primarysource/msdocs/symstore_pages.py`.
+
+```
+primarysource msdocs fetch --family symstore
+```
+
+Where to read what (sections are Learn's anchor slugs; `outline` lists them):
+
+- Public server address, `srv*cache*https://msdl.microsoft.com/download/symbols`, TLS 1.2 or later, `.symfix`:
+  `microsoft-public-symbols`. It summarises the licence terms (debugging and testing use, no unauthorised use) and links them.
+- Two-tier layout and `index2.txt`, the `000Admin` folder (`convertstore.exe`), the single-tier tree: `symbol-store-folder-tree`.
+  `configuring-the-registry` (UriTiers) says the presence of `index2.txt` in the root marks a 2-tier store and gives both
+  path forms, with `file.ptr` and a compressed `widget.dl_` as the candidate names.
+- `file.ptr`, `refs.ptr`, a lookup directory from time stamp and image size or signature and age: `symbol-storage-format`
+  (`file.ptr` also in `configuring-the-registry`); `symstore` states the lookup rule; `handling-file-pointers` covers
+  pointers added with `/p`; `file-system-references-and-symbol-files` is about 8.3 short file names. `000admin` holds one
+  file per transaction plus `server.txt` and `history.txt`: `symstore-transactions`.
+- Compression: `symstore-command-line-options` (`/compress [CAB|ZIP]`), `advanced-symsrv-use` (a compressed file stays
+  compressed in mid-level stores and is expanded in the bottom store; HTTP and compressed stores always use a downstream store).
+- Proxying and caching: `symproxy`, `installing-symproxy`, `configuring-iis-for-symproxy`, `configuring-the-registry`,
+  `caching-acquired-symbol-files`, `dealing-with-unavailable-symbol-stores`, `setting-up-exclusion-lists`,
+  `firewalls-and-proxy-servers`, `http-symbol-stores`.
+- Symbol path syntax (`srv*`, `symsrv*`, `cache*`): `symbol-path`, `using-a-symbol-server`, `environment-variables`.
+
+### Terms of the public symbol server (read 2026-12-20, `microsoft-symbol-server-license-terms`, last updated June 2022)
+
+A licence agreement between the user and Microsoft, accepted by using the server, including through third-party tools.
+Paraphrased: the Symbol Items (symbols, binaries and executables served) may be downloaded in any number of copies,
+including deployment inside an internal corporate network, solely for performance, security or functional debugging and
+testing of the user's own software as used with Microsoft software, or as Microsoft otherwise authorises. Section 5
+forbids reverse engineering beyond that debugging purpose, removing Microsoft's notices, unlawful use, and "share,
+publish, rent, or lease" of the Symbol Items or offering them as stand-alone offerings to others. The server may collect
+usage data (section 2), updates may be installed automatically, Microsoft is not obliged to provide support, and only
+direct damages are recoverable, up to US$5. Consequence for a caching proxy: section 1 expressly covers deployment
+inside an internal corporate network for those purposes; serving Microsoft's files beyond that is where section 5(d)
+applies and needs Microsoft's authorisation (a reading of the text, not legal advice). TLS 1.2 or later and the address
+for reporting problems are on `microsoft-public-symbols`, not in the licence.
+
+### Searched for and not found (also in `msdocs info`)
+
+`pingme.txt` (no match in any of the pages), the rule for compressed file names ending in `_`, a prose statement of the
+PDB signature-plus-age directory name, and guessed addresses `symbol-server-and-symbol-stores`, `symsrv-ini`,
+`using-symstore` (404). `pingme.txt` and the compressed-name rule stay `unconfirmed` against Microsoft's pages for symkit.

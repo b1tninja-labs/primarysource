@@ -15,6 +15,7 @@ from primarysource.msdocs import (
     hyperv_pages,
     pdbrs_pages,
     platform_pages,
+    symstore_pages,
     tbs_pages,
     wmi_pages,
 )
@@ -509,6 +510,17 @@ def _hyperv() -> tuple[Entry, ...]:
 ENTRIES += _hyperv()
 
 
+def _symstore() -> tuple[Entry, ...]:
+    """The symbol store, symbol server and symbol path pages of `symstore_pages`, and the public symbol server's
+    licence terms (family `symstore`; the id is the address tail)."""
+    pages = [_learn(doc, title, symstore_pages.DEBUGGER + doc, "symstore") for doc, title in symstore_pages.PAGES]
+    doc, title, path = symstore_pages.LICENCE
+    return (*pages, _learn(doc, title, path, "symstore"))
+
+
+ENTRIES += _symstore()
+
+
 NOT_FOUND: tuple[Missing, ...] = (
     Missing(
         "CHPE / x86-on-Arm hybrid binary layout",
@@ -550,6 +562,31 @@ NOT_FOUND: tuple[Missing, ...] = (
         "New-VMSwitch and New-NetFirewallRule reference pages",
         "not added: the rdpkit and pxekit notes do not cite them (pxekit marks both as unconfirmed, not fetched), "
         "so no page was chosen for them.",
+    ),
+    Missing(
+        "pingme.txt in a symbol store",
+        "not found: no page of the symstore family (searched 2026-12-20 over every page listed in docs/msdocs.md) "
+        "mentions pingme.txt. The store layout pages name index2.txt (two-tier), 000Admin (convertstore.exe's lock "
+        "folder), file.ptr and refs.ptr; the file's role is not documented here.",
+    ),
+    Missing(
+        "The rule for compressed symbol file names (ending in an underscore) in a store",
+        "not found as a naming rule: symstore-command-line-options describes /compress [CAB|ZIP] and "
+        "advanced-symsrv-use says a compressed file is kept compressed in mid-level stores and expanded in the "
+        "bottom-most store. Underscore names appear only as examples in configuring-the-registry (UriTiers: "
+        "widget.dl_ beside widget.dll and file.ptr; UriFilter: foo.pd_ for HTTP and UNC compressed requests); "
+        "no page states the rule for forming them.",
+    ),
+    Missing(
+        "The 32-hex-digit PDB signature plus age directory name, spelled out",
+        "not found as one statement: symstore says lookups use signature and age for a .pdb and time stamp and size "
+        "for an image, and symbol-storage-format shows .dbg and .pdb directory examples only; the GUID form of the "
+        "PDB directory is not described in words.",
+    ),
+    Missing(
+        "Pages named symbol-server-and-symbol-stores, symsrv-ini, using-symstore (Learn address guesses)",
+        "404 on 2026-12-20 under windows-hardware/drivers/debugger/; the pages that exist are "
+        "symbol-stores-and-symbol-servers and advanced-symsrv-use.",
     ),
 )
 
