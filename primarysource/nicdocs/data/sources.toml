@@ -1,11 +1,13 @@
 # Ethernet controller documents: what the `nicdocs` collection fetches, one file each.
-# A source with `sha256 = ""` has not been fetched (amd-am79c970a); the others are pinned. `bytes` is the length the publisher's
+# Every source is pinned by sha256; amd-am79c970a was pinned from a browser copy the owner imported with --file.
+# `bytes` is the length the publisher's
 # file was reported to have; a fetch of another length is refused. The first fetch prints the full sha256 of each file; the
 # owner reads it, then pins it here as `sha256 = "..."` (fetch refuses other bytes afterwards) or, until then, relies on
 # `pins.json`, which records the first digest and refuses a later change without --repin. `version`, `date` and the revision
-# in a note were read from the fetched text (title page, revision history) on 2026-12-20, not from the file name. Every source is behind the terms gate. `robots = true` makes
-# fetch read each host's robots.txt before its first request and refuse an address it disallows. No document text is kept
-# in this repository.
+# in a note were read from the fetched text (title page, revision history) on 2026-12-20, not from the file name. Every
+# source is behind the terms gate except `dsp0222`, whose licence (read 2026-12-19) grants reproduction with attribution
+# and needs no acceptance. `robots = true` makes fetch read each host's robots.txt before its first request and refuse an
+# address it disallows. No document text is kept in this repository.
 interval = 5
 robots = true
 # On the owner's explicit instruction in chat (2026-12-19) an unreadable robots.txt at these two hosts counts as no rules:
@@ -19,6 +21,7 @@ hosts = [
     "bitsavers.org",
     "winprotocoldocs-bhdugrdyduf5h2e4.b02.azurefd.net",
     "winprotocoldoc.z19.web.core.windows.net",
+    "www.dmtf.org",
 ]
 
 [[source]]
@@ -112,3 +115,21 @@ licence = "AMD copyright; a third-party archive copy, not AMD's own. AMD's own c
 note = "Fetched at the owner's explicit instruction in chat (2026-12-19) as the substitute for AMD's own file. The title page reads Publication# 19436 Rev. C, Issue Date November 1997, so it is not publication 21510 and may be an earlier edition than AMD's own file; they were not compared. The text is an OCR of a scan (garbled characters, two columns) and the headings are not numbered, so the sections are the pages (`by_page`, ids `p1` ... `p222`): search finds a page, `read` it by id or by lines. Without `by_page` the splitter found two sections for 222 pages."
 urls = ["https://bitsavers.org/components/amd/_dataSheets/1997_79C970A_PCnet_PCI_II.pdf"]
 sha256 = "7d864c68e941842773f633eda52e8cac2cdc8da2b177d9e8a3d2766ecee0dde3"
+
+[[source]]
+doc_id = "dsp0222"
+number = "DSP0222"
+title = "Network Controller Sideband Interface (NC-SI) Specification"
+version = "1.2.1"
+date = "2026-07"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+filename = "DSP0222_1.2.1.pdf"
+bytes = 1915842
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents' for uses consistent with promoting enterprise and systems management and interoperability, provided correct attribution is given and the version and release date are noted. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0222_1.2.1.pdf"]
+sha256 = "fc61bbdba63d7a3a56bcbb05c2adcd1d3dccc59c2867741f5280fb65d5b7d34e"
+note = "241 pages, 1.9 MB; NC-SI commands and packets; published on dmtf.org 2026-08-25 (the document's own date is 2026-07-21). Fetched automatically despite dmtf.org's robots.txt (read 2026-12-20): the file disallows AI crawlers by name but allows the general group, and the owner decided to fetch as the `intel` and `x86platform` collections do. The margin paragraph numbers are removed by the dmtf splitter."

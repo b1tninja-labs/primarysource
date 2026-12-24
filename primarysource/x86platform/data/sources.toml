@@ -1,14 +1,14 @@
 # x86 platform documents: chipset, interrupt-controller, timer, UART and RTC references, and the Intel virtualization specs.
 # Three kinds of source. The Intel documents (VT-d, TDX, the 100 and 200 series PCH datasheets) are fetched from Intel's
 # download service like the `intel` collection's: robots.txt disallows everything, so the owner's decision of 2026-12-19
-# is to disregard it; each is behind the terms gate (`restricted`) and pinned by sha256. The TI TL16C550C datasheet stays
-# `manual` with no `urls` (ti.com's terms forbid automated extraction), imported with `--file DOC_ID=PATH`.
+# is to disregard it; each is behind the terms gate (`restricted`) and pinned by sha256. The TI TL16C550C datasheet is
+# fetched from ti.com the same way: behind the terms gate, one request a second, pinned by sha256.
 # The seven device references are unofficial university-course mirrors the user approved, each behind the terms gate
 # (`restricted`; `--accept-terms`) and pinned by sha256 (computed from the file as first fetched 2026-12-19); `fetch`
 # refuses other bytes. No document text is kept in this repository. See primarysource/elf/data/sources.toml for the
 # field meanings.
 interval = 1
-hosts = ["cdrdv2.intel.com", "cdrdv2-public.intel.com", "pdos.csail.mit.edu", "courses.cs.washington.edu"]
+hosts = ["cdrdv2.intel.com", "cdrdv2-public.intel.com", "pdos.csail.mit.edu", "courses.cs.washington.edu", "www.ti.com"]
 
 [[source]]
 doc_id = "vt-d"
@@ -104,16 +104,17 @@ date = "2026-12"
 status = "final"
 format = "pdf"
 publisher = "Texas Instruments Incorporated"
-manual = true
+manual = false
 restricted = true
-licence = "Texas Instruments' copyright on the datasheet; not fetched. ti.com's terms of use (read 2026-12-19) forbid 'robots, or similar data scraping or extraction methods in connection with TI Services' although its robots.txt allows /lit/ with a one-second crawl delay, so the collection requests nothing from ti.com. The owner's copy carries TI's own terms. Kept in the user's own home only, never in a repository or image."
-urls = []
-note = "Not fetched, though robots.txt allows it: ti.com's terms of use forbid automated extraction (see licence). Download it yourself from https://www.ti.com/lit/ds/symlink/tl16c550c.pdf and import it with `primarysource x86platform fetch --file tl16c550c=PATH`. The 16550 register set (RBR/THR, IER, IIR/FCR, LCR, MCR, LSR, MSR, SCR, divisor latch) is also in the PC16550D mirror (pc16550d)."
+licence = "Texas Instruments' copyright on the datasheet. ti.com's terms of use (read 2026-12-19) forbid 'robots, or similar data scraping or extraction methods in connection with TI Services' although its robots.txt allows /lit/ with a one-second crawl delay; the owner decided on 2026-12-20 to fetch the single datasheet anyway, as with cdrdv2.intel.com: behind the terms gate (`--accept-terms`), one request a second, never a bulk crawl. Kept in the user's own home only, never in a repository or image."
+sha256 = "3ef2d68733a8599cc2d0d7300b69c3530bc714de3ebb0fcfda03df60a4c7694e"
+urls = ["https://www.ti.com/lit/ds/symlink/tl16c550c.pdf"]
+note = "Fetched behind the terms gate: ti.com's robots.txt allows /lit/ (crawl delay 1 s) but its terms of use forbid automated extraction; the owner decided on 2026-12-20 to disregard that for this one datasheet, as the `intel` collection did for cdrdv2.intel.com. The date is when the source was listed, not the document's: the fetched file confirms the document number (SLLS177) and the 16C550 name. The 16550 register set (RBR/THR, IER, IIR/FCR, LCR, MCR, LSR, MSR, SCR, divisor latch) is also in the PC16550D mirror (pc16550d)."
 
 [[source]]
 doc_id = "ioapic-82093aa"
 number = "82093AA"
-title = "82093AA I/O Advanced Programmable Interrupt Controller (I/O APIC) Datasheet"
+title = "82093AA I/O Advanced Programmable Interrupt Controller (I/O APIC, IOAPIC) Datasheet"
 version = "Order Number 290566-001, May 1996 (marked PRELIMINARY)"
 date = "1996-05"
 status = "final"
@@ -131,7 +132,7 @@ note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be 
 [[source]]
 doc_id = "mp-spec-1.4"
 number = "MPSPEC-1.4"
-title = "Intel MultiProcessor Specification, Version 1.4"
+title = "Intel MultiProcessor Specification (MP spec, MP tables), Version 1.4"
 version = "Version 1.4, May 1997"
 date = "1997-05"
 status = "final"
@@ -149,7 +150,7 @@ note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be 
 [[source]]
 doc_id = "8259a"
 number = "8259A"
-title = "8259A Programmable Interrupt Controller Datasheet"
+title = "8259A Programmable Interrupt Controller (PIC, 8259) Datasheet"
 version = "Order Number 231468-003, December 1988"
 date = "1988-12"
 status = "final"
@@ -184,7 +185,7 @@ note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be 
 [[source]]
 doc_id = "pc16550d"
 number = "PC16550D"
-title = "PC16550D Universal Asynchronous Receiver/Transmitter with FIFOs"
+title = "PC16550D Universal Asynchronous Receiver/Transmitter (UART, 16550) with FIFOs"
 version = "June 1995 (TL/C/8652)"
 date = "1995-06"
 status = "final"
@@ -198,15 +199,15 @@ urls = ["https://pdos.csail.mit.edu/6.828/2018/readings/hardware/PC16550D.pdf"]
 sha256 = "4d6b3c2f74f013e416be87cccf8d68b0e1858872e2b4bfcf8e5a2b9b3920e49a"
 note = "Unofficial: a copy on the MIT 6.828 (2018) readings page, claimed to be the National Semiconductor PC16550D datasheet (the 16550 register set, line status and FIFO control). Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
 
-# `tables` is left off here: its contents list ends `Pack. Mech. Data 24` with no dot leader, so Tables 16 and 18 would be read from the contents page.
 [[source]]
 doc_id = "m48t86"
 number = "M48T86"
-title = "M48T86 PC Real-Time Clock Datasheet"
+title = "M48T86 PC Real-Time Clock (RTC, CMOS) Datasheet, a stand-in for the MC146818"
 version = "April 2004 (revision history from March 1999)"
 date = "2004-04"
 status = "final"
 format = "pdf"
+tables = true
 publisher = "STMicroelectronics"
 splitter = "datasheet"
 manual = false

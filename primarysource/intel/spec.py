@@ -27,4 +27,5 @@ SPEC = CorpusSpec(
     ),
     cite_example="Intel SDM Vol. 3A §10.11",
     ref_prefix="intel:",
+    blend_search=True,
 )
