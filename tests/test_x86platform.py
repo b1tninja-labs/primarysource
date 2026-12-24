@@ -50,12 +50,12 @@ def test_the_mirrors_are_pinned_gated_and_from_the_two_university_hosts_only() -
     assert "stand-in for the Motorola MC146818" in by_id["m48t86"].note
 
 
-def test_the_bios_specifications_are_gated_unread_and_the_http_one_is_import_only() -> None:
+def test_the_bios_specifications_are_gated_the_fetched_one_is_pinned_and_the_http_one_is_import_only() -> None:
     by_id = {s.doc_id: s for s in load_sources(paths.sources_file()).sources}
-    for doc_id in BIOS_SPECS:
-        source = by_id[doc_id]
-        assert source.restricted and not source.sha256, doc_id  # nothing downloaded, so nothing to pin
-        assert source.licence.startswith("not read yet"), doc_id
+    assert all(by_id[doc_id].restricted for doc_id in BIOS_SPECS)
+    # Only what has been downloaded is pinned and has a notice that has been read
+    assert not by_id["pnp-bios-1.0a"].sha256 and by_id["pnp-bios-1.0a"].licence.startswith("not read yet")
+    assert len(by_id["bios-boot-1.01"].sha256) == 64 and "distribute" in by_id["bios-boot-1.01"].licence
     boot = by_id["bios-boot-1.01"]
     assert not boot.manual and boot.size == 183180
     assert boot.urls == ("https://www.scs.stanford.edu/05au-cs240c/lab/specsbbs101.pdf",)

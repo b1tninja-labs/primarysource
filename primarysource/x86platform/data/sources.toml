@@ -241,16 +241,17 @@ doc_id = "bios-boot-1.01"
 number = "BBS-1.01"
 title = "BIOS Boot Specification, Version 1.01"
 version = "Version 1.01"
-date = "2026-12"
+date = "1996-01"
 status = "final"
 format = "pdf"
-publisher = "Compaq, Phoenix Technologies and Intel (as commonly cited; the title page has not been read)"
+publisher = "Compaq, Phoenix Technologies and Intel"
 manual = false
 restricted = true
-licence = "not read yet: the document has not been downloaded, so its copyright and licence notice is unread; a course-page mirror grants nothing by itself. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+licence = "The notice on the title page grants the right to use, implement, reproduce and distribute the specification at no charge; it stays the property of Compaq, Phoenix and Intel, without warranty. Fetched from a course-page mirror, so it is behind the terms gate. Kept in the user home, never in this repository."
 urls = ["https://www.scs.stanford.edu/05au-cs240c/lab/specsbbs101.pdf"]
 bytes = 183180
-note = "Unofficial: a copy on a Stanford CS240c (autumn 2005) lab page, claimed to be the BIOS Boot Specification 1.01. www.scs.stanford.edu/robots.txt (read 2026-12-23) does not disallow this path. Not downloaded yet: no sha256 (the first fetch records it in pins.json; add it here then), no splitter chosen, and the date is when the source was listed, not the document's."
+sha256 = "dcf665afbfb18a2d9133b83edb01bf0fd3cd14d86bcbdbe0b550aa67d53eb08a"
+note = "Unofficial: a copy on a Stanford CS240c (autumn 2005) lab page. Its title page reads Version 1.01, January 11, 1996. Fetched 2026-12-23 with the owner approval."
 
 [[source]]
 doc_id = "pnp-bios-1.0a"

@@ -57,17 +57,17 @@ registers 00h to 0Dh, RAM from 0Eh) but it is not the MC146818 document. Both ho
 fetching: the University of Washington's disallows only `/Shibboleth.sso`; pdos.csail.mit.edu serves none (404), so
 nothing is disallowed. Each source is pinned by sha256 after the first fetch.
 
-## BIOS specifications (listed, not yet downloaded)
+## BIOS specifications
 
 | doc_id | document | address | bytes | how it arrives |
 | --- | --- | --- | --- | --- |
 | `bios-boot-1.01` | BIOS Boot Specification 1.01 | `https://www.scs.stanford.edu/05au-cs240c/lab/specsbbs101.pdf` | 183180 | `fetch bios-boot-1.01 --accept-terms` |
 | `pnp-bios-1.0a` | Plug and Play BIOS Specification 1.0A | `http://www.osdever.net/documents/PNPBIOSSpecification-v1.0a.pdf` | 198965 | download it yourself, then `fetch --file pnp-bios-1.0a=PATH` |
 
-Both are unofficial mirrors behind the terms gate. Neither file has been requested, so their notices are unread, they have
-no sha256, the publisher and edition are as commonly cited, and no splitter has been chosen or checked. The first fetch
-records the BIOS Boot digest in `pins.json`; copy it into `sources.toml` then, and record what the notices say. Note that a
-bare `fetch --accept-terms` includes `bios-boot-1.01`.
+Both are unofficial mirrors behind the terms gate. `bios-boot-1.01` was fetched on 2026-12-23 and is pinned by sha256; its title
+page (January 11, 1996) grants the right to use, implement, reproduce and distribute the specification at no charge and
+leaves it the property of Compaq, Phoenix and Intel. `pnp-bios-1.0a` has not been requested: its notice is unread, it has
+no sha256, and its publisher and edition are as commonly cited.
 
 `pnp-bios-1.0a` is import-only because the loader requires https and osdever.net's https address redirects to http. An
 import checks neither length nor digest against the list, and a plain HTTP download can be altered in transit.
