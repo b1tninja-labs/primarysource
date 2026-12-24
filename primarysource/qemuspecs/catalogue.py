@@ -44,8 +44,9 @@ EXTRA = (
     "docs/interop/vhost-user-gpu.rst",
     "docs/system/devices/usb.rst",
     "docs/system/keys.rst.inc",
+    "docs/interop/qcow2.rst",
 )
-"""Four pages outside `docs/specs/`, named one by one (the owner approved exactly these paths). A document's id is its
+"""Five pages outside `docs/specs/`, named one by one (the owner approved exactly these paths). A document's id is its
 file name without `.rst`; `keys.rst.inc` is not an `.rst` file, so its id is the whole name."""
 EVIDENCE = ("COPYING", "LICENSE", "docs/about/license.rst")
 _TAG = re.compile(r"v\d+\.\d+\.\d+(?:-rc\d+)?")
@@ -56,7 +57,7 @@ PIN = Pin(
     commit=COMMIT,
     label="v11.2.0",
     date="2026-12-16",
-    files_sha256="9bdf469bf1c8bccc7db3b175a9cfc57d06f9338bc7dc3729a47122e6efd469e2",
+    files_sha256="7eff4f51873df173c8b7c01a286ad8e597f5f28b396e746d5153dfd6f63d2e29",
     sources=SOURCES,
     refspec="v11.2.0",
     ref_kind=gitrefs.TAG,

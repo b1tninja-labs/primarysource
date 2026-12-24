@@ -58,6 +58,13 @@ def default_home() -> Path:
     return collection_home("c2sp")
 
 
+def _written(path: Path) -> int:
+    try:
+        return (path / "install.json").stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 def installs(home: Path) -> list[tuple[str, dict[str, object]]]:
     """Every install under `home` as (commit, record), newest import first. A directory without a readable
     `install.json` is not an install."""
@@ -72,7 +79,9 @@ def installs(home: Path) -> list[tuple[str, dict[str, object]]]:
                     continue
                 if isinstance(loaded, dict) and loaded.get("commit") == child.name:
                     found.append((child.name, loaded))
-    found.sort(key=lambda item: str(item[1].get("imported", "")), reverse=True)
+    # `imported` has one-second resolution, so two installs inside a second tie; the record file's own mtime
+    # (finer, and written in install order) breaks the tie instead of the directory name, which is a commit hash.
+    found.sort(key=lambda item: (str(item[1].get("imported", "")), _written(home / item[0])), reverse=True)
     return found
 
 

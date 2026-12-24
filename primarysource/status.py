@@ -224,6 +224,8 @@ NO_INDEX: dict[str, str] = {
     "bbf": "reads its imported data-model files directly; no search index",
     "ecma": "reads its extracted PDFs directly; no search index",
     "zim": "reads ZIM archives directly; no core index",
+    "yubico": "converts the fetched pages on every read; no search index",
+    "gnupg": "reads the fetched pages and extracted PDF sections directly; no search index",
 }
 
 _LEGACY = {"rfc": "rfclib", "zim": "zimlore"}
