@@ -2,8 +2,8 @@
 
 `x86platform` holds the chipset and classic PC device documents an x86 firmware or emulator author reaches for: the Intel
 VT-d and TDX specifications, the 100 and 200 series PCH datasheets, the 8259A, 8254 and IOAPIC, the MultiProcessor
-Specification, HPET, the 16550 UART and a 146818-style RTC. Seven are fetched from two university mirrors, five are Intel documents behind the terms
-gate, and one is local import only.
+Specification, HPET, the 16550 UART and a 146818-style RTC, and the BIOS Boot and Plug and Play BIOS specifications. Seven device references are fetched from two university mirrors, five are Intel documents behind the terms
+gate, one datasheet is local import only, and the two BIOS specifications (below) are listed but not yet downloaded.
 
     primarysource x86platform list
     primarysource x86platform fetch --accept-terms              # every address in the list, one request a second
@@ -56,6 +56,24 @@ for the Motorola MC146818**, whose datasheet is not available: the ST part is re
 registers 00h to 0Dh, RAM from 0Eh) but it is not the MC146818 document. Both hosts' `robots.txt` were read before
 fetching: the University of Washington's disallows only `/Shibboleth.sso`; pdos.csail.mit.edu serves none (404), so
 nothing is disallowed. Each source is pinned by sha256 after the first fetch.
+
+## BIOS specifications (listed, not yet downloaded)
+
+| doc_id | document | address | bytes | how it arrives |
+| --- | --- | --- | --- | --- |
+| `bios-boot-1.01` | BIOS Boot Specification 1.01 | `https://www.scs.stanford.edu/05au-cs240c/lab/specsbbs101.pdf` | 183180 | `fetch bios-boot-1.01 --accept-terms` |
+| `pnp-bios-1.0a` | Plug and Play BIOS Specification 1.0A | `http://www.osdever.net/documents/PNPBIOSSpecification-v1.0a.pdf` | 198965 | download it yourself, then `fetch --file pnp-bios-1.0a=PATH` |
+
+Both are unofficial mirrors behind the terms gate. Neither file has been requested, so their notices are unread, they have
+no sha256, the publisher and edition are as commonly cited, and no splitter has been chosen or checked. The first fetch
+records the BIOS Boot digest in `pins.json`; copy it into `sources.toml` then, and record what the notices say. Note that a
+bare `fetch --accept-terms` includes `bios-boot-1.01`.
+
+`pnp-bios-1.0a` is import-only because the loader requires https and osdever.net's https address redirects to http. An
+import checks neither length nor digest against the list, and a plain HTTP download can be altered in transit.
+
+`robots.txt` (read 2026-12-23): www.scs.stanford.edu does not disallow the BIOS Boot path; www.osdever.net serves none
+(404).
 
 ## What has no official document
 

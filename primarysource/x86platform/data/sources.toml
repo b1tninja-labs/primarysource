@@ -1,14 +1,16 @@
 # x86 platform documents: chipset, interrupt-controller, timer, UART and RTC references, and the Intel virtualization specs.
-# Three kinds of source. The Intel documents (VT-d, TDX, the 100 and 200 series PCH datasheets) are fetched from Intel's
+# Four kinds of source. The Intel documents (VT-d, TDX, the 100 and 200 series PCH datasheets) are fetched from Intel's
 # download service like the `intel` collection's: robots.txt disallows everything, so the owner's decision of 2026-12-19
 # is to disregard it; each is behind the terms gate (`restricted`) and pinned by sha256. The TI TL16C550C datasheet stays
 # `manual` with no `urls` (ti.com's terms forbid automated extraction), imported with `--file DOC_ID=PATH`.
 # The seven device references are unofficial university-course mirrors the user approved, each behind the terms gate
 # (`restricted`; `--accept-terms`) and pinned by sha256 (computed from the file as first fetched 2026-12-19); `fetch`
-# refuses other bytes. No document text is kept in this repository. See primarysource/elf/data/sources.toml for the
+# refuses other bytes. Two PC BIOS specifications (the BIOS Boot Specification and Plug and Play BIOS) are behind the same
+# gate with no sha256 and no licence reading, because neither has been downloaded yet; Plug and Play BIOS is served over
+# plain HTTP only, which the loader refuses, so it is `manual` with no `urls`. No document text is kept in this repository. See primarysource/elf/data/sources.toml for the
 # field meanings.
 interval = 1
-hosts = ["cdrdv2.intel.com", "cdrdv2-public.intel.com", "pdos.csail.mit.edu", "courses.cs.washington.edu"]
+hosts = ["cdrdv2.intel.com", "cdrdv2-public.intel.com", "pdos.csail.mit.edu", "courses.cs.washington.edu", "www.scs.stanford.edu"]
 
 [[source]]
 doc_id = "vt-d"
@@ -233,3 +235,35 @@ licence = "the document's own legal disclaimer (read 2026-12-19): no licence, ex
 urls = ["https://courses.cs.washington.edu/courses/cse451/24sp/resources/hpet.pdf"]
 sha256 = "93d98386a4e8a0d4f6761d177fde8f62310d91868ba06583210b188f0bdcdab6"
 note = "Unofficial: a copy on the University of Washington CSE 451 (24sp) resources page, claimed to be Intel's IA-PC HPET Specification 1.0a (General Capabilities and ID at offset 0x00, main counter at 0xF0, timer N registers from 0x100). Intel's own address for it refuses automated clients, so this mirror is the only fetchable copy. Requested only because the user approved including this mirror; the PDF's own title page decides the revision."
+
+[[source]]
+doc_id = "bios-boot-1.01"
+number = "BBS-1.01"
+title = "BIOS Boot Specification, Version 1.01"
+version = "Version 1.01"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Compaq, Phoenix Technologies and Intel (as commonly cited; the title page has not been read)"
+manual = false
+restricted = true
+licence = "not read yet: the document has not been downloaded, so its copyright and licence notice is unread; a course-page mirror grants nothing by itself. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://www.scs.stanford.edu/05au-cs240c/lab/specsbbs101.pdf"]
+bytes = 183180
+note = "Unofficial: a copy on a Stanford CS240c (autumn 2005) lab page, claimed to be the BIOS Boot Specification 1.01. www.scs.stanford.edu/robots.txt (read 2026-12-23) does not disallow this path. Not downloaded yet: no sha256 (the first fetch records it in pins.json; add it here then), no splitter chosen, and the date is when the source was listed, not the document's."
+
+[[source]]
+doc_id = "pnp-bios-1.0a"
+number = "PNPBIOS-1.0A"
+title = "Plug and Play BIOS Specification, Version 1.0A"
+version = "Version 1.0A"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "Compaq, Phoenix Technologies and Intel (as commonly cited; the title page has not been read)"
+manual = true
+restricted = true
+licence = "not read yet: the document has not been downloaded, so its copyright and licence notice is unread; a hobbyist site's mirror grants nothing by itself. Behind the terms gate. Kept in the user's own home only, never in a repository or image."
+urls = []
+bytes = 198965
+note = "Not fetched by the collection: the only listed copy is served over plain HTTP (its HTTPS address redirects to HTTP) and the loader requires https. Unofficial: download it yourself from http://www.osdever.net/documents/PNPBIOSSpecification-v1.0a.pdf (198965 bytes expected; an import does not check the length, and plain HTTP does not protect the bytes) and import it with `primarysource x86platform fetch --file pnp-bios-1.0a=PATH`. www.osdever.net serves no robots.txt (404, read 2026-12-23). The date is when the source was listed, not the document's."

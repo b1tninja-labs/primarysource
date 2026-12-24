@@ -186,6 +186,20 @@ ENTRIES: tuple[Entry, ...] = (
         "The address under virtualization/hyper-v-on-windows/user-guide/ redirects here",
     ),
     _learn(
+        "hyperv-architecture",
+        "Hyper-v Architecture",
+        "windows-server/virtualization/hyper-v/architecture",
+        "hyperv",
+        "root and child partitions, VMBus, VSP and VSC, and a glossary that names the VM worker process (VMWP)",
+    ),
+    _learn(
+        "hyperv-integration-services",
+        "Manage Hyper-V Integration Services",
+        "windows-server/virtualization/hyper-v/manage/manage-hyper-v-integration-services",
+        "hyperv-guest",
+        "turning the integration services (including data exchange) on and off in the host and the guest",
+    ),
+    _learn(
         "hyperv-enhanced-session",
         "Share devices with Hyper-V Windows virtual machines (Enhanced Session Mode)",
         "windows-server/virtualization/hyper-v/enhanced-session-mode",
@@ -404,6 +418,11 @@ _HYPERV_V2_PAGES = (
     ("msvm-imagemanagementservice", "Msvm_ImageManagementService class", "msvm-imagemanagementservice"),
     ("msvm-concretejob", "Msvm_ConcreteJob class", "msvm-concretejob"),
     ("msvm-guestcommunicationservice", "Msvm_GuestCommunicationService class", "msvm-guestcommunicationservice"),
+    (
+        "addkvpitems-msvm-virtualsystemmanagementservice",
+        "AddKvpItems method of the Msvm_VirtualSystemManagementService class",
+        "addkvpitems-msvm-virtualsystemmanagementservice",
+    ),
     ("hyperv-v2-querying-networking", "Querying networking objects", "querying-networking-objects"),
 )
 

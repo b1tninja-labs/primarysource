@@ -92,6 +92,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "m17",
         "dtspec",
         "compfmt",
+        "archfmt",
         "cdrom",
         "kerneldocs",
         "uapi",
