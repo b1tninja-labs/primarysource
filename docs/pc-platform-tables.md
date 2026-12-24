@@ -116,3 +116,15 @@ No document or source file was downloaded for any of this.
 - **Step 5, on `claude/pc-tables-bios-specs`** (`7ecc1ae`): `bios-boot-1.01` is listed as fetchable and
   `pnp-bios-1.0a` as local import (plain HTTP only). Notices unread, no sha256. Once merged, a bare
   `x86platform fetch --accept-terms` downloads the BIOS Boot Specification.
+
+## 6. Fetched on 2026-12-23, after the owner approved it
+
+On `claude/gracious-mahavira-5a231e`, not on `main`; 4966 tests pass (2 skipped), ruff and mypy are clean.
+
+- **`linuxsrc`:** the 18 files of §5, 336,284 bytes. All are GPL-2.0 family or `BSD-3-Clause OR GPL-2.0`. The MCFG
+  structure is in `actbl2.h`, so `actbl3.h` was not fetched.
+- **`edk2src` (new):** the 31 headers of §5, 1,404,502 bytes, all `BSD-2-Clause-Patent`.
+- **`x86platform`:** `bios-boot-1.01`, 183,180 bytes, 74 sections, pinned by sha256. Its title page (January 11, 1996)
+  grants the right to use, implement, reproduce and distribute it at no charge.
+- **Not fetched:** `pnp-bios-1.0a` (plain HTTP; the owner downloads it), and everything in step 6.
+- The `cpu-arch` work of step 2 has reached `main`, so its trial-merge branch is no longer needed.
