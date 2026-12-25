@@ -98,20 +98,23 @@ they allow, and no code exists. If an `autosar` collection is built it would use
 
 ## 6. Optional elicitation (2026-12-15)
 
-The variable stays the way to accept, and it needs no prompt. Where the MCP client supports elicitation, the local-PDF
-collections (`can`, `gm`) also serve `<prefix>accept_terms` (`can_accept_terms`): it asks the owner once, through the
+The variable stays the way to accept, and it needs no prompt. Where the MCP client supports elicitation, the servers built by `localpdf.server.build_server`
+(`can`, `sae`, `dmtf`) also serve `<prefix>accept_terms` (`can_accept_terms`): it asks the owner once, through the
 client, whether they accept the publisher's terms, and a yes (`terms.ask`) accepts them for the rest of that server process
 (`terms.grant`). It is never written to `install.json`, the environment or a file, and a no, a cancel, a client without
 elicitation or any error answers "not accepted" and leaves the refusal as it was. So it is optional twice over: nothing needs
 it, and nothing breaks without it. It is a separate tool, not a prompt inside `read`, because every collection's `read` and
 `cite` tool is a plain synchronous function that takes a loose ref (`tests/test_refs_loose_tools.py`).
 
-- **Not wired yet.** `sae`, `ieee802`, `dmtf`, `sysvabi`, `datasets`, and the fetch gate of `tcg` (a CLI command with no MCP client to ask).
+- **Not wired yet.** `gm`, `ieee802`, `sysvabi`, `datasets`, and the fetch gate of `tcg` and `card` (a CLI command with no MCP client to ask).
+- **An explicit no wins.** `..._ACCEPT_TERMS=0` is never overridden by a prompt, and `accept_terms` is not annotated read-only.
+- **What the fetch gate does not cover.** It stops this package's own request. A file the owner supplies (`--file`, or `drop/`) is
+  imported without the variable, as for every `restricted` source: supplying it is taken as the owner having downloaded it,
+  which nothing checks.
 - **What it does not replace.** Serving still needs a recorded acknowledgement for each document (section 3), written by the
   gated import, which is a CLI command. A yes records nothing, so a collection whose import was never run with the variable
   set still refuses.
-- Tests: `tests/test_terms.py` (a yes, a no, a client without elicitation, and the tool being served), on a fake context, since
-  the test client does not elicit.
+- Tests: `tests/test_terms.py` (a yes, a no, a client without elicitation, and the tool being served), on a fake context and on the SDK's in-memory client.
 - **Protocol mode.** Elicitation is a request the server sends to the client, so it needs a stateful session: it works over
   stdio and the SDK's `legacy` mode (what `tests/test_terms.py::test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session`
   runs). In the SDK's stateless `2026-07-28` mode there is no back-channel, the ask fails, and the tool answers "not accepted".

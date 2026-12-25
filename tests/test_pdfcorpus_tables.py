@@ -122,3 +122,9 @@ def test_a_caption_with_a_dash_before_its_title_is_a_caption() -> None:
         ("123", "Definition of an invented structure <OUT>"),
         ("7", "Another one"),
     ]
+
+
+def test_a_dashed_caption_wins_over_prose_and_index_lines_for_the_same_table() -> None:
+    layout = "Table 7 Widget Types\n\fTable 7 is where widgets are listed\nTable 7 \u2014 Definition of Widgets\n"
+    (region,) = tables.find_tables(layout, layout)
+    assert (region.number, region.title, region.page) == ("7", "Definition of Widgets", 2)

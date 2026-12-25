@@ -220,3 +220,21 @@ def test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session(
     assert "Accepted for this session" in asyncio.run(call(elicitation_callback=answer("accept")))
     assert len(asked) == 1 and "Robert Bosch GmbH" in asked[0]
     assert "already set" in asyncio.run(call())  # remembered for the process: no second prompt
+
+
+@pytest.mark.usefixtures("_no_grants")
+def test_an_explicit_no_in_the_variable_beats_a_grant() -> None:
+    gate = Terms("nobody", "Nobody")
+    terms.grant(gate)
+    assert terms.accepted(gate, {})
+    assert not terms.accepted(gate, {gate.variable: "0"})
+
+
+def test_accept_terms_is_not_served_as_a_read_only_tool() -> None:
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from primarysource.can.server import server
+
+    hints = {t.name: t.annotations for t in asyncio.run(server.list_tools())}
+    assert hints["can_accept_terms"] is not None and hints["can_accept_terms"].read_only_hint is False

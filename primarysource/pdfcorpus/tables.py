@@ -28,7 +28,7 @@ from primarysource.errors import LibError
 from primarysource.readers import pdftotext
 
 _CAPTION = re.compile(
-    r"^\f*\s*Table\s+(?P<number>[A-Z]?\d+(?:[-.]\d+)*)[.:]?\s+(?:[\u2014\u2013]\s+)?(?P<title>[A-Z]\S.*?)\s*$"
+    r"^\f*\s*Table\s+(?P<number>[A-Z]?\d+(?:[-.]\d+)*)[.:]?\s+(?:(?P<dash>[\u2014\u2013])\s+)?(?P<title>[A-Z]\S.*?)\s*$"
 )
 _LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
 _MAX_TITLE = 160
@@ -86,6 +86,8 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
     raw_ranges = _page_ranges(_lines(raw))
     layout_ranges = _page_ranges(layout)
     found: list[tuple[int, int, str, str]] = []  # (line, page index, number, title)
+    dashed: set[str] = set()  # numbers that have a `Table N — Title` caption somewhere
+    plain: set[int] = set()  # lines that matched without the dash
     for page_index, (first, last) in enumerate(layout_ranges):
         for at in range(first, last + 1):
             line = layout[at - 1]
@@ -93,6 +95,12 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
             if m is None or _LEADER.search(line) or len(m.group("title")) > _MAX_TITLE:
                 continue
             found.append((at, page_index, m.group("number"), m.group("title")))
+            if m.group("dash"):
+                dashed.add(m.group("number"))
+            else:
+                plain.add(at)
+    # A document that dashes a table's caption also has prose and index lines that start "Table N Name": drop those.
+    found = [f for f in found if f[2] not in dashed or f[0] not in plain]
     regions: list[TableRegion] = []
     for k, (at_line, page_index, number, title) in enumerate(found):
         end = layout_ranges[page_index][1]
