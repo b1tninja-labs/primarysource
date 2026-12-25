@@ -24,6 +24,7 @@ from .errors import LibError
 DEFAULT_SECONDS = 5.0
 STARTUP_SECONDS = 60.0
 _READY = "ready"
+_NOTHING_MORE = "nothing more"
 
 
 @dataclass(frozen=True)
@@ -105,17 +106,25 @@ def grep_bounded(
         deadline = started + seconds
         with contextlib.suppress(EOFError):
             receive.recv()  # _READY; a child that died instead leaves EOF, which the loop reports
+        expired = False
         while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not receive.poll(remaining):
+            try:
+                if not expired:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not receive.poll(remaining):
+                        # Stop the search, then read what it had already sent: this process may be the late one.
+                        expired = True
+                        child.terminate()
+                        child.join(5)
+                message = _NOTHING_MORE if expired and not receive.poll(0) else receive.recv()
+            except (EOFError, OSError):  # the child is gone and the pipe is empty, or it was stopped mid-message
+                message = _NOTHING_MORE
+            if message == _NOTHING_MORE:
                 reason = (
                     f"grep stopped after {seconds:g}s; {len(found)} matches found so far, the rest was not searched"
+                    if expired
+                    else "the search process ended without finishing"
                 )
-                break
-            try:
-                message = receive.recv()
-            except EOFError:
-                reason = "the search process ended without finishing"
                 break
             if message is None:
                 complete = True

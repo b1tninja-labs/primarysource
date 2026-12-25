@@ -5,12 +5,13 @@ from __future__ import annotations
 import multiprocessing
 import re
 import time
+from types import SimpleNamespace
 
 import pytest
 
 from primarysource import grepbound
 from primarysource.errors import LibError
-from primarysource.grepbound import grep_bounded
+from primarysource.grepbound import STARTUP_SECONDS, grep_bounded
 
 TEXTS = ["alpha gadget", "beta", "gamma gadget gadget", "delta", "epsilon gadget"]
 
@@ -54,11 +55,32 @@ def test_the_match_budget_stops_the_scan_and_says_so() -> None:
 
 def test_a_pattern_that_backtracks_forever_is_cut_off_at_the_time_budget() -> None:
     texts = ["gadget here", "a" * 40 + "b", "gadget after"]
-    result = grep_bounded(texts, "gadget|(a+)+$", seconds=1.0)
-    assert 0.9 <= result.searched_seconds < 15, "the caller got control back at the budget, not before"
+    # The second text never finishes, so the budget only decides how long the ready search process has to get
+    # through the first. On a loaded machine it can go unscheduled for more than a second.
+    result = grep_bounded(texts, "gadget|(a+)+$", seconds=10.0)
+    assert 9.9 <= result.searched_seconds < 25, "the caller got control back at the budget, not before"
     assert not multiprocessing.active_children(), "the runaway search was stopped, not left behind"
-    assert not result.complete and result.partial.startswith("grep stopped after 1s")
+    assert not result.complete and result.partial.startswith("grep stopped after 10s")
     assert [m.index for m in result.matches] == [0], "what arrived before the stall is kept"
+
+
+def test_matches_already_sent_are_kept_when_the_caller_resumes_after_the_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    readings: list[float] = []
+
+    def clock() -> float:
+        # The first reading starts the budget. Before the next, the search finishes and the budget passes, as when
+        # this process is not scheduled for a while.
+        if readings:
+            for child in multiprocessing.active_children():
+                child.join(STARTUP_SECONDS)
+        readings.append(100.0 if readings else 0.0)
+        return readings[-1]
+
+    monkeypatch.setattr(grepbound, "time", SimpleNamespace(monotonic=clock))
+    result = grep_bounded(TEXTS, "gadget", seconds=1.0)
+    assert result.complete and [m.index for m in result.matches] == [0, 2, 4]
 
 
 def test_the_time_budget_does_not_pay_for_starting_the_search_process() -> None:
