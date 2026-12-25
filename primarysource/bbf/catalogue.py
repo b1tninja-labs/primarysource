@@ -3,7 +3,7 @@
 Two kinds of source, two licences, two placements (`terms`):
 - `models`: XML files of https://github.com/BroadbandForum/cwmp-data-models at one pinned commit. Each file
   carries a BSD-3-Clause-style notice (redistribution with notice permitted), so placement may be an image layer.
-- `reports`: Technical Report PDFs (TR-069 Amendment 6 Corrigendum 1 so far). The Forum's terms of use allow
+- `reports`: Technical Report PDFs (TR-069, and TR-106, TR-098 and TR-369 unpinned). The Forum's terms of use allow
   use for implementing and distribution only as a whole copy with the notice, and forbid modification or
   derivative works, so they are fetched by the user into a volume.
 
@@ -57,7 +57,12 @@ class Model:
 
 @dataclass(frozen=True, slots=True)
 class Report:
-    """One Technical Report PDF."""
+    """One Technical Report PDF.
+
+    An empty `sha256` means the PDF was catalogued from the publisher's pages without being downloaded: `size` is
+    then an upper bound (the fetch ceiling), the importer records the digest it computed, and a maintainer step
+    replaces both with exact values.
+    """
 
     id: str
     designation: str
@@ -67,6 +72,10 @@ class Report:
     source_url: str
     size: int
     sha256: str
+
+    @property
+    def pinned(self) -> bool:
+        return bool(self.sha256)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,8 +131,7 @@ def parse_catalogue(raw: dict[str, Any]) -> Catalogue:
     )
     entries: list[Model | Report] = [*models, *reports]
     for entry in entries:
-        unpinned_model = isinstance(entry, Model) and not entry.sha256
-        if not DOC_ID.fullmatch(entry.id) or not (unpinned_model or SHA256.fullmatch(entry.sha256)):
+        if not DOC_ID.fullmatch(entry.id) or not (not entry.sha256 or SHA256.fullmatch(entry.sha256)):
             raise ValueError(f"catalogue entry {entry.id!r} is malformed")
     for model in models:
         if model.path != f"{model.id}.xml":

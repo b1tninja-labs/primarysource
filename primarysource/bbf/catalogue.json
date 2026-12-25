@@ -15,7 +15,7 @@
    "placement": "volume",
    "terms_url": "https://www.broadband-forum.org/pdfs/tr-069-1-6-1.pdf",
    "terms_read": "2026-11-12",
-   "summary": "Page 2 of the PDF: a perpetual, worldwide licence to use the report to develop, make, use and sell compliant products and to distribute those products; no right to sublicense, modify or create derivative works except for code in the report; all copies of the report or any portion must carry the notices on that page. Not for an image layer: the user fetches it from the Forum into a volume."
+   "summary": "Page 2 of the PDF: a perpetual, worldwide licence to use the report to develop, make, use and sell compliant products and to distribute those products; no right to sublicense, modify or create derivative works except for code in the report; all copies of the report or any portion must carry the notices on that page. Not for an image layer: the user fetches it from the Forum into a volume. TR-106 and TR-369 carry the same notice (read 2026-12-25). TR-098 carries the older notice: whole, unmodified copies may be redistributed with the notice kept; still fetched into a volume here."
   }
  },
  "models": [
@@ -786,6 +786,36 @@
    "source_url": "https://www.broadband-forum.org/pdfs/tr-069-1-6-1.pdf",
    "size": 3066832,
    "sha256": "21622e4ab362f0b31d5ce15f40bd259dc28cedba095046cf48b5cac2512ba115"
+  },
+  {
+   "id": "tr-106-1-18-0",
+   "designation": "TR-106",
+   "title": "Data Model Template for CWMP Endpoints and USP Agents",
+   "issue": "Amendment 18, November 2026",
+   "page_url": "https://www.broadband-forum.org/technical-library/?number=TR-106",
+   "source_url": "https://www.broadband-forum.org/pdfs/tr-106-1-18-0.pdf",
+   "size": 8000000,
+   "sha256": ""
+  },
+  {
+   "id": "tr-098-1-2-1",
+   "designation": "TR-098",
+   "title": "Internet Gateway Device Data Model for TR-069",
+   "issue": "Amendment 2 Corrigendum 1, December 2014 (Deprecated)",
+   "page_url": "https://www.broadband-forum.org/technical-library/?number=TR-098",
+   "source_url": "https://www.broadband-forum.org/pdfs/tr-098-1-2-1.pdf",
+   "size": 8000000,
+   "sha256": ""
+  },
+  {
+   "id": "tr-369-1-5-0",
+   "designation": "TR-369",
+   "title": "User Services Platform (USP)",
+   "issue": "Amendment 5, February 2026",
+   "page_url": "https://www.broadband-forum.org/technical-library/?number=TR-369",
+   "source_url": "https://www.broadband-forum.org/pdfs/tr-369-1-5-0.pdf",
+   "size": 16000000,
+   "sha256": ""
   }
  ]
 }
