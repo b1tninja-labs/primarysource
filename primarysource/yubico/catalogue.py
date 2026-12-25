@@ -103,11 +103,23 @@ PAGES: tuple[Page, ...] = (
         "sdk-manual",
         "piv",
     ),
-    Page("piv-auth-mgmt", "PIV authenticate management key APDU", SDK + "application-piv/apdu/auth-mgmt.html", "sdk-manual", "piv"),
+    Page(
+        "piv-auth-mgmt",
+        "PIV authenticate management key APDU",
+        SDK + "application-piv/apdu/auth-mgmt.html",
+        "sdk-manual",
+        "piv",
+    ),
     Page("piv-metadata", "PIV get metadata APDU", SDK + "application-piv/apdu/metadata.html", "sdk-manual", "piv"),
     Page("piv-version", "PIV get version APDU", SDK + "application-piv/apdu/version.html", "sdk-manual", "piv"),
     Page("piv-attest", "PIV attest APDU", SDK + "application-piv/apdu/attest.html", "sdk-manual", "piv"),
-    Page("u2f-commands", "U2F commands and APDUs", SDK + "application-u2f/u2f-commands.html", "sdk-manual", "management"),
+    Page(
+        "u2f-commands",
+        "U2F commands and APDUs",
+        SDK + "application-u2f/u2f-commands.html",
+        "sdk-manual",
+        "management",
+    ),
     Page("otp-commands", "OTP commands and APDUs", SDK + "application-otp/otp-commands.html", "sdk-manual", "otp"),
     Page(
         "otp-read-status", "OTP read status", SDK + "application-otp/commands-read-status.html", "sdk-manual", "otp"
