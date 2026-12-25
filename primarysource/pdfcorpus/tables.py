@@ -24,6 +24,7 @@ import dataclasses
 import json
 import re
 import subprocess  # noqa: S404 - runs the user's own pdftotext on a PDF, with a fixed argv and no shell
+from collections.abc import Sequence
 from pathlib import Path
 
 from primarysource.errors import LibError
@@ -128,10 +129,12 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
     return regions
 
 
-def write_sidecars(corpus: Path, doc_id: str, pdf: Path, layout_text: str) -> list[TableRegion]:
+def write_sidecars(
+    corpus: Path, doc_id: str, pdf: Path, layout_text: str, glyphs: Sequence[tuple[str, str]] = ()
+) -> list[TableRegion]:
     """Write `<doc_id>.raw.txt` and `<doc_id>.tables.json` into `corpus` and return the table regions. A document
     with no table caption gets no sidecar. Raises `LibError` when `pdftotext -raw` cannot run."""
-    raw = raw_text(pdf)
+    raw = raw_text(pdf).translate(str.maketrans(dict(glyphs)))
     regions = find_tables(layout_text, raw)
     tables = corpus / f"{doc_id}.tables.json"
     raw_file = corpus / f"{doc_id}.raw.txt"

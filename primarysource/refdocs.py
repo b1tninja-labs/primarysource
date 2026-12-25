@@ -138,6 +138,9 @@ class Source:
     topics: tuple[Topic, ...] = ()
     one_section: tuple[str, ...] = ()
     """File names of HTML pages whose headings are not sections of their own."""
+    glyphs: tuple[tuple[str, str], ...] = ()
+    """(private-use character, what it shows) for a PDF whose symbol font comes out as private-use code points, from
+    `glyphs = { ... }` in the list. Per document: the same code point is another sign in another font."""
 
     @property
     def url(self) -> str:
@@ -238,6 +241,12 @@ def parse_sources(text: str) -> SourceList:
         one_section = entry.get("one_section", [])
         if not isinstance(one_section, list) or not set(one_section) <= {_page_name(u) for u in urls}:
             raise LibError(f"{label}: one_section lists file names of the urls", "")
+        glyphs = entry.get("glyphs", {})
+        if not isinstance(glyphs, dict) or not all(
+            len(k) == 1 and "\ue000" <= k <= "\uf8ff" and isinstance(v, str) and len(v) == 1
+            for k, v in glyphs.items()
+        ):
+            raise LibError(f"{label}: glyphs maps one private-use character to one character", "")
         topics = _topics(entry, urls, label)
         if (topics or one_section) and entry["format"] != "html":
             raise LibError(f"{label}: topic and one_section apply to html only", "")
@@ -275,6 +284,7 @@ def parse_sources(text: str) -> SourceList:
                 restricted=bool(entry.get("restricted", False)),
                 topics=topics,
                 one_section=tuple(one_section),
+                glyphs=tuple(glyphs.items()),
             )
         )
     interval = float(data.get("interval", 1.0))
@@ -596,6 +606,9 @@ def _is_heading(lines: Sequence[str], index: int, sec_id: str, title: str) -> bo
         following = next((_words(x) for x in lines[index + 1 : index + 4] if x.strip()), "")
         return following != ""  # "Appendix B" alone on a line is where the appendix starts
     number, _, rest = text.partition(" ")
+    if title == "Void" and number == sec_id:
+        # The contents says only "Void" while the body keeps the old title in front of it ("... (Deprecated)Void").
+        return re.search(r"(?<![A-Za-z])Void$", rest) is not None
     # A long title wraps in the body, so its first line is a prefix of the contents' title; some contents are
     # set in capitals.
     found, listed = rest.casefold(), title.casefold()
@@ -623,7 +636,8 @@ def recover_sections(lines: Sequence[str], sections: Sequence[Section]) -> list[
         for number in range(low + 1, high):
             if _is_heading(lines, number - 1, sec_id, title):
                 start[sec_id] = number
-                heading[sec_id] = title  # as the splitter gives it: the id is not repeated
+                # as the splitter gives it: the id is not repeated. A void heading keeps the words the body prints.
+                heading[sec_id] = _words(lines[number - 1]).partition(" ")[2] if title == "Void" else title
                 changed = True
                 break
     if not changed:
@@ -883,6 +897,7 @@ def pdf_to_text(
     line_numbers_run_on: bool = False,
     skip_contents: bool = False,
     amendment: bool = False,
+    glyphs: Sequence[tuple[str, str]] = (),
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
@@ -897,6 +912,7 @@ def pdf_to_text(
     from primarysource.pdfcorpus.pages import read_pages
 
     pages, extractor, _created = read_pages(path, raw=raw or splitter in x86docs.RAW)
+    pages = [page.translate(str.maketrans(dict(glyphs))) for page in pages]
     if splitter:
         lines, sections = x86docs.splitter(splitter)(pages)
         return lines, sections, len(pages), extractor
@@ -933,6 +949,7 @@ def _write_tables(
     splitter: str = "",
     raw: bool = False,
     line_numbers_run_on: bool = False,
+    glyphs: Sequence[tuple[str, str]] = (),
 ) -> None:
     """The raw-mode sidecars of `pdf` in `root/tables`. A form feed is put at the start of each page's first line
     so the table regions' line numbers are the stored text's (`pdfcorpus.tables`). A page is found by the pages
@@ -952,7 +969,7 @@ def _write_tables(
     layout = "\n\f".join(pages)
     folder = root / "tables"
     folder.mkdir(parents=True, exist_ok=True)
-    tables.write_sidecars(folder, doc_id, pdf, layout)
+    tables.write_sidecars(folder, doc_id, pdf, layout.translate(str.maketrans(dict(glyphs))), glyphs)
 
 
 # --- the import -------------------------------------------------------------------------------------------------
@@ -1280,10 +1297,18 @@ def fetch_sources(
                     line_numbers_run_on=source.line_numbers_run_on,
                     skip_contents=source.skip_contents,
                     amendment=source.amendment,
+                    glyphs=source.glyphs,
                 )
                 if source.tables:
                     _write_tables(
-                        root, source.doc_id, part, lines, source.splitter, source.raw, source.line_numbers_run_on
+                        root,
+                        source.doc_id,
+                        part,
+                        lines,
+                        source.splitter,
+                        source.raw,
+                        source.line_numbers_run_on,
+                        source.glyphs,
                     )
             elif source.format == "txt":
                 lines, sections = text_to_sections(bodies[0].decode("utf-8", errors="replace"))
