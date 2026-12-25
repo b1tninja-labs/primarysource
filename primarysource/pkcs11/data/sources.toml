@@ -5,6 +5,7 @@ interval = 1
 
 [[source]]
 doc_id = "pkcs11-spec-3.1"
+line_numbers_run_on = true
 number = "PKCS #11 Specification v3.1"
 title = "PKCS #11 Specification Version 3.1"
 version = "Version 3.1, OASIS Standard (2023-07-23)"
@@ -19,6 +20,7 @@ sha256 = "77f2db97a1ff504ad4b6d59118df62362d9de2834c9b3c40fc68ab3c521ac16d"
 
 [[source]]
 doc_id = "pkcs11-spec-3.2"
+line_numbers_run_on = true
 number = "PKCS #11 Specification v3.2"
 title = "PKCS #11 Specification Version 3.2"
 version = "Version 3.2, OASIS Standard (2026-06-03)"
