@@ -912,7 +912,10 @@ def pdf_to_text(
     from primarysource.pdfcorpus.pages import read_pages
 
     pages, extractor, _created = read_pages(path, raw=raw or splitter in x86docs.RAW)
-    pages = [page.translate(str.maketrans(dict(glyphs))) for page in pages]
+    if glyphs:
+        from primarysource.pdfcorpus.tables import map_glyphs
+
+        pages = [map_glyphs(page, glyphs) for page in pages]
     if splitter:
         lines, sections = x86docs.splitter(splitter)(pages)
         return lines, sections, len(pages), extractor
@@ -969,7 +972,7 @@ def _write_tables(
     layout = "\n\f".join(pages)
     folder = root / "tables"
     folder.mkdir(parents=True, exist_ok=True)
-    tables.write_sidecars(folder, doc_id, pdf, layout.translate(str.maketrans(dict(glyphs))), glyphs)
+    tables.write_sidecars(folder, doc_id, pdf, tables.map_glyphs(layout, glyphs), glyphs)
 
 
 # --- the import -------------------------------------------------------------------------------------------------

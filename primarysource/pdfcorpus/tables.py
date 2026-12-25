@@ -129,12 +129,19 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
     return regions
 
 
+def map_glyphs(text: str, glyphs: Sequence[tuple[str, str]]) -> str:
+    """`text` with each private-use character of a symbol font written as what it shows (`Source.glyphs`)."""
+    for code, shown in glyphs:
+        text = text.replace(code, shown)
+    return text
+
+
 def write_sidecars(
     corpus: Path, doc_id: str, pdf: Path, layout_text: str, glyphs: Sequence[tuple[str, str]] = ()
 ) -> list[TableRegion]:
     """Write `<doc_id>.raw.txt` and `<doc_id>.tables.json` into `corpus` and return the table regions. A document
     with no table caption gets no sidecar. Raises `LibError` when `pdftotext -raw` cannot run."""
-    raw = raw_text(pdf).translate(str.maketrans(dict(glyphs)))
+    raw = map_glyphs(raw_text(pdf), glyphs)
     regions = find_tables(layout_text, raw)
     tables = corpus / f"{doc_id}.tables.json"
     raw_file = corpus / f"{doc_id}.raw.txt"
