@@ -50,7 +50,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09.pdf"]
 
 [[source]]
 doc_id = "pcsc-part3-amd1"
-skip_contents = true
+amendment = true
 number = "PC/SC Part 3 Amendment 1"
 title = "Part 3 (2.01.09), Amendment 1"
 version = "2.01.09 amd1"
@@ -230,7 +230,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.02_sup.p
 
 [[source]]
 doc_id = "pcsc-part10-amd1"
-skip_contents = true
+amendment = true
 number = "PC/SC Part 10 Amendment 1.1"
 title = "Part 10, Amendment 1.1"
 version = "2.02.08 amd1.1"

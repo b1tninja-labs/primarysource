@@ -16,6 +16,7 @@ from primarysource.globalplatform import paths as gp_paths
 from primarysource.globalplatform.spec import SPEC as GP
 from primarysource.pcsc import paths as pcsc_paths
 from primarysource.pcsc.spec import SPEC as PCSC
+from primarysource.pdfcorpus import tables
 from primarysource.pdfcorpus.models import Section
 from primarysource.pdfcorpus.spec import CorpusSpec
 from primarysource.pkcs11 import paths as pkcs11_paths
@@ -116,6 +117,33 @@ def test_a_contents_list_with_no_leaders_is_blanked_up_to_the_first_heading() ->
     assert refdocs.blank_contents("Contents\nno entries") == "Contents\nno entries"
 
 
+def test_an_amendment_is_cut_at_its_clauses_and_the_chapters_it_adds() -> None:
+    lines = [
+        "Scope",
+        "Clause 9 starts in the first column:",
+        "   Clause 9 of the widget book.",
+        "\fAMENDMENT 1: Gizmo tags",
+        "",
+        "Clause 4.2 Gizmos, page 7                    0x14",
+        "Add the following chapter:",
+        "",
+        "4.2.1  Gizmo tags          0x20",
+        "A gizmo has a tag.",
+        "Clause 4.2 again",
+        "1.5 volts is not a chapter.",
+    ]
+    found = refdocs.amendment_sections(lines)
+    assert [(s.id, s.heading, s.start_line, s.end_line) for s in found] == [
+        ("scope", "Scope", 1, 1),
+        ("clause-9", "Clause 9 starts in the first column:", 2, 3),
+        ("clause-4.2", "Clause 4.2 Gizmos, page 7", 4, 8),
+        ("4.2.1", "Gizmo tags", 9, 10),
+        ("clause-4.2-2", "Clause 4.2 again", 11, 12),
+    ]
+    listed = refdocs.load_sources(pcsc_paths.sources_file())
+    assert {s.doc_id for s in listed.sources if s.amendment} == {"pcsc-part3-amd1", "pcsc-part10-amd1"}
+
+
 def test_a_heading_recovered_from_the_contents_does_not_repeat_its_number() -> None:
     lines = [
         "Contents",
@@ -127,3 +155,29 @@ def test_a_heading_recovered_from_the_contents_does_not_repeat_its_number() -> N
     ]
     found = refdocs.recover_sections(lines, [Section("1", "Widgets", 5, 6)])
     assert [(s.id, s.heading) for s in found] == [("1", "Widgets"), ("1.1", "32-Bit widgets")]
+
+
+def test_a_void_appendix_is_found_though_the_body_keeps_the_old_title_in_front_of_the_word() -> None:
+    body = ["Contents", "A.1 Widgets ....... 2", "D Void ....... 3", "E Gadgets ....... 4", ""]
+    body += [""] * 400  # the contents is looked for near the front only
+    body += ["A.1 Widgets", "text", "D Invented sprockets (Withdrawn)Void", "old text", "E Gadgets", "more"]
+    split = [Section("A.1", "Widgets", 406, 409), Section("E", "Gadgets", 410, 411)]
+    found = refdocs.recover_sections(body, split)
+    assert [(s.id, s.start_line, s.end_line) for s in found] == [("A.1", 406, 407), ("D", 408, 409), ("E", 410, 411)]
+    assert found[1].heading == "Invented sprockets (Withdrawn)Void"
+
+
+def test_a_source_maps_the_private_use_character_of_its_symbol_font_and_no_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = refdocs.parse_sources(gp_paths.sources_file().read_text(encoding="utf-8"))
+    assert dict(listed.sources[0].glyphs) == {"\uf0fc": "\u2714"}
+    monkeypatch.setattr(
+        "primarysource.pdfcorpus.pages.read_pages",
+        lambda path, raw=False: (["1 Marks\nquokka \uf0fc \uf0b7"], "invented", ""),
+    )
+    lines = refdocs.pdf_to_text(tmp_path / "x.pdf", glyphs=listed.sources[0].glyphs)[0]
+    assert lines[1] == "quokka \u2714 \uf0b7"
+    monkeypatch.setattr(tables, "raw_text", lambda pdf: "Table 1: Numbat marks\nquokka \uf0fc\n")
+    tables.write_sidecars(tmp_path, "d-1", tmp_path / "x.pdf", "Table 1: Numbat marks\n", listed.sources[0].glyphs)
+    assert "quokka \u2714" in (tmp_path / "d-1.raw.txt").read_text(encoding="utf-8")

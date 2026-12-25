@@ -22,9 +22,10 @@ def import_specs(
 ) -> list[Report]:
     """Fetch the files (or take `files`) and install them as the `specs` tree."""
     lib = library or Library(SPEC)
-    fetched = files if files is not None else specs.fetch_files()
+    if files is None:  # the tree's `fetch_tar`, behind the network settings
+        return lib.import_edition(TREE, allow_unpinned=allow_unpinned)
     with tempfile.TemporaryDirectory(prefix="dotnet-specs-") as scratch:
-        archive = specs.write_archive(Path(scratch), fetched)
+        archive = specs.write_archive(Path(scratch), files)
         return lib.import_edition(TREE, archive=str(archive), allow_unpinned=allow_unpinned)
 
 
