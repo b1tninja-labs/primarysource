@@ -10,11 +10,12 @@ This collection is that importer.
 $env:PRIMARYSOURCE_SDKHEADERS_ACCEPT_TERMS = "1"    # your statement, see §2
 primarysource sdkheaders import "C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0"
 primarysource sdkheaders read "sdkheaders:usbioctl.h§IOCTL_INTERNAL_USB_RESET_PORT"
-primarysource mcp --collection sdkheaders            # sdkheaders_read, _search, _outline, _cite, _docs
+primarysource mcp --collection sdkheaders            # sdkheaders_read, _search, _outline, _cite, _xref, _docs
 ```
 
 Standard library only (the extra `[sdkheaders]` is empty; `mcp` serves). Home: `$PRIMARYSOURCE_SDKHEADERS_HOME`, else
-`$PRIMARYSOURCE_HOME/sdkheaders`. Nothing is fetched.
+`$PRIMARYSOURCE_HOME/sdkheaders`. Importing and reading fetch nothing. `mirror` (needs `aiogit`, the extra
+`[sdkheaders-webauthn]`) and `fetch` use the network, only with `--yes`.
 
 ## 1. Refs and results
 
@@ -23,7 +24,7 @@ Standard library only (the extra `[sdkheaders]` is empty; `mcp` serves). Home: `
 | `usbioctl.h§IOCTL_INTERNAL_USB_RESET_PORT` | that declaration, with the comment above it |
 | `usb.h:120-140` | lines of the header |
 | `SERIAL_TIMEOUTS` | the declaration of that name, alias or enumerator, in whichever header has it |
-| `usb.h@10.0.26100.0§URB` | a named version; without one the newest import, marked `defaulted: true` when there are several |
+| `usb.h@10.0.26100.0§URB` | a named version; without one the highest SDK version number (with only mirrored revisions, the one imported last), marked `defaulted: true` when there are several |
 | `winnt.h§NAME~2` | the second declaration of a name in one header (the other side of an `#if`) |
 
 A bare name declared in two headers is read when the texts are identical, with a `warning:`; when they differ it is

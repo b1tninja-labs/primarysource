@@ -134,3 +134,36 @@ def test_a_source_with_no_paths_mirrors_the_whole_repository_and_says_so(tmp_pat
     folder = gitmirror.mirror(whole, tmp_path, commit=COMMIT, reader=everything, environ={}).folder
     assert seen == [()] and (folder / "docs" / "LICENSE").read_bytes() == b"MIT"
     assert f"whole@{COMMIT}:*" in gitmirror._pins(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["..\\..\\x.h", "C:/x.h", "a/../x.h", "a.h.", "con.h", "a.h:stream", "/x.h"],
+)
+def test_a_repository_file_name_cannot_leave_the_mirror(tmp_path: Path, name: str) -> None:
+    def hostile(url: str, commit: str, paths: object) -> tuple[dict[str, bytes], str]:
+        return {name: b"x"}, ""
+
+    with pytest.raises(LibError, match="has a file named"):
+        gitmirror.mirror(SOURCE, tmp_path / "home", commit=COMMIT, reader=hostile, environ={})
+    assert not list(tmp_path.rglob("*.h*"))
+
+
+def test_names_that_differ_only_in_case_are_refused() -> None:
+    with pytest.raises(LibError, match="only in case"):
+        gitmirror.check_names(["a.h", "A.H"])
+
+
+def test_an_altered_mirror_is_replaced_and_changed_bytes_for_a_commit_are_refused(tmp_path: Path) -> None:
+    fake = Fake()
+    done = gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, reader=fake.read, environ={})
+    (done.folder / "planted.h").write_bytes(b"planted")
+    again = gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, reader=fake.read, environ={})
+    assert again.fetched and not (again.folder / "planted.h").exists()
+    (done.folder / "planted.h").write_bytes(b"planted")
+
+    def different(url: str, commit: str, paths: object) -> tuple[dict[str, bytes], str]:
+        return {"gadget.h": b"other"}, ""
+
+    with pytest.raises(LibError, match="recorded for this revision"):
+        gitmirror.mirror(SOURCE, tmp_path, commit=COMMIT, reader=different, environ={})

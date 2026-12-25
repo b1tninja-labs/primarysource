@@ -12,7 +12,7 @@ gate. So this note does not add a second collection. It decides placement, recor
 | Question | Answer, and what it rests on |
 |---|---|
 | Is WebAuthn the standard served? | Yes. `w3c` serves `webauthn-1`, `webauthn-2` and `webauthn-3` (Recommendation, 2026-08-25; `w3c_docs` says a newer level, `webauthn-4`, exists and is not what `webauthn-3` points to). `fido` serves CTAP 2.1, 2.2, 2.3 (current) and the 2.3.1 working draft. Read through `w3c_docs` and `fido_docs` on 2026-12-20. |
-| Where does Microsoft's `webauthn.h` belong? | **`sdkheaders`**, as a header of a pinned Windows SDK (or of `microsoft/webauthn`, once fetched). It is a C API declaration, an implementation of the W3C and FIDO text, not a specification of either. `webauthn.h`, `webauthnplugin.h` and `pluginauthenticator.h` (the plugin-authenticator COM interfaces) all sit in `Include\<ver>\um` of the owner's installed SDK 10.0.26100.0 (measured: 76,998 / 24,673 / 15,227 bytes). |
+| Where does Microsoft's `webauthn.h` belong? | **`sdkheaders`**, as a header of a pinned Windows SDK (or of `microsoft/webauthn`, mirrored at its branch tip, §7). It is a C API declaration, an implementation of the W3C and FIDO text, not a specification of either. `webauthn.h`, `webauthnplugin.h` and `pluginauthenticator.h` (the plugin-authenticator COM interfaces) all sit in `Include\<ver>\um` of the owner's installed SDK 10.0.26100.0 (measured: 76,998 / 24,673 / 15,227 bytes). |
 | Cross-references | One line each in `docs/w3c.md` and `docs/fido.md` pointing at `sdkheaders:webauthn.h` (added). The reader does not link automatically: a header's constants (`WEBAUTHN_*`) are named by Microsoft and cross-reference nothing in the standards. |
 | Considered and rejected | (a) A new `winhdr` collection: duplicates `sdkheaders`, which already has the parser, store, index, MCP tools and the gate. (b) Putting the header in `msdocs`: that collection is Learn prose read as markdown; a header is C and wants declaration refs. (c) Putting it in `w3c`/`fido`: those collections hold standards by a body that publishes them, and a vendor header would blur "what the standard says" with "what one platform exposes". (d) Answering from memory: forbidden by `AGENTS.md`. |
 
@@ -36,14 +36,14 @@ table of contents first. `openspecs` already serves MS-RDPEWA's own text.
 | Source | What it holds | Pin | Terms, as read | Status |
 |---|---|---|---|---|
 | The owner's installed Windows SDK (`C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0`, measured present; no `km`, so no WDK) | every `um`, `shared`, `ucrt` header, incl. the three WebAuthn ones above | the version folder; per-file and manifest sha256 recorded by `import` | `Licenses\10.0.26100.0\sdk_license.rtf`, read 2026-12-20 (text identical to the `10.0.28000.0` licence in the same folder): the SDK may be installed and used "to design, develop and test your programs that run on a Microsoft operating system"; the "Distributable Code" is limited to object code listed in REDIST.TXT files, so **headers are not redistributable**; the restrictions include "publish the software for others to copy" and making more copies than the agreement specifies. | **No network.** Needs only `PRIMARYSOURCE_SDKHEADERS_ACCEPT_TERMS`, which only the owner sets. |
-| `microsoft/webauthn` on GitHub (`webauthn.h` at a chosen commit) | the header and its version history | **commit `ef82c157125a0490e05f6ea82a7adb1b8e1bad08`** (master, 2026-06-18), manifest sha256 `7489ec5e255163a5c0d6493e23b6e305d5113c678a9e77b1b63da1835b825a99` over `webauthn.h` and `LICENSE` | **MIT**, "Copyright (c) Microsoft Corporation" (its `LICENSE` at that commit, read 2026-12-20): use, copy, modify, publish, distribute allowed with the notice kept. | mirrored 2026-12-20 with `mirror ms-webauthn-git` (§7); the raw-HTTP `ms-webauthn` row in `remote.py` stays unpinned and unused. |
+| `microsoft/webauthn` on GitHub (`webauthn.h` at a chosen commit) | the header and its version history | **commit `ef82c157125a0490e05f6ea82a7adb1b8e1bad08`** (master, 2026-06-18), manifest sha256 `7489ec5e255163a5c0d6493e23b6e305d5113c678a9e77b1b63da1835b825a99` over `webauthn.h` and `LICENSE` | **MIT**, "Copyright (c) Microsoft Corporation" (its `LICENSE` at that commit, read 2026-12-20): use, copy, modify, publish, distribute allowed with the notice kept. | that commit and digest record the first run; the mirror now follows the tip (§7.4). The raw-HTTP `ms-webauthn` row in `remote.py` stays unpinned and unused. |
 | NuGet `Microsoft.Windows.SDK.CPP` | the SDK headers as a package (a zip) | none: no version chosen | **not read.** The package's `.nuspec` names its licence; read it from the downloaded package. Do not assume it equals the SDK licence above. | `nuget-sdk-cpp`, unpinned. |
 | NuGet `Microsoft.Windows.WDK.x64` | WDK headers (`km`, `shared`, `um`) | none | **not read**; the WDK has its own licence. None of the WDK is installed here. | `nuget-wdk`, unpinned. |
 
 Placement for every row: **volume**, a local corpus never shipped, no header text in this repository or an image, tests
 use invented headers. Editions to pin: for the SDK, the installed `10.0.26100.0` (the only one with headers on this
-machine); for `microsoft/webauthn`, the commit whose `WEBAUTHN_API_CURRENT_VERSION` matches the installed SDK's, so
-the two can be compared; for a WDK, the one matching 26100. Whether a NuGet or GitHub copy may be kept is the licence
+machine); `microsoft/webauthn` is followed at its tip (`--commit` holds one revision to compare with the
+SDK's `WEBAUTHN_API_CURRENT_VERSION`); for a WDK, the one matching 26100. Whether a NuGet or GitHub copy may be kept is the licence
 text's answer, which has to be read from the fetched file before the second fetch of anything.
 
 ## 3. Refs
@@ -93,12 +93,11 @@ them needs the owner's yes for the listing request. Not run: a full import of th
 1. **Nothing is fetched and nothing needs fetching for `webauthn.h`:** set `PRIMARYSOURCE_SDKHEADERS_ACCEPT_TERMS=1`
    yourself and run `primarysource sdkheaders import "C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0" --only webauthn*.h --only pluginauthenticator.h`
    (three files, about 117 KB, no request).
-2. Say which of `microsoft/webauthn` (a `webauthn.h` of about the same size, plus a licence file), `nuget-sdk-cpp` or
-   `nuget-wdk` to resolve first. Each sizes itself with a HEAD request on your yes; the NuGet packages are large and are
-   not sized here.
+2. `microsoft/webauthn` is mirrored (`mirror ms-webauthn-git --yes`, §7.4). `nuget-sdk-cpp` and `nuget-wdk` still have
+   no version; once their addresses are final each sizes itself with a HEAD request on your yes. The packages are large.
 3. To see the new tools in other sessions, the primarysource MCP server must run this branch: install it
    (`pip install -e .` from this worktree, or merge the branch and reinstall) and restart the server. The tool names
-   are unchanged (`sdkheaders_read`, `_search`, `_outline`, `_cite`, `_docs`); the new notes appear in `_read`.
+   are `sdkheaders_read`, `_search`, `_outline`, `_cite`, `_docs` and the new `_xref`; the structure notes appear in `_read`.
 
 ## 6. Measured on the installed SDK, 2026-12-20 (parse in memory, nothing stored, the gate untouched)
 
@@ -110,18 +109,19 @@ sources (standard library only).
 
 ## 7. The git mirror of microsoft/webauthn (built 2026-12-20, not yet run)
 
-`primarysource sdkheaders mirror ms-webauthn-git [--commit SHA] [--path FILE ...] [--yes]`, the extra
+(Run since: §7.1 to §7.3 record the runs; §7.4 is the current behaviour.)
+
+`primarysource sdkheaders mirror ms-webauthn-git [--commit SHA] [--path FILE]... [--yes] [--import]`, the extra
 `pip install "primarysource[sdkheaders-webauthn]"` (`aiogit`, MIT). Without `--yes` it prints the plan and contacts
 nobody. With `--yes`: one `ls-remote` of `https://github.com/microsoft/webauthn.git` turns the branch (`master`: a
 HEAD request on `raw.githubusercontent.com` answered 404 for `main` and 200 for `master/webauthn.h`, 56,077 bytes,
 2026-12-20) into a full commit, unless `--commit` is given; then the two `aiogit` requests the Multiboot collection uses
-(the commit with no blobs, then only the named files). Every object is checked against its own id and the commit against
+(the commit with no blobs, then every file, or only those named with `--path`). Every object is checked against its own id and the commit against
 the one asked for; a redirect to another host is refused. The git protocol has no HEAD, so the size is bounded, not
 previewed: 4 MiB in all, 2 MiB a file. Files land in `<home>/git/ms-webauthn-git/<commit>/`, the manifest sha256 in
-`gitpins.json`, and a second mirror of the same commit must match it. `import <folder> --label ms-webauthn-git-<commit12>`
+`gitpins.json`, and a later fetch of the same commit must match it. `import <folder> --label ms-webauthn-git-<commit12>`
 then reads them like any header. Like the other git collections, this does not read `robots.txt`: smart-HTTP is the
-protocol's own endpoint, not a crawl. The repository's licence is unread; the first `--path LICENSE` (or its real name)
-read is how it gets read.
+protocol's own endpoint, not a crawl. The repository's licence is MIT (read from the first mirror, §7.1).
 
 ### 7.1 First run, 2026-12-20 (owner's yes: github.com/microsoft/webauthn, `webauthn.h` and `LICENSE`)
 
@@ -132,8 +132,8 @@ read is how it gets read.
 `WEBAUTHN_API_VERSION_9`; the SDK copy declares 63 symbols the GitHub copy does not (23 functions, 13 structs, 13
 typedefs, 12 macros, 2 enums), the ones listed are `EXPERIMENTAL_*` plugin-authenticator and CTAP-CBOR declarations, and
 the GitHub copy has none the SDK lacks. So the SDK header is the superset; the GitHub copy is the stable subset with a
-licence and a commit id. The files were written under a scratch home, not the owner's collection home; rerun
-`mirror ms-webauthn-git --yes` (the pin is in the catalogue and is enforced) to put them there.
+licence and a commit id. The files were written under a scratch home, not the owner's collection home; they were put
+there later (§7.3).
 
 ### 7.2 The plugin headers, same commit (owner's yes, 2026-12-20) and a correction to §7.1
 
@@ -157,7 +157,7 @@ at most 400 files, 4 MiB in all, 2 MiB a file, depth 8), and `--path` is only fo
 `https://github.com/microsoft/webauthn.git` at `ef82c157125a0490e05f6ea82a7adb1b8e1bad08`: 8 files, 101,632 bytes
 (`.gitignore` 5,582; `LICENSE` 1,162; `README.md` 1,728; `SECURITY.md` 2,757; `pluginauthenticator.h` 8,593;
 `pluginauthenticator.idl` 3,052; `webauthn.h` 56,077; `webauthnplugin.h` 22,681); manifest sha256
-`e57fce0edb5b2554a7fa431f1c7b5a5340f986514c4f6adddcf704c80bc2bc71`, now in the catalogue and enforced on every mirror.
+`e57fce0edb5b2554a7fa431f1c7b5a5340f986514c4f6adddcf704c80bc2bc71`, which the catalogue carried until §7.4.
 The mirror is at `D:\reference\sdkheaders\git\ms-webauthn-git\<commit>\`
 (placed there from the verified scratch copy, no second request). Reading goes through it:
 `primarysource sdkheaders import "<that folder>" --label ms-webauthn-git-ef82c157125a` (the terms variable is the owner's;
@@ -168,12 +168,14 @@ it is not set on this machine). The three headers import; the `.idl` and the Mar
 `primarysource sdkheaders mirror ms-webauthn-git --yes [--import]` always works from the **newest** commit of the
 branch: one `ls-remote`, and if that revision is already in `git/ms-webauthn-git/<commit>/` nothing else is requested
 (`already mirrored`); otherwise the whole repository is fetched into a folder of its own, so older revisions stay.
-`current.json` beside them names the newest revision, its date and the one before it, and the command prints
+`current.json` beside them names the revision mirrored last (with `--commit`, that one), its date and the one before it, and the command prints
 `was <previous>` when the tip moved. Nothing has to be named or imported by hand: `--import` reads the mirrored revision as
 version `ms-webauthn-git-<commit12>` and `docs` shows `at revision <full commit>` on it, so every read says which
 revision it came from. The per-revision digest in `gitpins.json` is an internal check (a revision mirrored twice, or
 `--commit` for a held one, must give the same bytes); the catalogue no longer carries one, and the owner never types it.
-`--commit SHA` still holds a source to one revision when a comparison needs it. The `--import` step is still behind the
+`--commit SHA` mirrors one named revision for that run; a run without it follows the tip again. A held
+folder is checked against its digest before it is reused, and replaced if it no longer matches. A `--path` run has its own
+folder. A file name that could leave the folder, or two names differing only in case, stops the mirror. The `--import` step is still behind the
 terms variable, which is the owner's.
 
 ## 8. Index and search work, 2026-12-20 (second session; parse and index in memory, the gate untouched)

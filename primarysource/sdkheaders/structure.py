@@ -12,16 +12,27 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from primarysource.sdkheaders.parse import strip_comments
+from primarysource.sdkheaders.parse import _SUFFIXES, strip_comments
 
 _IDENT = r"[A-Za-z_]\w*"
 _ANNOTATION = re.compile(
-    r"\b(?:_[A-Za-z][A-Za-z0-9]*_\w*|__RPC_\w+|__(?:in|out|inout|deref|ecount|bcount|reserved)\w*)"
+    # SAL names end in `_`; a tag such as `_GADGET_NODE` or a type such as `__int64` does not match
+    r"\b(?:_[A-Z]\w*_(?!\w)|__RPC_\w+|__drv_\w+|__nullterminated\b|__field_\w+"
+    r"|__(?:in|out|inout|deref|ecount|bcount|reserved)(?:_\w*)?(?!\w)|(?:IN|OUT|OPTIONAL)\b)"
     r"(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?"
 )
 _LINKAGE = re.compile(
     r"\b(?:WINAPI|NTAPI|APIENTRY|CALLBACK|STDMETHODCALLTYPE|__stdcall|__cdecl|__fastcall|__declspec\s*\([^)]*\)"
     r"|DECLSPEC_\w+(?:\([^)]*\))?|[A-Z][A-Z0-9]*_API|EXTERN_C|NTSYSAPI|NTSYSCALLAPI)\b"
+)
+# an export or calling-convention macro by its shape, dropped from a return type only when a type remains
+_EXPORT = re.compile(r"[A-Z][A-Z0-9_]*(?:API|APIV|APICALL|CALL|CALLTYPE|_ENTRY|_EXPORT|_IMPORT)|PASCAL|FAR|NEAR")
+_STDAPI = re.compile(r"\bSTD(?:API|METHODIMP)(?:V)?(?:_\s*\(\s*([^()]+?)\s*\)|\b)")
+_VTABLE = re.compile(r"\b(?:BEGIN|END)_INTERFACE\b")
+_STDMETHOD = re.compile(
+    rf"\bSTDMETHOD(?:_\s*\(\s*(?P<type>[^,()]+?)\s*,\s*(?P<typed>{_IDENT})\s*\)|\s*\(\s*(?P<name>{_IDENT})\s*\))"
+    r"\s*\((?P<args>.*)\)\s*(?:CONST\s*)?(?:PURE)?\s*$",
+    re.DOTALL,
 )
 _ARRAY = re.compile(r"\[([^\]]*)\]")
 _BITS = re.compile(r":\s*([^:;,]+?)\s*$")
@@ -99,6 +110,16 @@ def _declare(part: str) -> Field | None:
     return Field(text[: last.start()].strip(), last.group(), arrays, bits, notes)
 
 
+def _return_type(text: str) -> tuple[str, tuple[str, ...]]:
+    """The type in `text` (what stands before a function's name), and the export macros taken out of it."""
+    text = _STDAPI.sub(lambda m: m[1] or "HRESULT", text)
+    words = text.split()
+    kept = [w for w in words if not _EXPORT.fullmatch(w)]
+    if not kept or all(w in _QUALIFIERS or w in ("typedef", "extern", "static") for w in kept):
+        return " ".join(words), ()
+    return " ".join(kept), tuple(w for w in words if _EXPORT.fullmatch(w))
+
+
 def _body(text: str) -> str | None:
     start = text.find("{")
     end = text.rfind("}")
@@ -173,10 +194,10 @@ def _walk(body: str, stack: list[str], path: str) -> list[Field]:
     found: list[Field] = []
     for part in _split(body, ";"):
         first = part.find("{")
-        if first >= 0 and part.rfind("}") > first and "(" not in part[:first]:
+        if first >= 0 and part.rfind("}") > first and "(" not in _LINKAGE.sub(" ", _MARKER.sub(" ", part[:first])):
             for marker in _MARKER.findall(part[:first]):
                 _apply(stack, marker)
-            words = _MARKER.sub(" ", part[:first]).split()
+            words = _LINKAGE.sub(" ", _MARKER.sub(" ", part[:first])).split()
             word = next((w for w in words if w in ("struct", "union")), "struct")
             tail = part[part.rfind("}") + 1 :]
             for marker in _MARKER.findall(tail):
@@ -191,36 +212,58 @@ def _walk(body: str, stack: list[str], path: str) -> list[Field]:
         text = " ".join(_MARKER.sub(" ", part).split())
         if not text or text.strip("{} ") == "" or re.fullmatch(r"\[[^\]]*\]", text):
             continue  # nothing, a stray brace, or an IDL attribute such as `[default]` on its own
-        declared = _declare(text)
-        field = declared if declared else Field("(unparsed)", text)
-        found.append(
-            Field(
-                field.type,
-                f"{path}{field.name}",
-                field.array,
-                field.bits,
-                field.annotations,
-                tuple(c for c in stack if c),
+        for field in _declarators(text):
+            found.append(
+                Field(
+                    field.type,
+                    f"{path}{field.name}",
+                    field.array,
+                    field.bits,
+                    field.annotations,
+                    tuple(c for c in stack if c),
+                )
             )
-        )
+    return found
+
+
+def _declarators(text: str) -> list[Field]:
+    """Each name of a member such as `LONG left, top;` or `int *p, q;`, under the first one's base type."""
+    first, *others = _split(text, ",")
+    declared = _declare(first)
+    if declared is None or (others and not declared.name):
+        return [Field("(unparsed)", text)]
+    found = [declared]
+    base = declared.type.rstrip(" *")
+    for other in others:
+        following = _declare(f"{base} {other}")
+        found.append(following if following else Field("(unparsed)", other))
     return found
 
 
 def _method(part: str) -> Field | None:
     """One pure virtual method of a COM interface as a `Field`: its return type, name and parameter text."""
-    found = _METHOD.search(" ".join(part.split()))
-    if found is None:
-        return None
-    head, _ = _annotations(_LINKAGE.sub(" ", found["head"]))
-    params = [d for d in (_declare(p) for p in _split(found["args"], ",")) if d is not None]
+    flat = " ".join(part.split())
+    macro = _STDMETHOD.search(flat)
+    if macro:
+        returned, name = macro["type"] or "HRESULT", macro["typed"] or macro["name"]
+        args = re.sub(r"\bTHIS_?\b", " ", macro["args"])
+    else:
+        found = _METHOD.search(flat)
+        if found is None:
+            return None
+        returned, name, args = found["head"], found["name"], found["args"]
+    head, _ = _annotations(_LINKAGE.sub(" ", returned))
+    head, _ = _return_type(head)
+    params = [d for d in (_declare(p) for p in _split(args, ",")) if d is not None]
     shown = ", ".join(f"{d.type} {d.name}".strip() + "".join(f"[{a}]" for a in d.array) for d in params)
     notes = tuple(a for d in params for a in d.annotations)
-    return Field(head.strip(), f"{found['name']}({shown})", annotations=notes)
+    return Field(head.strip(), f"{name}({shown})", annotations=notes)
 
 
 def describe(kind: str, name: str, lines: list[str]) -> Description:
     """What `kind` `name` declares, from its own `lines` (the leading comment may be among them)."""
     code, _ = strip_comments(lines)
+    code = [_VTABLE.sub(" ", line) for line in code]
     text = "\n".join(line for line in code if not line.lstrip().startswith("#"))
     linkage = tuple(dict.fromkeys(" ".join(m.group().split()) for m in _LINKAGE.finditer(text)))
     if kind in ("struct", "union"):
@@ -234,14 +277,19 @@ def describe(kind: str, name: str, lines: list[str]) -> Description:
         methods = [m for m in (_method(part) for part in _split(_body(text) or "", ";")) if m is not None]
         return Description(methods=tuple(methods), linkage=linkage, unresolved=_mentions(methods))
     if kind in ("function", "typedef"):
-        parts = _function_parts(text)
+        parts = _function_parts(_SUFFIXES.sub(")", text.rstrip().rstrip(";").rstrip()))
         if parts is None:
             return Description(linkage=linkage)
         before, inside = parts
         cleaned, _ = _annotations(_LINKAGE.sub(" ", before))
-        returns = cleaned
+        returns = cleaned.strip()
+        returns = re.sub(rf"\(\s*(?:{_IDENT}\s+)*\*+\s*{re.escape(name)}\s*\)\s*$", "", returns)
         returns = re.sub(rf"\b{re.escape(name)}\s*$", "", returns.strip()).strip()
-        returns = re.sub(r"^\s*(?:typedef|extern|static|inline|__inline)\b\s*", "", returns).strip()
+        returns = re.sub(
+            r"^(?:(?:typedef|extern|static|inline|__inline|__forceinline|FORCEINLINE)\b\s*)+", "", returns
+        )
+        returns, exports = _return_type(returns)
+        linkage = tuple(dict.fromkeys((*linkage, *exports)))
         params = [p for p in (_declare(part) for part in _split(inside, ",")) if p is not None]
         return Description(returns=returns, parameters=tuple(params), linkage=linkage, unresolved=_mentions(params))
     return Description(linkage=linkage)

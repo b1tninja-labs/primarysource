@@ -1,10 +1,10 @@
 """`primarysource sdkheaders ...`
 
-primarysource sdkheaders import FOLDER [--only PATTERN ...] [--label VERSION] [--all]
-primarysource sdkheaders import-archive FILE --label VERSION [--prefix DIR] [--only PATTERN ...]
+primarysource sdkheaders import FOLDER [--only PATTERN]... [--label VERSION] [--all]
+primarysource sdkheaders import-archive FILE --label VERSION [--prefix DIR] [--only PATTERN]...
 primarysource sdkheaders sources
 primarysource sdkheaders fetch ID [--yes] [--first] [--max-bytes N]
-primarysource sdkheaders mirror ID [--commit SHA] [--path FILE ...] [--yes] [--import]
+primarysource sdkheaders mirror ID [--commit SHA] [--path FILE]... [--yes] [--import]
 primarysource sdkheaders index
 primarysource sdkheaders docs
 primarysource sdkheaders outline <header> [--start N] [--limit N]
@@ -13,7 +13,7 @@ primarysource sdkheaders search <query> [--doc HEADER] [--label VERSION] [--limi
 primarysource sdkheaders xref <name> [--label VERSION] [--limit N] [--start N]
 primarysource sdkheaders cite <ref>
 
-Each command passes the gate first; the import checks it before the home folder or its lock is created.
+Importing and reading pass the gate first; the import checks it before the home folder or its lock is created.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def _parser() -> argparse.ArgumentParser:
     fetch.add_argument("--first", action="store_true", help="record the size and sha256 of an unpinned source")
     fetch.add_argument("--max-bytes", type=int, default=remote.DEFAULT_MAX_BYTES)
     mirror = commands.add_parser(
-        "mirror", help="show the plan to read named files of a git source; --yes makes the requests"
+        "mirror", help="show the plan to mirror a git source (every file of the branch tip); --yes makes the requests"
     )
     mirror.add_argument("source")
     mirror.add_argument("--commit", default="", help="a full commit (default: the tip of the source's branch)")
@@ -105,7 +105,9 @@ def _run(args: argparse.Namespace, home: Path) -> int:
         say = "mirrored" if mirrored.fetched else "already mirrored"
         line = f"{say} {git.id} at revision {mirrored.commit} ({mirrored.date}){moved}: {mirrored.folder}"
         if not args.import_:
-            return _out(f"{line}\nread it with: primarysource sdkheaders mirror {git.id} --yes --import")
+            again = f" --commit {args.commit}" if args.commit else ""
+            again += "".join(f" --path {p}" for p in args.path or ())
+            return _out(f"{line}\nread it with: primarysource sdkheaders mirror {git.id}{again} --yes --import")
         terms.require_accepted(store.TERMS, home, "the sdkheaders import")
         with bulk_lock(home, "import"):
             imported = store.import_folder(home, mirrored.folder, version=mirrored.label, revision=mirrored.commit)

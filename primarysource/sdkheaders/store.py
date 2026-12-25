@@ -41,6 +41,8 @@ IMPORT_COMMAND = 'primarysource sdkheaders import "<SDK Include folder, e.g. ...
 REBUILD_COMMAND = "primarysource sdkheaders index"
 SKIPPED_FOLDERS = ("cppwinrt", "winrt")
 """The C++/WinRT projections and the WinRT ABI headers: generated, very large, and not where constants live."""
+MAX_ARCHIVE_MEMBERS = 20_000
+MAX_ARCHIVE_BYTES = 2_000_000_000
 MAX_FILE_BYTES = 20 * 1024 * 1024
 UNIT_LINES = 40
 
@@ -319,6 +321,7 @@ def archive_entries(archive: Path, prefix: str = "", only: Sequence[str] = ()) -
     a name. A member that would leave the archive's own tree (`..`, an absolute path) is refused."""
     with zipfile.ZipFile(archive) as bundle:
         members = []
+        seen: set[str] = set()
         for info in bundle.infolist():
             name = info.filename
             if info.is_dir() or not name.lower().endswith(".h") or not name.startswith(prefix):
@@ -331,13 +334,25 @@ def archive_entries(archive: Path, prefix: str = "", only: Sequence[str] = ()) -
             if only and not any(fnmatch.fnmatch(relative.rsplit("/", 1)[-1], p.lower()) for p in only):
                 continue
             members.append((relative, name, info.file_size))
+            if len(members) > MAX_ARCHIVE_MEMBERS or sum(size for _, _, size in members) > MAX_ARCHIVE_BYTES:
+                raise LibError(f"{archive.name} holds too many headers", "narrow it with --prefix or --only")
+            if relative in seen:
+                raise LibError(f"{archive.name} has {relative!r} twice", "refusing an archive with repeated names")
+            seen.add(relative)
     names = [relative.rsplit("/", 1)[-1] for relative, _, _ in members]
     repeated = {n for n, count in Counter(names).items() if count > 1}
 
     def loader(member: str) -> Callable[[], bytes]:
         def read() -> bytes:
-            with zipfile.ZipFile(archive) as bundle:
-                return bundle.read(member)
+            # bounded: the size the archive declares for a member is not to be trusted
+            try:
+                with zipfile.ZipFile(archive) as bundle, bundle.open(member) as stream:
+                    data = stream.read(MAX_FILE_BYTES + 1)
+            except zipfile.BadZipFile as exc:
+                raise LibError(f"{archive.name}: {member!r} is damaged", "fetch it again") from exc
+            if len(data) > MAX_FILE_BYTES:
+                raise LibError(f"{archive.name}: {member!r} is over {MAX_FILE_BYTES} bytes", "refusing the archive")
+            return data
 
         return read
 

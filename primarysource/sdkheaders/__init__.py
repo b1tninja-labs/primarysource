@@ -2,7 +2,8 @@
 
 Several Microsoft documents name a constant or a structure and leave its value or layout to the header. This
 collection reads those headers where they are installed, keeps a private copy in the collection's home behind the
-terms gate (`primarysource.terms`), and answers by declaration name. It fetches nothing. `docs/sdkheaders.md` is the
+terms gate (`primarysource.terms`), and answers by declaration name. Importing and reading fetch nothing; `mirror` and
+`fetch` do, only with `--yes`. `docs/sdkheaders.md` is the
 description, `parse.py` the reader, `values.py` the constant evaluator.
 """
 

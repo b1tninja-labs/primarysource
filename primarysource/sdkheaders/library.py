@@ -78,6 +78,15 @@ class _Context:
     """False for an import before members and uses were recorded: search skips them, xref asks to re-import."""
 
 
+def _default(versions: Mapping[str, Mapping[str, object]]) -> str:
+    """The highest SDK version number; with only mirrored revisions, the one imported last. A commit hash says
+    nothing about age, so a revision never outranks an SDK version by its digits."""
+    numbered = [v for v, entry in versions.items() if not entry.get("revision")]
+    if numbered:
+        return max(numbered, key=store.version_key)
+    return max(versions, key=lambda v: (str(versions[v].get("imported", "")), v))
+
+
 @contextmanager
 def _open(what: str, version: str | None, home: Path | None, environ: Mapping[str, str] | None) -> Iterator[_Context]:
     """The gate, then the version asked for (or the newest) and a read-only connection."""
@@ -89,7 +98,7 @@ def _open(what: str, version: str | None, home: Path | None, environ: Mapping[st
         raise LibError("no headers are imported", "sdkheaders_docs lists what is imported", store.IMPORT_COMMAND)
     if version is not None and version not in have:
         raise LibError(f"version {version} is not imported (have: {', '.join(have)})", "", store.IMPORT_COMMAND)
-    chosen = version or have[-1]
+    chosen = version or _default(record["versions"])
     terms.require_served(store.TERMS, record, [chosen], home, what, store.IMPORT_COMMAND, environ)
     conn = sqlite3.connect(f"{(home / store.DATABASE).resolve().as_uri()}?mode=ro", uri=True)
     with closing(conn):

@@ -1,20 +1,14 @@
-"""Mirror named files of a public git repository (Microsoft's `microsoft/webauthn`) over the git protocol with
-`aiogit`, no `git` program, pinned by a full commit.
+"""Mirror a git source (by default the whole repository at its branch tip), each revision in its own folder.
 
-Nothing runs until the owner asks: `primarysource sdkheaders mirror ID` prints the plan (the requests it would make
-and the byte ceiling) and stops; `--yes` makes them: one `ls-remote` to turn a branch into a commit (skipped with
-`--commit`), then `primarysource.pkgdocs.aiogitfetch`'s two requests (the commit with no blobs, then only the named
-files), one a second, https only, every object checked against its own id and the commit against the one asked
-for. A redirect to another host is refused by `aiogit`, not followed; a refusal ends the command.
-
-The files are written under `<home>/git/<id>/<commit>/` with a manifest sha256 in `gitpins.json`; a later mirror of
-the same commit must give the same digest. `aiogit` is the `[sdkheaders-webauthn]` extra. Git smart-HTTP is not a
-crawl and, like the other git collections, this does not read `robots.txt`; `docs/winheaders.md` says so.
+The commit and its trees are fetched with no blobs, then the blobs, each object checked against its own id (with
+`--path`, only the named files). A revision already held is checked against the digest recorded for it, and a later
+fetch of the same commit must give the same digest.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 import shutil
@@ -58,11 +52,11 @@ class GitSource:
 
 WEBAUTHN = GitSource(
     id="ms-webauthn-git",
-    title="microsoft/webauthn: webauthn.h at a pinned commit, read over the git protocol",
+    title="microsoft/webauthn: the whole repository at its branch tip, read over the git protocol",
     url="https://github.com/microsoft/webauthn.git",
     branch="master",
     paths=(),
-    terms="MIT, Copyright (c) Microsoft Corporation (its LICENSE at the pinned commit, read 2026-12-20)",
+    terms="MIT, Copyright (c) Microsoft Corporation (its LICENSE at commit ef82c157, read 2026-12-20)",
 )
 GIT_SOURCES: tuple[GitSource, ...] = (WEBAUTHN,)
 
@@ -87,6 +81,28 @@ def check_paths(paths: Sequence[str]) -> tuple[str, ...]:
         ):
             raise LibError(f"{path!r} is not a path inside the repository", "use e.g. webauthn.h or docs/LICENSE")
     return tuple(dict.fromkeys(paths))
+
+
+_RESERVED = frozenset({"con", "prn", "aux", "nul", *(f"{d}{n}" for d in ("com", "lpt") for n in range(1, 10))})
+_UNSAFE = re.compile(r'[\x00-\x1f<>:"|?*\\]')
+
+
+def check_names(names: Sequence[str]) -> None:
+    """Refuse a file name from a repository that could leave the mirror folder or land on another file there.
+    A git tree may hold any byte but `/` and NUL; Windows reads `\\`, `:`, trailing dots and device names."""
+    seen: set[str] = set()
+    for name in names:
+        for part in name.split("/"):
+            if (
+                part in ("", ".", "..")
+                or _UNSAFE.search(part)
+                or part[-1] in ". "
+                or part.split(".")[0].rstrip().lower() in _RESERVED
+            ):
+                raise LibError(f"the repository has a file named {name!r}", "nothing was written; not a safe path")
+        if name.lower() in seen:
+            raise LibError(f"two files differ only in case: {name!r}", "nothing was written")
+        seen.add(name.lower())
 
 
 def plan(source: GitSource, paths: Sequence[str], commit: str = "") -> str:
@@ -170,9 +186,16 @@ async def _fetch_repository(url: str, commit: str, limits: fetch.Limits, work: P
             raise LibError(f"commit {commit} names no tree", "the source is damaged")
         wanted: dict[str, str] = {}
         pending = [("", tree)]
+        visited = 0
         while pending:
             prefix, oid = pending.pop()
+            # an absent tree reads as an empty one, which would pass for a complete mirror
+            if await extractor.extract_object(oid) is None:
+                raise LibError(f"the tree {prefix or '/'} is missing from {url}", "nothing was kept")
             for entry in await extractor.extract_tree(oid):
+                visited += 1
+                if visited > limits.members * 2:
+                    raise LibError("too many tree entries", "the ceiling is a guard against a hostile tree")
                 name = f"{prefix}{entry.name}"
                 if entry.is_tree:
                     if name.count("/") >= MAX_DEPTH:
@@ -257,32 +280,45 @@ def mirror(
             raise LibError(
                 f"{source.url} has no branch {source.branch!r}", "pass --commit with a full commit instead"
             )
-    folder = home / "git" / source.id / commit
+    # a narrowed set of paths has its own folder, so that one digest covers everything in it
+    narrowed = f"-{hashlib.sha256(','.join(sorted(chosen)).encode()).hexdigest()[:8]}" if chosen else ""
+    folder = home / "git" / source.id / f"{commit}{narrowed}"
     pins = _pins(home)
     key = f"{source.id}@{commit}:{','.join(sorted(chosen)) or '*'}"
     known = pins.get(key)
     before = str(current(home, source).get("commit", ""))
-    if known and folder.is_dir():
+    recorded = str(known.get("manifest_sha256", "")) if known else ""
+    if known and recorded and folder.is_dir() and manifest_digest(_held(folder)) == recorded:
         _remember(home, source, commit, str(known.get("date", "")), before)
-        return Mirrored(folder, commit, str(known.get("date", "")), str(known["manifest_sha256"]), False, before)
+        return Mirrored(folder, commit, str(known.get("date", "")), recorded, False, before)
     files, date = (reader or default_reader(source.url))(source.url, commit, chosen)
+    check_names(list(files))
     digest = manifest_digest(files)
-    if (
-        source.manifest_sha256
-        and commit == source.commit
-        and chosen == source.paths
-        and digest != source.manifest_sha256
-    ):
-        raise LibError(
-            f"{key}: the files have manifest sha256 {digest}, not the {source.manifest_sha256} the catalogue pins",
-            "nothing was kept; a pinned commit never changes, so the source or the download was altered",
-        )
+    pinned = source.manifest_sha256 if commit == source.commit and chosen == source.paths else ""
+    for expected, by in ((pinned, "the catalogue pins"), (recorded, "was recorded for this revision")):
+        if expected and digest != expected:
+            raise LibError(
+                f"{key}: the files have manifest sha256 {digest}, not the {expected} that {by}",
+                "nothing was kept; a commit never changes, so the source or the download was altered",
+            )
+    staging = folder.with_name(f"{folder.name}.part")
+    shutil.rmtree(staging, ignore_errors=True)
     for name, data in files.items():
-        atomic_write(folder / name, data)
+        atomic_write(staging / name, data)
+    # only this mirror writes there, so a copy that no longer matches its digest is replaced whole
+    shutil.rmtree(folder, ignore_errors=True)
+    if files:
+        staging.rename(folder)
+    else:
+        raise LibError(f"{commit} holds no files", "check the commit and any --path")
     pins[key] = {"url": source.url, "commit": commit, "date": date, "paths": list(chosen), "manifest_sha256": digest}
     atomic_write(home / GIT_PINS_FILE, (json.dumps(pins, indent=2, sort_keys=True) + "\n").encode())
     _remember(home, source, commit, date, before)
     return Mirrored(folder, commit, date, digest, True, before)
+
+
+def _held(folder: Path) -> dict[str, bytes]:
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
 
 def _remember(home: Path, source: GitSource, commit: str, date: str, before: str) -> None:
