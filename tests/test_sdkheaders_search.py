@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -158,3 +159,120 @@ def test_an_import_from_before_these_tables_still_reads_and_asks_for_a_new_impor
     with pytest.raises(LibError) as raised:
         library.xref("GIZMO_BASE", home=home)
     assert "import the headers again" in raised.value.as_text()
+
+
+SHAPES = """\
+typedef NODE ALIAS_NODE;
+typedef struct _OPS {
+    HRESULT (WINAPI *Open)(HWIDGET widget, _In_reads_(count) BYTE *bytes);
+    struct _MY_TAG *next;
+    PBYTE cbHex;
+} OPS;
+#define HEXY 0x10UL
+#define WIDE L"text" sizeof(HEXY)
+MIDL_INTERFACE("0")
+IThing : public IUnknown
+{
+public:
+    virtual HRESULT STDMETHODCALLTYPE DoThing(REFTHING thing, IOther **ppOther) = 0;
+};
+typedef enum _KIND { KindA, KindB } KIND;
+void UseKind(KIND k);
+extern const NODE g_node;
+"""
+
+
+def _import(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, header: str, version: str = "10.0.1.0") -> Path:
+    monkeypatch.setenv(VAR, "1")
+    home = tmp_path / "home"
+    include = tmp_path / "Include" / version / "um"
+    include.mkdir(parents=True)
+    (include / "shapes.h").write_text(header, encoding="utf-8")
+    store.import_folder(home, include.parent)
+    return home
+
+
+@pytest.mark.parametrize(
+    ("name", "user"),
+    [
+        ("NODE", "ALIAS_NODE (type)"),
+        ("NODE", "g_node (type)"),
+        ("HWIDGET", "OPS (field)"),
+        ("BYTE", "OPS (field)"),
+        ("REFTHING", "IThing (method)"),
+        ("IOther", "IThing (method)"),
+        ("HEXY", "WIDE (macro)"),
+    ],
+)
+def test_xref_lists_every_shape_of_user(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, user: str
+) -> None:
+    assert user in library.xref(name, home=_import(tmp_path, monkeypatch, SHAPES))
+
+
+def test_a_method_is_found_by_its_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _import(tmp_path, monkeypatch, SHAPES)
+    assert "method entries named DoThing" in library.xref("DoThing", home=home)
+
+
+def test_fragments_of_numbers_and_literals_are_not_uses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _import(tmp_path, monkeypatch, SHAPES)
+    for name in ("x10UL", "L", "sizeof", "count"):
+        with pytest.raises(LibError, match="not declared or used"):
+            library.xref(name, home=home)
+
+
+def test_xref_of_an_enumerator_does_not_borrow_the_users_of_its_enum(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = library.xref("KindA", home=_import(tmp_path, monkeypatch, SHAPES))
+    assert "other names" not in text
+    assert "UseKind" not in text
+
+
+def test_paging_a_member_name_reaches_every_declaration_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    nest = "union { struct { int cbDup; } a; struct { int cbDup; } b; } u;"
+    home = _import(tmp_path, monkeypatch, "".join(f"typedef struct _S{n} {{ {nest} }} S{n:02};\n" for n in range(9)))
+    seen: list[str] = []
+    start = 0
+    for _ in range(20):
+        text = library.search("cbDup", limit=2, start=start, home=home)
+        seen += [line.split()[0] for line in text.splitlines() if line.startswith("sdkheaders:")]
+        if "next: start=" not in text:
+            break
+        start = int(text.split("next: start=")[1].split()[0])
+    assert sorted(seen) == [f"sdkheaders:shapes.h§S{n:02}" for n in range(9)]
+
+
+def test_an_older_import_beside_a_new_one_asks_to_be_imported_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _import(tmp_path, monkeypatch, SHAPES)
+    record = store.read_record(home)
+    del record["versions"]["10.0.1.0"]["xref"]
+    (home / store.INSTALL_RECORD).write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(LibError, match="predates"):
+        library.xref("NODE", home=home)
+
+
+@pytest.mark.parametrize(
+    ("source", "value"),
+    [
+        ('#include "pshpack1.h"', "1"),
+        ('#include "pshpack1.h"\n#include "poppack.h"', None),
+        ("#pragma pack(push,8)\n#pragma pack(push,1)\n#pragma pack(pop,4)", "4"),
+        ("#pragma pack(push,id1,1)\n#pragma pack(push,id2,2)\n#pragma pack(pop,id1)", None),
+        ("#pragma pack(push,1)\n#pragma pack(pop,nosuch)", "1"),
+        ("#ifdef W\n#include <pshpack8.h>\n#else\n#include <pshpack1.h>\n#endif", "8"),
+        ("#ifdef W\n#include <pshpack8.h>\n#else\n#include <pshpack1.h>\n#endif\n#include <poppack.h>", None),
+        ("__pragma(pack(push,1))", "1"),
+        ("#pragma pack( \\\n push, 1)", "1"),
+        ("#pragma pack(push, 0x1)", "1"),
+        ("#pragma pack(push,_CRT_PACKING)", "_CRT_PACKING"),
+        ("#define PACKED __pragma(pack(push,1))", None),
+    ],
+)
+def test_pack_forms(source: str, value: str | None) -> None:
+    lines = [*source.split("\n"), "struct S {"]
+    found = packing.pack_at(lines, len(lines))
+    assert (found.value if found else None) == value

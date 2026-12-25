@@ -31,7 +31,7 @@ from primarysource.fsutil import atomic_write, replace
 from primarysource.home import collection_home
 from primarysource.model import Document, Section, Unit
 from primarysource.sdkheaders import structure
-from primarysource.sdkheaders.parse import Declaration, parse
+from primarysource.sdkheaders.parse import Declaration, parse, strip_comments
 
 TERMS = terms.Terms("sdkheaders", "Microsoft", None)
 DATABASE = "headers.sqlite"
@@ -43,6 +43,8 @@ SKIPPED_FOLDERS = ("cppwinrt", "winrt")
 """The C++/WinRT projections and the WinRT ABI headers: generated, very large, and not where constants live."""
 MAX_FILE_BYTES = 20 * 1024 * 1024
 UNIT_LINES = 40
+XREF_LEVEL = 1
+"""Recorded per import. A version without it was read before `members` and `uses` were filled."""
 
 _VERSION = re.compile(r"\d+(?:\.\d+){2,3}")
 _LABEL = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*")
@@ -56,6 +58,7 @@ _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS names(version TEXT, name TEXT, doc TEXT, section TEXT, role TEXT, line INTEGER, "
     "body TEXT, params TEXT)",
     "CREATE INDEX IF NOT EXISTS names_name ON names(version, name)",
+    "CREATE INDEX IF NOT EXISTS names_section ON names(version, doc, section)",
     # what a declaration lists inside itself: a structure's fields, a function's parameters, an interface's methods
     "CREATE TABLE IF NOT EXISTS members(version TEXT, name TEXT, doc TEXT, section TEXT, role TEXT, type TEXT)",
     "CREATE INDEX IF NOT EXISTS members_name ON members(version, name)",
@@ -156,13 +159,23 @@ def _name_rows(version: str, doc: str, section: str, d: Declaration) -> Iterator
         yield (version, member.name, doc, section, "member", member.line, expression, None)
 
 
-_IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+_IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*")
+_LITERAL = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""")
+_LITERAL_PREFIX = re.compile(r"\b(?:L|u8|u|U)(?=[\"'])")
 _NOT_A_TYPE_NAME = frozenset(
     {"struct", "union", "enum", "const", "volatile", "unsigned", "signed", "void", "int", "char", "short", "long"}
     | {"float", "double", "__int64", "__ptr64", "__ptr32", "extern", "static", "inline", "typedef", "virtual"}
+    | {"class", "public", "return", "sizeof", "defined", "__inline", "__forceinline", "FORCEINLINE", "CONST"}
+    | {"IN", "OUT", "OPTIONAL", "BEGIN_INTERFACE", "END_INTERFACE", "PURE", "THIS", "THIS_"}
+    | {"WINAPI", "WINAPIV", "NTAPI", "APIENTRY", "CALLBACK", "STDAPI", "STDAPICALLTYPE", "STDMETHODCALLTYPE"}
+    | {"WINBASEAPI", "WINUSERAPI", "NTSYSAPI", "EXTERN_C", "__stdcall", "__cdecl", "__fastcall", "__checkReturn"}
 )
-_ANNOTATED = re.compile(r"^_+[A-Za-z]+_")
-_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|_+")
+# SAL's two shapes (`_In_opt_`, `__deref_out`). A structure tag such as `_MY_NODE` is neither, and is a type name.
+_ANNOTATED = re.compile(
+    r"^(?:_[A-Z][a-z]\w*_|__(?:in|out|inout|deref|ecount|bcount|reserved|drv|nullterminated|success|field|format)\w*)$"
+)
+_SAL_CALL = re.compile(r"\b(?:_[A-Z][a-z]\w*_|__[a-z]\w*)\s*\((?:[^()]|\([^()]*\))*\)")
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]{2,})|_+")
 HUNGARIAN = frozenset(
     {"p", "pp", "pb", "pc", "pv", "pw", "pwsz", "psz", "lp", "lpsz", "lpcsz", "cb", "cch", "cx", "cy", "dw", "rg"}
     | {"rgb", "rgdw", "sz", "wsz", "pfn", "fn", "h", "b", "f", "n", "w", "l", "u", "c", "i", "ul", "us", "ll", "ph"}
@@ -180,9 +193,81 @@ def identifier_words(name: str) -> tuple[str, ...]:
 
 
 def _type_names(text: str, exclude: frozenset[str]) -> Iterator[str]:
-    for found in _IDENTIFIER.findall(text):
+    text = _LITERAL.sub(" ", _LITERAL_PREFIX.sub("", text))
+    for found in _IDENTIFIER.findall(_SAL_CALL.sub(" ", text)):
         if found not in _NOT_A_TYPE_NAME and found not in exclude and not _ANNOTATED.match(found):
             yield found
+
+
+def _top_level(text: str) -> list[str]:
+    """`text` split at the commas outside any bracket."""
+    parts: list[str] = []
+    depth = last = 0
+    for at, char in enumerate(text):
+        depth += 1 if char in "([{" else -1 if char in ")]}" else 0
+        if char == "," and depth == 0:
+            parts.append(text[last:at])
+            last = at + 1
+    parts.append(text[last:])
+    return parts
+
+
+def _closing(text: str, opening: int) -> int:
+    depth = 0
+    for at in range(opening, len(text)):
+        depth += 1 if text[at] == "(" else -1 if text[at] == ")" else 0
+        if depth == 0:
+            return at
+    return len(text)
+
+
+def _parameter_types(text: str, exclude: frozenset[str]) -> Iterator[str]:
+    """The type names of a parameter list's text: each parameter's last word is its own name, not a type."""
+    for part in _top_level(text):
+        if "(" in _SAL_CALL.sub(" ", part):
+            yield from _declarator_types(part, exclude)
+            continue
+        words = list(_type_names(re.sub(r"\[[^\]]*\]", " ", part), frozenset()))
+        if len(words) > 1:
+            words.pop()
+        yield from (w for w in words if w not in exclude)
+        for bound in re.findall(r"\[([^\]]*)\]", part):
+            yield from _type_names(bound, exclude)
+
+
+def _declarator_types(text: str, exclude: frozenset[str]) -> Iterator[str]:
+    """The type names of a function-pointer declarator, `VOID (WINAPI *name)(PVOID context)`: what it returns and
+    what it takes. The pointer's own name and the parameter names are left out."""
+    text = _SAL_CALL.sub(" ", text)
+    first = text.find("(")
+    if first < 0:
+        yield from _type_names(text, exclude)
+        return
+    yield from _type_names(text[:first], exclude)
+    end = _closing(text, first)
+    second = text.find("(", end + 1)
+    if second >= 0:
+        yield from _parameter_types(text[second + 1 : _closing(text, second)], exclude)
+
+
+def _plain_types(d: Declaration, lines: Sequence[str]) -> Iterator[str]:
+    """What a plain `typedef` or a variable names: everything but the names it declares and an initializer."""
+    code, _ = strip_comments(list(lines))
+    text = " ".join(line for line in code if not line.lstrip().startswith("#")).split("=")[0]
+    own = frozenset((d.name, *d.aliases))
+    if "(" in _SAL_CALL.sub(" ", text):
+        yield from _declarator_types(text, own)
+    else:
+        yield from _type_names(text, own)
+
+
+def _before_body(lines: list[str]) -> list[str]:
+    """An inline function's lines up to its body, closed as a prototype."""
+    code, _ = strip_comments(lines)
+    for at, line in enumerate(code):
+        if "{" in line:
+            return [*code[:at], line[: line.index("{")] + ";"]
+    return lines
 
 
 def _member_rows(
@@ -194,10 +279,13 @@ def _member_rows(
         for name in dict.fromkeys(_type_names(d.body, own | {d.name})):
             yield (version, name, doc, section, "macro")
         return
-    if d.kind not in ("struct", "union", "interface", "function", "typedef"):
+    if d.kind not in ("struct", "union", "interface", "function", "typedef", "variable"):
         return
+    source = list(lines[d.first - 1 : d.last])
+    if d.kind == "function":
+        source = _before_body(source)
     try:
-        described = structure.describe(d.kind, d.name, list(lines[d.first - 1 : d.last]))
+        described = structure.describe(d.kind, d.name, source)
     except (ValueError, IndexError, RecursionError):  # the reader of a shape must not stop an import
         return
     items = (
@@ -205,13 +293,24 @@ def _member_rows(
         *(("param", f) for f in described.parameters),
         *(("method", f) for f in described.methods),
     )
-    names = frozenset(f.name.rsplit(".", 1)[-1] for _, f in items)
-    for role, item in items:
-        yield (version, item.name.rsplit(".", 1)[-1], doc, section, role, item.type)
-        if "(*" not in item.type and "(" not in item.type:
-            for used in dict.fromkeys(_type_names(item.type, names | {d.name})):
-                yield (version, used, doc, section, role)
-    for used in dict.fromkeys(_type_names(described.returns, names | {d.name})):
+    if d.kind == "variable" or (d.kind == "typedef" and not (described.parameters or described.returns)):
+        for used in dict.fromkeys(_plain_types(d, source)):
+            yield (version, used, doc, section, "type")
+        return
+    # a method arrives as `Name(type name, ...)`
+    named = [(role, item, item.name.split("(", 1)[0].rsplit(".", 1)[-1]) for role, item in items]
+    names = frozenset(name for _, _, name in named) | {d.name}
+    for role, item, name in named:
+        if name in _NOT_A_TYPE_NAME or item.type in _NOT_A_TYPE_NAME - {"void", "int", "char", "short", "long"}:
+            continue
+        yield (version, name, doc, section, role, item.type)
+        types = (_declarator_types if "(" in item.type else _type_names)(item.type, names)
+        taken: Iterator[str] = iter(())
+        if role == "method" and "(" in item.name:
+            taken = _parameter_types(item.name[item.name.index("(") + 1 : item.name.rindex(")")], names)
+        for used in dict.fromkeys((*types, *taken, *(t for a in item.array for t in _type_names(a, names)))):
+            yield (version, used, doc, section, role)
+    for used in dict.fromkeys(_type_names(described.returns, names)):
         yield (version, used, doc, section, "return")
 
 
@@ -446,6 +545,7 @@ def import_entries(
         "files": stored,
         "declarations": declared,
         "manifest_sha256": manifest.hexdigest(),
+        "xref": XREF_LEVEL,
         "imported": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     terms.record_acceptance(TERMS, record, [version], environ)
