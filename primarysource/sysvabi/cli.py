@@ -33,9 +33,10 @@ def import_gabi(
     """Fetch the generic ABI's pages (or take `pages`) and install them as the `gabi` tree."""
     lib = library or Library(SPEC)
     lib.require_terms(GABI_TREE)
-    fetched = pages if pages is not None else gabi.fetch_pages()
+    if pages is None:  # the tree's `fetch_tar`, behind the network settings
+        return lib.import_edition(GABI_TREE, allow_unpinned=allow_unpinned)
     with tempfile.TemporaryDirectory(prefix="sysvabi-gabi-") as scratch:
-        archive = gabi.write_archive(Path(scratch), fetched)
+        archive = gabi.write_archive(Path(scratch), pages)
         return lib.import_edition(GABI_TREE, archive=str(archive), allow_unpinned=allow_unpinned)
 
 
