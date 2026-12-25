@@ -99,6 +99,8 @@ class Source:
     margin_numbers: bool = False
     skip_contents: bool = False
     """The contents page puts each page number on its own line, so its rows read as headings: they are not split."""
+    amendment: bool = False
+    """The PDF lists changes to another document and numbers nothing of its own (`amendment_sections`)."""
     line_numbers_run_on: bool = False
     """The PDF numbers its lines in the margin once through the document, not afresh on each page (OASIS)."""
     by_page: bool = False
@@ -259,6 +261,7 @@ def parse_sources(text: str) -> SourceList:
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 line_numbers_run_on=bool(entry.get("line_numbers_run_on", False)),
                 skip_contents=bool(entry.get("skip_contents", False)),
+                amendment=bool(entry.get("amendment", False)),
                 by_page=bool(entry.get("by_page", False)),
                 tables=bool(entry.get("tables", False)),
                 in_zip=bool(entry.get("in_zip", False)),
@@ -785,6 +788,47 @@ def _page_sections(pages: Sequence[str]) -> list[Section]:
     return sections
 
 
+_CLAUSE = re.compile(r"Clause (\d+(?:\.\d+)*)\b")
+_NEW_CHAPTER = re.compile(r"(\d+(?:\.\d+)+)\s+([A-Za-z].*)")
+_AMENDMENT_TITLE = re.compile(r"AMENDMENT \d+:")
+
+
+def amendment_sections(lines: Sequence[str]) -> list[Section]:
+    """The sections of an amendment, which numbers nothing of its own: it lists changes to another document.
+
+    A section starts at `Scope`, at a `Clause <n>` line in the first column (id `clause-<n>`, numbered on a repeat),
+    and at the numbered heading that follows `Add the following chapter:` (id is the number). A clause's section
+    takes in the `AMENDMENT <n>: ...` title just above it. Text before the first is read by line range."""
+    starts: list[tuple[str, str, int]] = []
+    used: set[str] = set()
+    above = (0, "")  # the last non-blank line
+    for number, line in enumerate(lines, start=1):
+        line = line.lstrip("\f")
+        text = _words(line)
+        if not text:
+            continue
+        heading = _words(re.split(r"\s{3,}", line.strip())[0])  # without what a second column puts on the line
+        start = number
+        base = ""
+        if above[1] == "Add the following chapter:" and (match := _NEW_CHAPTER.fullmatch(heading)):
+            base, heading = match[1], match[2]
+        elif clause := _CLAUSE.match(line):
+            base = f"clause-{clause[1]}"
+            if _AMENDMENT_TITLE.match(above[1]):
+                start = above[0]
+        elif line.rstrip() == "Scope":
+            base = "scope"
+        if base:
+            sec_id, counter = base, 2
+            while sec_id in used:
+                sec_id, counter = f"{base}-{counter}", counter + 1
+            used.add(sec_id)
+            starts.append((sec_id, heading, start))
+        above = (number, text)
+    ends = [start - 1 for _, _, start in starts[1:]] + [len(lines)]
+    return [Section(i, h, a, b) for (i, h, a), b in zip(starts, ends, strict=False)]
+
+
 def blank_contents(text: str) -> str:
     """`text` with a contents list blanked, every line count kept.
 
@@ -838,11 +882,13 @@ def pdf_to_text(
     raw: bool = False,
     line_numbers_run_on: bool = False,
     skip_contents: bool = False,
+    amendment: bool = False,
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
     With `margin_numbers` the line number printed at the start of every line is removed (the line count stays).
     `by_page` is for a document whose headings are unnumbered, where numbered steps would be taken for them.
+    `amendment` cuts at `amendment_sections`' headings instead of numbered ones.
     `annexes` and `keep_bare_chapters` are `split_annexed`'s. With `raw` the pages are read with `pdftotext -raw`
     rather than `-layout`.
     `lift_tables` puts a table the PDF floated to the next page back where its text introduces it
@@ -858,6 +904,9 @@ def pdf_to_text(
         pages = [strip_margin_numbers(page) for page in pages]
     if line_numbers_run_on:
         pages = strip_running_line_numbers(pages)
+    if amendment:
+        lines = "\n".join(pages).split("\n")
+        return lines, amendment_sections(lines) or _page_sections(pages), len(pages), extractor
     for attempt in range(2):
         lines = "\n".join(pages).split("\n")
         body = "\n".join(pages)
@@ -1230,6 +1279,7 @@ def fetch_sources(
                     source.raw,
                     line_numbers_run_on=source.line_numbers_run_on,
                     skip_contents=source.skip_contents,
+                    amendment=source.amendment,
                 )
                 if source.tables:
                     _write_tables(

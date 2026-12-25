@@ -116,6 +116,33 @@ def test_a_contents_list_with_no_leaders_is_blanked_up_to_the_first_heading() ->
     assert refdocs.blank_contents("Contents\nno entries") == "Contents\nno entries"
 
 
+def test_an_amendment_is_cut_at_its_clauses_and_the_chapters_it_adds() -> None:
+    lines = [
+        "Scope",
+        "Clause 9 starts in the first column:",
+        "   Clause 9 of the widget book.",
+        "\fAMENDMENT 1: Gizmo tags",
+        "",
+        "Clause 4.2 Gizmos, page 7                    0x14",
+        "Add the following chapter:",
+        "",
+        "4.2.1  Gizmo tags          0x20",
+        "A gizmo has a tag.",
+        "Clause 4.2 again",
+        "1.5 volts is not a chapter.",
+    ]
+    found = refdocs.amendment_sections(lines)
+    assert [(s.id, s.heading, s.start_line, s.end_line) for s in found] == [
+        ("scope", "Scope", 1, 1),
+        ("clause-9", "Clause 9 starts in the first column:", 2, 3),
+        ("clause-4.2", "Clause 4.2 Gizmos, page 7", 4, 8),
+        ("4.2.1", "Gizmo tags", 9, 10),
+        ("clause-4.2-2", "Clause 4.2 again", 11, 12),
+    ]
+    listed = refdocs.load_sources(pcsc_paths.sources_file())
+    assert {s.doc_id for s in listed.sources if s.amendment} == {"pcsc-part3-amd1", "pcsc-part10-amd1"}
+
+
 def test_a_heading_recovered_from_the_contents_does_not_repeat_its_number() -> None:
     lines = [
         "Contents",
