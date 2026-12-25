@@ -1,11 +1,12 @@
 """The polite transport of the ethertypes importer: robots.txt, pacing, a body ceiling, no redirects.
 
 Two hosts, https only, named in `HOSTS`. Before the first request to a host the importer reads that host's
-`/robots.txt` (RFC 9309, `robots.py`): a 4xx answer means no rules, a 200 is parsed and the path must be allowed for
-this program's agent token (`AGENT`), and any other answer or an unreachable host means "do not crawl", never "go
-ahead". A `Crawl-delay` the file asks for raises the spacing, with no upper limit. Requests are paced (`MIN_INTERVAL`
-between any two, robots.txt included), the User-Agent names the program and its version, and a body over `MAX_BYTES`
-is refused, not truncated.
+`/robots.txt` (RFC 9309, `robots.py`): a 4xx answer other than 401, 403 or 429 means no rules, a 200 is parsed and
+the path must be allowed for this program's agent token (`AGENT`), and any other answer or an unreachable host means
+"do not crawl", never "go ahead". 401, 403 and 429 are stricter than the RFC, as in `fetch.Fetcher`: a host that
+refuses the robots.txt request is refusing automated clients. A `Crawl-delay` the file asks for raises the spacing,
+with no upper limit. Requests are paced (`MIN_INTERVAL` between any two, robots.txt included), the User-Agent names
+the program and its version, and a body over `MAX_BYTES` is refused, not truncated.
 
 The transport is a parameter, so tests inject one; the default uses `urllib`.
 """
@@ -96,13 +97,14 @@ class Pacer:
         return self.transport(url, headers)
 
     def _rules(self, host: str) -> RobotRules:
-        """The host's parsed robots.txt, empty when it has none (a 4xx answer). Refuses on any other answer that is
-        not 200, an unreachable host or a body too large to be a robots file."""
+        """The host's parsed robots.txt, empty when it has none (a 4xx answer other than 401, 403 or 429). Refuses on
+        those three, on any other answer that is not 200, an unreachable host or a body too large to be a robots
+        file."""
         if host in self._robots:
             return self._robots[host]
         url = f"https://{host}/robots.txt"
         reply = self._get(url, {"User-Agent": USER_AGENT, "Accept": "text/plain"})
-        if 400 <= reply.status < 500:
+        if 400 <= reply.status < 500 and reply.status not in (401, 403, 429):
             rules = RobotRules()
         elif reply.status == 200:
             if len(reply.body) > MAX_ROBOTS_BYTES:
@@ -113,7 +115,7 @@ class Pacer:
             rules = parse_robots(text, token=AGENT, max_delay=math.inf)
         else:
             raise LibError(
-                f"{url} answered HTTP {reply.status}, so crawling {host} is not allowed (RFC 9309)",
+                f"{url} answered HTTP {reply.status}, so crawling {host} is not allowed",
                 "try again later; nothing was fetched",
             )
         self._robots[host] = rules

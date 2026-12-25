@@ -183,6 +183,23 @@ def test_robots_disallow_or_an_unreachable_robots_file_stops_the_fetch_and_a_404
     assert run(tmp_path / "c", FakeTransport(), source="ieee").outcomes[0].source == "ieee", "a 404 means no rules"
 
 
+@pytest.mark.parametrize("status", [401, 403, 429])
+def test_a_refused_robots_file_closes_the_host(status: int) -> None:
+    transport = FakeTransport(plan={"https://www.iana.org/robots.txt": Response(status, {}, b"")})
+    pacer = fetcher.Pacer(transport, sleep=lambda _: None)
+    with pytest.raises(LibError, match=f"HTTP {status}.*not allowed") as refused:
+        pacer.fetch(SOURCES["iana"].url)
+    assert "try again later" in str(refused.value.hint)
+    assert [u for u, _ in transport.calls] == ["https://www.iana.org/robots.txt"]
+
+
+@pytest.mark.parametrize("status", [400, 404, 410])
+def test_another_4xx_for_the_robots_file_means_no_rules(status: int) -> None:
+    transport = FakeTransport(plan={"https://www.iana.org/robots.txt": Response(status, {}, b"")})
+    pacer = fetcher.Pacer(transport, sleep=lambda _: None)
+    assert pacer.fetch(SOURCES["iana"].url).status == 200
+
+
 def test_a_crawl_delay_in_robots_txt_raises_the_spacing(tmp_path: Path) -> None:
     slow = Response(200, {}, b"User-agent: *\nCrawl-delay: 30\n")
     waits: list[float] = []
