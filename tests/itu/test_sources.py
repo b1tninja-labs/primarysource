@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from primarysource.itu import sources
+from primarysource.itu import cli, corpus, index, mcp, sources
 
 
 def test_exactly_one_in_force_edition_per_recommendation() -> None:
@@ -127,3 +129,54 @@ def test_rdp_connection_stack_is_registered_and_pinned() -> None:
     amendment = sources.resolve_document("X.224#1995-11!amd1")
     assert isinstance(amendment, sources.Amendment)
     assert amendment.artifact == "T-REC-X.224-199708-I!Amd1!PDF-E" and len(amendment.sha256) == 64
+
+
+ASN1_FAMILY = tuple(f"X.{number}#2021-02" for number in (680, 681, 682, 683, 690, 691, 692, 693, 694, 695, 696, 697))
+
+
+def test_the_asn1_family_is_registered_in_force_and_pinned() -> None:
+    """ia.catalog_asn1: X.680-X.697, the twelve recommendations of that range that exist in the registry."""
+    family = [edition for edition in sources.IN_FORCE if "X.680" <= edition.rec <= "X.697"]
+    assert sorted(edition.key for edition in family) == list(ASN1_FAMILY)
+    for edition in family:
+        assert edition.status == "in force" and sources.current(edition.rec) is edition
+        assert len(edition.sha256) == 64 and edition.octets > 100_000, edition.key
+        number = edition.rec.removeprefix("X.")
+        assert edition.artifact == f"T-REC-X.{number}-202102-I!!PDF-E"
+
+
+def test_a_plain_sync_fetches_and_indexes_the_whole_asn1_family(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ITULIB_HOME", str(tmp_path))
+    fetched: list[str] = []
+    built: list[str] = []
+    monkeypatch.setattr(corpus, "fetch", lambda edition: fetched.append(edition.key))
+
+    def build(edition: sources.Edition) -> int:
+        built.append(edition.key)
+        return 1
+
+    monkeypatch.setattr(index, "build", build)
+    monkeypatch.setattr(index, "unstructured", lambda _edition: "")
+    assert cli.main(["sync"]) == 0
+    assert set(ASN1_FAMILY) <= set(fetched) and fetched == built
+    assert "X.697#2021-02" in capsys.readouterr().out
+
+
+def test_browse_lists_every_series_a_to_z_and_marks_the_registered_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ia.series_index: every letter of the registry's series table, once, with T and X marked."""
+    monkeypatch.setenv("ITULIB_HOME", str(tmp_path))
+    letters = list(sources.SERIES)
+    assert letters == sorted(letters) and letters[0] == "A" and letters[-1] == "Z"
+    listed = [line for line in mcp.itu_browse().splitlines() if line[1:3] == "  "]
+    assert [line[0] for line in listed] == letters
+    assert [line[0] for line in listed if line.endswith("[registered]")] == ["T", "X"]
+    for line in listed:
+        assert sources.SERIES[line[0]] in line
+    assert cli.main(["browse"]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert [line[0] for line in printed if line[1:6] == "  *  "] == ["T", "X"]
+    assert [line[0] for line in printed if line[1:3] == "  "] == letters

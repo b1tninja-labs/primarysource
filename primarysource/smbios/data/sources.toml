@@ -1,0 +1,24 @@
+# SMBIOS: what the `smbios` collection fetches, from dmtf.org only.
+# The document is pinned by sha256 (computed from the file as first fetched 2026-12-19); `fetch` refuses other bytes.
+# No document text is kept in this repository.
+# See primarysource/elf/data/sources.toml for the field meanings.
+# robots = true: the host's robots.txt is read before its first request and a disallowed address is refused.
+interval = 1
+robots = true
+hosts = ["www.dmtf.org"]
+
+[[source]]
+doc_id = "dsp0134"
+number = "DSP0134"
+title = "System Management BIOS (SMBIOS) Reference Specification"
+version = "3.10.0 (supersedes 3.9.0)"
+date = "2026-07"
+status = "final"
+format = "pdf"
+publisher = "DMTF"
+splitter = "smbios"
+tables = true
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents for uses consistent with this purpose [promoting enterprise and systems management and interoperability], provided that correct attribution is given. As DMTF specifications may be revised from time to time, the particular version and release date should always be noted.' No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.10.0.pdf"]
+sha256 = "5da593bc5cfa65591797d7988c331bcdccfbb6f1494631384af091f2a33497b0"
+note = "175 pages, 1.3 MB; published on dmtf.org 2026-09-07 (the PDF's own date is 2026-07-30). 3.10 renamed Type 0 from BIOS Information to Platform Firmware Information. The PDF numbers every line in the margin; the splitter removes those numbers."

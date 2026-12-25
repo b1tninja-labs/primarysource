@@ -16,6 +16,7 @@ from primarysource.globalplatform import paths as gp_paths
 from primarysource.globalplatform.spec import SPEC as GP
 from primarysource.pcsc import paths as pcsc_paths
 from primarysource.pcsc.spec import SPEC as PCSC
+from primarysource.pdfcorpus.models import Section
 from primarysource.pdfcorpus.spec import CorpusSpec
 from primarysource.pkcs11 import paths as pkcs11_paths
 from primarysource.pkcs11.spec import SPEC as PKCS11
@@ -95,3 +96,34 @@ def test_an_ungated_fetch_needs_no_environment_variable(tmp_path: Path, monkeypa
     monkeypatch.delenv("PRIMARYSOURCE_PKCS11_ACCEPT_TERMS", raising=False)
     (outcome,) = _fetch(PKCS11, tmp_path, False).outcomes
     assert outcome.status == "imported", outcome.note
+
+
+def test_a_line_count_that_runs_through_the_document_is_stripped_and_a_contents_page_is_not_mistaken_for_it() -> None:
+    contents = "1 Widgets ....... 3\n2 Gizmos ....... 4" + "\n" * 250
+    first = "1 1 Widgets\n\n2 A widget has a tag.\n\n3 It has a class."
+    second = " 4 2 Gizmos\n\n5 A gizmo is not a widget.\n\n99 is a value, not a line number."
+    pages = refdocs.strip_running_line_numbers([contents, first, second])
+    assert pages[0] == contents
+    assert pages[1] == "1 Widgets\n\nA widget has a tag.\n\nIt has a class."
+    assert pages[2] == "2 Gizmos\n\nA gizmo is not a widget.\n\n99 is a value, not a line number."
+
+
+def test_a_contents_list_with_no_leaders_is_blanked_up_to_the_first_heading() -> None:
+    text = "Contents\n     3\n1 WIDGETS\n     4\n2 GIZMOS\n\f\n1 Widgets\nA widget.\n2 Gizmos\nA gizmo."
+    blanked = refdocs.blank_contents(text)
+    assert blanked.split("\n")[:5] == ["", "", "", "", ""]
+    assert blanked.split("\n")[5:] == text.split("\n")[5:]
+    assert refdocs.blank_contents("Contents\nno entries") == "Contents\nno entries"
+
+
+def test_a_heading_recovered_from_the_contents_does_not_repeat_its_number() -> None:
+    lines = [
+        "Contents",
+        "1 Widgets ........ 1",
+        "1.1 32-Bit widgets ........ 1",
+        "",
+        "1 Widgets",
+        "1.1 32-Bit widgets",
+    ]
+    found = refdocs.recover_sections(lines, [Section("1", "Widgets", 5, 6)])
+    assert [(s.id, s.heading) for s in found] == [("1", "Widgets"), ("1.1", "32-Bit widgets")]

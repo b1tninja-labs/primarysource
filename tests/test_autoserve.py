@@ -179,7 +179,7 @@ def test_only_tools_keeps_the_listed_unprefixed_names_and_the_collections_tool(
     _only(monkeypatch, ("iana",))
     everything = {t.name for t in asyncio.run(cli.build_server(["auto"]).list_tools())}
     kept = {t.name for t in asyncio.run(cli.build_server(["auto"], only_tools=["read, cite"]).list_tools())}
-    assert kept == {"iana_read", "iana_cite", "primarysource_collections"}
+    assert kept == {"iana_read", "iana_cite", "primarysource_collections", "primarysource_reload"}
     assert kept < everything
 
 

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from difflib import get_close_matches
 from pathlib import Path
+from typing import Any
 
 from primarysource import cursor, settings, terms
 from primarysource.budget import page
@@ -69,6 +70,12 @@ class Pin:
     kind: str = "commit"
     """What `commit` is: `commit` (a git commit) or `sha256` (the sha256 of a release tarball, which is the only
     identifier a source tarball has; the import checks it against the bytes it read)."""
+    refspec: str = ""
+    """What a reader named to get this edition (`v9.2.0`, `master`); with `ref_kind` (`tag`, `branch`, `commit`) and
+    `repository` (the name the source is cited by) it is recorded in the edition and shown in every result, so a
+    citation says what it was read from. A branch is resolved to `commit` when it is imported and never re-read."""
+    ref_kind: str = ""
+    repository: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +86,9 @@ class Build:
     docs: tuple[Doc, ...]
     aliases: Mapping[str, str] = field(default_factory=dict)
     skipped: Mapping[str, int] = field(default_factory=dict)
+    skipped_files: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    """The source paths behind `skipped`, by the same reasons, for a build that can name them. It is recorded in the
+    edition (`edition.json`) so `skipped` can list them later without an import."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +104,12 @@ class TreeSpec:
     """Ceilings for a source that is larger than `fetch.Limits()` allows (a compiler's release tarball)."""
 
 
+FetchPin = Callable[
+    ["Pin", Callable[[str], bool], "str | None", "fetch.Limits | None", "fetch.Throttle | None"],
+    "tuple[fetch.Fetched, dict[str, Any]]",
+]
+
+
 @dataclass(frozen=True, slots=True)
 class Spec:
     """Everything that is particular to one collection."""
@@ -104,6 +120,15 @@ class Spec:
     trees: tuple[TreeSpec, ...]
     instructions: str
     example_refs: tuple[str, ...] = ()
+    resolve_pin: Callable[[str], Pin] | None = None
+    """A pin for a version label the catalogue does not list (a git tag), built from the remote and trusted on its
+    first import: no digest is known ahead, so the import records the manifest digest and a later import of the same
+    commit must match it. A label it cannot resolve is a `LibError`."""
+    list_versions: Callable[[], Sequence[tuple[str, str]]] | None = None
+    """The `(label, commit)` pairs the source offers, newest first; what `versions` lists beside what is pinned."""
+    auto_import: bool = False
+    """Import the pinned edition on first use when nothing is installed and the network settings allow it. For a
+    collection whose licence asks nothing of the owner (`linuxhv`); the others are imported by `<name> import`."""
     doc_pattern: str = DOC_PATTERN
     """The spelling of a document id in a ref, for a collection whose ids hold more than `DOC_PATTERN` allows
     (`elf(5)`). It must end before the optional `@<commit>`, which this module adds."""
@@ -116,6 +141,12 @@ class Spec:
     @property
     def terms(self) -> terms.Terms:
         return terms.Terms(self.name, self.publisher or self.title)
+
+    fetch_pin: FetchPin | None = None
+    """Fetches a pin's files some other way than a tar archive over HTTPS (`gitfetch.GitSubtree`): called with the
+    pin, the tree's `include`, the digest to expect, the limits and a throttle; returns the files and what to add
+    to the edition's record (`commit_date`, `fetched_from`, `evidence`). `--archive` still reads a downloaded
+    archive."""
 
     @property
     def prefix(self) -> str:
@@ -143,6 +174,7 @@ class Report:
     pinned: bool
     skipped: dict[str, int]
     warnings: int
+    skipped_files: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _norm(text: str) -> str:
@@ -193,6 +225,15 @@ class Library:
     def _import(self) -> str:
         return f"primarysource {self.spec.name} import"
 
+    def _installed(self) -> list[tuple[TreeSpec, store.Edition]]:
+        found: list[tuple[TreeSpec, store.Edition]] = []
+        for tree in self.spec.trees:
+            editions = store.installed(self.base(tree.name))
+            default = [e for e in editions if tree.pins and e.commit == tree.pins[0].commit]
+            if editions:  # a bare ref reads the default edition when it is imported, else the newest import
+                found.append((tree, (default or editions)[0]))
+        return found
+
     def _any_installed(self) -> bool:
         return any(store.installed(self.base(t.name)) for t in self.spec.trees)
 
@@ -224,20 +265,15 @@ class Library:
         except LibError:
             return
 
-    def _newest(self) -> list[tuple[TreeSpec, store.Edition]]:
-        found: list[tuple[TreeSpec, store.Edition]] = []
-        for tree in self.spec.trees:
-            editions = store.installed(self.base(tree.name))
-            if editions:
-                found.append((tree, editions[0]))
-        return found
-
     def _editions(self) -> list[tuple[TreeSpec, store.Edition]]:
         """The newest installed edition of each tree that has one."""
-        found = self._newest()
+        found = self._installed()
         if not found:
-            self._first_use()
-            found = self._newest()
+            if self.spec.auto_import:
+                self._import_version(None)
+            else:
+                self._first_use()
+            found = self._installed()
         if not found:
             raise LibError(
                 f"{self.spec.title} is not imported (nothing under {self.base('')})",
@@ -246,18 +282,48 @@ class Library:
             )
         return found
 
+    def _import_version(self, version: str | None = None) -> bool:
+        """Import an edition now: the default (the first use of an `auto_import` collection) or `version`, a label
+        the source offers (a ref that names a version not imported yet). False when the network settings forbid it
+        or the label is not one the source resolves, so the "not imported" error comes back; a failed fetch is that
+        import's own error."""
+        config = settings.settings(self.spec.name)
+        if config.read_only or config.network == "offline":
+            return False
+        if version is None:
+            with bulk_lock(self.base(""), "import"):
+                if not self._any_installed():  # another process may have fetched while the lock was held
+                    self.import_edition(opener=self._opener, throttle=self._throttle)
+            return True
+        try:
+            self.import_edition(commit=version, opener=self._opener, throttle=self._throttle)
+        except LibError as exc:
+            if "is not one pinned edition" in exc.message or "is not a version" in exc.message:
+                return False
+            raise
+        return True
+
     def _by_commit(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
+        matches = self._matching(token)
+        if not matches:
+            if self.spec.auto_import and self.spec.resolve_pin is not None:
+                fetched = self._import_version(token)
+            else:
+                self._first_use(token)  # does nothing unless no edition at all is installed
+                fetched = True
+            if fetched:
+                matches = self._matching(token)
+        return matches
+
+    def _matching(self, token: str) -> list[tuple[TreeSpec, store.Edition]]:
         want = token.lower()
-        for attempt in (0, 1):
-            matches: list[tuple[TreeSpec, store.Edition]] = []
-            for tree in self.spec.trees:
-                labels = {p.label.lower(): p.commit for p in tree.pins}
-                for edition in store.installed(self.base(tree.name)):
-                    if edition.commit.startswith(want) or labels.get(want) == edition.commit:
-                        matches.append((tree, edition))
-            if matches or attempt:
-                break
-            self._first_use(token)  # does nothing unless no edition at all is installed
+        matches: list[tuple[TreeSpec, store.Edition]] = []
+        for tree in self.spec.trees:
+            labels = {p.label.lower(): p.commit for p in tree.pins}
+            for edition in store.installed(self.base(tree.name)):
+                label = str(edition.record.get("label", "")).lower()
+                if edition.commit.startswith(want) or labels.get(want) == edition.commit or label == want:
+                    matches.append((tree, edition))
         return matches
 
     # -- import ----------------------------------------------------------------------------------------------
@@ -297,16 +363,28 @@ class Library:
         allow_unpinned: bool,
     ) -> Report:
         pin = tree.pins[0]
+        extra: dict[str, Any] = {}
+        dynamic = False
         if commit is not None:
             matches = [p for p in tree.pins if p.commit.startswith(commit.lower()) or p.label == commit]
-            if len(matches) != 1:
+            if not matches and self.spec.resolve_pin is not None:
+                pin = self.spec.resolve_pin(commit)
+                dynamic = True
+            elif len(matches) != 1:
                 have = ", ".join(f"{p.label} ({p.commit[:12]})" for p in tree.pins)
                 raise LibError(f"{commit!r} is not one pinned edition of {tree.name} (pinned: {have})", "")
-            pin = matches[0]
+            else:
+                pin = matches[0]
         if archive is None:  # a saved archive needs no network; a fetch obeys the settings
             settings.require_network(f"the {self.spec.name} source", self.spec.name)
         expect = pin.files_sha256
-        if expect is None and not allow_unpinned:
+        if dynamic:
+            # trust on first use: a later import of the same commit must match the digest recorded the first time
+            earlier = [e for e in store.installed(self.base(tree.name)) if e.commit == pin.commit]
+            expect = (
+                str(earlier[0].record["files_sha256"]) if earlier and earlier[0].record.get("files_sha256") else None
+            )
+        elif expect is None and not allow_unpinned:
             raise LibError(
                 f"{tree.name} {pin.label} has no recorded digest",
                 "record the digest in the catalogue, or pass --allow-unpinned to trust this one fetch",
@@ -319,6 +397,8 @@ class Library:
             fetched = fetch.read_local(
                 archive, source, include=tree.include, expect=expect, limits=limits or tree.limits
             )
+        elif self.spec.fetch_pin is not None:
+            fetched, extra = self.spec.fetch_pin(pin, tree.include, expect, limits or tree.limits, throttle)
         else:
             fetched = fetch.fetch_tree(
                 pin.sources,
@@ -343,12 +423,13 @@ class Library:
             raise LibError(
                 f"the build produced duplicate document ids: {', '.join(repeated)}", "report the collection"
             )
+        skipped_files = {reason: sorted(paths) for reason, paths in built.skipped_files.items() if paths}
         record = {
             "collection": self.spec.name,
             "tree": tree.name,
             "label": pin.label,
             "id_kind": pin.kind,
-            "date": pin.date,
+            "date": pin.date or str(extra.get("commit_date", ""))[:10],
             "url": fetched.url,
             "files_sha256": fetched.files_sha256,
             "tar_sha256": fetched.tar_sha256,
@@ -358,6 +439,7 @@ class Library:
             "selected_files": len(fetched.files),
             "selected_bytes": fetched.kept_bytes,
             "skipped": {**fetched.skipped, **dict(built.skipped)},
+            "skipped_files": skipped_files,
             "licence": {
                 "spdx": self.spec.licence.spdx,
                 "redistribute": self.spec.licence.redistribute,
@@ -366,6 +448,16 @@ class Library:
             },
             "imported": _now(),
         }
+        if pin.repository:
+            record.update(
+                {
+                    "repository": pin.repository,
+                    "refspec": pin.refspec,
+                    "ref_kind": pin.ref_kind,
+                    "resolved": pin.commit,
+                }
+            )
+        record.update(extra)
         path = store.write_edition(self.base(tree.name), pin.commit, record, built.docs, built.aliases)
         sections = sum(len(d.sections) for d in built.docs)
         return Report(
@@ -380,6 +472,7 @@ class Library:
             fetched.pinned,
             {**fetched.skipped, **dict(built.skipped)},
             sum(len(d.warnings) for d in built.docs),
+            skipped_files,
         )
 
     # -- ref resolution --------------------------------------------------------------------------------------
@@ -488,6 +581,23 @@ class Library:
         text = f"{self.spec.name}:{doc.id}@{edition.commit[:12]}§{sec.id}"
         return text + (f"¶{para}" if para else "")
 
+    @staticmethod
+    def _provenance(edition: store.Edition) -> str:
+        """Which repository, ref and full commit an edition was read at; empty for a collection that records none.
+        A branch says it moved: the commit is what it was when it was imported."""
+        record = edition.record
+        repository = str(record.get("repository", ""))
+        if not repository:
+            return ""
+        kind, name = str(record.get("ref_kind", "")), str(record.get("refspec", ""))
+        commit = str(record.get("resolved") or edition.commit)
+        if kind in ("", "commit"):
+            return f"{repository} commit {commit}"
+        text = f"{repository} {kind} {name} = {commit}"
+        if kind == "branch":
+            text += f" (a moving ref, resolved when imported {str(record.get('imported', ''))[:10]})"
+        return text
+
     def _citation(self, edition: store.Edition, doc: Doc, sec: Sec, para: int | None) -> str:
         source = doc.meta.get("path", "")
         label = f" {edition.label}" if edition.label else ""
@@ -500,6 +610,8 @@ class Library:
         if source:
             parts.append(source)
         parts.append(f"licence {doc.meta.get('licence') or lic.spdx}" + (f" ({lic.credit})" if lic.credit else ""))
+        if self._provenance(edition):
+            parts.append(self._provenance(edition))
         return self._ref(edition, doc, sec, para) + " -- " + "; ".join(parts)
 
     # -- the tools -------------------------------------------------------------------------------------------
@@ -520,6 +632,10 @@ class Library:
                 ordered.extend(candidate.units)
         return ordered
 
+    def _editions_provenance(self) -> str:
+        """`_provenance` of the edition(s) a list reads, `; `-joined, for the `status:` line of docs and search."""
+        return "; ".join(p for _, e in self._editions() if (p := self._provenance(e)))
+
     def docs(self, prefix: str = "", limit: int = 200, start: int = 0) -> str:
         """One line per document: `<id>  <title>`, optionally those whose id starts with `prefix`."""
         rows: list[str] = []
@@ -528,7 +644,9 @@ class Library:
         if not rows:
             return f"no documents with an id starting {prefix!r}\n" if prefix else "no documents\n"
         chosen, nxt = cursor.window(rows, start, limit)
-        return render("\n".join(chosen), {"unit": f"{len(rows)} documents", "next": nxt})
+        return render(
+            "\n".join(chosen), {"status": self._editions_provenance(), "unit": f"{len(rows)} documents", "next": nxt}
+        )
 
     def outline(self, ref: str, start: int = 0, max_tokens: int = 4000) -> str:
         """A document's sections, each with the ref that reads it. `ref` names a document (`gitformat-pack`)."""
@@ -546,6 +664,7 @@ class Library:
             raise LibError(f"start is a 0-based offset, not {start}", "pass the start= value of the last next: line")
         taken = page(lines, start + 1, max_tokens)
         footer: dict[str, str] = {"cite": self._citation(edition, doc, doc.sections[0], None)} if doc.sections else {}
+        footer["status"] = self._provenance(edition)
         footer["unit"] = "block (the [n] after a title counts them)"
         footer["next"] = next_start(None if taken.next_start is None else taken.next_start - 1)
         if doc.warnings:
@@ -563,6 +682,7 @@ class Library:
         one = para if para is not None and len(taken.units) == 1 and para <= len(sec.units) else None
         footer = {
             "cite": self._citation(edition, doc, sec, one),
+            "status": self._provenance(edition),
             "unit": "block (¶n counts the blocks of one section, then on through its subsections)",
             "span": span_hash(body),
             "next": "" if taken.next_start is None else self._ref(edition, doc, sec, taken.next_start - 1),
@@ -576,7 +696,10 @@ class Library:
         """The citation for a ref, with the hash of the exact text cited, and nothing else."""
         edition, doc, sec, _, para = self._target(ref)
         text = sec.units[para - 1] if para else "\n\n".join(sec.units)
-        return render(self._citation(edition, doc, sec, para), {"span": span_hash(text)})
+        return render(
+            self._citation(edition, doc, sec, para),
+            {"status": self._provenance(edition), "span": span_hash(text)},
+        )
 
     def search(self, query: str, limit: int = 10, start: int = 0, doc_prefix: str = "") -> str:
         """Sections matching the words of `query`, best first, one line each with the ref that reads it."""
@@ -598,10 +721,87 @@ class Library:
         window, nxt = cursor.window(lines, start, limit)
         if not window:
             return render("no sections matched", {})
-        footer: dict[str, str] = {"next": nxt}
+        footer: dict[str, str] = {"status": self._editions_provenance(), "next": nxt}
         if relaxed:
             footer["relaxed"] = "no section had every word; these have some of them"
         return render("\n".join(window), footer)
+
+    @staticmethod
+    def _accounting(edition: store.Edition) -> str:
+        """`4,026 documents from 4,518 selected files; 492 skipped (reason: n, ...)`, from the edition's record."""
+        record = edition.record
+        files: dict[str, list[str]] = record.get("skipped_files") or {}
+        count = sum(len(paths) for paths in files.values())
+        text = f"{record.get('docs', '?')} documents from {record.get('selected_files', '?')} selected files"
+        if not files:
+            return text + "; none skipped" if "skipped_files" in record else text + "; skips were not recorded"
+        reasons = ", ".join(f"{reason}: {len(paths)}" for reason, paths in sorted(files.items()))
+        return f"{text}; {count} skipped ({reasons})"
+
+    def skipped(self, reason: str = "", limit: int = 200, start: int = 0, commit: str | None = None) -> str:
+        """The selected files an import left out: one line `<path>  <reason>` each, from the edition's record (no
+        import, no network). `reason` keeps those whose reason contains it; `commit` names an edition (a label or a
+        commit prefix), else the default or newest."""
+        pool = self._by_commit(commit) if commit else self._editions()
+        if commit and not pool:
+            raise LibError(f"no imported edition matches {commit!r}", f"{self.spec.prefix}status lists them")
+        rows: list[str] = []
+        summary: list[str] = []
+        for tree, edition in pool:
+            summary.append(f"{tree.name} {edition.label or edition.commit[:12]}: {self._accounting(edition)}")
+            files: dict[str, list[str]] = edition.record.get("skipped_files") or {}
+            for why, paths in sorted(files.items()):
+                if reason.lower() in why.lower():
+                    rows.extend(f"{path}  {why}" for path in paths)
+        if not rows:
+            body = "\n".join(summary)
+            return render(body + ("\nno skipped file matched that reason" if reason else "\nno skipped files"), {})
+        chosen, nxt = cursor.window(rows, start, limit)
+        return render("\n".join([*summary, *chosen]), {"unit": f"{len(rows)} skipped files", "next": nxt})
+
+    def versions(self, prefix: str = "", limit: int = 40) -> str:
+        """The versions of this collection: those the catalogue pins, those imported on request (a tag the source
+        offers), and, where the source can list them, the newest the source offers. `prefix` narrows by label."""
+        lines = [self.spec.title]
+        for tree in self.spec.trees:
+            have = {e.commit: e for e in store.installed(self.base(tree.name))}
+            lines.append(f"tree {tree.name}: default {tree.pins[0].label}" if tree.pins else f"tree {tree.name}")
+            shown: set[str] = set()
+            for position, pin in enumerate(tree.pins):
+                got = have.get(pin.commit)
+                shown.add(pin.commit)
+                state = f"imported {got.record.get('imported', '')}" if got else "not imported"
+                digest = "digest pinned" if pin.files_sha256 else "digest recorded on first import"
+                lines.append(
+                    f"  {pin.label} {pin.commit[:12]} {pin.date}: {state}; {digest}"
+                    + (" [default]" if position == 0 else "")
+                )
+                if got:
+                    lines.append(f"    {self._accounting(got)}")
+            for commit, edition in have.items():
+                if commit not in shown:
+                    shown.add(commit)
+                    label = edition.record.get("label", "")
+                    lines.append(
+                        f"  {label} {commit[:12]}: imported {edition.record.get('imported', '')}; digest recorded"
+                    )
+                    lines.append(f"    {self._accounting(edition)}")
+            if self.spec.list_versions is not None:
+                try:
+                    offered = [(label, c) for label, c in self.spec.list_versions() if label.startswith(prefix)]
+                except LibError as exc:
+                    lines.append(f"  the source's version list is unavailable: {exc.message}")
+                    offered = []
+                if offered:
+                    cut = f", first {limit}" if len(offered) > limit else ""
+                    lines.append(f"  offered by the source ({len(offered)}{cut}):")
+                    for label, commit in offered[:limit]:
+                        mark = "imported" if commit in have else "not imported"
+                        lines.append(f"    {label} {commit[:12]}: {mark}")
+                    lines.append(
+                        f"  read `{self.spec.name}:<doc>@<label>§...` or `import --commit <label>` to import one"
+                    )
+        return "\n".join(lines) + "\n"
 
     def status(self) -> str:
         """What is pinned, what is imported, and the licence."""
@@ -621,6 +821,8 @@ class Library:
                     else "not imported"
                 )
                 lines.append(f"  {pin.label} {pin.commit[:12]} {pin.date}: {state}")
+                if got:
+                    lines.append(f"    {self._accounting(got)}")
             others = [c[:12] for c in have if c not in {p.commit for p in tree.pins}]
             if others:
                 lines.append(f"  other imported commits: {', '.join(others)}")

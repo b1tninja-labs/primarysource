@@ -5,6 +5,7 @@ interval = 1
 
 [[source]]
 doc_id = "pcsc-part1"
+skip_contents = true
 number = "PC/SC Part 1"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 1: Introduction and Architecture Overview"
 version = "2.01.01"
@@ -19,6 +20,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc1_v2.01.01.pdf"]
 
 [[source]]
 doc_id = "pcsc-part2"
+skip_contents = true
 number = "PC/SC Part 2"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 2: Interface Requirements for Compatible IC Cards and Readers"
 version = "2.01.01"
@@ -33,6 +35,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc2_v2.01.01.pdf"]
 
 [[source]]
 doc_id = "pcsc-part3"
+skip_contents = true
 number = "PC/SC Part 3"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 3: Requirements for PC-Connected Interface Devices"
 version = "2.01.09"
@@ -47,6 +50,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09.pdf"]
 
 [[source]]
 doc_id = "pcsc-part3-amd1"
+skip_contents = true
 number = "PC/SC Part 3 Amendment 1"
 title = "Part 3 (2.01.09), Amendment 1"
 version = "2.01.09 amd1"
@@ -61,6 +65,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09_amd1.p
 
 [[source]]
 doc_id = "pcsc-part3-sup"
+skip_contents = true
 number = "PC/SC Part 3 Supplement"
 title = "Part 3 (2.01.09), Supplement"
 version = "2.01.09 sup"
@@ -75,6 +80,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09_sup.pd
 
 [[source]]
 doc_id = "pcsc-part3-sup2"
+skip_contents = true
 number = "PC/SC Part 3 Supplement 2"
 title = "Part 3, Supplement 2"
 version = "2.02.00 sup2"
@@ -89,6 +95,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.02.00_sup2.p
 
 [[source]]
 doc_id = "pcsc-part4"
+skip_contents = true
 number = "PC/SC Part 4"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 4: IFD Design Considerations and Reference Design Information"
 version = "2.01.01"
@@ -103,6 +110,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc4_v2.01.01.pdf"]
 
 [[source]]
 doc_id = "pcsc-part5"
+skip_contents = true
 number = "PC/SC Part 5"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 5: ICC Resource Manager Definition"
 version = "2.01.01"
@@ -117,6 +125,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc5_v2.01.01.pdf"]
 
 [[source]]
 doc_id = "pcsc-part6"
+skip_contents = true
 number = "PC/SC Part 6"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 6: ICC Service Provider Interface Definition"
 version = "2.01.01"
@@ -131,6 +140,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc6_v2.01.01.pdf"]
 
 [[source]]
 doc_id = "pcsc-part7"
+skip_contents = true
 number = "PC/SC Part 7"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 7: Application Domain/Developer Design Considerations"
 version = "2.01.01"
@@ -145,6 +155,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc7_v2.01.01.pdf"]
 
 [[source]]
 doc_id = "pcsc-part8"
+skip_contents = true
 number = "PC/SC Part 8"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 8: Recommendations for ICC Security and Privacy Devices"
 version = "2.01.01"
@@ -159,6 +170,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc8_v2.01.01.pdf"]
 
 [[source]]
 doc_id = "pcsc-part9"
+skip_contents = true
 number = "PC/SC Part 9"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 9: IFDs with Extended Capabilities"
 version = "2.01.01"
@@ -173,6 +185,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc9_v2.01.01.pdf"]
 
 [[source]]
 doc_id = "pcsc-part10"
+skip_contents = true
 number = "PC/SC Part 10"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 10: IFDs with Secure PIN Entry Capabilities"
 version = "2.02.09"
@@ -187,6 +200,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.09.pdf"]
 
 [[source]]
 doc_id = "pcsc-part10-sup1"
+skip_contents = true
 number = "PC/SC Part 10 Supplement"
 title = "Part 10, Supplement"
 version = "2.02.01 sup"
@@ -201,6 +215,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.01_sup.p
 
 [[source]]
 doc_id = "pcsc-part10-sup2"
+skip_contents = true
 number = "PC/SC Part 10 Supplement 2"
 title = "Part 10, Supplement 2"
 version = "2.02.02 sup"
@@ -215,6 +230,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.02_sup.p
 
 [[source]]
 doc_id = "pcsc-part10-amd1"
+skip_contents = true
 number = "PC/SC Part 10 Amendment 1.1"
 title = "Part 10, Amendment 1.1"
 version = "2.02.08 amd1.1"
@@ -229,6 +245,7 @@ urls = ["https://pcscworkgroup.com/Download/Specifications/pcsc10_v2.02.08_amd1.
 
 [[source]]
 doc_id = "pcsc-addendum"
+skip_contents = true
 number = "PC/SC Addendum"
 title = "Addendum: ISO references of the PC/SC specification"
 version = "2.0"

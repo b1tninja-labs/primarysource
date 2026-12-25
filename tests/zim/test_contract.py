@@ -7,15 +7,23 @@ what is checked is what a client receives: text with the fixed footer, `isError`
 
 from __future__ import annotations
 
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
 
 pytest.importorskip("mcp")
 
-from zimfixture import build_zim, contract_server, footer_of, tool_error, tool_text  # noqa: E402
+from zimfixture import build_zim, contract_server, footer_of, tool_error, tool_names, tool_text  # noqa: E402
 
-from primarysource import registry, render  # noqa: E402
+from primarysource import budget, registry, render  # noqa: E402
+from primarysource.errors import LibError  # noqa: E402
+from primarysource.refs import Ref  # noqa: E402
 from primarysource.zim import service  # noqa: E402
 
 BOOK = "acme_en_widgets"
@@ -24,8 +32,6 @@ PARTIAL = "how do the automated gaskets and sprockets work"  # 'automated' occur
 
 def test_the_collection_is_registered_and_listed_without_libzim(monkeypatch: pytest.MonkeyPatch) -> None:
     """The collection imports with no binding at all: its extra is only needed to open a ZIM."""
-    import sys
-
     for module in ("libzim", "libzim.reader", "libzim.search", "libzim.suggestion", "libzim.writer"):
         monkeypatch.setitem(sys.modules, module, None)
     assert "zim" in registry.available()
@@ -190,3 +196,91 @@ def test_a_missing_libzim_is_an_error_naming_the_extra_never_an_import_error(
     error = tool_error(contract_server(), "zim_search", query="widgets")
     assert "could not be read" in error["error"]
     assert 'pip install "primarysource[zim]"' in error["action"], "the extra is the human's to install"
+
+
+def test_a_read_goes_through_the_core_pager_and_an_oversize_block_is_a_warning(
+    acme: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[int] = []
+    real = budget.page
+
+    def spy(units: list[str], start: int = 1, max_tokens: int = 2000) -> object:
+        calls.append(max_tokens)
+        return real(units, start, max_tokens)
+
+    monkeypatch.setattr(budget, "page", spy)  # the module `service.read` calls through
+    server = contract_server()
+    first = tool_text(server, "zim_read", ref="acme§dump", max_tokens=10)
+    assert calls == [10] and "warning" not in footer_of(first)
+    huge = tool_text(server, "zim_read", ref=footer_of(first)["next"], max_tokens=10)
+    assert huge.count("line of a very long log") == 400, "one block, never split"
+    assert "exceeds the budget" in footer_of(huge)["warning"]
+
+
+@pytest.mark.parametrize(
+    ("text", "doc", "section", "anchor", "para"),
+    [
+        ("acme§guide/config", "acme", "guide/config", None, None),
+        ("acme::guide/config#api¶2", "acme", "guide/config", "api", 2),
+        ("cobra v1.8.1§index.html#Command", "cobra v1.8.1", "index.html", "Command", None),
+        ("pkg:pypi/flask@3.1.0§quickstart", "pkg:pypi/flask@3.1.0", "quickstart", None, None),
+        ("ruby§Array%23map#method", "ruby", "Array#map", "method", None),
+        ("cpp§std::vector", "cpp", "std::vector", None, None),
+        ("devdocs_en_flask¶3", "devdocs_en_flask", None, None, 3),
+    ],
+)
+def test_the_registrys_grammar_returns_the_core_ref(
+    text: str, doc: str, section: str | None, anchor: str | None, para: int | None
+) -> None:
+    grammar = registry.load("zim").grammar
+    ref = grammar.parse(text)
+    assert isinstance(ref, Ref)
+    assert (ref.doc, ref.section, ref.anchor, ref.para) == (doc, section, anchor, para)
+    assert grammar.parse(grammar.format(ref)) == ref
+
+
+def test_a_bad_ref_is_the_cores_error_with_a_hint() -> None:
+    with pytest.raises(LibError) as raised:
+        registry.load("zim").grammar.parse("")
+    assert raised.value.hint
+
+
+def test_a_search_states_each_edition_once_and_cites_nothing_per_hit(acme: Path) -> None:
+    result = service.search("widgets", "acme", limit=50)
+    assert len(result["hits"]) >= 3
+    assert not any({"cite", "edition"} & set(hit) for hit in result["hits"])
+    assert result["editions"] == {BOOK: "2026-10-01"}
+    text = tool_text(contract_server(), "zim_search", query="widgets", library="acme", limit=50)
+    assert text.count("2026-10-01") == 1 and "cite:" not in text
+    assert len(text) <= len(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+
+
+def test_the_server_serves_http_on_loopback_unless_a_host_is_named(acme: Path, tmp_path: Path) -> None:
+    """`primarysource mcp --collection zim --transport http` as a process, driven by the SDK's HTTP client."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    root = Path(__file__).resolve().parents[2]
+    log = tmp_path / "server.log"
+    env = {**os.environ, "PYTHONPATH": str(root), "PYTHONUNBUFFERED": "1"}
+    script = "import sys; from primarysource.cli import main; sys.exit(main())"  # the console script
+    command = [sys.executable, "-c", script, "mcp", "--collection", "zim", "--transport", "http"]
+    with log.open("wb") as out:
+        server = subprocess.Popen([*command, "--port", str(port)], cwd=tmp_path, env=env, stdout=out, stderr=out)
+    try:
+        deadline = time.monotonic() + 60
+        while True:
+            assert server.poll() is None, log.read_text(errors="replace")
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                break
+            except OSError:
+                assert time.monotonic() < deadline, log.read_text(errors="replace")
+                time.sleep(0.2)
+        url = f"http://127.0.0.1:{port}/mcp"
+        assert "zim_read" in tool_names(url)
+        assert "pip install acme" in tool_text(url, "zim_read", ref="acme§guide/install")
+    finally:
+        server.terminate()
+        server.wait(timeout=30)
+    assert f"http://127.0.0.1:{port}" in log.read_text(errors="replace"), "the default bind is loopback"

@@ -12,7 +12,8 @@ from pathlib import Path
 from primarysource.errors import LibError
 from primarysource.readers import pdf as reader
 
-MAX_PAGES = 5000
+MAX_PAGES = 8000
+"""A safety bound, not a judgement: Intel's combined Software Developer's Manual is 5,364 pages."""
 
 
 def read_pages(path: Path, *, raw: bool = False) -> tuple[list[str], str, str]:

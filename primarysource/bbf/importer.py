@@ -80,10 +80,11 @@ def import_models(
     done: list[str] = []
     for model in chosen:
         data = fetcher.get(cat.model_url(model), min(_xml.MAX_BYTES, max(model.size * 2, 4096)))
-        verify(data, model.sha256, model.id)
+        if model.pinned:
+            verify(data, model.sha256, model.id)
         datamodel.parse(data)
         atomic_write(home / "models" / model.path, data)
-        record["models"][model.id] = model.sha256
+        record["models"][model.id] = model.sha256 or sha256(data)
         done.append(model.id)
     record["commit"] = cat.commit
     record["models_licence"] = cat.model_terms.licence

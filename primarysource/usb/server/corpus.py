@@ -26,6 +26,7 @@ class Corpus(_shared.Corpus):
             index_command=SPEC.index_command,
             prefix=f"{SPEC.name}_",
             provenance=SPEC.provenance,
+            pinned_refs=SPEC.pinned_refs,
         )
 
 

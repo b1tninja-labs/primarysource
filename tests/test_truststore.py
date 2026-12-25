@@ -342,3 +342,12 @@ def test_a_page_with_its_own_notice_records_that_licence(tmp_path: Path) -> None
     built = build(files, catalogue.SPEC.trees[sources.TREES.index("openbsd")].pins[0])
     licences = {d.meta["path"].rsplit("/", 1)[-1]: d.meta["licence"] for d in built.docs}
     assert licences["SSL_CTX_load_verify_locations.3"] == "OpenSSL" and licences["tls_load_file.3"] == "ISC"
+
+
+def test_the_strings_mdoc_predefines_are_expanded() -> None:
+    page = rb""".Sh DESCRIPTION
+alpha \*(Le beta \*(Ge gamma \*(Gt delta \*(Lt \*(Ne \*(Am \*(Ba epsilon
+"""
+    doc = read_mdoc(page, "freebsd-symbols")
+    assert doc.sections[0].units[-1] == "alpha ≤ beta ≥ gamma > delta < ≠ & | epsilon"
+    assert doc.warnings == ()

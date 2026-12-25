@@ -19,6 +19,11 @@ segments the document the way RFCXML documents are segmented instead:
 4. Without a ToC, a left-margin scan accepts a candidate only when it is a
    plausible successor of the last accepted heading, so a false '400' is
    skipped instead of poisoning the rest of the document.
+5. Where there are no numbers either, lines underlined with a solid rule
+   are the headings (RFC 768).
+
+A long title hanging onto further lines, under the column its first word
+starts in, is read whole.
 
 Every section is then split into paragraph blocks (blank-line separated,
 re-joined across page breaks), classified as text / artwork / ABNF, and
@@ -39,7 +44,7 @@ from dataclasses import dataclass, field
 from .chunker import _UNNUMBERED, _clean_title
 from .rfcxml import _FURNITURE, Block, ParsedXml, XRef, XSection, _toks
 
-VERSION = "2"
+VERSION = "3"
 
 # Up to 8 levels: RFC 8878 numbers sections to depth 7 (3.1.1.3.2.1.1).
 _NUM = r"\d{1,3}(?:\.\d{1,3}){0,7}"
@@ -68,6 +73,7 @@ _LAB_SEC = re.compile(
     r"\[(?P<lab>[^\]]{1,40})\],?\s+[Ss]ection\s+"
     r"(?P<sec>\d{1,3}(?:\.\d{1,3})*|[A-Z](?:\.\d{1,3})+)")
 _LAB = re.compile(r"\[(?P<lab>[^\]]{1,40})\]")
+_RULE = re.compile(r"-{3,}|={3,}")
 _SENT_END = re.compile(r"[.:;!?)\]>\"]\s*$")
 
 
@@ -354,6 +360,52 @@ def _followed_by_body(lines: list[str], i: int, label: str = "") -> bool:
     return False
 
 
+def _wrap(lines: list[str], i: int) -> list[str]:
+    """The lines a heading at ``i`` wraps onto, or [].
+
+    xml2rfc and most hand-set RFCs hang the rest of a long title under the column its first word starts
+    in, and leave a blank line after it. Body text that follows a heading with no blank line sits at another
+    indent, runs longer than a title, or ends a sentence.
+    """
+    m = _HEAD.match(lines[i])
+    if not m:
+        return []
+    column = m.start("title")
+    rest: list[str] = []
+    for ln in lines[i + 1 : i + 5]:
+        if not ln.strip():
+            break
+        if _indent(ln) != column or _furniture(ln) or _HEAD.match(ln):
+            return []
+        rest.append(ln.strip())
+    if len(rest) > 3 or not rest or rest[-1].endswith((".", ":")):
+        return []
+    return rest
+
+
+def _join_title(parts: list[str]) -> str:
+    """One title from its lines; a line broken after a hyphen continues the same word."""
+    title = parts[0]
+    for part in parts[1:]:
+        title += part if re.search(r"[A-Za-z]-$", title) else f" {part}"
+    return title
+
+
+def _wrapped_title(first: str, rest: list[str], lab: str) -> str | None:
+    """The whole of a title that hangs onto later lines, or None to read the first line alone.
+
+    Only under a multi-level number: a numbered list in an old RFC hangs its items the same way.
+    """
+    if "." not in lab or lab.startswith("Appendix"):
+        return None
+    title = _join_title([first.strip(), *rest])
+    if not re.match(r"[A-Z\"'(<]", title) and not _IDENTIFIER.match(title):
+        return None
+    if title.endswith((",", ".")) or "  " in title or len(title) > 200:
+        return None
+    return None if title.split()[-1].lower() in _CONNECTIVE else title
+
+
 def _scan_candidates(lines: list[str], lo: int, hi: int,
                      indent: int = 0) -> list[tuple[int, str, str]]:
     out = []
@@ -368,7 +420,11 @@ def _scan_candidates(lines: list[str], lo: int, hi: int,
         # (and, here, headings followed by body text), which is what makes the
         # wider title rules below safe on this path and nowhere else.
         lab = canon(m.group("lab"))
-        title = _clean_title(m.group("title"), allow_lowercase=True)
+        title = None
+        if not m.group("ind") and (rest := _wrap(lines, i)):
+            title = _wrapped_title(m.group("title"), rest, lab)
+        if title is None:
+            title = _clean_title(m.group("title"), allow_lowercase=True)
         if title is None:
             title = _guarded_title(m.group("title"), lab)
         if not title:
@@ -381,6 +437,9 @@ def _scan_candidates(lines: list[str], lo: int, hi: int,
 _CONNECTIVE = frozenset(
     "and or but the a an of to in for with is are by as on that which where".split())
 
+# A first word no prose sentence starts with: "pNFS", "minOccurs", "sqrt_ratio", "urn:ietf:...".
+_IDENTIFIER = re.compile(r"[a-z]+(?:[A-Z]|[_:/+][A-Za-z])")
+
 
 def _guarded_title(raw: str, lab: str) -> str | None:
     """Titles `_clean_title` refuses that are real when the number is structurally sound.
@@ -390,10 +449,17 @@ def _guarded_title(raw: str, lab: str) -> str | None:
       excluded: in old RFCs without a ToC they are numbered prose lists ("2. Any mapping of
       COTS onto X.25 (usually X.25(80)), where X.25 is" in RFC 1277), which would otherwise take
       a real heading's place in the successor chain.
+    - Under a multi-level number only: a title ending in a version ("NFSv4.1", "802.15.4"), and one
+      led by an identifier ("pNFS Client", "minOccurs"). "Dates.89", a contents page number run
+      into its title, has a letter before the dot and stays refused.
     A trailing connective means the line wrapped mid-sentence, so it is prose either way.
     """
     t = re.split(r"\s{2,}", raw.strip())[0].strip()
-    if not t or t.endswith(",") or re.search(r"\.\d{1,3}$", t):
+    if not t or t.endswith(","):
+        return None
+    multi = "." in lab and not lab.startswith("Appendix")
+    version = re.search(r"\.\d{1,3}$", t)
+    if version and not (multi and re.search(r"\s\S*\d\.\d{1,3}$", t)):
         return None
     words = t.split()
     if words[-1].lower() in _CONNECTIVE:
@@ -402,10 +468,29 @@ def _guarded_title(raw: str, lab: str) -> str | None:
         return None
     if t.startswith("<"):
         return t
-    multi = "." in lab and not lab.startswith("Appendix")
-    if "," in t and multi:
+    if not multi:
+        return None
+    if _IDENTIFIER.match(t):
         return t
-    return None
+    if version and not re.match(r"[A-Z\"'(]", t):
+        return None
+    return t if "," in t or version else None
+
+
+def _underlined(lines: list[str]) -> list[tuple[int, str, str]]:
+    """Unnumbered headings of the oldest memos (RFC 768): a line at the margin, after a blank one, over a
+    solid rule of "-" or "=" as long as itself. A table's column rules have gaps, so they are not one."""
+    out = []
+    for i, ln in enumerate(lines[:-1]):
+        title, rule = ln.rstrip(), lines[i + 1].rstrip()
+        if not title or title[0] in " \f" or "  " in title or len(title) > 60:
+            continue
+        if not _RULE.fullmatch(rule) or abs(len(rule) - len(title)) > 1:
+            continue
+        if i and lines[i - 1].strip():
+            continue
+        out.append((i + 1, "", title.rstrip(".:")))
+    return out
 
 
 def find_headings(lines: list[str]) -> tuple[list[tuple[int, str, str]],
@@ -465,6 +550,11 @@ def find_headings(lines: list[str]) -> tuple[list[tuple[int, str, str]],
                 heads.append((cl, cs, ct))
                 prev = cs
         q.notes.append("no usable ToC; left-margin successor scan")
+
+    # with no contents and no numbers, underlines are the only headings there are
+    if q.method == "scan" and not heads and len(under := _underlined(lines)) >= 2:
+        heads = under
+        q.notes.append("underlined headings")
 
     # unnumbered boilerplate / back matter at the left margin: before the
     # ToC (Abstract, Status of This Memo) and after the last numbered one
@@ -554,6 +644,31 @@ def _text(lines: list[str], s: int, e: int, kind: str) -> str:
 # --------------------------------------------------------------------------
 # document
 
+def _heading_title(lines: list[str], ln: int, end: int, sec: str, title: str) -> tuple[str, int]:
+    """The title of the heading on line ``ln`` (1-based), and the first line of its section's body.
+
+    A title from the contents may already be whole, or may be an abridged or cut-off form of the heading
+    in the body. Where the heading hangs onto later lines and says more than that title, the heading wins.
+    """
+    body0 = ln + 1
+    rest = _wrap(lines, ln - 1) if sec else []
+    if rest and ln + len(rest) <= end:
+        m = _HEAD.match(lines[ln - 1])
+        whole = re.sub(r"\s+", " ", _join_title([m.group("title").strip(), *rest]))
+        return (whole if len(_toks(whole)) > len(_toks(title)) else title), body0 + len(rest)
+    # a continuation at some other indent: a short line, then a blank one
+    if body0 < end and lines[body0 - 1].startswith("    ") and \
+            not lines[body0 - 1].strip().endswith(".") and \
+            len(lines[body0 - 1].strip()) < 60 and \
+            lines[ln - 1].rstrip()[-1:].isalpha() and \
+            not lines[body0].strip():
+        more = lines[body0 - 1].strip()
+        if _toks(title)[-len(_toks(more)):] != _toks(more):
+            title = f"{title} {more}"
+        body0 += 1
+    return title, body0
+
+
 def segment(txt: str, doc_id: str) -> tuple[ParsedXml, Quality]:
     lines = txt.lstrip("﻿").splitlines()
     heads, q, (t0, t1) = find_headings(lines)
@@ -567,15 +682,7 @@ def segment(txt: str, doc_id: str) -> tuple[ParsedXml, Quality]:
         end = nxt - 1
         if t0 and ln < t0 <= end:          # the ToC belongs to no section
             end = t0 - 2
-        # a heading may wrap onto the next line (indented continuation)
-        body0 = ln + 1
-        if body0 <= end and lines[body0 - 1].startswith("    ") and \
-                not lines[body0 - 1].strip().endswith(".") and \
-                len(lines[body0 - 1].strip()) < 60 and \
-                lines[ln - 1].rstrip()[-1:].isalpha() and \
-                body0 + 1 <= end and not lines[body0].strip():
-            title = f"{title} {lines[body0 - 1].strip()}"
-            body0 += 1
+        title, body0 = _heading_title(lines, ln, end, sec, title)
         x = XSection(_pn(sec, title, used), "", sec, title, _depth(sec),
                      head_line=ln, end_line=max(ln, end))
         for s, e in paragraphs(lines, body0, x.end_line):

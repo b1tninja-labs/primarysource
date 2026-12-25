@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import re
 import time
 import urllib.error
@@ -34,14 +33,23 @@ from primarysource import fetch, terms
 from primarysource.errors import LibError
 from primarysource.fsutil import atomic_write, sha256, sha256_file
 from primarysource.home import collection_home
+from primarysource.robots import MAX_CRAWL_DELAY, RobotRules, parse_robots
 
-__all__ = ["SOURCES", "File", "RobotRules", "Source", "add", "fetch_source", "main", "parse_robots", "safe_name"]
+__all__ = [
+    "MAX_CRAWL_DELAY",
+    "SOURCES",
+    "File",
+    "RobotRules",
+    "Source",
+    "add",
+    "fetch_source",
+    "main",
+    "parse_robots",
+    "safe_name",
+]
 
 MAX_FILE_BYTES = 64 * 1024 * 1024
-MAX_CRAWL_DELAY = 60.0
-"""A longer `Crawl-delay` than this is read as this: a robots.txt cannot park the importer for a day."""
-ROBOTS_AGENT = "primarysource-importer"
-"""The product token the User-Agent starts with, which is what a robots.txt group is matched against."""
+ROBOTS_AGENT = fetch.ROBOTS_TOKEN
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,78 +150,6 @@ SOURCES: dict[str, Source] = {
         ),
     )
 }
-
-
-@dataclass(frozen=True, slots=True)
-class RobotRules:
-    """The rules of the robots.txt group that applies to `ROBOTS_AGENT`: the groups that name it exactly, else `*`."""
-
-    rules: tuple[tuple[bool, str], ...] = ()
-    crawl_delay: float = 0.0
-
-    def allows(self, target: str) -> bool:
-        """RFC 9309: `target` is the path and query, the longest matching rule wins, and Allow wins a tie. `*` and
-        a final `$` are patterns. Both sides are compared as percent-encoded octets."""
-        wanted = _octets(target)
-        best, allowed = -1, True
-        for allow, pattern in self.rules:
-            if not pattern or not _pattern(pattern).match(wanted):
-                continue
-            if len(pattern) > best or (len(pattern) == best and allow):
-                best, allowed = len(pattern), allow
-        return allowed
-
-
-_SAFE = "".join(chr(c) for c in range(33, 127))
-
-
-def _octets(text: str) -> str:
-    """Percent-encode what is not printable ASCII and upper-case the hex of what already is encoded."""
-    return urllib.parse.quote(re.sub(r"%[0-9a-fA-F]{2}", lambda m: m.group().upper(), text), safe=_SAFE)
-
-
-def _pattern(rule: str) -> re.Pattern[str]:
-    body = re.escape(_octets(rule)).replace(r"\*", ".*")
-    return re.compile(body[:-2] + "$" if body.endswith(r"\$") else body)
-
-
-def parse_robots(text: str | None) -> RobotRules:
-    """The rules that bind us. No robots.txt (`None`) leaves everything open (RFC 9309 §2.3.1.3)."""
-    if text is None:
-        return RobotRules()
-    groups: list[tuple[list[str], list[tuple[bool, str]], float]] = []
-    agents: list[str] = []
-    rules: list[tuple[bool, str]] = []
-    delay = 0.0
-    open_group = False
-    for raw in text.lstrip("\ufeff").splitlines():
-        line = raw.split("#", 1)[0].strip()
-        key, _, value = line.partition(":")
-        key, value = key.strip().lower(), value.strip()
-        if key == "user-agent":
-            if open_group:
-                groups.append((agents, rules, delay))
-                agents, rules, delay, open_group = [], [], 0.0, False
-            agents.append(value.lower())
-        elif key in ("allow", "disallow"):
-            open_group = True
-            rules.append((key == "allow", value))
-        elif key == "crawl-delay":
-            open_group = True
-            try:
-                delay = float(value)
-            except ValueError:
-                delay = 0.0
-            if not math.isfinite(delay) or delay < 0:
-                delay = 0.0
-            delay = min(delay, MAX_CRAWL_DELAY)
-    if agents:
-        groups.append((agents, rules, delay))
-    named = [g for g in groups if ROBOTS_AGENT in g[0]]
-    chosen = named or [g for g in groups if "*" in g[0]]
-    if not chosen:
-        return RobotRules()
-    return RobotRules(tuple(r for g in chosen for r in g[1]), max(g[2] for g in chosen))
 
 
 def read_robots(fetcher: fetch.Fetcher, url: str) -> str | None:

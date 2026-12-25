@@ -1,4 +1,5 @@
-"""Read, outline, search, cite and describe the imported Microsoft documents. Local files only; nothing fetches.
+"""Read, outline, search, cite and describe the imported Microsoft documents. Local files only, except that a page of
+an automatic family (`autofetch.FAMILIES`) is fetched the first time it is asked for.
 
 A ref with a section reads that section and then every section nested under it. A ref with no section is the whole
 document. `¶n` is the nth block of that span (the heading's own block is ¶1). A section may be named by its full slug
@@ -14,7 +15,7 @@ from primarysource import budget, cursor, index
 from primarysource.errors import LibError
 from primarysource.home import collection_home
 from primarysource.model import span_hash
-from primarysource.msdocs import catalogue, store
+from primarysource.msdocs import autofetch, catalogue, store
 from primarysource.msdocs.extract import Topic
 from primarysource.msdocs.refs import GRAMMAR
 from primarysource.render import render
@@ -36,6 +37,7 @@ def _nothing() -> LibError:
 
 
 def _resolve(token: str, home: Path) -> tuple[str, dict[str, Any]]:
+    autofetch.ensure(token, home)
     documents = store.read_record(home)["documents"]
     if not documents:
         raise _nothing()
@@ -153,10 +155,10 @@ def outline(token: str, start: int = 0, limit: int = 200, home: Path | None = No
 
 def search(query: str, doc: str | None = None, limit: int = 10, start: int = 0, home: Path | None = None) -> str:
     home = home or default_home()
+    wanted = _resolve(doc.removeprefix("msdocs:"), home)[0] if doc else None  # may fetch the one page asked for
     documents = store.read_record(home)["documents"]
     if not documents:
         raise _nothing()
-    wanted = _resolve(doc.removeprefix("msdocs:"), home)[0] if doc else None
     try:
         conn = index.open_read(home / store.INDEX_FILE, rebuild_command=store.REBUILD)
     except LibError as exc:
@@ -217,6 +219,7 @@ def info(doc: str | None = None, home: Path | None = None) -> str:
             f"size: {entry['size']} bytes; {entry['sections']} sections",
             f"note: {known.note}" if known and known.note else "",
             f"terms: {known.terms if known else ''}",
+            f"fetching it needs {catalogue.TERMS.variable}=1" if known and known.restricted else "",
         ]
         return render("\n".join(r for r in rows if r), {"warning": _warning(name, entry)})
     rows = []

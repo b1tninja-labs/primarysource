@@ -122,3 +122,24 @@ def test_a_long_tail_is_not_retracted_as_foreign() -> None:
     )
     ids = [s.id for s in split_sections(text)]
     assert ids[:10] == ["1", "1.1", "2", "2.1", "2.2", "2.3", "3", "3.1", "4", "4.1"]
+
+
+DECOY = "1 Scope\nbody\n2 Verify the gasket is seated\nbody\n2 Gaskets\nbody\n3 Sprockets\nbody\n"
+
+
+def test_a_bookmark_title_chooses_between_two_lines_with_the_same_number() -> None:
+    plain = split_sections(DECOY)
+    assert [(s.id, s.heading) for s in plain][1] == ("2", "Verify the gasket is seated")  # the list step wins
+    chosen = split_sections(DECOY, ["1 Scope", "2 Gaskets", "3 Sprockets"])
+    assert [(s.id, s.heading, s.start_line) for s in chosen] == [
+        ("1", "Scope", 1),
+        ("2", "Gaskets", 5),
+        ("3", "Sprockets", 7),
+    ]
+
+
+def test_a_bookmark_that_no_line_carries_or_that_would_lose_a_section_changes_nothing() -> None:
+    assert split_sections(DECOY, ["2 Another name entirely", "Bibliography"]) == split_sections(DECOY)
+    # The later line carries the bookmark's title, but skipping the earlier one would lose 1.1, so it is kept.
+    text = "1 Overview\nbody\n1.1 Terms\nbody\n2 Gaskets\nbody\n1 Scope\nbody\n"
+    assert split_sections(text, ["1 Scope"]) == split_sections(text)

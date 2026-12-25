@@ -12,14 +12,16 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.message import Message
@@ -31,6 +33,15 @@ from primarysource.fsutil import bulk_lock, replace
 from primarysource.settings import NetworkDisabled, Settings, settings
 
 from . import config, store
+from .enrich import (
+    Advisory,
+    iter_advisory_files,
+    merge_advisories,
+    parse_advisory,
+    parse_nvd_cve,
+    parse_nvd_document,
+    read_nvd_feed,
+)
 from .errors import CvelibError
 from .kernel import parse_dyad
 from .parse import parse_cve_record, parse_epss, parse_kev
@@ -432,6 +443,208 @@ def _count(conn: Any) -> int:
     return int(row[0])
 
 
+# ---- NVD and GitHub Advisories ----------------------------------------------------------------------------
+#
+# Both are optional sources, fetched by `sync --source nvd,github` and not by a plain sync or a first use. Neither
+# needs a terms variable: the NVD's data is public domain (it asks that a product using it say so, see NOTICE) and
+# the advisory database is CC BY 4.0. Both can instead be loaded from files you already have.
+
+NVD_PAGE = 2000  # the CVE API's default and its maximum page
+NVD_WINDOW = timedelta(days=119)  # a date range may span 120 consecutive days at most
+NVD_MIN_INTERVAL = timedelta(hours=2)  # the NVD asks for no more than one update request series every two hours
+NVD_FULL_AFTER = timedelta(days=365)  # past this a full pull is cheaper than window after window
+NVD_RETRIES = 3
+NVD_NOTICE = "This product uses data from the NVD API but is not endorsed or certified by the NVD."
+ADVISORY_SPARSE = ("/advisories/github-reviewed/",)
+ADVISORY_NEED_BYTES = int(1.0 * 1024**3)
+
+
+def _nvd_pause() -> float:
+    """Seconds between requests: 5 per rolling 30 s without an API key, 50 with one."""
+    return 0.7 if config.nvd_api_key() else 6.5
+
+
+def _nvd_get(fetch: Fetch, url: str, sleep: Callable[[float], None]) -> Response:
+    key = config.nvd_api_key()
+    headers = {"apiKey": key} if key else {}
+    for attempt in range(NVD_RETRIES + 1):
+        try:
+            return fetch(url, headers)
+        except CvelibError as error:
+            # 403 and 429 are the rate limit, 503 the NVD being busy; anything else is not worth repeating.
+            if attempt == NVD_RETRIES or not re.search(r"HTTP (403|429|503)\b", error.message):
+                raise
+            sleep(30.0 * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def _nvd_pages(
+    fetch: Fetch, params: dict[str, str], sleep: Callable[[float], None]
+) -> Iterator[tuple[str, list[Mapping[str, Any]]]]:
+    """`(timestamp, cve objects)` of each page of one CVE API query, in order, pausing between requests."""
+    start = 0
+    while True:
+        query = urllib.parse.urlencode({**params, "resultsPerPage": NVD_PAGE, "startIndex": start})
+        url = f"{config.NVD_API_URL}?{query}"
+        reply = _nvd_get(fetch, url, sleep)
+        try:
+            data = json.loads(reply.body)
+        except ValueError as error:
+            raise CvelibError(f"the NVD's reply to {url} is not JSON", "Retry later.") from error
+        stamp, cves = parse_nvd_document(data, "the NVD's reply", "Retry later; if it keeps failing the API changed.")
+        yield stamp, cves
+        total = data.get("totalResults")
+        start += len(cves)
+        if not cves or not isinstance(total, int) or start >= total:
+            return
+        sleep(_nvd_pause())
+
+
+def _put_nvd(conn: Any, known: dict[str, str], cves: Sequence[Mapping[str, Any]]) -> tuple[int, int]:
+    """Upsert NVD records. One is replaced only by a later `lastModified`, so an older file or a page read after a
+    newer one rolls nothing back. Returns (read, written)."""
+    seen = written = 0
+    for item in cves:
+        record = parse_nvd_cve(item)
+        if record is None:
+            continue
+        seen += 1
+        if record.cve in known and record.updated <= known[record.cve]:
+            continue
+        store.put_record(conn, "nvd", record)
+        known[record.cve] = record.updated
+        written += 1
+        if written % BATCH == 0:
+            conn.commit()
+    return seen, written
+
+
+def _nvd_stamp(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def sync_nvd(
+    conn: Any,
+    feeds: Sequence[Path] = (),
+    fetch: Fetch = http_fetch,
+    *,
+    full: bool = False,
+    force: bool = False,
+    sleep: Callable[[float], None] = time.sleep,
+    now: datetime | None = None,
+) -> str:
+    """Load NVD records: from feed files when given, otherwise from the CVE API, everything on a first run and what
+    changed since the last one after that (`lastModStartDate`, in windows the API accepts)."""
+    known = store.existing_updated(conn, "nvd")
+    previous = store.source_row(conn, "nvd")  # before it is marked syncing: its state decides how much to ask for
+    kept = str(previous["upstream_date"] or "") if previous is not None else ""
+    store.mark_source(conn, "nvd", "syncing", detail="reading" if feeds else "fetching")
+    if feeds:
+        seen = written = 0
+        newest = kept
+        for path in feeds:
+            stamp, cves = read_nvd_feed(path)
+            newest = max(newest, stamp)
+            read, wrote = _put_nvd(conn, known, cves)
+            seen, written = seen + read, written + wrote
+        detail = f"{len(feeds)} feed file(s): {seen} records read, {written} written"
+        store.mark_source(conn, "nvd", "ok", upstream_date=newest, records=len(known), detail=detail)
+        return f"{seen} records read, {written} written from {len(feeds)} feed file(s)"
+    now = now or datetime.now(UTC)
+    since = _parse_when(kept) if previous is not None and previous["state"] == "ok" and not full else None
+    if since is not None and since.tzinfo is None:
+        since = since.replace(tzinfo=UTC)
+    if since is not None and now - since > NVD_FULL_AFTER:
+        since = None
+    if since is not None and not force and now - since < NVD_MIN_INTERVAL:
+        store.mark_source(
+            conn, "nvd", "ok", upstream_date=kept, records=len(known), detail="unchanged (under 2 hours)"
+        )
+        return "unchanged: synced under two hours ago"
+    _log(NVD_NOTICE)
+    windows: list[dict[str, str]] = []
+    if since is None:
+        windows.append({})
+    else:
+        cursor = since
+        while cursor < now:
+            end = min(cursor + NVD_WINDOW, now)
+            windows.append({"lastModStartDate": _nvd_stamp(cursor), "lastModEndDate": _nvd_stamp(end)})
+            cursor = end
+    seen = written = 0
+    first = ""
+    for index, params in enumerate(windows):
+        if index:
+            sleep(_nvd_pause())
+        for stamp, cves in _nvd_pages(fetch, params, sleep):
+            # The first reply's time, not the last: records changed while a long pull ran are read again next time.
+            first = first or stamp
+            read, wrote = _put_nvd(conn, known, cves)
+            seen, written = seen + read, written + wrote
+            conn.commit()
+    detail = f"CVE API, {'all records' if since is None else f'changed since {kept}'}: {seen} read, {written} written"
+    store.mark_source(conn, "nvd", "ok", upstream_date=first or kept, records=len(known), detail=detail)
+    return f"{seen} records read, {written} written"
+
+
+def update_advisory_repo(repo: Path, force: bool) -> None:
+    """A shallow, sparse checkout of the reviewed advisories; a later call fetches the newest commit."""
+    cve_settings().require_network(config.ADVISORY_REPO_URL)
+    if (repo / ".git").is_dir():
+        _git(["fetch", "--depth", "1", "origin", "HEAD"], repo)
+        _git(["reset", "--hard", "FETCH_HEAD"], repo)
+        return
+    check_disk(repo.parent, ADVISORY_NEED_BYTES, force)
+    repo.parent.mkdir(parents=True, exist_ok=True)
+    _git(["clone", "--depth", "1", "--no-checkout", config.ADVISORY_REPO_URL, str(repo)])
+    _git(["sparse-checkout", "init", "--no-cone"], repo)
+    _git(["sparse-checkout", "set", "--no-cone", *ADVISORY_SPARSE], repo)
+    _git(["checkout", "-q", "HEAD"], repo)
+
+
+def sync_github(conn: Any, tree: Path | None = None, force: bool = False) -> str:
+    """Replace the GitHub rows with what the advisory database holds: a checkout you give, or one fetched here. The
+    tree is the whole source: a CVE whose advisory is no longer in it, or is now withdrawn, is removed."""
+    store.mark_source(conn, "github", "syncing", detail="reading" if tree is not None else "fetching")
+    version = ""
+    if tree is None:
+        tree = config.advisory_repo_dir()
+        update_advisory_repo(tree, force)
+        version = _git(["rev-parse", "HEAD"], tree)
+    by_cve: dict[str, list[Advisory]] = {}
+    files = used = 0
+    for document in iter_advisory_files(tree):
+        files += 1
+        advisory = parse_advisory(document)
+        if advisory is None:
+            continue
+        used += 1
+        for cve in advisory.cves:
+            by_cve.setdefault(cve, []).append(advisory)
+    if not files:
+        raise CvelibError(
+            f"{tree} holds no OSV advisory files",
+            "pass a checkout of github/advisory-database, or its advisories/github-reviewed directory, "
+            "or leave --github-advisories out to fetch one",
+        )
+    gone = set(store.existing_updated(conn, "github")) - set(by_cve)
+    for cve in sorted(gone):
+        store.drop_record(conn, cve, "github")
+    for cve, advisories in sorted(by_cve.items()):
+        store.put_record(conn, "github", merge_advisories(cve, advisories))
+    newest = max((a.modified for group in by_cve.values() for a in group), default="")
+    store.mark_source(
+        conn,
+        "github",
+        "ok",
+        version=version,
+        upstream_date=newest,
+        records=len(by_cve),
+        detail=f"{files} advisory files, {used} with a CVE and a package",
+    )
+    return f"{used} of {files} advisories, {len(by_cve)} CVEs, {len(gone)} removed"
+
+
 # ---- Orchestration -------------------------------------------------------------------------------------------
 
 
@@ -442,18 +655,24 @@ def sync(
     force: bool = False,
     full: bool = False,
     fetch: Fetch | None = None,
+    nvd_feeds: Sequence[Path] = (),
+    github_advisories: Path | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, str]:
     """Sync each named source. Returns `{source: outcome}`; a failed source is recorded and does not stop the rest."""
-    unknown = sorted(set(sources) - set(config.SOURCES))
+    every = config.SOURCES + config.OPTIONAL_SOURCES
+    unknown = sorted(set(sources) - set(every))
     if unknown:
-        raise CvelibError(f"unknown source(s): {', '.join(unknown)}", f"Sources are: {', '.join(config.SOURCES)}")
+        raise CvelibError(f"unknown source(s): {', '.join(unknown)}", f"Sources are: {', '.join(every)}")
     current = cve_settings()
     if current.read_only:
         current.require_network("the sync")  # a sync writes the index, which a read-only process must not do
     elif any(
-        name not in ("kernel", "cvelist")
+        name in ("kev", "epss")
         or (name == "kernel" and kernel_tree is None)
         or (name == "cvelist" and cvelist_zip is None)
+        or (name == "nvd" and not nvd_feeds)
+        or (name == "github" and github_advisories is None)
         for name in sources
     ):
         current.require_network("the sync")
@@ -468,6 +687,10 @@ def sync(
                     outcome = sync_kev(conn, fetch or http_fetch, force=force)
                 elif name == "epss":
                     outcome = sync_epss(conn, fetch or http_fetch)
+                elif name == "nvd":
+                    outcome = sync_nvd(conn, nvd_feeds, fetch or http_fetch, full=full, force=force, sleep=sleep)
+                elif name == "github":
+                    outcome = sync_github(conn, github_advisories, force)
                 elif name == "kernel":
                     outcome = sync_kernel(conn, kernel_tree, force)
                 else:

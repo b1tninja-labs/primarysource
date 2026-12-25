@@ -26,6 +26,8 @@ class Corpus(_shared.Corpus):
             index_command=SPEC.index_command,
             prefix=f"{SPEC.name}_",
             standing=SPEC.standing,
+            provenance=SPEC.provenance,
+            flags=SPEC.flags,
         )
 
 

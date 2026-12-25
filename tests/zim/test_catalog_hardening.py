@@ -80,6 +80,14 @@ def test_every_hop_is_checked_for_downgrades_and_non_public_addresses() -> None:
     catalog._check_url("https://127.0.0.1/y", "http://127.0.0.1:4/x", origin_host="127.0.0.1")
 
 
+def test_the_zim_itself_may_come_from_any_https_mirror_the_hash_decides() -> None:
+    request = urllib.request.Request("https://download.kiwix.org/zim/x.zim")
+    moved = catalog._Redirects(pinned=False).redirect_request(
+        request, None, 302, "Found", {}, "https://mirror.example.org/zim/x.zim"
+    )
+    assert moved is not None and moved.full_url == "https://mirror.example.org/zim/x.zim"
+
+
 def test_the_meta4_may_only_be_redirected_within_the_catalogue_domain() -> None:
     request = urllib.request.Request("https://download.kiwix.org/zim/a.zim.meta4")
     pinned = catalog._Redirects(pinned=True)

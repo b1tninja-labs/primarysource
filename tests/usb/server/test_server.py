@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from primarysource.errors import LibError
 from primarysource.usb.server import mcp as server_mcp
 from primarysource.usb.server import tools
 from primarysource.usb.collection import main
@@ -94,3 +95,36 @@ def test_a_usb_citation_leaves_out_what_the_index_does_not_know(date: str, diges
     document = dataclasses.replace(corpus.documents[0], date=date, sha256=digest)
     changed = dataclasses.replace(corpus, documents=(document,))
     assert tools.cite(changed, "synth-a").splitlines()[0] == f"{document.number} {named}"
+
+
+def test_a_usb_ref_pinned_to_the_pdf_reads_that_file_and_refuses_a_re_issued_one() -> None:
+    corpus = load_corpus(FIXTURES)
+    document = dataclasses.replace(corpus.documents[0], sha256="ab12" * 16)
+    held = dataclasses.replace(corpus, documents=(document,))
+    section = document.sections[2]
+
+    cited = tools.cite(held, f"{document.doc_id}§{section.id}")
+    ref = f"{document.doc_id}@{'ab12' * 3}§{section.id}"
+    assert f"ref: {ref}" in cited.splitlines()
+    assert tools.cite(held, ref) == cited
+    assert section.heading in tools.read(held, ref)
+    ranged = f"{document.doc_id}@{'AB12' * 16}:1-4"
+    page = tools.read(held, ranged, max_tokens=1)
+    assert f"next: {document.doc_id}@{'ab12' * 16}:2-4" in page.splitlines()
+
+    reissued = dataclasses.replace(held, documents=(dataclasses.replace(document, sha256="cd34" * 16),))
+    for call in (tools.read, tools.cite):
+        with pytest.raises(tools.ToolError, match="re-issued"):
+            call(reissued, ref)
+    # The unpinned ref still reads whatever is held, and a pin must be a digest.
+    assert section.heading in tools.read(reissued, f"{document.doc_id}§{section.id}")
+    with pytest.raises(tools.ToolError, match="hex digits"):
+        tools.read(held, f"{document.doc_id}@latest§{section.id}")
+
+
+def test_only_a_collection_that_pins_refs_reads_an_at_sign_as_a_pin() -> None:
+    corpus = dataclasses.replace(load_corpus(FIXTURES), pinned_refs=False)
+    document = corpus.documents[0]
+    with pytest.raises(LibError):
+        tools.read(corpus, f"{document.doc_id}@{'ab' * 8}§{document.sections[0].id}")
+    assert "ref: " not in tools.cite(corpus, f"{document.doc_id}§{document.sections[0].id}")

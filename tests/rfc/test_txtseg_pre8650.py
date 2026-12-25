@@ -61,11 +61,23 @@ def test_rfc2119_without_a_contents_takes_its_numbered_paragraphs_and_sections_i
     ]
 
 
-def test_rfc768_underlined_headings_are_not_recognised_yet() -> None:
-    """Known gap: the ASCII-era headings are underlined with dashes and unnumbered, so only "References" is found."""
+def test_rfc768_underlined_headings_are_its_sections() -> None:
+    """RFC 768 has no contents and no numbers: its headings are underlined with dashes."""
     heads, quality, _ = find_headings(_lines(768))
     assert quality.method == "scan"
-    assert [h[2] for h in heads] == ["References"]
+    assert [(h[1], h[2]) for h in heads] == [
+        ("", title)
+        for title in (
+            "Introduction",
+            "Format",
+            "Fields",
+            "User Interface",
+            "IP Interface",
+            "Protocol Application",
+            "Protocol Number",
+            "References",
+        )
+    ]
 
 
 def test_a_page_break_inside_the_contents_does_not_end_it() -> None:

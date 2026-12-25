@@ -225,3 +225,12 @@ def test_every_collections_read_and_cite_tools_are_reached() -> None:
             if first not in ("ref", "doc") or not guarded or inspect.iscoroutinefunction(tool.fn):
                 missed.append(tool.name)
     assert seen and not missed
+
+
+def test_a_collections_own_command_says_what_it_said_about_the_ref_as_written(
+    registered: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["c2sp", "read", "Absent-Note§Format paragraph 1"]) == 1
+    out, err = capsys.readouterr()
+    assert not out
+    assert err.count("error: ") == 1 and "Absent-Note" in err

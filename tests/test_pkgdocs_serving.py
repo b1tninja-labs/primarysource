@@ -19,16 +19,37 @@ from pkgdocs_fixture import (
 )
 
 from primarysource import registry
+from primarysource.cdrom import COLLECTION as CDROM
+from primarysource.compfmt import COLLECTION as COMPFMT
 from primarysource.debpolicy import COLLECTION as DEBPOLICY
+from primarysource.distdocs import COLLECTION as DISTDOCS
+from primarysource.dtspec import COLLECTION as DTSPEC
 from primarysource.gitdocs import COLLECTION as GITDOCS
 from primarysource.kconfig import COLLECTION as KCONFIG
+from primarysource.kerneldocs import COLLECTION as KERNELDOCS
 from primarysource.pep import COLLECTION as PEP
 from primarysource.pkgdocs.runtime import Library, make_collection
 from primarysource.pkgdocs.serving import build_server, run
 from primarysource.pms import COLLECTION as PMS
 from primarysource.rpmdocs import COLLECTION as RPMDOCS
+from primarysource.systemddocs import COLLECTION as SYSTEMDDOCS
+from primarysource.uapi import COLLECTION as UAPI
 
-COLLECTIONS = [GITDOCS, DEBPOLICY, RPMDOCS, PMS, PEP, KCONFIG]
+COLLECTIONS = [
+    GITDOCS,
+    DEBPOLICY,
+    RPMDOCS,
+    PMS,
+    PEP,
+    KCONFIG,
+    DTSPEC,
+    COMPFMT,
+    CDROM,
+    KERNELDOCS,
+    UAPI,
+    SYSTEMDDOCS,
+    DISTDOCS,
+]
 
 
 @pytest.mark.parametrize("collection", COLLECTIONS, ids=lambda c: c.name)
@@ -47,7 +68,9 @@ def test_each_collection_serves_prefixed_tools(collection: registry.Collection) 
     pytest.importorskip("mcp")
     server = registry.attribute(collection, collection.server, "server")
     names = [tool.name for tool in asyncio.run(server.list_tools())]
-    assert names == [collection.prefix + n for n in ("read", "outline", "search", "cite", "docs", "status")]
+    assert names == [
+        collection.prefix + n for n in ("read", "outline", "search", "cite", "docs", "status", "skipped")
+    ]
 
 
 def test_a_collection_is_registered_by_a_registry_entry_built_from_its_spec() -> None:

@@ -1,0 +1,39 @@
+# Redfish: the two specifications the `redfish` collection fetches, from dmtf.org only.
+# The schema bundle and the message registries are listed in bundles.toml and handled by `redfish.schema`.
+# Each PDF is pinned by sha256 (computed from the file as first fetched); `fetch` refuses other bytes.
+# No document text is kept in this repository.
+# See primarysource/elf/data/sources.toml for the field meanings.
+# robots = true: the host's robots.txt is read before its first request and a disallowed address is refused.
+interval = 1
+robots = true
+hosts = ["www.dmtf.org"]
+
+[[source]]
+doc_id = "dsp0266"
+number = "DSP0266"
+title = "Redfish Specification"
+version = "1.25.0"
+date = "2026-08"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+licence = "the document's own copyright notice: see docs/redfish.md. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0266_1.25.0.pdf"]
+sha256 = "385ee6d0039a2dbc610c7af9fa9bba304fc2a461ceb5a8eda0adb33630c82149"
+note = "The protocol and the model's conventions: the service root, URIs, ETags, actions, query parameters, eventing."
+
+[[source]]
+doc_id = "dsp0268"
+number = "DSP0268"
+title = "Redfish Data Model Specification"
+version = "2026.2"
+date = "2026-08"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+licence = "the document's own copyright notice: see docs/redfish.md. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0268_2026.2.pdf"]
+sha256 = "b4ee9ee98d7fe9447723e099841dc53816fb311ad6287a337e1f9b2db650180a"
+note = "The resource definitions in prose and tables, one section per schema; the machine-readable form is the DSP8010 bundle."

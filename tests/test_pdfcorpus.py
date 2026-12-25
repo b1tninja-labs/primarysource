@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import copy
+import dataclasses
 import json
 import shutil
 from collections.abc import Callable
@@ -11,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from primarysource import cli, pdfcorpus
+from primarysource import cli, index, pdfcorpus
 from primarysource.errors import LibError
 from primarysource.pdfcorpus import fts, tools
 from primarysource.pdfcorpus.corpus import Corpus, CorpusError
@@ -325,12 +326,38 @@ def test_cite_matches_contract_form() -> None:
 
 
 def test_cite_document_only_and_unknown_section(corpus: Corpus) -> None:
+    # synth-b is a draft, so its citation carries the status and a warning in the footer.
     assert tools.cite(corpus, "synth-b").splitlines() == [
         "SYNTH FIPS 000",
         "https://example.invalid/synth-b.pdf",
+        "",
+        "status: draft",
+        "warning: status is 'draft', not 'final'",
     ]
     with pytest.raises(tools.ToolError, match="no section"):
         tools.cite(corpus, "synth-b", section="7")
+
+
+def test_cite_of_a_final_document_has_no_footer(corpus: Corpus) -> None:
+    assert _footer(tools.cite(corpus, "synth-a", section="2.1")) == {}
+
+
+@pytest.mark.parametrize("status", ["superseded", "draft", "withdrawn"])
+def test_cite_carries_the_status_of_a_document_that_is_not_final(mutable_corpus: Path, status: str) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        data["documents"][0]["status"] = status
+
+    _write_index(mutable_corpus, mutate)
+    loaded = load_corpus(mutable_corpus)
+    for out in (
+        tools.cite(loaded, "synth-a", section="2.1"),
+        tools.cite(loaded, "synth-a"),
+        tools.cite(loaded, "synth-a:10-12"),
+    ):
+        footer = _footer(out)
+        assert footer["status"] == status
+        assert f"status is {status!r}" in footer["warning"]
+        assert out.splitlines()[0].startswith("SYNTH SP 000-1")
 
 
 # ---- search -------------------------------------------------------------------
@@ -559,3 +586,108 @@ def test_a_lone_carriage_return_does_not_shift_line_numbers(mutable_corpus: Path
     assert len(lines) == len(original)
     assert lines[1] == original[1] + "\rtail"
     assert lines[2:] == original[2:]
+
+
+# ---- ranking: superseded documents and back matter ----------------------------
+
+
+def _add_document(
+    root: Path, doc_id: str, text: str, status: str, sections: list[tuple[str, str]], *, first: bool
+) -> None:
+    """A document of `text` whose sections are (id, heading) pairs, one line each starting at line 1."""
+    (root / f"{doc_id}.txt").write_text(text, encoding="utf-8")
+    entry = {
+        "doc_id": doc_id,
+        "number": f"SYNTH {doc_id}",
+        "title": "Same title",
+        "date": "2000-01",
+        "status": status,
+        "url": f"https://example.invalid/{doc_id}.pdf",
+        "sha256": "0" * 64,
+        "text_file": f"{doc_id}.txt",
+        "sections": [
+            {"id": sid, "heading": heading, "start_line": n, "end_line": n}
+            for n, (sid, heading) in enumerate(sections, 1)
+        ],
+    }
+
+    def mutate(data: dict[str, Any]) -> None:
+        data["documents"].insert(0 if first else len(data["documents"]), entry)
+
+    _write_index(root, mutate)
+
+
+def test_a_superseded_documents_section_ranks_after_an_equal_current_one(mutable_corpus: Path) -> None:
+    text = "alpine marmot burrow\n"
+    # The superseded edition is indexed first, so on a tie it would come first.
+    _add_document(mutable_corpus, "old", text, "superseded", [("1", "Burrows")], first=True)
+    _add_document(mutable_corpus, "new", text, "final", [("1", "Burrows")], first=False)
+    loaded = load_corpus(mutable_corpus)
+    fts.build(loaded)
+    assert _hits(tools.search(loaded, "marmot")) == ["new§1", "old§1"]
+    # Restricted to the superseded edition it is still found.
+    assert _hits(tools.search(loaded, "marmot", doc="old")) == ["old§1"]
+
+
+def test_an_index_section_ranks_below_an_equal_body_section(mutable_corpus: Path) -> None:
+    text = "alpine marmot burrow\nalpine marmot burrow\n"
+    _add_document(mutable_corpus, "book", text, "final", [("index", "Notes"), ("3", "Notes")], first=True)
+    loaded = load_corpus(mutable_corpus)
+    fts.build(loaded)
+    assert _hits(tools.search(loaded, "marmot")) == ["book§3", "book§index"]
+
+
+def test_a_contents_list_ranks_below_an_equal_body_section(mutable_corpus: Path) -> None:
+    text = "alpine marmot burrow\nalpine marmot burrow\n"
+    sections = [("contents", "Notes"), ("3", "Notes")]
+    _add_document(mutable_corpus, "book", text, "final", sections, first=True)
+    toc = [("table-of-contents", "Notes"), ("4", "Notes")]
+    _add_document(mutable_corpus, "sheet", text, "final", toc, first=True)
+    loaded = load_corpus(mutable_corpus)
+    fts.build(loaded)
+    assert _hits(tools.search(loaded, "marmot", doc="book")) == ["book§3", "book§contents"]
+    assert _hits(tools.search(loaded, "marmot", doc="sheet")) == ["sheet§4", "sheet§table-of-contents"]
+
+
+def test_down_weighting_never_hides_a_hit(mutable_corpus: Path) -> None:
+    _add_document(mutable_corpus, "old", "marmot\n", "superseded", [("index", "Index")], first=True)
+    loaded = load_corpus(mutable_corpus)
+    fts.build(loaded)
+    assert _hits(tools.search(loaded, "marmot")) == ["old§index"]
+
+
+def test_blended_search_and_a_lower_superseded_weight_are_opt_in(mutable_corpus: Path) -> None:
+    # Section 1 holds both query words; section 2 only the rare one, under the better heading.
+    _add_document(
+        mutable_corpus, "doc", "marmot burrow\nmarmot\n", "final", [("1", "Notes"), ("2", "Marmot")], first=True
+    )
+    plain = load_corpus(mutable_corpus)
+    assert not plain.blend_search and plain.superseded_weight == 0.6
+    blended = _load(dataclasses.replace(SPEC, blend_search=True, superseded_weight=0.3), mutable_corpus)
+    assert blended.blend_search and blended.superseded_weight == 0.3
+    fts.build(blended)
+    assert "doc§1" in _hits(tools.search(blended, "marmot burrow"))
+    assert "doc§2" in _hits(tools.search(blended, "marmot burrow"))  # a partial match is ranked, not dropped
+    assert _hits(tools.search(plain, "marmot burrow")) == ["doc§1"]  # without the option only whole matches
+
+
+def test_a_collection_can_rescale_hits_by_the_question(mutable_corpus: Path) -> None:
+    # Two sections hold the query word equally; the adjustment prefers the one whose heading names what was asked.
+    _add_document(
+        mutable_corpus,
+        "doc",
+        "marmot\nmarmot\n",
+        "final",
+        [("1", "Alpha (Type 1)"), ("2", "Beta (Type 2)")],
+        first=True,
+    )
+
+    def prefer(hit: index.Hit, query: str) -> float:
+        return 5.0 if "type 2" in query.lower() and "(Type 2)" in hit.title else 1.0
+
+    plain = load_corpus(mutable_corpus)
+    adjusted = _load(dataclasses.replace(SPEC, rank_adjust=prefer), mutable_corpus)
+    assert adjusted.rank_adjust is prefer and plain.rank_adjust is None
+    fts.build(adjusted)
+    assert _hits(tools.search(adjusted, "marmot type 2"))[0] == "doc§2"
+    assert _hits(tools.search(adjusted, "marmot"))[0] == "doc§1"  # a question that does not ask is untouched

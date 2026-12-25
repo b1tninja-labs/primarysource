@@ -1,0 +1,154 @@
+# MIPS architecture documents: what the `mips` collection imports.
+# The official MIPS document bucket is gone and nothing official can be requested, so every source is `manual`: the owner
+# imports a copy with `primarysource mips fetch --file DOC_ID=PATH`. The exceptions are md00086 and md00090, which also have the
+# address of an unofficial university-course mirror (see their notes); a bare fetch skips it unless the terms are accepted (`--accept-terms`). Titles are as listed by the owner; the copy's own title page decides the revision.
+# No document text is kept in this repository. See primarysource/elf/data/sources.toml for the field meanings.
+interval = 1
+hosts = ["www.ece.lsu.edu", "ece.lsu.edu"]
+
+[[source]]
+doc_id = "md00086"
+number = "MD00086"
+title = "MIPS Architecture for Programmers Volume II-A: The MIPS32 Instruction Set Manual"
+version = "Revision 6.06, December 15, 2016"
+date = "2016-12"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips"
+manual = false
+restricted = true
+licence = "no licence is stated on the course page or in the PDF reading of 2026-12-19; the document is MIPS Technologies'/Imagination's, and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://www.ece.lsu.edu/ee4720/doc/mips32-r6-2a.pdf"]
+sha256 = "e9e831dc52b0cd5de403068b9704dd4dd256ca299d646199abf0cff293664291"
+note = "Unofficial: a copy on the Louisiana State University ECE 4720 course site, with no licence stated, claimed to be MD00086 revision 6.06 (6.5 MB); the PDF's own title page (read 2026-12-19) says \"Document Number: MD00086, Revision 6.06, December 15, 2016\", so the claim holds. Requested only on `fetch md00086` with the terms accepted; Splitter: mips."
+
+[[source]]
+doc_id = "md00087"
+number = "MD00087"
+title = "MIPS64 Architecture for Programmers Volume II: The MIPS64 Instruction Set Manual"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips"
+manual = true
+restricted = true
+licence = "not read: the official MIPS document bucket is gone and no copy can be requested (checked 2026-12-19), so nothing is fetched; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+urls = []
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries."
+
+[[source]]
+doc_id = "md00090"
+number = "MD00090"
+title = "MIPS32 Architecture for Programmers Volume III: The MIPS32 Privileged Resource Architecture"
+version = "Revision 6.02, July 10, 2015"
+date = "2015-07"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips-pra"
+tables = true
+manual = false
+restricted = true
+licence = "no licence is stated on the course site; the title page calls the document Public and supplied `as is' and it is MIPS's, and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://www.ece.lsu.edu/ee4720/doc/mips32-r6-3.pdf"]
+sha256 = "1f16bb9b83fff84fcba954ea5b4f2b390d2f2a3042ed0cdd012cf78f892b263d"
+note = "Unofficial: a copy on the Louisiana State University ECE 4720 course site, with no licence stated; added with the owner's approval (2026-12-23). The PDF's title page says \"Document Number: MD00090, Revision 6.02, July 10, 2015\". Requested only on `fetch md00090` with the terms accepted. Splitter: mips-pra, since this is a numbered volume, not an instruction set."
+
+[[source]]
+doc_id = "md00582"
+number = "MD00582"
+title = "microMIPS32 Architecture: The microMIPS32 Instruction Set"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips"
+manual = true
+restricted = true
+licence = "not read: the official MIPS document bucket is gone and no copy can be requested (checked 2026-12-19), so nothing is fetched; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+urls = []
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries."
+
+[[source]]
+doc_id = "md00374"
+number = "MD00374"
+title = "MIPS32 Architecture for Programmers Volume IV-e: The MIPS DSP Module"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips"
+manual = true
+restricted = true
+licence = "not read: the official MIPS document bucket is gone and no copy can be requested (checked 2026-12-19), so nothing is fetched; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+urls = []
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries."
+
+[[source]]
+doc_id = "md00868"
+number = "MD00868"
+title = "MIPS Architecture for Programmers Volume IV-j: The MIPS32 SIMD Architecture (MSA) Module"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips"
+manual = true
+restricted = true
+licence = "not read: the official MIPS document bucket is gone and no copy can be requested (checked 2026-12-19), so nothing is fetched; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+urls = []
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries."
+
+[[source]]
+doc_id = "md00846"
+number = "MD00846"
+title = "MIPS Architecture for Programmers Volume IV-i: Virtualization Module of the MIPS32 Architecture (VZ)"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips"
+manual = true
+restricted = true
+licence = "not read: the official MIPS document bucket is gone and no copy can be requested (checked 2026-12-19), so nothing is fetched; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+urls = []
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries."
+
+[[source]]
+doc_id = "md00452"
+number = "MD00452"
+title = "MIPS Architecture for Programmers Volume IV-f: The MIPS MT Module"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips"
+manual = true
+restricted = true
+licence = "not read: the official MIPS document bucket is gone and no copy can be requested (checked 2026-12-19), so nothing is fetched; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+urls = []
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries."
+
+[[source]]
+doc_id = "md00305"
+number = "MD00305"
+title = "MIPS ABIs Described"
+version = "the edition of the copy you import"
+date = "2026-12"
+status = "final"
+format = "pdf"
+publisher = "MIPS Technologies, Inc."
+splitter = "mips"
+manual = true
+restricted = true
+licence = "not read: the official MIPS document bucket is gone and no copy can be requested (checked 2026-12-19), so nothing is fetched; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
+urls = []
+note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries."

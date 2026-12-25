@@ -33,7 +33,8 @@ else; draft is not implied by rfc. Add `--collection draft` to that entry, or gi
 or, where `--collection auto` exists (`primarysource/autoserve.py`), use `--collection auto`: it serves every
 collection whose home folder holds any data, so `draft` is served once `$PRIMARYSOURCE_HOME/draft/` is not empty (a
 status from `draft refresh` counts), and the `primarysource_collections` tool says why any other is not. Either way,
-restart the client (stdio servers are started once per session). With several collections in one process
+restart the client (stdio servers are started once per session); a server already running with `auto` can instead be
+asked to `primarysource_reload`. With several collections in one process
 the tools are named `draft_read`, `draft_search`, `draft_outline`, `draft_info`, `draft_cite`, `draft_list`.
 Drafts are imported by a person (`primarysource draft import --tracked`); the server never fetches.
 
@@ -126,6 +127,63 @@ import of a revision with a pin refuses a different file and stores nothing; a r
 on first use and its digest recorded in `meta.json` (`import --print-pin` prints it for the catalogue). The
 digests are of immutable archive revisions, so a mismatch means damage or a changed archive. `--sha256` pins one
 explicit revision's text from the command line.
+
+## Drafts added from a datatracker read, 2026-12-19
+
+The catalogue also lists live drafts the portfolio's projects cite that no one has fetched yet. Each was read on its
+datatracker page (`https://datatracker.ietf.org/doc/<name>/`, robots.txt read first: it disallows only `/doc/pdf/`)
+and is catalogued with `rev_read` empty, no pins, `rev_seen` (the latest revision shown that day) and `checked`
+2026-12-19. `primarysource draft import --tracked` fetches the latest revision of each from
+`https://www.ietf.org/archive/id/<name>-<rev>.txt`; the first import's digests (`--print-pin`) then go into the entry.
+Until then `info` says "not read, latest seen -NN", and a stale `rev_seen` is for `draft refresh` to correct.
+
+| Draft | Seen | Cited by |
+|---|---|---|
+| `draft-ietf-tls-mlkem` | -11 (RFC Editor queue) | tlskit, cryptokit |
+| `draft-ietf-tls-mldsa` | -06 (RFC Editor queue) | tlskit, certpath, cryptokit |
+| `draft-jenkins-cnsa2-pkix-profile` | -08 | tlskit, certpath, x509kit |
+| `draft-ietf-sshm-strict-kex` | -03 | sshkit |
+| `draft-ietf-sshm-cert` | -03 (notes cite -02) | sshkit |
+| `draft-ietf-sshm-composite-sigs` | -01 | sshkit |
+| `draft-ietf-sshm-hostkey-update` | -02 | sshkit |
+| `draft-ietf-sshm-sshsig-format` | -00 | sshkit |
+| `draft-sfluhrer-ssh-mldsa` | -08 | sshkit |
+| `draft-harrison-sshm-mlkem` | -04 (replaces `draft-harrison-mlkem-ssh`) | sshkit |
+| `draft-ietf-dnsop-delext` | -14 | namespy |
+| `draft-ietf-acme-device-attest` | -10 (RFC Editor queue) | pkikit |
+| `draft-ietf-aipref-vocab`, `-attach` | -09, -05 | continuous |
+| `draft-ietf-webbotauth-httpsig-protocol` | -01 | continuous |
+| `draft-westerbaan-dnssec-mldsa` | -04 | cryptokit |
+| `draft-kaizer-dnsop-ml-dsa-mtl-dnssec` | -07 | cryptokit |
+| `draft-ietf-openpgp-hkp` | -02 (replaces `draft-gallagher-openpgp-hkp`) | basilisk |
+
+Cited but **not** catalogued, because the datatracker shows they are not live drafts on 2026-12-19: now RFC
+(`draft-ietf-tls-keylogfile` is RFC 9850; `draft-miller-ssh-agent` became `draft-ietf-sshm-ssh-agent`, RFC 9987);
+expired (`draft-ietf-sshm-chacha20-poly1305` -04, `draft-miller-sshm-aes-gcm` -01, `draft-miller-secsh-umac`,
+`draft-miller-secsh-compression-delayed`, `draft-ietf-secsh-filexfer` -13, `draft-ietf-secsh-filexfer-extensions` -00,
+`draft-murchison-sasl-login` -00, `draft-vixie-dnsext-dns0x20` -00, `draft-henry-remote-boot-protocol` -00); expired
+and replaced (`draft-harrison-mlkem-ssh`, `draft-gallagher-openpgp-hkp`). Not looked up: the drafts cited only by
+DNSpy, devicespy, ohttp, cryptokit (`draft-kalosha-stb-tls13`) and continuous (`draft-rescorla-anonymous-webbotauth`,
+`draft-car-ai-txt-wellknown`).
+
+### The older entries, rechecked 2026-12-19
+
+The entries catalogued before that day were rechecked on their datatracker pages. Nothing was downloaded, so no new pin
+exists: the pinned revision stays `rev_read`, and a newer one is recorded in `rev_seen` (the latest revision shown that
+day), with `expires` and `checked` brought up to date. `info` then says "revision read -29, latest seen -31", and a
+pinned revision is still the one whose text is stored.
+
+| Draft | Pinned (`rev_read`) | Datatracker 2026-12-19 |
+|---|---|---|
+| `draft-ietf-sidrops-8210bis` | -29 | -31, expires 2027-06-05, IESG Evaluation |
+| `draft-ietf-sidrops-aspa-verification` | -29 | -34, expires 2027-06-20, IESG Evaluation |
+| `draft-ietf-sidrops-aspa-profile` | -31 | -34, expires 2027-06-20, RFC Editor queue |
+| `draft-ietf-opsawg-pcaplinktype` | -18 (still the latest) | -18, state Active, RFC Editor queue (final review); expiry date 2026-10-09 passed |
+
+`draft-ietf-opsawg-pcaplinktype` is not expired in the sense of a lapsed draft: it is in the RFC Editor queue, where
+the expiry date no longer applies, and no later revision exists. The catalogue keeps its `Active` state and expiry
+date as the datatracker shows them, and `info` and `list` still print `EXPIRED` for an `Active` entry past its date
+(the rule is deliberately blunt); the entry's `why` says it is queued.
 
 ## What is not done
 
