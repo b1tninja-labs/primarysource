@@ -125,6 +125,19 @@ The commands that use the network (`catalog QUERY`, `catalog --refresh`, `get`, 
 `ZIMLORE_NETWORK`, `PRIMARYSOURCE_ZIM_NETWORK` and `PRIMARYSOURCE_NETWORK` and the `..._READONLY` forms: `offline`
 or read-only refuses them before a request is made, and the snapshot stays readable.
 
+### First use with a manifest
+
+There is no default ZIM: the owner chooses which, so only a manifest (`./.zimlore.toml`, or
+`$ZIMLORE_HOME/libraries.toml`) defines a set to fetch. When a verb that reads a library (`libraries`, `resolve`,
+`search`, `read`, `outline`, `cite`, and the like) finds the library empty, a manifest in reach, the network setting
+allowing it and `libzim` importable, it runs the same plan and download as `sync` once, under the library's
+`.import.lock`, and then answers. It does not fetch when the plan would grow the library past the manifest's `budget`,
+or when the manifest has no `budget` and the plan downloads more than 2 GiB: the empty-library error then says what
+the manifest would download and that `sync` is the command to run. With no manifest the error is unchanged. Any
+failure leaves the empty-library error. `PRIMARYSOURCE_NETWORK=offline` (or `PRIMARYSOURCE_ZIM_NETWORK`, or a
+read-only process) turns it off. ZIM files carry their own licences, shown by `zim_libraries`; the `libzim` binding
+is GPL-3.0-or-later.
+
 ## Against Context7
 
 | | Context7 | zimlore |

@@ -19,7 +19,7 @@ Code is stdlib only. Serving needs `mcp`.
 The tools exist only in a server that serves the collection. The simplest setup is one server with
 `primarysource mcp --collection auto`, which serves every collection that has data under `PRIMARYSOURCE_HOME` (and tells
 you, in its `primarysource_collections` tool, which it skipped and why): importing a registry is then all it takes, after a
-client restart. A folder with only `.gitkeep`, logs, temp or partial files or empty subfolders is not data. To keep a client
+`primarysource_reload` call or a client restart. A folder with only `.gitkeep`, logs, temp or partial files or empty subfolders is not data. To keep a client
 from being flooded, `--exclude-collection NAME` (repeatable) takes a collection out of `auto` (the report says `excluded`),
 and `--only-tools search,read,cite,lookup` keeps only the tools with those unprefixed names (`primarysource_collections`
 stays). A server that names collections (`--collection rfc --collection itu ...`) never lists `iana_*` until
@@ -38,6 +38,41 @@ registry is a tool error whose `action:` is the import command. Notes from using
 - libpcap link-layer types (LINKTYPE_*) are maintained by tcpdump.org, not IANA, and are **not here**: no primary source
   for them is readable through this project's tools (a search of the RFC corpus found none that lists them), and values are
   not written from memory. A curated `pcap-linktypes` can be added the day a citable source is importable.
+
+## Registries added 2026-12-19
+
+`primarysource iana import <name>` accepts any name: `url_for` only checks the spelling and the importer fetches
+`https://www.iana.org/assignments/<name>/<name>.xml`, so a registry outside the catalogue imports, is indexed and is
+served exactly as a catalogued one (`tests/test_iana_catalogue_extension.py::test_import_accepts_a_registry_outside_the_catalogue`).
+The catalogue only names what the portfolio needs and what `--all` and `--stale` cover. These twelve were added
+for the projects that cite them. Each registry's own page (`<name>.xhtml`) was read on 2026-12-19, which offers the
+XML link the importer uses (the page links XML and HTML, and CSV per registry for `ssh-parameters`); the XML files themselves were
+not fetched, so none is yet imported or parsed.
+
+| Registry | Page `Last Updated` | Registries on the page | Cited by |
+|---|---|---|---|
+| `ssh-parameters` | 2026-09-08 | 15+ (message numbers, key exchange, encryption, MAC names and more) | sshkit |
+| `sasl-mechanisms` | 2024-12-06 | 2 (mechanisms, SCRAM family) | mxkit |
+| `imap-capabilities` | 2026-08-04 | 2 (capabilities, quota resource types) | imapkit |
+| `imap-response-codes` | 2026-08-04 | 1 | imapkit |
+| `imap-list-extended` | 2024-06-05 | 2 (options, response) | imapkit |
+| `imap-mailbox-name-attributes` | 2026-06-01 | 1 | imapkit |
+| `pop3-extension-mechanism` | 2013-03-13 | 2 (capabilities, response codes) | pop3kit |
+| `smtp` | 2025-09-19 | 12 | smtpkit |
+| `ipv6-parameters` | 2025-12-24 | 8 (next header, extension headers, options, routing types) | h3tunnel, pcapkit |
+| `mrt` | 2020-01-08 | 9 | bgpspy |
+| `idna-tables-12.0.0` | 2024-04-26 | 3 | idnawire |
+| `precis-tables-6.3.0` | 2017-10-06 | 1 | turnkit |
+
+- The name is the IANA file name, not always the title: the POP3 registry is `pop3-extension-mechanism` (singular;
+  `pop3-extension-mechanisms` answers 404), and `mail-parameters` answers HTTP 301 to `smtp`. The importer follows no
+  redirect, so the old name would fail; only `smtp` is catalogued.
+- The two IDNA and PRECIS entries are versioned tables (Unicode 12.0.0 and 6.3.0), the versions idnawire and turnkit
+  cite; IANA publishes other versions under their own names. They offer XML, CSV and text. Whether `iana/model.py`
+  parses their files was not tested (the XML was not fetched): if it does not, they need a reader and should be
+  removed from the catalogue rather than left failing under `--all`.
+- Not addable: nothing needed a parser the code lacks. LINKTYPE (tcpdump.org, not IANA) stays absent.
+- The `likely_users` of `smtp` is a guess from the project list (`smtpkit` exists; none of its notes was read for this).
 
 ## Curated registries
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -21,6 +22,7 @@ from pkgdocs_fixture import (
     make_tar,
     manifest_for,
     no_wait,
+    online_without_network,
     opener_for,
 )
 
@@ -305,6 +307,16 @@ def test_store_refuses_a_commit_that_is_not_hex_and_find_reports_ambiguity(tmp_p
         store.find(base, "ff", "demo", "h")
 
 
+def test_two_imports_in_the_same_second_are_ordered_by_install_not_by_commit_name(tmp_path: Path) -> None:
+    base = tmp_path / "b"
+    doc = Doc("d", "D", Unit.BLOCK, (Sec("1", "S", 1, "s", ("x",)),))
+    older = store.write_edition(base, "aa" + "0" * 38, {"imported": "2026-01-01T00:00:00+00:00"}, [doc])
+    newer = store.write_edition(base, "bb" + "0" * 38, {"imported": "2026-01-01T00:00:00+00:00"}, [doc])
+    os.utime(older / store.RECORD, ns=(1_000_000_000, 1_000_000_000))
+    os.utime(newer / store.RECORD, ns=(2_000_000_000, 2_000_000_000))
+    assert [e.commit[:2] for e in store.installed(base)] == ["bb", "aa"]  # the newest install first, tie or not
+
+
 def test_the_index_refuses_a_missing_file_and_a_different_schema(tmp_path: Path) -> None:
     with pytest.raises(LibError, match="no index at") as missing:
         index.search(tmp_path / "gone.sqlite", "x")
@@ -332,3 +344,135 @@ def test_other_commits_are_listed_by_status_and_not_hidden(tmp_path: Path) -> No
     assert f"other imported commits: {COMMIT[:12]}" in other.status()
     assert fetch.manifest_digest({}) in {fetch.manifest_digest({})}
     assert library.read("alpha§1.1")
+
+
+# -- first use: asking for something fetches the pinned edition when nothing is installed -------------------------
+
+
+def first_use_library(tmp_path: Path, seen: list[str], *, served: bool = True) -> Library:
+    archives = {URL: make_tar(FILES)} if served else {}
+    return Library(
+        make_spec(manifest_for(FILES, INCLUDE)),
+        tmp_path / "home",
+        opener=opener_for(archives, seen),
+        throttle=no_wait(),
+    )
+
+
+def test_first_use_fetches_the_pinned_edition_and_then_answers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    seen: list[str] = []
+    library = first_use_library(tmp_path, seen)
+    assert "Text about gaskets and sprockets." in library.read("alpha§1.1")
+    assert seen == [URL]
+    assert (tmp_path / "home" / "demo" / "main" / COMMIT / "edition.json").is_file()
+    assert not (tmp_path / "home" / "demo" / ".import.lock").exists(), "the lock is released"
+
+
+def test_first_use_serves_every_verb_that_reads_and_a_second_call_does_not_fetch_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    seen: list[str] = []
+    library = first_use_library(tmp_path, seen)
+    assert library.docs().startswith("alpha  Alpha")
+    assert library.outline("alpha") and library.search("gaskets") and library.cite("alpha§1.1")
+    assert library.read("alpha§1.1")
+    assert seen == [URL], "one download, however many calls"
+
+
+def test_first_use_names_an_edition_the_pin_covers_and_ignores_one_it_does_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    seen: list[str] = []
+    library = first_use_library(tmp_path, seen)
+    with pytest.raises(LibError, match="no imported edition matches 'deadbeef'"):
+        library.read("alpha@deadbeef§1.1")
+    assert seen == [], "a commit no pin covers fetches nothing"
+    assert "Text about gaskets" in library.read(f"alpha@{COMMIT[:8]}§1.1")
+    assert seen == [URL]
+
+
+@pytest.mark.parametrize("setting", ["PRIMARYSOURCE_NETWORK=offline", "PRIMARYSOURCE_READONLY=1"])
+def test_first_use_does_nothing_offline_or_read_only_and_the_not_imported_error_stands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    name, _, value = setting.partition("=")
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    monkeypatch.setenv(name, value)
+    seen: list[str] = []
+    library = first_use_library(tmp_path, seen)
+    with pytest.raises(LibError, match="Demo documents is not imported") as caught:
+        library.read("alpha§1")
+    assert (
+        caught.value.action == "primarysource demo import" and caught.value.hint == "demo_status says what is pinned"
+    )
+    assert seen == [] and not (tmp_path / "home").exists()
+
+
+def test_the_settings_are_read_at_each_call_not_cached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+    library = first_use_library(tmp_path, seen)
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "offline")
+    with pytest.raises(LibError, match="is not imported"):
+        library.docs()
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    assert library.docs().startswith("alpha  Alpha")
+
+
+def test_a_failing_first_use_fetch_leaves_the_original_error_and_nothing_half_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    seen: list[str] = []
+    library = first_use_library(tmp_path, seen, served=False)  # every request fails like a network
+    with pytest.raises(LibError, match="Demo documents is not imported") as caught:
+        library.read("alpha§1")
+    assert caught.value.action == "primarysource demo import"
+    assert seen, "the fetch was tried"
+    assert store.installed(tmp_path / "home" / "demo" / "main") == []
+    refused = Library(
+        make_spec("0" * 64),  # the bytes do not match the pin: a refusal, swallowed the same way
+        tmp_path / "home2",
+        opener=opener_for({URL: make_tar(FILES)}),
+        throttle=no_wait(),
+    )
+    with pytest.raises(LibError, match="is not imported"):
+        refused.search("gaskets")
+    unpinned = Library(
+        make_spec(None), tmp_path / "home3", opener=opener_for({URL: make_tar(FILES)}), throttle=no_wait()
+    )
+    with pytest.raises(LibError, match="is not imported"):
+        unpinned.docs()
+
+
+def test_status_never_fetches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    seen: list[str] = []
+    library = first_use_library(tmp_path, seen)
+    assert "not imported" in library.status()
+    assert seen == [] and not (tmp_path / "home").exists()
+
+
+def test_a_gated_tree_is_not_fetched_until_its_terms_variable_is_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_NETWORK", "auto")
+    monkeypatch.delenv("PRIMARYSOURCE_DEMO_ACCEPT_TERMS", raising=False)
+    seen: list[str] = []
+    spec = replace(make_spec(manifest_for(FILES, INCLUDE)), gated_trees=frozenset({"main"}), publisher="Demo Org")
+    library = Library(spec, tmp_path / "home", opener=opener_for({URL: make_tar(FILES)}, seen), throttle=no_wait())
+    with pytest.raises(LibError, match="PRIMARYSOURCE_DEMO_ACCEPT_TERMS"):
+        library.read("alpha§1")
+    assert seen == []
+    monkeypatch.setenv("PRIMARYSOURCE_DEMO_ACCEPT_TERMS", "1")
+    assert "gaskets" in library.read("alpha§1.1")
+    assert seen == [URL]
+
+
+@pytest.fixture(autouse=True)
+def _imports_may_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    online_without_network(monkeypatch)

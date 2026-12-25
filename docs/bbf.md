@@ -12,6 +12,19 @@ primarysource mcp --collection bbf                # tools bbf_read, bbf_search, 
 The repository holds **no Broadband Forum text**: the code, `catalogue.json` (ids, titles, sizes, sha256) and
 invented test files. Text lives under `$PRIMARYSOURCE_HOME/bbf/`.
 
+**First use fetches.** On a fresh machine nothing needs importing by hand. Reading a catalogued document that is not
+imported (`bbf read tr-181-2-22-0-ssh`, `bbf outline`, `bbf cite`) fetches that one file first: a data model is one
+XML file (a few tens of kilobytes) from the pinned GitHub commit, a report is the 3 MB PDF and is fetched only when
+`pypdf` is installed (without it the "not imported" error stands). A search with nothing imported fetches every
+catalogued data model, 106 files and about 10.7 MB at one request a second (roughly two minutes), and never the
+report; if the models ever total more than 50 MB the search keeps the error, whose hint names
+`bbf import-models <id>` with a real id. `bbf docs` and the other status-style views never fetch. Set
+`PRIMARYSOURCE_NETWORK=offline` (or `PRIMARYSOURCE_BBF_NETWORK=offline`; a read-only process implies it) to turn this
+off: the "not imported" error and its hint stand. A failed fetch is swallowed and writes nothing, and the import takes
+the same `import` lock as the commands, so two processes do not both download. No acceptance is asked for: the data
+models carry a BSD-style notice and no terms gate applies. The report's own licence page forbids sublicensing and
+derivative works, so a fetched PDF is a copy for your own local reading: do not redistribute it or its extraction.
+
 ## 1. Two sources, two licences, two placements
 
 | | Data models | Technical Reports |
@@ -22,14 +35,32 @@ invented test files. Text lives under `$PRIMARYSOURCE_HOME/bbf/`.
 | Placement | **image layer allowed** | **volume**: the user fetches it |
 | Reader | stdlib XML, hardened | `pypdf` bookmarks, `pdftotext` for text when on PATH |
 
-106 data-model files are catalogued: every `tr-181-2-22-0-*.xml` (TR-181 Issue 2 Amendment 22, split into
-components) and `tr-069-biblio.xml`. TR-181 is the owner's preferred structured source and cwmp's data model.
+108 data-model files are catalogued: every `tr-181-2-22-0-*.xml` (TR-181 Issue 2 Amendment 22, split into
+components), `tr-069-biblio.xml`, and two files added without a downloaded digest (below). TR-181 is the owner's
+preferred structured source and cwmp's data model.
 
-**Not catalogued, and why.** `tr-106-types.xml` (the data types TR-181 imports) opens with an internal DTD that
-declares seven entities (regular-expression fragments such as `&num;`). The parser refuses any DTD, so the file
-is not imported; supporting it needs a decision on a literal-entity allowlist (roadmap row). The USP data models
-(`usp-data-models`) and older TR-181 amendments are later catalogue entries, not different code. The TR PDF is
-the only report so far; TR-181's own text is the XML.
+**Unpinned entries.** `tr-106-types` (the data types TR-181 imports, about 21 KB) and `tr-098-1-8-0` (the
+InternetGatewayDevice:1.8 changes over 1.7, about 5 KB) are catalogued with an empty `sha256`, because they were
+catalogued from the publisher's pages without a download. The commit still fixes their content (a raw URL at a
+commit is immutable); `size` is an upper bound read from GitHub's rounded figure; the importer skips the digest
+check for them and records the digest it computed, which `load` then checks like any other. `bbf docs` marks them
+"digest not pinned". A maintainer step (`pin_models`) replaces both with exact values. Each file's BSD-style notice
+was read on its GitHub page at the pinned commit on 2026-12-19; the repository itself shows no licence file.
+
+`tr-106-types.xml` opens with an internal DTD of seven literal entities (`&num;` and the like). Section 4 says how
+that one shape is read.
+
+**Not catalogued, and why.**
+
+- The TR-106, TR-098 and TR-369 PDFs (`tr-106-1-18-0.pdf`, `tr-098-1-2-1.pdf`, `tr-369-1-5-0.pdf` under
+  `broadband-forum.org/pdfs/`; usp.technology publishes TR-369 as HTML, single-file HTML and `specification/index.pdf`).
+  The Forum's terms page defers to each document's own terms ("only as per the terms", on the PDF's page 2), and
+  reading that page needs a download. Not read, so not catalogued; no size or digest is recorded.
+- `tr-098-1-8-0-full.xml` (1.16 MB, the self-contained model): GitHub did not render its notice. Not read.
+- The USP data models (`tr-181-2-22-0-usp-full.xml`, 5.78 MB, repository `BroadbandForum/usp-data-models`): another
+  repository than the pinned commit, which the catalogue's single `repo`/`commit` cannot express, and the notice was not
+  rendered. Not read.
+- Older TR-181 amendments. TR-181's own text is the XML. The TR PDF is the only report so far.
 
 ## 2. Refs
 
@@ -84,8 +115,9 @@ unit is `block`.
 
 ## 4. The XML parser and what it distrusts
 
-`_xml.py` drives `xml.parsers.expat` directly. It refuses any document type declaration (no DTD, so no entity of
-any kind, internal or external, can be declared: no expansion bomb, no file or URL read, no parameter entity), also
+`_xml.py` drives `xml.parsers.expat` directly. It refuses any document type declaration, with one allowlisted shape
+(below), so that no entity of any kind, internal or external, can be declared (no expansion bomb, no file or URL
+read, no parameter entity), also
 when the encoding hides it (the expat handlers refuse it as well as a byte scan). It never processes XInclude,
 XSLT or a schema. It caps the input (16 MiB), nesting (64), elements (1.5 million) and attributes per element
 (64), and refuses an over-bound document instead of truncating. Namespace prefixes are dropped from names. This
@@ -96,6 +128,12 @@ request per second, refuse a body over twice the pinned size, verify the sha256 
 parse each XML file once with the hardened parser (a file that does not parse is not installed), and write
 `install.json` last. A stored file that no longer matches its recorded sha256 is refused when read. A PDF is
 extracted into a temporary name and moved into place only if extraction succeeded.
+
+**The one allowed declaration.** A document type declaration of exactly the shape
+`<!DOCTYPE name [ <!ENTITY name "literal"> ... ]>` (after the XML declaration and comments; at most 16 entities;
+each literal at most 256 characters and free of `&`, `%` and `<`) is removed and each `&name;` is replaced by its
+escaped literal before parsing, so the parser itself still sees no declaration. Nested entities, a redeclared
+name, `SYSTEM`/`PUBLIC`, parameter entities, other markup declarations and an undeclared reference are refused.
 
 ## 5. Real imports (2026-11-13)
 
@@ -109,6 +147,6 @@ extracted into a temporary name and moved into place only if extraction succeede
 
 ## 6. Open
 
-See the `bbf.*` roadmap rows in the coordinator's report: the internal-DTD allowlist for `tr-106-types.xml`, USP
-data models, more TRs, `{{macro}}` expansion as an explicit opt-in view, and the core PDF, XML and FTS5 pieces
+See the `bbf.*` roadmap rows: pinning `tr-106-types` and `tr-098-1-8-0` with a real import, the three PDFs and the
+USP data models (above), more TRs, `{{macro}}` expansion as an explicit opt-in view, and the core PDF, XML and FTS5 pieces
 these modules stand in for.

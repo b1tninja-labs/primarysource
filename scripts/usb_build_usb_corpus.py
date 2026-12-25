@@ -1,6 +1,6 @@
 """Choose one PDF per USB-IF specification entry and build data/sources-usb.toml and data/usb-pdf-choice.json.
 
-Run from the project root: ``python scripts/build_usb_corpus.py``. The index is then built by
+Run from the project root: ``python scripts/usb_build_usb_corpus.py``. The index is then built by
 ``usblib-fetch --data-dir data`` style code in the same run: each chosen PDF is copied from ``data/raw/`` to
 ``data/corpus/<doc_id>.pdf``, extracted, split, and appended to the existing ``data/corpus/index.json``
 (documents already in the index keep their entry and files).
@@ -20,16 +20,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
 
-from measure_usb import sequence_errors  # noqa: E402
-
+from primarysource.pdfcorpus.split import sequence_errors  # noqa: E402
 from primarysource.usb.ingest.extract import extract_text, split_sections  # noqa: E402
 from primarysource.usb.ingest.index import read_index, sha256_file, write_index  # noqa: E402
 from primarysource.usb.models import Document  # noqa: E402
+from primarysource.usb.paths import PACKAGE_DATA, corpus_dir, data_dir  # noqa: E402
 
-DATA = ROOT / "data"
-CORPUS = DATA / "corpus"
+DATA = PACKAGE_DATA  # the tracked lists; the downloads and the corpus are in the user's data directory
+CORPUS = corpus_dir()
 _SKIP = re.compile(
     r"redline|\becn|ecn[-_ .]|_ecn|_ecr|\becr|adopter|agreement|errata|compare|previous|track|changes|"
     r"welcome|reorg|faq|marked",
@@ -206,7 +205,7 @@ def choose(slug: str, base: Path) -> tuple[str, str]:
 
 
 def source_url(slug: str, rel: str, acquired: list[dict]) -> tuple[str, str]:
-    """(url, note): the file's own URL, or its zip's URL with the member name."""
+    """(url, member): the file's own URL and no member, or its zip's URL with the member name."""
     name = rel.rsplit("/", 1)[-1]
     mine = [f for f in acquired if f["slug"] == slug]
     if not rel.startswith("pdf/"):
@@ -218,7 +217,7 @@ def source_url(slug: str, rel: str, acquired: list[dict]) -> tuple[str, str]:
         holders = [f for f in mine if f.get("pdfs")]
     if len(holders) != 1:
         raise SystemExit(f"{slug}: cannot tell which download holds {rel!r}")
-    return holders[0]["url"], f"member {name!r} of the zip"
+    return holders[0]["url"], name
 
 
 def _toml(value: str) -> str:
@@ -248,7 +247,7 @@ def main() -> int:
         if slug in _ALREADY:
             skipped.append({**e, "status": f"already indexed as {_ALREADY[slug]}"})
             continue
-        base = DATA / "raw" / slug
+        base = data_dir() / "raw" / slug
         rel, reason = choose(slug, base)
         pdf = base / rel
         page = first_page(pdf)
@@ -263,7 +262,7 @@ def main() -> int:
         if number in numbers:
             number = f"{number} [{slug}]"
         numbers[number] = slug
-        url, note = source_url(slug, rel, acquired)
+        url, member = source_url(slug, rel, acquired)
         status = "final" if e["status"] == "current" else "superseded"
         choice.append(
             {
@@ -275,8 +274,7 @@ def main() -> int:
                 "confident": not reason.startswith("UNSURE"),
             }
         )
-        block = [f"# {note}" for _ in [0] if note]
-        block += [
+        block = [
             "[[source]]",
             f"doc_id = {_toml(slug)}",
             f"number = {_toml(number)}",
@@ -285,12 +283,14 @@ def main() -> int:
             f'status = "{status}"',
             f"url = {_toml(url)}",
         ]
+        if member:
+            block.append(f"member = {_toml(member)}")
         blocks.append("\n".join(block))
     header = (
-        "# USB-IF specifications indexed by usblib, chosen by scripts/build_usb_corpus.py from\n"
+        "# USB-IF specifications indexed by usblib, chosen by scripts/usb_build_usb_corpus.py from\n"
         "# data/usb-classification.json (class specification, status current or older-revision).\n"
-        "# A comment above an entry says the URL is a zip and names the PDF inside it. The choice of PDF and\n"
-        "# the reason for it are in data/usb-pdf-choice.json. sha256 is recorded in corpus/index.json.\n\n"
+        "# `member` names the PDF inside an entry whose URL is a zip. The choice of PDF and the reason for it\n"
+        "# are in data/usb-pdf-choice.json. sha256 is recorded in corpus/index.json.\n\n"
     )
     (DATA / "sources-usb.toml").write_text(
         header + "\n\n".join(blocks) + "\n", encoding="utf-8", newline="\n"
@@ -326,7 +326,7 @@ def build(choice: list[dict]) -> int:
     report: list[dict] = []
     for c in choice:
         source = sources[c["doc_id"]]
-        src_pdf = ROOT / c["file"]
+        src_pdf = data_dir() / c["file"].removeprefix("data/")
         dst_pdf = CORPUS / f"{source.doc_id}.pdf"
         shutil.copyfile(src_pdf, dst_pdf)
         text = extract_text(dst_pdf)
@@ -351,13 +351,11 @@ def build(choice: list[dict]) -> int:
                 "doc_id": source.doc_id,
                 "pages": text.count("\f"),
                 "sections": len(sections),
-                "sequence_errors": sequence_errors([s.id for s in sections]),
+                "sequence_errors": sequence_errors(sections),
             }
         )
     write_index(index_path, documents)
-    (
-        Path(sys.argv[0]).resolve().parent.parent / "data" / "usb-corpus-build.json"
-    ).write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    (DATA / "usb-corpus-build.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {index_path}: {len(documents)} documents")
     return 0
 

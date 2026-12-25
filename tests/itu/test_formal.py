@@ -401,3 +401,11 @@ def test_encoding_definitions_modules_and_iri_headers_are_read() -> None:
     assert ecn.imports[0].symbols == ("#A",) and ecn.assignment("X") is not None
     iri = asn1mod.parse_modules('M {2 1} "/ASN.1/M" DEFINITIONS AUTOMATIC TAGS ::= BEGIN A ::= NULL END')[0]
     assert iri.iri == '"/ASN.1/M"' and iri.tagging == "AUTOMATIC"
+
+
+def test_a_module_oid_is_numeric_only_when_every_arc_after_the_root_carries_its_number() -> None:
+    """ia.formal_oid_names: a name below the root is not resolved; the text is what is kept then."""
+    assert asn1mod.oid_numeric("{joint-iso-itu-t example(99) 1}") == "2.99.1"
+    assert asn1mod.oid_numeric("{itu-t 0 1}") == "0.0.1"
+    for unresolved in ("{iso widgets 1}", "{iso(1) widgets 1}", "{widgets 1 2}", "ds 1"):
+        assert asn1mod.oid_numeric(unresolved) is None, unresolved

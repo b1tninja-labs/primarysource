@@ -211,7 +211,7 @@ url = "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-37r2.pd
 
 [[source]]
 doc_id = "sp800-38a-add"
-number = "NIST SP 800-38A"
+number = "NIST SP 800-38A Addendum"
 title = "Recommendation for Block Cipher Modes of Operation: Three Variants of Ciphertext Stealing for CBC Mode"
 date = "2010-10"
 status = "final"
@@ -2076,3 +2076,16 @@ date = "2012-03"
 status = "withdrawn"
 url = "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-20.pdf"
 sha256 = "0a9ddf44bd8457b489641cfcfcc79586c8bdd3f9231042e230ecc6f09d25f1ea"
+
+# Withdrawn publication registered at the owner's request on 2026-12-16 (cardkit needs the PIV text of 2015, which
+# SP 800-73pt1-5 .. pt3-5 of July 2024 replace). The PDF is the nvlpubs copy with NIST's withdrawal cover page; the
+# sha256 is the digest of the 2,155,155 bytes measured on 2026-12-16.
+
+[[source]]
+doc_id = "sp800-73-4"
+number = "NIST SP 800-73-4"
+title = "Interfaces for Personal Identity Verification (May 2015, updated 8 February 2016)"
+date = "2015-05"
+status = "withdrawn"
+url = "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-73-4.pdf"
+sha256 = "44c0bbb910f58eb44a2c1e1c90db7d0394d2985d645065a0861d9296bb072244"

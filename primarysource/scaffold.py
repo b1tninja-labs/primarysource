@@ -308,6 +308,61 @@ def compose(served: Sequence[Served], *, bare: bool = False, only_tools: Collect
     return server
 
 
+def compose_dropping(
+    served: list[Served],
+    protected: Collection[str],
+    skipped: dict[str, str],
+    *,
+    bare: bool = False,
+    only_tools: Collection[str] | None = None,
+) -> Any:
+    """`compose`, but a clash (`--bare-names`) drops a collection that is not in `protected` instead of failing:
+    the later claimant, or for another failure the last one. A dropped one leaves `served` and is explained in
+    `skipped`. An unknown `only_tools` name is still an error."""
+    while True:
+        try:
+            return compose(served, bare=bare, **({"only_tools": only_tools} if only_tools else {}))
+        except ToolFilterError:
+            raise
+        except LibError as exc:
+            owners = getattr(exc, "owners", None)
+            drop = next(
+                (s for s in reversed(served) if s.name not in protected and (owners is None or s.name in owners)),
+                None,
+            )
+            if drop is None:
+                raise
+            served.remove(drop)
+            skipped[drop.name] = f"cannot be served beside the others: {exc.message}"
+            if not served:
+                raise
+
+
+def merge(live: Any, fresh: Any) -> int:
+    """Add to the running server `live` the tools, prompts, resources and templates of `fresh` that it lacks, and
+    `fresh`'s completion handler. Nothing of `live` is replaced or removed. HTTP routes are not carried: a running
+    HTTP app has already read them. Returns the number of tools added."""
+    added = 0
+    for tool in fresh._tool_manager.list_tools():
+        if live._tool_manager.get_tool(tool.name) is None:
+            live._tool_manager._tools[tool.name] = tool
+            added += 1
+    known = {prompt.name for prompt in live._prompt_manager.list_prompts()}
+    for prompt in fresh._prompt_manager.list_prompts():
+        if prompt.name not in known:
+            live.add_prompt(prompt)
+    uris = {str(resource.uri) for resource in live._resource_manager.list_resources()}
+    for resource in fresh._resource_manager.list_resources():
+        if str(resource.uri) not in uris:
+            live.add_resource(resource)
+    for template in fresh._resource_manager.list_templates():
+        live._resource_manager._templates.setdefault(template.uri_template, template)
+    entry = fresh._lowlevel_server.get_request_handler("completion/complete")
+    if entry is not None:
+        live._lowlevel_server.add_request_handler("completion/complete", entry.params_type, entry.handler)
+    return added
+
+
 def _carry_completions(
     server: Any,
     completers: dict[str, Any],

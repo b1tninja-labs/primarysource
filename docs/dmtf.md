@@ -32,6 +32,15 @@ number and the version (`DSP0004_2.8.0.pdf`), and the document id is both (`DSP0
 overwrite each other. Any DSP number is accepted; titles are filled in for DSP0004, DSP0200, DSP0201 and DSP0207.
 Clauses come from the PDF's bookmarks (numbered headings when it has none) and `¶n` counts sentences.
 
+### Automatic fetch: considered and rejected
+
+Fetching the PDFs on first use, as other collections do, was considered and not built. `www.dmtf.org` refused
+automated requests with HTTP 403 on 2026-12-06, the website's terms are unverified in this repository, and the PDFs
+are the owner's to supply. `schemas.dmtf.org` does serve files, but those are the CIM Schema (the separate
+`cimschema` collection), not these specifications. So when nothing is imported the error says the owner downloads the
+PDFs from dmtf.org in a browser, runs `primarysource dmtf import <folder>`, and needs
+`PRIMARYSOURCE_DMTF_ACCEPT_TERMS` set first.
+
 ## 3. Not checked
 
 No DMTF PDF had been imported when this was written: the tests use an invented standard. Clause cutting on the real

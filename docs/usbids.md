@@ -11,6 +11,20 @@ specifications.
     primarysource usbids classify 09 00 02
     primarysource mcp --collection usbids      # tools usbids_lookup, usbids_search, usbids_classify, usbids_sections
 
+## First use
+
+With nothing imported, the first `lookup`, `search`, `classify` or `sections` fetches the file itself: the same one
+request (about 730 KB) that `primarysource usbids import` makes, taken under the collection's import lock and
+re-checked after the lock is held, so two processes do not both download. A fresh machine needs only
+`pip install "primarysource[usbids,mcp]"`. Set `PRIMARYSOURCE_NETWORK=offline` (or `PRIMARYSOURCE_USBIDS_NETWORK=offline`)
+to turn it off; a read-only process never fetches either. Then, and after any failed fetch, the answer is the usual
+"not imported" error naming the import command. A call that passes an explicit database folder never fetches. The
+explicit `import` command refuses under `PRIMARYSOURCE_READONLY` (or `PRIMARYSOURCE_USBIDS_READONLY`) but is not
+stopped by `offline`, because naming it is the request to go online.
+
+Terms: the web page offers the database under GPL-2.0-or-later or BSD-3-Clause; the file itself states no licence
+(see the Licence row below). The page was read, so no acceptance gate is added.
+
 Until the coordinator adds the registry line (below), run the importer as
 `python -m primarysource.usbids.importer`; everything else works through `primarysource usbids ...` once registered.
 

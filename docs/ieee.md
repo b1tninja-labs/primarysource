@@ -329,7 +329,8 @@ ieee802` (repeatable beside others), or use `--collection auto`, which serves ev
   one are skipped as `no data in <folder>`: run `primarysource ieee802 index` (or `posix index`).
 - The composed server has a `primarysource_collections` tool that says what is served and why the rest is not.
   `--exclude-collection ieee802` leaves it out.
-- What is served is decided when the server starts, so restart the client after a first import.
+- What is served is decided when the server starts. After a first import, call `primarysource_reload`, or restart the
+  client (`docs/mcp-auto.md`).
 
 1. **The terms gate.** `ieee802` is behind the core's terms-acknowledgement gate (`primarysource/terms.py`,
    `docs/terms-gate.md`): import, fetch, sweep, index, outline, read, cite and search refuse unless

@@ -6,6 +6,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from primarysource.readers import pdftotext
+
 
 MISSING_MESSAGE = (
     "pdftotext was not found on PATH. Install poppler-utils (on MSYS2: pacman -S mingw-w64-x86_64-poppler) "
@@ -26,11 +28,13 @@ def find_pdftotext() -> str:
 
 
 def extract_text(pdf: Path, *, timeout: float = 300.0) -> str:
-    """Run ``pdftotext -layout`` on ``pdf`` and return the text (pages separated by form feeds)."""
+    """Run ``pdftotext -layout`` on ``pdf`` and return the text (pages separated by form feeds).
+
+    The command line and the decoding are the shared reader's (`primarysource.readers.pdftotext`)."""
     exe = find_pdftotext()
     try:
         result = subprocess.run(  # noqa: S603
-            [exe, "-layout", "-enc", "UTF-8", str(pdf), "-"],
+            pdftotext.argv_for(exe, str(pdf), True),
             capture_output=True,
             timeout=timeout,
             check=False,
@@ -40,7 +44,7 @@ def extract_text(pdf: Path, *, timeout: float = 300.0) -> str:
     if result.returncode != 0:
         detail = result.stderr.decode("utf-8", "replace").strip()
         raise ExtractError(f"pdftotext failed on {pdf} (exit {result.returncode}): {detail}")
-    return result.stdout.decode("utf-8", "replace")
+    return pdftotext.decode(result.stdout)
 
 
 # The splitter is shared (primarysource.pdfcorpus.split); it is re-exported here for the importers that have

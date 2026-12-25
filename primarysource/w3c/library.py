@@ -1,4 +1,7 @@
-"""Read, outline, search, cite and list the imported W3C documents. Local files only; nothing here fetches.
+"""Read, outline, search, cite and list the imported W3C documents.
+
+Only local files are read, with one exception: a ref that names a catalogued document that is not imported fetches it
+first (`_first_use`), unless the network setting is `offline` or the process is read-only.
 
 A ref names a document (`webauthn-3`, optionally pinned to a dated version with `@20260825`) and, inside it, a
 heading by its number (`§7.1`) or its HTML anchor (`#sctn-intro`). Reading a heading reads it and every subsection,
@@ -17,9 +20,11 @@ from typing import Any
 
 from primarysource import budget, cursor, index
 from primarysource.errors import LibError
+from primarysource.fsutil import bulk_lock
 from primarysource.home import collection_home
 from primarysource.model import span_hash
 from primarysource.render import next_start, render
+from primarysource.settings import NetworkDisabled, settings
 from primarysource.w3c import catalogue as cat
 from primarysource.w3c import store
 from primarysource.w3c.extract import Part
@@ -150,12 +155,45 @@ def _not_imported(name: str, home: Path, documents: dict[str, Any]) -> LibError:
     return LibError(f"w3c:{name} is not a W3C shortname I know ({have})", hint)
 
 
+def _first_use(name: str, pinned: str | None, home: Path) -> None:
+    """Fetch the document `name` (or its dated version) when the network setting allows, so that naming a catalogued
+    document is enough to read it: the same fetch `w3c sync --only` makes, with the catalogue read first when there is
+    none. A document the catalogue does not list, a series and a document that is not fetched are left to the errors
+    that explain them, and so is a refused or failed fetch: the read then fails as it did, naming the sync command."""
+    from primarysource.w3c import importer  # imported late: only a first use needs the fetcher
+
+    try:
+        settings("w3c").require_network(f"w3c:{name}")
+    except NetworkDisabled:
+        return
+    path = home / store.CATALOGUE_FILE
+    if not path.is_file():
+        try:
+            with bulk_lock(home, "import"):
+                importer.refresh_catalogue(home, importer.new_fetcher())
+        except LibError:
+            return
+    known = _catalogue(home)
+    entry = known.get(name) or next((e for n, e in known.items() if n.casefold() == name.casefold()), None)
+    if entry is None or entry.shortname in cat.NOT_FETCHED:
+        return
+    try:
+        with bulk_lock(home, "import"):
+            importer.sync(home, importer.new_fetcher(), [entry], version=pinned, living=importer.new_living_fetcher())
+    except LibError:
+        return
+
+
 def _resolve(token: str, home: Path) -> tuple[store.Version, bool]:
     """The version a document token names, and whether it is the newest imported one."""
+    name, pinned = split_doc(token.removeprefix("w3c:"))
     documents = store.read_record(home)["documents"]
+    held = documents.get(name)
+    if held is None or (pinned and pinned not in held["versions"]):
+        _first_use(name, pinned, home)
+        documents = store.read_record(home)["documents"]
     if not documents:
         raise _nothing(home)
-    name, pinned = split_doc(token.removeprefix("w3c:"))
     if name not in documents:
         folded = [n for n in documents if n.casefold() == name.casefold()]
         if len(folded) != 1:

@@ -662,6 +662,12 @@ _N = r"(?:\d{1,2}|[A-Z])(?:\.\d{1,2})+"
 _INTERNAL = re.compile(rf"(?:clauses?|sub-?clauses?|§)\s*({_N}(?:\s*(?:,|and|or|to)\s*{_N})*)")
 _NUMBER_AT = re.compile(rf"(?<![\w.])({_N})(?![\d.]*\d)")
 _NUMBER = re.compile(_N)
+# "Annex B", "Annexes C and D": a pointer at a whole annex, whose clause number is its letter. A letter followed
+# by ".n" is a clause number, not this. A later letter of a list must not be followed by a word, or the article
+# in "Annex B and A new value ..." would count.
+_ANNEX_REF = re.compile(
+    r"\b[Aa]nnex(?:es)?\s+([A-Z](?![\w]|\.\d)(?:\s*(?:,|and|or|to)\s*[A-Z](?![\w]|\.\d|\s+[a-z]))*)"
+)
 _REC = re.compile(r"\b(?:ITU-T\s+)?([A-Z]\.\d{1,4})(?:\s*\|\s*ISO/IEC\s+\d+(?:-\d+)?)?")
 _ISO = re.compile(r"\bISO/IEC\s+\d+(?:-\d+)?(?::\d{4})?")
 _RFC = re.compile(r"\bRFC\s*\d+")
@@ -705,35 +711,49 @@ _FOREIGN_BEFORE = re.compile(rf"{_DESIGNATION}(?:\s*\|\s*{_DESIGNATION})*\s*,?\s
 _FOREIGN_AFTER = re.compile(r"\s*,?\s*(?:of|in)\s+(?:Rec\.|ITU-T|ISO/IEC)")
 
 
-def _is_foreign(body: str, start: int, end: int) -> bool:
+def _is_foreign(body: str, start: int, end: int, own: str = "") -> bool:
     """True when a pointer is qualified by another recommendation's designation. Resolving "clause 12.3 of
     Rec. ITU-T X.680" against this document's own clause 12.3 would silently cite the wrong text. A pointer
-    qualified by the document's own name is not recognised as such: this text says "this Recommendation" instead."""
-    return (
-        _FOREIGN_BEFORE.search(body[max(start - 60, 0) : start]) is not None
-        or _FOREIGN_AFTER.match(body, end) is not None
-    )
+    qualified by `own`, this document's own number, is a pointer into this document."""
+    mine = rf"ITU-T\s+{re.escape(own)}(?![\d]|\.\d)"
+    before = _FOREIGN_BEFORE.search(body[max(start - 60, 0) : start])
+    if before is not None:
+        return not (own and re.search(mine, before.group(0)))
+    after = _FOREIGN_AFTER.match(body, end)
+    if after is None:
+        return False
+    named = rf"\s*,?\s*(?:of|in)\s+(?:Rec\.\s*)?{mine}"
+    return not (own and re.compile(named).match(body, end))
 
 
-def refs(body: str) -> Refs:
+def refs(body: str, own: str = "") -> Refs:
     """What a clause points at: other clauses of the same document, other recommendations, ISO/IEC and RFCs.
+
+    `own` is the number of the document the body is from ("X.690"): a pointer qualified by it is local.
 
     Only references introduced by a word such as "clause" or the section sign count as clause references;
     a bare dotted number is more often a version, an arc or an octet range than a pointer. Numbers after a
     weaker introducer ("see 8.1.3", "as in 8.1.3.2") are returned separately as `bare`: callers should keep
-    one only if that clause exists, because nothing else distinguishes it from an arc or a version.
+    one only if that clause exists, because nothing else distinguishes it from an arc or a version. A whole
+    annex ("Annex B") is returned there too, as its letter: an annex the splitter did not separate, or one of
+    another document named further off, must not be reported as a missing clause.
     """
     seen: dict[str, None] = {}
     foreign: dict[str, None] = {}
     for match in _INTERNAL.finditer(body):
-        target = foreign if _is_foreign(body, match.start(), match.end()) else seen
+        target = foreign if _is_foreign(body, match.start(), match.end(), own) else seen
         for number in _NUMBER.findall(match.group(1)):
             target.setdefault(number)
     bare = dict.fromkeys(
         m.group(1)
         for m in _NUMBER_AT.finditer(body)
-        if m.group(1) not in seen and _is_reference(body, m.start()) and not _is_foreign(body, m.start(), m.end())
+        if m.group(1) not in seen
+        and _is_reference(body, m.start())
+        and not _is_foreign(body, m.start(), m.end(), own)
     )
+    for match in _ANNEX_REF.finditer(body):
+        if not _is_foreign(body, match.start(), match.end(), own):
+            bare.update(dict.fromkeys(re.findall(r"\b[A-Z]\b", match.group(1))))
     recs = dict.fromkeys(m.group(1) for m in _REC.finditer(body))
     standards = dict.fromkeys([m.group(0) for m in _ISO.finditer(body)] + [m.group(0) for m in _RFC.finditer(body)])
     return Refs(tuple(seen), tuple(bare), tuple(recs), tuple(standards), tuple(foreign))

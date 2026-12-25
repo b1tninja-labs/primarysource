@@ -9,7 +9,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from primarysource.msdocs import enroll_pages, pdbrs_pages, platform_pages, tbs_pages, wmi_pages
+from primarysource import terms
+from primarysource.msdocs import (
+    enroll_pages,
+    hyperv_pages,
+    pdbrs_pages,
+    platform_pages,
+    symstore_pages,
+    tbs_pages,
+    wmi_pages,
+)
 
 LEARN = "learn"
 DOCX = "docx"
@@ -30,6 +39,11 @@ DOCX_TERMS = (
     "reasonable and non-discriminatory terms for software tools that generate digital signatures and for EFI "
     "firmware that verifies them, in PE/COFF images only. Local index only; never committed or redistributed."
 )
+TERMS = terms.Terms("msdocs", "Microsoft")
+"""The gate for fetching what a licence in the file itself restricts: the Authenticode document (its LICENSE AGREEMENT
+needs permission for reproduction), by the owner's assertion `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS=1`. Learn pages and
+the MIT-licensed `pdb-rs` pages need none (`docs/msdocs.md` §3 and §10)."""
+
 PDBRS_TERMS = (
     "MIT License, Copyright (c) Microsoft Corporation (https://github.com/microsoft/pdb-rs, LICENSE, read "
     "2026-12-13). The repository calls its documents non-authoritative. Kept in the user's own home."
@@ -50,6 +64,12 @@ class Entry:
     """`current` (the live Learn page as retrieved), `historical` (a dated document that points elsewhere) or
     `non-authoritative` (its own authors say it is not a specification)."""
     note: str = ""
+
+    @property
+    def restricted(self) -> bool:
+        """Whether fetching it needs the owner's `PRIMARYSOURCE_MSDOCS_ACCEPT_TERMS`: a document whose own licence
+        asks for permission (the Authenticode document)."""
+        return self.kind == DOCX
 
     @property
     def terms(self) -> str:
@@ -150,6 +170,48 @@ ENTRIES: tuple[Entry, ...] = (
         "powershell/module/hyper-v/add-vmnetworkadapter",
         "hyperv",
         "-IsLegacy adds the legacy network adapter a Generation 1 VM uses for PXE",
+    ),
+    _learn(
+        "hyperv-set-vmbios",
+        "Set-VMBios (Hyper-V)",
+        "powershell/module/hyper-v/set-vmbios",
+        "hyperv",
+        "-StartupOrder on a Generation 1 VM, where Set-VMFirmware does not apply",
+    ),
+    _learn(
+        "hyperv-integration-service",
+        "Make your own integration services",
+        "windows-server/virtualization/hyper-v/make-integration-service",
+        "hyperv-guest",
+        "Hyper-V sockets (AF_HYPERV): registering a service GUID on the host and connecting from host and guest. "
+        "The address under virtualization/hyper-v-on-windows/user-guide/ redirects here",
+    ),
+    _learn(
+        "hyperv-architecture",
+        "Hyper-v Architecture",
+        "windows-server/virtualization/hyper-v/architecture",
+        "hyperv",
+        "root and child partitions, VMBus, VSP and VSC, and a glossary that names the VM worker process (VMWP)",
+    ),
+    _learn(
+        "hyperv-integration-services",
+        "Manage Hyper-V Integration Services",
+        "windows-server/virtualization/hyper-v/manage/manage-hyper-v-integration-services",
+        "hyperv-guest",
+        "turning the integration services (including data exchange) on and off in the host and the guest",
+    ),
+    _learn(
+        "hyperv-enhanced-session",
+        "Share devices with Hyper-V Windows virtual machines (Enhanced Session Mode)",
+        "windows-server/virtualization/hyper-v/enhanced-session-mode",
+        "hyperv-guest",
+        "VMConnect over Remote Desktop; the user-guide/ address the notes used redirects here",
+    ),
+    _learn(
+        "exfat-specification",
+        "exFAT File System Specification",
+        "windows/win32/fileio/exfat-specification",
+        "exfat",
     ),
     _learn(
         "pktmon",
@@ -356,6 +418,12 @@ _HYPERV_V2_PAGES = (
     ("msvm-processorsettingdata", "Msvm_ProcessorSettingData class", "msvm-processorsettingdata"),
     ("msvm-imagemanagementservice", "Msvm_ImageManagementService class", "msvm-imagemanagementservice"),
     ("msvm-concretejob", "Msvm_ConcreteJob class", "msvm-concretejob"),
+    ("msvm-guestcommunicationservice", "Msvm_GuestCommunicationService class", "msvm-guestcommunicationservice"),
+    (
+        "addkvpitems-msvm-virtualsystemmanagementservice",
+        "AddKvpItems method of the Msvm_VirtualSystemManagementService class",
+        "addkvpitems-msvm-virtualsystemmanagementservice",
+    ),
     ("hyperv-v2-querying-networking", "Querying networking objects", "querying-networking-objects"),
 )
 
@@ -414,6 +482,45 @@ def _enroll() -> tuple[Entry, ...]:
 ENTRIES += _enroll()
 
 
+def _hyperv() -> tuple[Entry, ...]:
+    """The Hypervisor TLFS pages (`tlfs-<path>`, the landing page `tlfs`), the Windows Hypervisor Platform and
+    instruction emulator pages (`whp-<tail>`) of `hyperv_pages`. The Hyper-V sockets page is
+    `hyperv-integration-service` of the `hyperv-guest` family, catalogued first: one address is one entry."""
+    tlfs = [
+        _learn(
+            "tlfs" if path == "tlfs" else "tlfs-" + path.replace("/", "-"),
+            f"Hypervisor Specification: {path}",
+            hyperv_pages.TLFS_BASE + path,
+            "tlfs",
+        )
+        for path in hyperv_pages.TLFS
+    ]
+    whp = [
+        _learn(
+            "whp-" + path.rsplit("/", 1)[-1],
+            f"Windows Hypervisor Platform API: {path.rsplit('/', 1)[-1]}",
+            hyperv_pages.API_BASE + path,
+            "whp",
+        )
+        for path in hyperv_pages.WHP
+    ]
+    return (*tlfs, *whp)
+
+
+ENTRIES += _hyperv()
+
+
+def _symstore() -> tuple[Entry, ...]:
+    """The symbol store, symbol server and symbol path pages of `symstore_pages`, and the public symbol server's
+    licence terms (family `symstore`; the id is the address tail)."""
+    pages = [_learn(doc, title, symstore_pages.DEBUGGER + doc, "symstore") for doc, title in symstore_pages.PAGES]
+    doc, title, path = symstore_pages.LICENCE
+    return (*pages, _learn(doc, title, path, "symstore"))
+
+
+ENTRIES += _symstore()
+
+
 NOT_FOUND: tuple[Missing, ...] = (
     Missing(
         "CHPE / x86-on-Arm hybrid binary layout",
@@ -444,19 +551,99 @@ NOT_FOUND: tuple[Missing, ...] = (
         "relevant facts are in hyperv-generation (Generation 1 legacy adapter, Generation 2 network boot), "
         "hyperv-set-vmfirmware (boot order) and hyperv-add-vmnetworkadapter (-IsLegacy).",
     ),
+    Missing(
+        "Hyper-V sockets and enhanced session pages under virtualization/hyper-v-on-windows/user-guide/",
+        "not at that address: on 2026-12-16 .../user-guide/make-integration-service and .../user-guide/"
+        "enhanced-session-mode redirect to windows-server/virtualization/hyper-v/, which is what hyperv-integration-"
+        "service and hyperv-enhanced-session use. The develop/ section address (virtualization/hyper-v-on-windows/"
+        "develop/) returned 404.",
+    ),
+    Missing(
+        "New-VMSwitch and New-NetFirewallRule reference pages",
+        "not added: the rdpkit and pxekit notes do not cite them (pxekit marks both as unconfirmed, not fetched), "
+        "so no page was chosen for them.",
+    ),
+    Missing(
+        "pingme.txt in a symbol store",
+        "not found: no page of the symstore family (searched 2026-12-20 over every page listed in docs/msdocs.md) "
+        "mentions pingme.txt. The store layout pages name index2.txt (two-tier), 000Admin (convertstore.exe's lock "
+        "folder), file.ptr and refs.ptr; the file's role is not documented here.",
+    ),
+    Missing(
+        "The rule for compressed symbol file names (ending in an underscore) in a store",
+        "not found as a naming rule: symstore-command-line-options describes /compress [CAB|ZIP] and "
+        "advanced-symsrv-use says a compressed file is kept compressed in mid-level stores and expanded in the "
+        "bottom-most store. Underscore names appear only as examples in configuring-the-registry (UriTiers: "
+        "widget.dl_ beside widget.dll and file.ptr; UriFilter: foo.pd_ for HTTP and UNC compressed requests); "
+        "no page states the rule for forming them.",
+    ),
+    Missing(
+        "The 32-hex-digit PDB signature plus age directory name, spelled out",
+        "not found as one statement: symstore says lookups use signature and age for a .pdb and time stamp and size "
+        "for an image, and symbol-storage-format shows .dbg and .pdb directory examples only; the GUID form of the "
+        "PDB directory is not described in words.",
+    ),
+    Missing(
+        "Pages named symbol-server-and-symbol-stores, symsrv-ini, using-symstore (Learn address guesses)",
+        "404 on 2026-12-20 under windows-hardware/drivers/debugger/; the pages that exist are "
+        "symbol-stores-and-symbol-servers and advanced-symsrv-use.",
+    ),
 )
 
 
 DISAGREES: dict[str, str] = {
-    # document: what it says that files on disk do not bear out (checked 2026-12-14, docs/msdocs.md §9)
-    "pe-format": "the load configuration table calls offset 0 Characteristics; it holds Size",
-    "codeview-symbols": "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D",
+    # document: what it says that files on disk do not bear out (checked 2026-12-19, docs/msdocs.md §9)
+    "pe-format": (
+        "the load configuration table calls offset 0 Characteristics; it holds Size; images of Arm64EC "
+        "and Arm64X hold machine 0x8664 and 0xAA64 (0xA641 is in import libraries); ARM64EC import "
+        "members carry three strings and name type 4, and a third archive member named /<ECSYMBOLS>/; "
+        "debug types 12, 13 and 14 are in use but not listed, and extended DLL characteristics 0x80 is "
+        "not described; ARM64 .pdata entries are 8 bytes, a format the page does not give"
+    ),
+    "codeview-symbols": (
+        "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D; record "
+        "padding is zero bytes, not F1 F2 F3"
+    ),
     "codeview-s_end": "scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END",
-    "codeview-s_local": "flags is declared uint32_t; in files it is 16 bits and the name follows at once",
+    "codeview-s_procs": (
+        "p_end is the stream offset of the closing record (counting the 4-byte signature), not relative "
+        "to the procedure record"
+    ),
+    "codeview-s_local": (
+        "flags is declared uint32_t; in files it is 16 bits and the name follows at once; "
+        "DEFRANGE_REGISTER carries an 8-byte address range (offset, section, length) before its gaps"
+    ),
+    "codeview-s_inlinesite": "S_INLINESITE (0x114D) carries binary annotations too, not only S_INLINESITE2",
+    "codeview-s_frameproc": "bit 12 of flags is set in most records, though bits 9 to 31 are said to be zero",
+    "codeview-s_compile": "reserved bits 17 and 19 of the flags are set by some compilers",
     "codeview-types": "the summary lists LF_ARRAY as 0x1502; it is 0x1503, as the LF_ARRAY page says",
+    "codeview-lf_arglist": "an argument list can have many referrers, not exactly one",
+    "codeview-lf_fieldlist": (
+        "F1 to F3 padding bytes sit between and after the members; the page does not mention them"
+    ),
     "codeview-lf_udt_src_line": "in compiler PDBs file_name is an IPI LF_STRING_ID index, not a /names offset",
     "codeview-lf_buildinfo": "a 16-bit count comes before the item ids; the declared structure leaves it out",
+    "codeview-primitive_types": (
+        "bit 3 is set in used indexes (0x08, 0x7A, 0x7B), though it is said to be always zero"
+    ),
+    "codeview-number": "the example 04 80 fe ff ff ff is labelled LF_LONG but 0x8004 is LF_ULONG",
     "pdb-msf": "the worked example puts big_stream_pages_map at 0x3C; it is at 0x34, as the structure says",
+    "pdb-dbi_stream": "every PDB sampled holds version 19990903; none holds the 20091201 the page calls current",
+    "pdb-dbi_modules": "old_module_index is 0 in every module, not the module's index the page asks for",
+    "pdb-globals": (
+        "the global symbol index also holds S_PROCREF (0x1125) and thread records, which the list leaves "
+        "out; the public symbol address map is sorted by (segment, offset), not by name; the page says "
+        "both"
+    ),
+    "pdb-tpi_stream": (
+        "other than UDT names, records hash as CRC-32 (initial state 0, no final complement) over the "
+        "whole record; LF_UDT_SRC_LINE and LF_UDT_MOD_SRC_LINE hash their 4-byte UDT index with the name "
+        "hash; the page is silent"
+    ),
+    "pdb-pdbi_stream": (
+        "present_mask_size counts 32-bit words, ceil(hash_size/32), so it is not at least num_hashes*4"
+    ),
+    "pdb-names_stream": "strings_size need not be a multiple of 4",
 }
 
 

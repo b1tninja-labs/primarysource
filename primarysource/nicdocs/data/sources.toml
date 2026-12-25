@@ -1,0 +1,135 @@
+# Ethernet controller documents: what the `nicdocs` collection fetches, one file each.
+# Every source is pinned by sha256; amd-am79c970a was pinned from a browser copy the owner imported with --file.
+# `bytes` is the length the publisher's
+# file was reported to have; a fetch of another length is refused. The first fetch prints the full sha256 of each file; the
+# owner reads it, then pins it here as `sha256 = "..."` (fetch refuses other bytes afterwards) or, until then, relies on
+# `pins.json`, which records the first digest and refuses a later change without --repin. `version`, `date` and the revision
+# in a note were read from the fetched text (title page, revision history) on 2026-12-20, not from the file name. Every
+# source is behind the terms gate except `dsp0222`, whose licence (read 2026-12-19) grants reproduction with attribution
+# and needs no acceptance. `robots = true` makes fetch read each host's robots.txt before its first request and refuse an
+# address it disallows. No document text is kept in this repository.
+interval = 5
+robots = true
+# On the owner's explicit instruction in chat (2026-12-19) an unreadable robots.txt at these two hosts counts as no rules:
+# cdrdv2-public.intel.com answers 403 to it and www.amd.com does not answer. A robots.txt that can be read and disallows
+# the path is still obeyed, and the User-Agent stays the importer's own.
+robots_open = ["cdrdv2-public.intel.com", "www.amd.com"]
+hosts = [
+    "pdos.csail.mit.edu",
+    "cdrdv2-public.intel.com",
+    "www.amd.com",
+    "bitsavers.org",
+    "winprotocoldocs-bhdugrdyduf5h2e4.b02.azurefd.net",
+    "winprotocoldoc.z19.web.core.windows.net",
+    "www.dmtf.org",
+]
+
+[[source]]
+doc_id = "intel-8254x-sdm"
+number = "8254x SDM"
+title = "PCI/PCI-X Family of Gigabit Ethernet Controllers Software Developer's Manual (8254x)"
+version = "Revision 4.0, March 2009 (Intel document 317453006EN; covers 82540EP/EM, 82541xx, 82544GC/EI, 82545GM/EM, 82546GB/EB, 82547xx)"
+date = "2009-03"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+restricted = true
+tables = true
+splitter = "intel-ds"
+filename = "8254x_GBe_SDM.pdf"
+bytes = 2252534
+licence = "Intel copyright; no licence granting redistribution or local indexing was found. Hosted by the MIT 6.828 course site, a third-party copy, not Intel. Behind the terms gate: the owner reads Intel's notice and accepts it before this is fetched. Kept in the user's own home only."
+urls = ["https://pdos.csail.mit.edu/6.828/2020/readings/8254x_GBe_SDM.pdf"]
+sha256 = "aa6ea7ee1484dcd431a7ca67d2ec5151b006ca3bfbe741c98e14e34edaefdb4b"
+note = "A copy hosted by the MIT 6.828 course (pdos.csail.mit.edu), not by Intel; the course page links it as a reading. Revision, date and title were read from the title page and revision history of the fetched text (Revision 4.0, March 2009). The sections follow the manual's own contents pages (`splitter = \"intel-ds\"`): a numbered line that the contents does not list is not a heading, so a wrapped sentence or list item is not taken for one. The contents of this copy carry stale numbers in chapter 11 (an entry printed `11.2 11.1.2 Next Page Exchanges`); the section keeps the number the body prints. The text extraction loses the number of some headings (chapter 1's `1.3.1`), which are found by their titles in the order the contents gives."
+
+[[source]]
+doc_id = "intel-82599-ds"
+number = "82599 Datasheet"
+title = "Intel 82599 10 GbE Controller Datasheet"
+version = "Revision 3.5, November 2024 (document 331520-005); the revision history lists 3.4 as November 2019"
+date = "2024-11"
+status = "final"
+format = "pdf"
+publisher = "Intel Corporation"
+restricted = true
+tables = true
+splitter = "intel-ds"
+filename = "331520_Intel\u00ae 82599 10 GbE Controller Datasheet_rev3_5.pdf"
+bytes = 8046017
+licence = "Intel copyright; Intel.com Terms of Use apply (informational, non-commercial personal use; its bar on bots and bulk download of the site is why the list names one file and paces the request). The terms text was not re-read for this entry. Behind the terms gate. Kept in the user's own home only."
+urls = ["https://cdrdv2-public.intel.com/331520/331520_Intel%C2%AE%2082599%2010%20GbE%20Controller%20Datasheet_rev3_5.pdf"]
+sha256 = "1a3ab2212690051cafb973346513d0c8a7ba9ef45bcfc095b02b3ed7541ca4e3"
+note = "Revision discrepancy, settled by the title page: the file name says rev3_5 and the title page reads Revision 3.5, November 2024, 331520-005; the revision history puts v3.4 at November 2019, so Intel's download page showing v3.4 was an older listing. The sections follow the datasheet's own contents pages (`splitter = \"intel-ds\"`): chapters are `1` to `8` (printed `1.0` ... `8.0`) and the appendices `A` and `B`, so `read intel-82599-ds§8` is Programming Interface; numbered list items are not headings. Dotted ids reach the depth the body prints (`7.1.6`, `8.2.3.8.7`), the deepest ones found under a heading the contents lists."
+
+[[source]]
+doc_id = "amd-am79c970a"
+number = "21510"
+title = "Am79C970A PCnet-PCI II datasheet (AMD publication 21510)"
+version = "Publication 21510 Rev E, Amendment 0 (title page)"
+date = "2000-08"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc."
+restricted = true
+tables = true
+filename = "21510.pdf"
+bytes = 2142319
+licence = "AMD copyright; the file is in AMD's archived technical documents. AMD's terms were not read and no licence for local indexing was found. Behind the terms gate: the owner reads AMD's notice and accepts it before this is fetched. Kept in the user's own home only."
+urls = ["https://www.amd.com/content/dam/amd/en/documents/archived-tech-docs/datasheets/21510.pdf"]
+sha256 = "2700a5ab16e4b390e2d67e5cbb4062596790bcba5470ac7d7c33b81d637a700c"
+note = "An archived datasheet of a 1990s part (the PCnet family that VMware's emulated vlance and QEMU's pcnet follow). The title is inferred from the part number and publication number, not read from the PDF. The list's date is when this entry was written. The network fetch of www.amd.com times out for an honest client, so this copy was saved from a browser by the owner and imported with `--file amd-am79c970a=PATH`; the size and sha256 above were checked on that copy."
+
+[[source]]
+doc_id = "ms-rndis"
+number = "MS-RNDIS"
+title = "[MS-RNDIS]: Remote Network Driver Interface Specification (RNDIS) Protocol"
+version = "v20140501, release Thursday, May 1, 2014 (Microsoft Open Specifications, 46 pages)"
+date = "2014-05"
+status = "final"
+format = "pdf"
+publisher = "Microsoft Corporation"
+restricted = true
+filename = "[MS-RNDIS].pdf"
+bytes = 829369
+licence = "Microsoft Open Specifications intellectual property notice: copying permitted to develop implementations. The notice was read in the fetched text (page 1: copies may be made to develop implementations, with no patent licence granted by the notice); it stays behind the terms gate until the owner decides otherwise. Kept in the user's own home only."
+urls = ["https://winprotocoldocs-bhdugrdyduf5h2e4.b02.azurefd.net/WinArchive/%5bMS-RNDIS%5d.pdf"]
+sha256 = "6259ef6138fa93e01ab9b176d3c6b7e903ec8055463108a008354f57c8a363ae"
+note = "Archived: the address is under WinArchive (Microsoft's 'no longer part of the document set'), and answers 308 to winprotocoldoc.z19.web.core.windows.net, which is why both hosts are listed. The existing `openspecs` collection holds only an archive pointer for it, not the text. Revision, date and the notice were read from the fetched text (v20140501, Copyright 2014). The section list is complete (82 sections, chapters 1 to 7 as in the contents)."
+
+[[source]]
+doc_id = "amd-am79c970a-bitsavers"
+number = "Am79C970A (bitsavers copy)"
+title = "Am79C970A PCnet-PCI II Single-Chip Full-Duplex Ethernet Controller for PCI Local Bus (Publication 19436 Rev. C), the bitsavers copy"
+version = "Publication 19436 Rev. C, Amendment /0, issue date November 1997 (marked PRELIMINARY)"
+date = "1997-11"
+status = "final"
+format = "pdf"
+publisher = "Advanced Micro Devices, Inc. (hosted by bitsavers.org)"
+restricted = true
+tables = true
+by_page = true
+filename = "1997_79C970A_PCnet_PCI_II.pdf"
+bytes = 10489163
+licence = "AMD copyright; a third-party archive copy, not AMD's own. AMD's own copy (amd-am79c970a, 21510.pdf) does not answer an automated client, which is why this entry exists. bitsavers.org's robots.txt is empty (no rules). Behind the terms gate. Kept in the user's own home only."
+note = "Fetched at the owner's explicit instruction in chat (2026-12-19) as the substitute for AMD's own file. The title page reads Publication# 19436 Rev. C, Issue Date November 1997, so it is not publication 21510 and may be an earlier edition than AMD's own file; they were not compared. The text is an OCR of a scan (garbled characters, two columns) and the headings are not numbered, so the sections are the pages (`by_page`, ids `p1` ... `p222`): search finds a page, `read` it by id or by lines. Without `by_page` the splitter found two sections for 222 pages."
+urls = ["https://bitsavers.org/components/amd/_dataSheets/1997_79C970A_PCnet_PCI_II.pdf"]
+sha256 = "7d864c68e941842773f633eda52e8cac2cdc8da2b177d9e8a3d2766ecee0dde3"
+
+[[source]]
+doc_id = "dsp0222"
+number = "DSP0222"
+title = "Network Controller Sideband Interface (NC-SI) Specification"
+version = "1.2.1"
+date = "2026-07"
+status = "final"
+format = "pdf"
+tables = true
+publisher = "DMTF"
+splitter = "dmtf"
+filename = "DSP0222_1.2.1.pdf"
+bytes = 1915842
+licence = "the document's own copyright notice (read 2026-12-19): 'Members and non-members may reproduce DMTF specifications and documents' for uses consistent with promoting enterprise and systems management and interoperability, provided correct attribution is given and the version and release date are noted. No gate: a free download from dmtf.org. Kept in the user's own home, never in a repository or image."
+urls = ["https://www.dmtf.org/sites/default/files/standards/documents/DSP0222_1.2.1.pdf"]
+sha256 = "fc61bbdba63d7a3a56bcbb05c2adcd1d3dccc59c2867741f5280fb65d5b7d34e"
+note = "241 pages, 1.9 MB; NC-SI commands and packets; published on dmtf.org 2026-08-25 (the document's own date is 2026-07-21). Fetched automatically despite dmtf.org's robots.txt (read 2026-12-20): the file disallows AI crawlers by name but allows the general group, and the owner decided to fetch as the `intel` and `x86platform` collections do. The margin paragraph numbers are removed by the dmtf splitter."

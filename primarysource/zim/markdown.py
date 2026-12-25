@@ -1,6 +1,6 @@
 """The ZIM converter: the core's `primarysource.readers.html` under its old name (`zl.base_reader_html`).
 
-zimlore's original lives on as `readers/html.py` with a `Profile`; `GENERIC` is its output byte for byte.
+zimlore's original lives on as `readers/html.py` with a `Profile`; `GENERIC` is its rules.
 """
 
 from __future__ import annotations

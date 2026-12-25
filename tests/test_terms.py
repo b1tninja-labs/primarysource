@@ -222,12 +222,108 @@ def test_a_real_client_is_asked_through_the_server_and_a_yes_serves_the_session(
     assert "already set" in asyncio.run(call())  # remembered for the process: no second prompt
 
 
+def test_the_flag_is_taken_out_of_the_arguments_wherever_it_stands() -> None:
+    assert terms.take_flag(["import", "--accept-terms", "--tree", "x"]) == (["import", "--tree", "x"], True)
+    assert terms.take_flag(["import"]) == (["import"], False)
+
+
+def test_the_flag_accepts_that_collection_for_this_process_and_no_other(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(terms, "_GRANTED", set())
+    monkeypatch.delenv(T.variable, raising=False)
+    other = Terms("gadgets", "Gadget Guild")
+    assert not terms.accepted(T) and not terms.accepted(other)
+    terms.grant_collection("widgets")
+    assert terms.accepted(T) and not terms.accepted(other)
+    assert os.environ.get(T.variable) is None  # nothing is written anywhere
+
+
+def test_a_collections_command_line_takes_the_flag_before_its_own_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    from primarysource import cli, registry
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(terms, "_GRANTED", set())
+
+    def entry(argv: list[str]) -> int:
+        seen.append(argv)
+        return 0
+
+    monkeypatch.setattr(registry, "attribute", lambda *_: entry)
+    monkeypatch.setattr(registry, "available", lambda: ["can", "gm"])
+    monkeypatch.setattr(registry, "load", lambda name: type("C", (), {"name": name, "cli": "x"})())
+    assert cli.main(["can", "import", "--accept-terms", "folder"]) == 0
+    assert seen == [["import", "folder"]]
+    assert terms.accepted(Terms("can", "Bosch")) and not terms.accepted(Terms("gm", "GM"))
+
+
+@pytest.mark.parametrize(
+    ("collection", "argv"),
+    [
+        ("uefi", ["fetch"]),
+        ("uefi", ["sync", "--only", "x"]),
+        ("bluetooth", ["catalogue"]),
+        ("bluetooth", ["fetch", "core"]),
+        ("itur", ["fetch"]),
+        ("openspecs", ["sync"]),
+    ],
+)
+def test_a_download_of_a_gated_collection_needs_the_variable(
+    collection: str, argv: list[str], tmp_path: Path
+) -> None:
+    variable = f"PRIMARYSOURCE_{collection.upper()}_ACCEPT_TERMS"
+    with pytest.raises(LibError, match=variable):
+        terms.require_fetch(collection, argv, tmp_path, {})
+    terms.require_fetch(collection, argv, tmp_path, {variable: "1"})
+    with pytest.raises(LibError, match="not a yes or a no"):
+        terms.require_fetch(collection, argv, tmp_path, {variable: "maybe"})
+
+
+@pytest.mark.parametrize(
+    ("collection", "argv"),
+    [
+        ("uefi", ["read", "uefi:x"]),
+        ("uefi", ["index"]),
+        ("uefi", ["fetch", "--help"]),
+        ("bluetooth", ["fetch", "--dry-run"]),
+        ("bluetooth", ["list"]),
+        ("itur", ["verify"]),
+        ("rfc", ["fetch"]),
+        ("uefi", []),
+    ],
+)
+def test_reading_help_a_dry_run_and_other_collections_need_no_variable(
+    collection: str, argv: list[str], tmp_path: Path
+) -> None:
+    terms.require_fetch(collection, argv, tmp_path, {})
+
+
+def test_the_command_line_refuses_a_gated_download_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from primarysource import cli
+    from primarysource.uefi import sync
+
+    def requested(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a request was made")
+
+    monkeypatch.setattr(cli, "load_env", lambda: None)
+    monkeypatch.setattr(sync, "fetch_catalog", requested)
+    monkeypatch.delenv("PRIMARYSOURCE_UEFI_ACCEPT_TERMS", raising=False)
+    assert cli.main(["uefi", "fetch"]) == 2
+    assert "PRIMARYSOURCE_UEFI_ACCEPT_TERMS" in capsys.readouterr().err
+
+
 @pytest.mark.usefixtures("_no_grants")
-def test_an_explicit_no_in_the_variable_beats_a_grant() -> None:
+def test_a_variable_that_says_no_is_not_prompted_over(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
     gate = Terms("nobody", "Nobody")
-    terms.grant(gate)
-    assert terms.accepted(gate, {})
-    assert not terms.accepted(gate, {gate.variable: "0"})
+
+    class Context:
+        async def elicit(self, *args: object) -> None:
+            raise AssertionError("the owner was asked")
+
+    monkeypatch.setenv(gate.variable, "0")
+    assert asyncio.run(terms.ask(Context(), gate)) is False
 
 
 def test_accept_terms_is_not_served_as_a_read_only_tool() -> None:

@@ -74,7 +74,12 @@ def test_a_failed_page_names_the_page_and_a_huge_one_is_refused() -> None:
         gabi.fetch_pages(_opener(big, []), fetch.Throttle(interval=0, sleep=lambda _: None))
 
 
-def test_the_generic_abi_imports_through_the_shared_importer_and_reads_by_ref(tmp_path: Path) -> None:
+def test_the_generic_abi_imports_through_the_shared_importer_and_reads_by_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        catalogue.SPEC.terms.variable, "1"
+    )  # invented pages: the test's own assertion, not the owner's
     kept = {n: d for n, d in PAGES.items() if catalogue.SPEC.trees[0].include(n)}
     tree = catalogue.SPEC.trees[0]
     pin = replace(tree.pins[0], files_sha256=fetch.manifest_digest(kept))
@@ -179,3 +184,27 @@ def test_asking_for_help_with_import_fetches_nothing(monkeypatch: pytest.MonkeyP
     with pytest.raises(SystemExit) as stopped:
         cli.main(["import", "--help"])
     assert stopped.value.code == 0
+
+
+def test_the_trees_with_no_licence_are_fetched_only_when_the_owner_accepts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from primarysource.errors import LibError
+    from primarysource.pkgdocs.runtime import Library
+
+    variable = catalogue.SPEC.terms.variable
+    assert variable == "PRIMARYSOURCE_SYSVABI_ACCEPT_TERMS"
+    taken: list[str] = []
+    monkeypatch.setattr(Library, "_import_tree", lambda self, tree, *a: taken.append(tree.name))
+    lib = Library(catalogue.SPEC, tmp_path)
+    monkeypatch.delenv(variable, raising=False)
+    with pytest.raises(LibError, match=variable):
+        lib.import_edition("x86-64")
+    with pytest.raises(LibError, match=variable):
+        import_gabi(lib, pages={})
+    lib.import_edition()
+    assert taken == ["riscv", "arm"] and lib.declined == ["gabi", "x86-64", "i386"]
+    taken.clear()
+    monkeypatch.setenv(variable, "1")
+    lib.import_edition()
+    assert taken == ["gabi", "x86-64", "i386", "riscv", "arm"] and lib.declined == []

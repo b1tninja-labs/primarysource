@@ -49,4 +49,4 @@ blocks, whole, never truncated; a long section pages by `max_tokens` at block bo
 ## MCP tools
 
 `uefi_search`, `uefi_read`, `uefi_cite`, `uefi_outline`, `uefi_docs` (`primarysource mcp --collection uefi`). A
-running MCP server must be restarted to list them.
+running MCP server must be restarted to list them, or, with `--collection auto`, asked to `primarysource_reload`.

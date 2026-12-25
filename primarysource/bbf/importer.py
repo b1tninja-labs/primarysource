@@ -40,6 +40,11 @@ class ImportResult:
     requests: int
 
 
+def new_fetcher(transport: Transport | None = None) -> Fetcher:
+    """The fetcher every import here uses: the named hosts only, under the `bbf` network settings."""
+    return Fetcher(HOSTS, transport, collection="bbf")
+
+
 def read_record(home: Path) -> dict[str, Any]:
     """The install record, or an empty one. Always has `models` and `reports` mappings."""
     try:
@@ -70,15 +75,16 @@ def import_models(
     """Fetch, verify, parse and install the catalogued data-model files (all, or those named in `only`)."""
     cat = cat or packaged_catalogue()
     chosen = [cat.model(name) for name in only] if only else list(cat.models)
-    fetcher = fetcher or Fetcher(HOSTS, transport)
+    fetcher = fetcher or new_fetcher(transport)
     record = read_record(home)
     done: list[str] = []
     for model in chosen:
         data = fetcher.get(cat.model_url(model), min(_xml.MAX_BYTES, max(model.size * 2, 4096)))
-        verify(data, model.sha256, model.id)
+        if model.pinned:
+            verify(data, model.sha256, model.id)
         datamodel.parse(data)
         atomic_write(home / "models" / model.path, data)
-        record["models"][model.id] = model.sha256
+        record["models"][model.id] = model.sha256 or sha256(data)
         done.append(model.id)
     record["commit"] = cat.commit
     record["models_licence"] = cat.model_terms.licence
@@ -108,7 +114,7 @@ def import_report(
         if len(data) > MAX_PDF:
             raise LibError(f"{file} is larger than {MAX_PDF} bytes", "")
     else:
-        fetcher = fetcher or Fetcher(HOSTS, transport)
+        fetcher = fetcher or new_fetcher(transport)
         data = fetcher.get(report.source_url, MAX_PDF)
         requests = fetcher.requests
     verify(data, report.sha256, report.designation)

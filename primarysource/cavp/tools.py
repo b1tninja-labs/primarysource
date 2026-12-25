@@ -13,6 +13,7 @@ from typing import Any
 
 from primarysource import cursor
 from primarysource.budget import page
+from primarysource.cavp import importer
 from primarysource.cavp.model import (
     CREDIT,
     Case,
@@ -29,7 +30,18 @@ from primarysource.errors import LibError
 from primarysource.model import span_hash
 from primarysource.render import next_start, render
 
-SHOWN = 60  # characters of a field value in a listing; a case read is never shortened
+SHOWN = 60
+
+
+def _first_use(store: Store, ref_text: str | None = None) -> None:
+    """Fetch what the call needs when it is not held (`importer.ensure`); a refusal or failure leaves the error."""
+    try:
+        importer.ensure(store, None if ref_text is None else parse_ref(ref_text).set_id)
+    except LibError:
+        return
+
+
+# characters of a field value in a listing; a case read is never shortened
 
 
 def _value(v: Any) -> str:
@@ -68,6 +80,7 @@ def _read_page(lines: list[str], scope: str, line: int | None, max_tokens: int, 
 
 def sets(store: Store, query: str | None = None, limit: int = 50) -> str:
     """One line per imported set. `query` keeps the sets whose id, algorithm or mode contains it."""
+    _first_use(store)
     entries = store.require()
     needle = (query or "").lower()
     hits = [e for e in entries if needle in f"{e.id} {e.algorithm} {e.mode}".lower()]
@@ -98,6 +111,7 @@ def _case_body(s: VectorSet, g: Group, c: Case) -> str:
 def groups(store: Store, set_ref: str, start: int = 0, max_tokens: int = 2000) -> str:
     """The groups of a set, one line each, as refs."""
     ref = parse_ref(set_ref)
+    _first_use(store, set_ref)
     s = store.load(ref.set_id)
     return _listed([_group_line(s, g) for g in s.groups], start, max_tokens, _cite(s))
 
@@ -107,6 +121,7 @@ def read(store: Store, ref_text: str, max_tokens: int = 2000) -> str:
     set or a group from line n of its listing."""
     text, line = cursor.split_para(ref_text)
     ref = parse_ref(text)
+    _first_use(store, text)
     s = store.load(ref.set_id)
     if ref.group is None:
         header = [f"# {h.lstrip('# ')}" for h in s.header[:5]]
@@ -142,6 +157,7 @@ def find(
     """The cases of a set whose `field` equals `value` (compared as hex: case and `0x` ignored), as refs with the
     case's other short fields. `field` may be `expected.<name>` for an ACVP answer. Zero matches is said, not an
     error."""
+    _first_use(store, set_ref)
     s = store.load(parse_ref(set_ref).set_id)
     chosen = [find_group(s, group)] if group else list(s.groups)
     want = norm_value(value)
@@ -159,6 +175,7 @@ def find(
 def cite(store: Store, ref_text: str) -> str:
     """The citation for a ref, with its source, pinned digest and NIST's credit line."""
     ref = parse_ref(ref_text)
+    _first_use(store, ref_text)
     s = store.load(ref.set_id)
     where = ""
     if ref.group is not None:

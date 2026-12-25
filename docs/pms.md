@@ -62,3 +62,14 @@ the pin.
 - `\ref` to tables, algorithms and listings is left as its label key; only section labels are numbered.
 - The EAPI differences table (`eapi-differences.tex`, `eapi-cheatsheet.tex`) is read as text; its layout is lost.
 - A table keeps its rows and cells, not its column layout.
+
+## First use
+
+With nothing imported, the first command or tool that reads data (`docs`, `outline`, `read`, `search`, `cite`)
+fetches the pinned edition itself (about 77 KB) and then answers, so a fresh machine needs only
+`pip install "primarysource[pms,mcp]"`. `status` and `--help` never fetch. The fetch is the same pinned,
+digest-checked import as `primarysource pms import`, made under the library's import lock so two processes do
+not both download; the pinned edition is the only one fetched, so a ref naming a commit the pin does not cover
+(`@<commit>`) fetches nothing. If the fetch fails or is refused, the "not imported" error is given as it was.
+`PRIMARYSOURCE_NETWORK=offline` or `PRIMARYSOURCE_PMS_NETWORK=offline` (a read-only process implies it)
+turns it off, and `primarysource pms import` stays the explicit command. 

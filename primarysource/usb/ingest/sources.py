@@ -11,7 +11,7 @@ _DOC_ID = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _DATE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _REQUIRED = ("doc_id", "url", "number", "title", "date", "status")
-_KNOWN = (*_REQUIRED, "sha256")
+_KNOWN = (*_REQUIRED, "sha256", "member")
 
 
 class SourcesError(ValueError):
@@ -20,7 +20,8 @@ class SourcesError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class Source:
-    """One entry of sources.toml. ``sha256`` is empty until recorded."""
+    """One entry of sources.toml. ``sha256`` is the PDF's digest, empty until recorded. ``member`` is the file
+    name of the PDF inside the zip at ``url``, empty when ``url`` is the PDF itself."""
 
     doc_id: str
     url: str
@@ -29,6 +30,7 @@ class Source:
     date: str
     status: str
     sha256: str = ""
+    member: str = ""
 
 
 def parse_sources(text: str) -> tuple[Source, ...]:
@@ -72,6 +74,9 @@ def parse_sources(text: str) -> tuple[Source, ...]:
         digest = entry.get("sha256", "")
         if digest and not _SHA256.match(digest):
             raise SourcesError(f"{label}: sha256 must be 64 lowercase hex digits")
+        member = entry.get("member", "")
+        if not isinstance(member, str) or ("member" in entry and not member.strip()):
+            raise SourcesError(f"{label}: member must be the name of a file inside the zip")
         sources.append(Source(**{key: entry[key] for key in _KNOWN if key in entry}))
     return tuple(sources)
 

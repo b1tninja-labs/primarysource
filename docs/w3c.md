@@ -61,6 +61,16 @@ None forbids automated fetching, so the collection fetches. What it does about t
 - There is no terms-acknowledgement gate (`docs/terms-gate.md`): the licence is a grant to everyone, not a click-through.
 - This repository contains no W3C text: the tests use invented pages (`tests/w3cfixture.py`).
 
+**Installing and fetching.** The collection is the `[w3c]` extra, which adds no dependency (`pip install
+"primarysource[w3c,mcp]"`; in the container, `--build-arg EXTRAS=mcp,w3c`). Because nothing needs accepting, there is
+no variable to set: a ref that names a catalogued document that is not imported fetches it first, the same fetch as
+`w3c sync --only <name>` (a dated ref, `w3c:name@20260825`, fetches that version), and reads the catalogue first when
+none has been fetched. `PRIMARYSOURCE_W3C_NETWORK=offline`, and any read-only process (`PRIMARYSOURCE_W3C_READONLY=1`),
+turn this off; the read then fails as before and names the sync command. A search never fetches: it covers what is
+imported, and `w3c sync` (by default every Recommendation, about 1,700 documents at one request a second) fills the
+library in bulk. `tests/test_w3c.py::test_reading_a_catalogued_document_that_is_not_imported_fetches_it_first`,
+`::test_no_fetch_on_first_use_when_the_network_is_offline_or_the_process_is_read_only`.
+
 ## 3. How it works
 
 **Catalogue** (`catalogue.py`). `GET https://api.w3.org/specifications?embed=1&items=1000&page=N` gives each

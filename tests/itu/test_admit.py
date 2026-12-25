@@ -186,6 +186,32 @@ def test_the_first_fetch_pins_a_digest_and_later_resolutions_carry_it(home: Path
     assert pinned.sha256 == digest and corpus.has(pinned)
 
 
+def test_a_digest_written_in_code_is_checked_against_the_bytes_that_arrive(home: Path, monkeypatch: Any) -> None:
+    """ia.fetch_verify: the `dologin_pub.asp` address is what is asked for, matching bytes are kept and recorded,
+    and other bytes are refused with nothing written."""
+    pinned = sources.Edition(
+        key="T.0#0000-00",
+        rec="T.0",
+        edition="00/0000",
+        title="Invented",
+        status="in force",
+        artifact="T-REC-T.0-000000-I!!PDF-E",
+        sha256=hashlib.sha256(BODY).hexdigest(),
+        octets=len(BODY),
+    )
+    _serve(monkeypatch, BODY[:-1] + b" \n")
+    with pytest.raises(LibError, match="does not match the registered"):
+        corpus.fetch(pinned)
+    assert not corpus.pdf_path(pinned).exists() and pinned.key not in corpus.recorded()
+    assert list((home / "corpus").iterdir()) == []
+    asked = _serve(monkeypatch, BODY)
+    path = corpus.fetch(pinned)
+    assert asked == ["https://www.itu.int/rec/dologin_pub.asp?lang=e&id=T-REC-T.0-000000-I!!PDF-E&type=items"]
+    assert path.read_bytes() == BODY and corpus.has(pinned)
+    record = corpus.recorded()[pinned.key]
+    assert (record["sha256"], record["octets"], record["source"]) == (pinned.sha256, len(BODY), asked[0])
+
+
 def test_a_file_changed_after_the_pin_is_no_longer_there(home: Path, monkeypatch: Any) -> None:
     _serve(monkeypatch, BODY)
     corpus.fetch(sources.resolve("T.9001"))

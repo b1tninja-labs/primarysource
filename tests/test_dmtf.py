@@ -91,3 +91,14 @@ def test_the_command_refuses_without_the_variable(
     (tmp_path / "DSP0004_9.9.9.pdf").write_bytes(PDF)
     assert cli.main(["dmtf", "import"]) == 1
     assert VAR in capsys.readouterr().err
+
+
+def test_nothing_imported_says_the_owner_downloads_the_pdfs_in_a_browser(tmp_path: Path) -> None:
+    environ = {VAR: "1"}
+    with pytest.raises(LibError) as raised:
+        library.search(SPEC, "anything", home=tmp_path, environ=environ)
+    text = f"{raised.value.message} {raised.value.hint} {raised.value.action}"
+    assert "dmtf.org in a browser" in text
+    assert "primarysource dmtf import <folder>" in text
+    assert VAR in text
+    assert "put your PDFs in" not in text

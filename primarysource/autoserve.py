@@ -3,7 +3,8 @@
 A client config that names collections one by one must be edited, and the client restarted, for each collection
 that gains data, and a collection left out has no tools and no hint why. `auto` replaces the list: a collection is
 served when its home folder (the one `status` reads) exists and holds something, and its server imports. One that
-does not qualify is skipped, and `primarysource_collections` (a tool of the composed server) says why. Named
+does not qualify is skipped, and `primarysource_collections` (a tool of the composed server) says why;
+`primarysource_reload` asks again while the server runs (`reload`). Named
 collections beside `auto` are always served, and failing to serve one of them is still an error.
 
 "Holds something" means data: a collection with an index probe (`status.INDEXED`) needs an index file the way
@@ -99,6 +100,11 @@ def _why_not(name: str) -> str | None:
     return None if _has_data(home, name) else f"no data in {home}"
 
 
+def has_data(name: str) -> bool:
+    """Whether collection `name` has local data to serve (what `auto` asks)."""
+    return _why_not(name) is None
+
+
 def detect(names: tuple[str, ...] | None = None, exclude: Iterable[str] = ()) -> Detection:
     """Which of `names` (default: every registered collection) to serve, and why each other is not.
 
@@ -135,7 +141,7 @@ def report(detection: Detection) -> str:
     lines += [
         "",
         "A collection is served when its home folder has data (an index, or a real non-scratch file).",
-        "Import or fetch it (`primarysource <name> --help`),",
-        "or set PRIMARYSOURCE_HOME / the collection's own home variable, then restart the MCP client.",
+        "Import or fetch it (`primarysource <name> --help`), then call primarysource_reload.",
+        "A changed setting (PRIMARYSOURCE_HOME or the collection's own home variable) needs an MCP server restart.",
     ]
     return "\n".join(lines) + "\n"
