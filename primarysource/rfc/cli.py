@@ -148,11 +148,18 @@ def init(content: str = typer.Option(
         if content != "none":
             out["content"] = library.init_content(conn, paths, content,
                                                   embed=embed, say=say)
+    errors = out.get("content", {}).pop("errors", [])
     console.print(f"[green]done[/green] in {time.time() - t0:.0f}s: "
                   f"{json.dumps(out, default=str)[:400]}")
     console.print(escape("next: `rfclib status`; MCP clients run "
                          "`uvx --from 'rfclib[mcp,semantic]' rfclib mcp`"),
                   highlight=False)
+    if errors:
+        console.print(f"[red]{len(errors)} download(s) failed[/red]; run the "
+                      "command again to fetch what is missing")
+        for line in errors[:10]:
+            console.print(f"  [red]ERR[/red] {escape(line)}", highlight=False)
+        raise typer.Exit(code=1)
 
 
 @app.command()
