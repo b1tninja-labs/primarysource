@@ -8,6 +8,8 @@ whole (the two OpenPGP pages: given by the owner on 2026-12-23, not opened).
 Six more SDK guide pages (Bio multi-protocol, Yubico OTP, get device info, PIV verify,
 reset and set management key) were also named by the owner on 2026-12-23 and have not been opened; their titles
 here are ours, from the addresses. `sync` reports a page that does not open.
+Five more SDK pages, four PIV APDUs and the U2F command list, were approved by the owner on 2026-12-25, to settle
+gaps a client of this library recorded.
 """
 
 from __future__ import annotations
@@ -101,6 +103,11 @@ PAGES: tuple[Page, ...] = (
         "sdk-manual",
         "piv",
     ),
+    Page("piv-auth-mgmt", "PIV authenticate management key APDU", SDK + "application-piv/apdu/auth-mgmt.html", "sdk-manual", "piv"),
+    Page("piv-metadata", "PIV get metadata APDU", SDK + "application-piv/apdu/metadata.html", "sdk-manual", "piv"),
+    Page("piv-version", "PIV get version APDU", SDK + "application-piv/apdu/version.html", "sdk-manual", "piv"),
+    Page("piv-attest", "PIV attest APDU", SDK + "application-piv/apdu/attest.html", "sdk-manual", "piv"),
+    Page("u2f-commands", "U2F commands and APDUs", SDK + "application-u2f/u2f-commands.html", "sdk-manual", "management"),
     Page("otp-commands", "OTP commands and APDUs", SDK + "application-otp/otp-commands.html", "sdk-manual", "otp"),
     Page(
         "otp-read-status", "OTP read status", SDK + "application-otp/commands-read-status.html", "sdk-manual", "otp"
