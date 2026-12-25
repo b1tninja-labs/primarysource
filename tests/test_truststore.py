@@ -351,3 +351,20 @@ alpha \*(Le beta \*(Ge gamma \*(Gt delta \*(Lt \*(Ne \*(Am \*(Ba epsilon
     doc = read_mdoc(page, "freebsd-symbols")
     assert doc.sections[0].units[-1] == "alpha ≤ beta ≥ gamma > delta < ≠ & | epsilon"
     assert doc.warnings == ()
+
+
+def test_mdoc_keeps_parameter_commas_a_lone_dot_dot_and_a_predefined_bar() -> None:
+    page = rb""".Sh SYNOPSIS
+.Ft int
+.Fo gizmo
+.Fa "int a" "int b"
+.Fc
+.Sh DESCRIPTION
+cd
+.Pa ..
+.Pp
+.Op Fl n \*(Ba Fl v
+"""
+    by_title = {s.title: s.units for s in read_mdoc(page, "freebsd-gizmo").sections}
+    assert by_title["SYNOPSIS"] == ("int gizmo(int a, int b)",)
+    assert by_title["DESCRIPTION"] == ("cd ..", "[-n | -v]")

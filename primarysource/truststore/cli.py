@@ -32,10 +32,11 @@ def import_tree(
 ) -> list[Report]:
     """Fetch `tree`'s files (or take `tar`) and install them."""
     lib = library or Library(SPEC)
-    data = tar if tar is not None else sources.fetch_tar(tree)
+    if tar is None:  # the tree's `fetch_tar`, behind the network settings
+        return lib.import_edition(tree, allow_unpinned=allow_unpinned)
     with tempfile.TemporaryDirectory(prefix="truststore-") as scratch:
         archive = Path(scratch) / f"{tree}.tar"
-        archive.write_bytes(data)
+        archive.write_bytes(tar)
         return lib.import_edition(tree, archive=str(archive), allow_unpinned=allow_unpinned)
 
 

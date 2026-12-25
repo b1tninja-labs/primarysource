@@ -13,6 +13,7 @@ import re
 import xml.etree.ElementTree as ET  # noqa: S405 - only serialises a tree the hardened reader built
 from collections import Counter
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 
 from primarysource.errors import LibError
 from primarysource.model import Unit
@@ -210,7 +211,14 @@ _PINS: dict[str, tuple[str, str, str, str | None]] = {
 def _tree(name: str) -> TreeSpec:
     commit, label, date, digest = _PINS[name]
     pin = Pin(commit, label, date, digest, (Source(sources.urls(name)[0]),))
-    return TreeSpec(name=name, title=_TITLES[name], pins=(pin,), include=lambda path: True, build=_build(name))
+    return TreeSpec(
+        name=name,
+        title=_TITLES[name],
+        pins=(pin,),
+        include=lambda path: True,
+        build=_build(name),
+        fetch_tar=lambda opener, throttle: sources.fetch_tar(name, opener, throttle),
+    )
 
 
 def _include(tree: str) -> Callable[[str], bool]:
@@ -225,9 +233,7 @@ SPEC = Spec(
     name="truststore",
     title="System trust stores",
     licence=LICENCE,
-    trees=tuple(
-        TreeSpec(t.name, t.title, t.pins, _include(t.name), t.build) for t in (_tree(n) for n in sources.TREES)
-    ),
+    trees=tuple(replace(t, include=_include(t.name)) for t in (_tree(n) for n in sources.TREES)),
     instructions=(
         "How trust stores work outside Windows, from the publishers' own source files, imported by the user: Apple's "
         "Security headers (SecTrustCopyAnchorCertificates in SecTrust, SecTrustSettingsCopyCertificates and the "

@@ -8,6 +8,8 @@ its words kept and is named in the document's warnings. `man(7)` pages are `roff
 
 from __future__ import annotations
 
+import re
+
 from primarysource.errors import LibError
 from primarysource.pkgdocs.model import Doc
 from primarysource.pkgdocs.readers._common import Builder, decode
@@ -34,6 +36,7 @@ _FLAGS = frozenset({"-nosplit", "-split"})
 _CALLABLE = _PLAIN | _ENCLOSE.keys() | _CLOSE.keys() | {"Fl", "Nm", "Xr", "Fn"}
 _NO_SPACE_BEFORE = frozenset([".", ",", ":", ";", ")", "]", "?", "!"])
 _NO_SPACE_AFTER = frozenset(["(", "["])
+_CLOSING = re.compile(r"[)\]]?[.,:;?!]|[)\]]")
 _GLUE = "\0"  # `.Ns`: no space between its neighbours
 # The strings the mdoc package predefines, which a page uses without defining them.
 _STRINGS = {"<=": "≤", ">=": "≥", "Am": "&", "Ba": "|", "Ge": "≥", "Gt": ">", "If": "∞", "Le": "≤", "Lq": "“"}
@@ -53,7 +56,7 @@ def _join(words: list[str]) -> str:
         if word == _GLUE:
             glue = True
             continue
-        if out and not glue and not (set(word) <= _NO_SPACE_BEFORE and "..." not in word):  # `).` closes as `)`
+        if out and not glue and not _CLOSING.fullmatch(word):  # `).` closes as `)`; `..` is a word
             out += " "
         out += word
         glue = word in _NO_SPACE_AFTER
@@ -85,7 +88,12 @@ def _render(args: list[str], name: str, unknown: set[str]) -> str:
         elif arg == "Fl":
             if i >= len(args) or args[i] in _CALLABLE:
                 words.append("-")
-            while i < len(args) and args[i] not in _CALLABLE and args[i] not in _NO_SPACE_BEFORE | {"|"}:
+            while (
+                i < len(args)
+                and args[i] not in _CALLABLE
+                and args[i] not in _NO_SPACE_BEFORE
+                and _plain(args[i], unknown) != "|"
+            ):
                 words.append("-" + _plain(args[i], unknown))
                 i += 1
         elif arg == "Ns":
@@ -181,7 +189,7 @@ def read_mdoc(data: bytes, doc_id: str) -> Doc:
         elif macro == "Fo" and args:
             prototype = [args[0]]
         elif macro == "Fa" and prototype:
-            prototype.append(" ".join(_plain(a, unknown) for a in args))
+            prototype.extend(_plain(a, unknown) for a in args)  # each argument is a parameter
         elif macro == "Fc" and prototype:
             words.append(f"{prototype[0]}({', '.join(prototype[1:])})")
             prototype = []

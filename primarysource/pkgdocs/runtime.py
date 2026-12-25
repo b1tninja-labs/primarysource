@@ -16,6 +16,7 @@ read's `next:` footer a ref: `§s¶<n>` where the next page starts. Lists (`docs
 
 from __future__ import annotations
 
+import io
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -102,6 +103,9 @@ class TreeSpec:
     build: Callable[[Mapping[str, bytes], Pin], Build]
     limits: fetch.Limits | None = None
     """Ceilings for a source that is larger than `fetch.Limits()` allows (a compiler's release tarball)."""
+    fetch_tar: Callable[[fetch.Opener | None, fetch.Throttle | None], bytes] | None = None
+    """For a tree that is not one downloadable archive: fetches its files and returns them packed (`fetch.pack`).
+    A pin's `sources` then only says where the files are (and how many leading path components to strip)."""
 
 
 FetchPin = Callable[
@@ -396,6 +400,14 @@ class Library:
             source = fetch.Source(archive, first.strip, subdir=first.subdir)
             fetched = fetch.read_local(
                 archive, source, include=tree.include, expect=expect, limits=limits or tree.limits
+            )
+        elif tree.fetch_tar is not None:
+            fetched = fetch.read_tree(
+                io.BytesIO(tree.fetch_tar(opener, throttle)),
+                pin.sources[0],
+                include=tree.include,
+                expect=expect,
+                limits=limits or tree.limits,
             )
         elif self.spec.fetch_pin is not None:
             fetched, extra = self.spec.fetch_pin(pin, tree.include, expect, limits or tree.limits, throttle)
