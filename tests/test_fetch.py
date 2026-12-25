@@ -436,6 +436,14 @@ def test_repeated_robots_groups_for_the_same_agent_are_combined(robots: str, pat
         ("Disallow: /", "/robots.txt", True),
         # the longer rule is longer as octets on the wire, not as characters typed
         ("Allow: /\u00e9*zz\nDisallow: /\u00e9\u00e9", "/%C3%A9%C3%A9zz", False),
+        # §2.2.3: a percent-encoded `$` or `*` in a rule is the character itself in a path
+        ("Disallow: /pub/a-%24", "/pub/a-$", False),
+        ("Disallow: /pub/a-%2A.bin", "/pub/a-*.bin", False),
+        ("Disallow: /pub/a-%2A.bin", "/pub/a-x.bin", True),
+        ("Disallow: /pub/a$b", "/pub/a$b", False),
+        # only CR and LF end a line, so the rest of a comment stays a comment
+        ("Disallow: /pub # x\x0cAllow: /pub/a", "/pub/a", False),
+        ("Disallow: /pub # x\u2028Allow: /pub/a", "/pub/a", False),
     ],
 )
 def test_robots_rules_are_matched_as_rfc_9309_says(rules: str, path: str, allowed: bool) -> None:

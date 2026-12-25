@@ -39,7 +39,8 @@ class RobotRules:
     def allows(self, target: str) -> bool:
         """Whether `target`, a path with its query, may be requested. Both sides are compared as percent-encoded
         octets, and a rule's length is its length in that form. `/robots.txt` is always allowed."""
-        wanted = _octets(target)
+        # `*` and `$` are pattern characters, so a rule writes a literal one encoded (§2.2.3): encode the path's too
+        wanted = _octets(target).replace("*", "%2A").replace("$", "%24")
         if wanted == "/robots.txt":
             return True
         best, allowed = -1, True
@@ -67,7 +68,7 @@ def _matches(pattern: str, target: str) -> bool:
     """Whether `pattern` matches `target` from its first octet. Searched piece by piece, not compiled to a regular
     expression: a host's file with many `*` must not make the match backtrack."""
     anchored = pattern.endswith("$")
-    first, *rest = (pattern[:-1] if anchored else pattern).split("*")
+    first, *rest = (pattern[:-1] if anchored else pattern).replace("$", "%24").split("*")
     if not target.startswith(first):
         return False
     at = len(first)
@@ -94,7 +95,8 @@ def parse_robots(text: str | None, *, token: str = ROBOTS_TOKEN, max_delay: floa
     rules: list[tuple[bool, str]] = []
     delay = 0.0
     open_group = False
-    for raw in text.lstrip("\ufeff").splitlines():
+    # not `splitlines`, which also breaks at form feeds and U+2028 and would turn part of a comment into a rule
+    for raw in re.split(r"\r\n|\r|\n", text.lstrip("\ufeff")):
         line = raw.split("#", 1)[0].strip()
         key, _, value = line.partition(":")
         key, value = key.strip().lower(), value.strip()
