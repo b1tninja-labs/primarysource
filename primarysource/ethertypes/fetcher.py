@@ -5,7 +5,8 @@ Two hosts, https only, named in `HOSTS`. Before the first request to a host the 
 the path must be allowed for this program's agent token (`AGENT`), and any other answer or an unreachable host means
 "do not crawl", never "go ahead". 401, 403 and 429 are stricter than the RFC, as in `fetch.Fetcher`: a host that
 refuses the robots.txt request is refusing automated clients. A `Crawl-delay` the file asks for raises the spacing,
-with no upper limit. Requests are paced (`MIN_INTERVAL` between any two, robots.txt included), the User-Agent names
+and one over `MAX_CRAWL_WAIT` refuses the host. Requests are
+paced (`MIN_INTERVAL` between any two, robots.txt included), the User-Agent names
 the program and its version, and a body over `MAX_BYTES` is refused, not truncated.
 
 The transport is a parameter, so tests inject one; the default uses `urllib`.
@@ -29,6 +30,7 @@ AGENT = "primarysource"
 USER_AGENT = f"{AGENT}/{__version__} (+https://github.com/b1tninja-labs/primarysource; local copy of a registry file)"
 HOSTS = ("standards-oui.ieee.org", "www.iana.org")
 MIN_INTERVAL = 5.0
+MAX_CRAWL_WAIT = 86_400.0  # a day; `time.sleep` overflows on the far longer values a file can write
 MAX_BYTES = 8_000_000
 MAX_ROBOTS_BYTES = 512_000
 
@@ -130,6 +132,10 @@ class Pacer:
         target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         if not rules.allows(target):
             raise LibError(f"{host}/robots.txt disallows {parts.path} for {AGENT}", "nothing was fetched")
+        if rules.crawl_delay > MAX_CRAWL_WAIT:
+            raise LibError(
+                f"{host}/robots.txt asks for {rules.crawl_delay:g} seconds between requests", "nothing was fetched"
+            )
         if rules.crawl_delay > self.interval:
             self.interval = rules.crawl_delay
         sent = {"User-Agent": USER_AGENT, "Accept": "text/plain", **(headers or {})}

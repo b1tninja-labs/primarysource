@@ -215,6 +215,16 @@ def test_a_crawl_delay_in_robots_txt_raises_the_spacing(tmp_path: Path) -> None:
     assert pacer.interval == 30.0
 
 
+def test_a_crawl_delay_over_a_day_refuses_the_host_and_sleeps_for_none_of_it() -> None:
+    endless = Response(200, {}, b"User-agent: *\nCrawl-delay: 1e308\n")
+    transport = FakeTransport(plan={"https://www.iana.org/robots.txt": endless})
+    waits: list[float] = []
+    pacer = fetcher.Pacer(transport, sleep=waits.append)
+    with pytest.raises(LibError, match="seconds between requests"):
+        pacer.fetch(SOURCES["iana"].url)
+    assert not waits and [u for u, _ in transport.calls] == ["https://www.iana.org/robots.txt"]
+
+
 @pytest.mark.parametrize(
     ("robots", "allowed"),
     [
