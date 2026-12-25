@@ -7,6 +7,8 @@ Layout, under the collection home (`primarysource.home.collection_home("iso")`, 
 <home>/webstore/catalog.sqlite         the core FTS5 index over the stubs, plus a `catalog_meta` table
 ```
 
+The IEC home keeps its stubs in `<home>/webstore/stubs`; a root that has that folder and no `catalog` uses it.
+
 The index reuses `primarysource.index` (BM25, porter stemming) with one section per record that spells out the
 record's metadata as text (`price: 227.00 CHF`, `free`, `ics: 35.100`, `status: active`), so a metadata question is a
 keyword search. `catalog_meta` carries the same facts as columns, for the filters a keyword cannot express.
@@ -123,7 +125,8 @@ class CatalogStore:
 
     @property
     def stubs(self) -> Path:
-        return self.root / "catalog"
+        own, iec = self.root / "catalog", self.root / "stubs"
+        return iec if iec.is_dir() and not own.is_dir() else own
 
     @property
     def index_path(self) -> Path:
@@ -161,6 +164,11 @@ class CatalogStore:
     def build_index(self) -> int:
         """Rebuild `catalog.sqlite` from the stubs. Returns the number of records indexed."""
         entries = list(self.entries())
+        if not entries and self._populated():
+            raise LibError(
+                f"no stubs in {self.stubs}; keeping the populated catalogue {self.index_path}, not an empty one",
+                f"restore the stubs into {self.stubs}, or pass --root with the folder that holds them",
+            )
         index.rebuild(self.index_path, (as_document(e) for e in entries), rebuild_command=REBUILD)
         conn = index.open_write(self.index_path, rebuild_command=REBUILD)
         try:
@@ -190,6 +198,19 @@ class CatalogStore:
         finally:
             conn.close()
         return len(entries)
+
+    def _populated(self) -> bool:
+        """Whether `catalog.sqlite` holds records, or cannot be read well enough to say it holds none."""
+        if not self.index_path.is_file() or not self.index_path.stat().st_size:
+            return False
+        try:
+            conn = sqlite3.connect(f"{self.index_path.resolve().as_uri()}?mode=ro", uri=True)
+            try:
+                return conn.execute("SELECT 1 FROM documents LIMIT 1").fetchone() is not None
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            return True
 
     def search(
         self,
