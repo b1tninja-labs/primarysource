@@ -103,7 +103,7 @@ each with a confirmed `fetch` (robots.txt, `HEAD`, file name, source and size sh
 | Collection | What | Result on 2026-12-20 |
 |---|---|---|
 | `ahci` | Intel Serial ATA AHCI 1.3.1 (`intel.com`, public PDF) | fetched: 1,705,346 bytes, 137 pages. Intel sends it with no length, so the source carries an 8 MiB cap and the preview says the size was not reported |
-| `nvme` | NVM Express Base 2.0 (6,988,716 bytes), 1.4c (4,832,211), 1.4 (4,806,266), the archived revisions nvmexpress.org links | fetched and indexed. The current 2.4 release has no link on the pages read: import it from your own copy as `nvme-base-2.4.pdf` |
+| `nvme` | NVM Express Base 2.0 (6,988,716 bytes), 1.4c (4,832,211), 1.4 (4,806,266), the revisions nvmexpress.org links | fetched and indexed. 2.4 (ratified 2026.07.31; 13,821,463 bytes, 870 pages, 1,032 sections) was added and fetched on 2026-12-25 |
 | `t13` | ATA8-ACS, ACS-2 to ACS-7 project drafts linked from t13.org | refused: every file answers `HTTP 403` (t13.org says downloads need a subscription and login). Import your own PDFs: `primarysource t13 import <folder> --accept-terms` |
 
 The approved ACS standards (INCITS 452-2008, 482-2012, and ACS-3 and ACS-4) are sold through ANSI and are only ever

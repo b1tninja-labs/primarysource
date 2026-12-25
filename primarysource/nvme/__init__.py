@@ -1,10 +1,9 @@
-"""NVM Express Base Specification: the owner's own PDFs, and the archived revisions nvmexpress.org links.
+"""NVM Express Base Specification: the owner's own PDFs, and the revisions nvmexpress.org links.
 
-A local-only volume on `primarysource.localpdf`, behind the terms-acknowledgement gate. The archive page links the
-ratified 2.0, 1.4 and 1.4c base specifications as PDFs under nvmexpress.org/wp-content/uploads/. The current
-release's address is not on the pages as read, so a newer revision is imported from the owner's copy or fetched with
-`--url`. `primarysource nvme fetch <key> --yes` asks first and downloads only when the answer is a PDF. No NVMe text
-is in this repository.
+A local-only volume on `primarysource.localpdf`, behind the terms-acknowledgement gate. nvmexpress.org links the
+ratified 2.4 (current), 2.0, 1.4 and 1.4c base specifications as PDFs under nvmexpress.org/wp-content/uploads/. A
+later revision is imported from the owner's copy or fetched with `--url`. `primarysource nvme fetch <key> --yes` asks
+first and downloads only when the answer is a PDF. No NVMe text is in this repository.
 """
 
 from __future__ import annotations
@@ -54,9 +53,10 @@ SPEC = LocalPdfSpec(
             label=f"NVM Express Base Specification {version}",
             hosts=("nvmexpress.org",),
             url=_UPLOADS + remote,
-            terms_note="linked from nvmexpress.org's archive page; no licence wording found on the pages read",
+            terms_note="linked from nvmexpress.org's specification pages; no licence wording found on the pages read",
         )
         for version, remote in (
+            ("2.4", "NVM-Express-Base-Specification-Revision-2.4-Ratified-2026.07.31.pdf"),
             ("2.0", "NVM-Express-Base-Specification-2_0-2021.06.02-Ratified-5.pdf"),
             ("1.4c", "NVM-Express-1_4c-2021.06.28-Ratified.pdf"),
             ("1.4", "NVM-Express-1_4-2019.06.10-Ratified.pdf"),
