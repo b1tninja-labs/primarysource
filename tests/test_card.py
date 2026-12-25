@@ -13,7 +13,17 @@ from primarysource.refdocs import load_sources
 def test_the_shipped_source_list_is_pinned_and_only_the_unread_licence_is_gated() -> None:
     listed = load_sources(card_paths.sources_file())
     by_id = {s.doc_id: s for s in listed.sources}
-    assert {"pcsc3", "pcsc10", "pkcs11-3.1", "pkcs11-3.2", "gp-card-2.3.1"} <= set(by_id)
+    assert {
+        "pcsc3",
+        "pcsc10",
+        "pkcs11-3.1",
+        "pkcs11-3.2",
+        "pkcs11-base-3.0",
+        "pkcs11-curr-3.0",
+        "pkcs11-hist-3.0",
+        "pkcs11-profiles-3.0",
+        "gp-card-2.3.1",
+    } <= set(by_id)
     for source in listed.sources:
         assert len(source.sha256) == 64, source.doc_id  # pinned: fetch refuses other bytes
         assert source.licence and source.publisher, source.doc_id

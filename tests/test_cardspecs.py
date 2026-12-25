@@ -56,12 +56,15 @@ def test_pcsc_lists_parts_one_to_ten_from_the_workgroup_host_behind_the_terms_ga
         assert source.urls[0].startswith("https://pcscworkgroup.com/Download/Specifications/"), source.doc_id
 
 
-def test_pkcs11_lists_the_two_oasis_standards_and_is_not_gated() -> None:
+def test_pkcs11_lists_the_oasis_standards_and_is_not_gated() -> None:
     listed = refdocs.load_sources(pkcs11_paths.sources_file())
-    assert {s.doc_id for s in listed.sources} == {"pkcs11-spec-3.1", "pkcs11-spec-3.2"}
+    parts = ("base", "curr", "hist", "profiles")
+    assert {s.doc_id for s in listed.sources} == {"pkcs11-spec-3.1", "pkcs11-spec-3.2"} | {
+        f"pkcs11-{part}-3.0" for part in parts
+    }
     for source in listed.sources:
         assert not source.restricted, source.doc_id
-        assert source.urls[0].startswith("https://docs.oasis-open.org/pkcs11/pkcs11-spec/")
+        assert source.urls[0].startswith("https://docs.oasis-open.org/pkcs11/pkcs11-")
 
 
 def test_globalplatform_lists_card_specification_2_3_1_behind_the_terms_gate() -> None:

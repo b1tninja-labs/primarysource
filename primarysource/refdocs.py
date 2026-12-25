@@ -534,6 +534,17 @@ _RUNNING_REACH = 200
 """Margin numbers are on nearly every line, so the next one is near: further off, a count has ended."""
 
 
+_DOT_LEADER = re.compile(r"(?:\. ?){4}")
+
+
+def _unnumbered_contents_rows(lines: Sequence[str]) -> set[int]:
+    """The positions of the contents rows of a page whose contents are not margin-numbered. On a numbered page every
+    row starts with a number; where only a few do, that number is the chapter's (`1 Introduction ....`)."""
+    rows = [i for i, line in enumerate(lines) if _DOT_LEADER.search(line)]
+    numbered = {i for i in rows if _RUNNING.match(lines[i])}
+    return numbered if len(numbered) * 2 < len(rows) else set()
+
+
 def strip_running_line_numbers(pages: Sequence[str]) -> list[str]:
     """`pages` without margin line numbers that count on through the whole document; every line count stays.
 
@@ -545,7 +556,12 @@ def strip_running_line_numbers(pages: Sequence[str]) -> list[str]:
     flat = [
         (page, position, line) for page, page_lines in enumerate(lines) for position, line in enumerate(page_lines)
     ]
-    numbered = [(at, int(match[2]), match) for at, (_, _, line) in enumerate(flat) if (match := _RUNNING.match(line))]
+    chapters = [_unnumbered_contents_rows(page_lines) for page_lines in lines]
+    numbered = [
+        (at, int(match[2]), match)
+        for at, (page, position, line) in enumerate(flat)
+        if (match := _RUNNING.match(line)) and position not in chapters[page]
+    ]
     best: list[tuple[int, int, re.Match[str]]] = []
     for start, (at, value, _) in enumerate(numbered):
         if value != 1:
