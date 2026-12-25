@@ -84,6 +84,7 @@ BUILTIN: dict[str, str] = {
     "supplychain": "primarysource.supplychain:COLLECTION",
     "openssh": "primarysource.openssh:COLLECTION",
     "secureboot": "primarysource.secureboot:COLLECTION",
+    "libyal": "primarysource.libyal:COLLECTION",
     "truststore": "primarysource.truststore:COLLECTION",
     "plan9": "primarysource.plan9:COLLECTION",
     "dotnet": "primarysource.dotnet:COLLECTION",

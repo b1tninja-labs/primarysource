@@ -83,6 +83,8 @@ supplychain = []
 openssh = []
 # Secure Boot support material (primarysource/secureboot/): pinned git trees, standard library only.
 secureboot = []
+# libyal format documentation (primarysource/libyal/): pinned git trees of GFDL-1.3-or-later documents, standard library only.
+libyal = []
 truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
