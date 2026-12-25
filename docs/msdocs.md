@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp
+primarysource msdocs fetch --family hyperv-wmi    # one family: `msdocs fetch --help` lists them all
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -30,7 +30,7 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
   `msdocs:pe-format§appendix-a-calculating-authenticode-pe-image-hash` names `#appendix-a-calculating-authenticode-pe-image-hash`.
   A unique beginning also resolves (`§appendix-a`).
 - **The Word document** is read from `word/document.xml` with `readers/zipstream.py` and `readers/xml.py` (nothing is
-  unpacked to disk): headings from the Heading1 to Heading3 styles, `PlainText` runs as one fenced block (ASN.1, C),
+  unpacked to disk): headings from the Heading1 to Heading4 styles, `PlainText` runs as one fenced block (ASN.1, C),
   term and definition pairs as one block, list items with their printed numbers, tables as pipe tables. The table of
   contents and Figure 1 (a picture) are dropped.
 - Each fetched file is pinned by sha256 on first fetch; a later fetch whose bytes differ is `changed` and refused until
@@ -93,6 +93,7 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
 | CHPE / x86-on-Arm hybrid binary layout | **no document**; `IMAGE_CHPE_METADATA_X86` is declared in `ntimage.h` (`microsoft/wdkmetadata`) |
 | `IMAGE_ARM64EC_METADATA` | **no document**; declared in the same `ntimage.h`, field names only; not in `winnt.h` of SDK 10.0.26100.0 |
 | Dynamic value relocation table records (and Arm64X) | **no document**; declarations in the SDK's `winnt.h` and in `ntimage.h` |
+| A Hyper-V PXE or network boot page | **not found** under that name (Learn searches of 2026-12-05); the facts are in `hyperv-generation`, `hyperv-set-vmfirmware` and `hyperv-add-vmnetworkadapter` |
 | A page called "Common Arm64EC porting issues" | **not found** under that name; closest `arm64ec-abi`, `arm64ec-abi-conventions`, `arm-migration-issues` |
 
 What Microsoft documents for Windows on Arm: the Arm64EC concept, interoperability and how to identify Arm64EC binaries
@@ -174,7 +175,8 @@ change it there and fetch with `--repin`.
 
 Read against images, PDBs from Visual Studio 18 (MSVC 14.50.35717), arm64 import libraries and `winnt.h` of SDK
 10.0.26100.0, with parsers written for the check and a second check of the longer list by a different parser. Each of these
-documents carries the line as a `warning:` on `read`, `outline`, `cite` and `info` (`catalogue.DISAGREES`).
+documents carries the line as a `warning:` on `read`, `outline`, `cite` and `info` (`catalogue.DISAGREES`). A page with
+several sections (`pe-format`, `codeview-symbols`) warns on a `read` or `cite` only about the sections it returns.
 
 | Document | What the files show |
 |---|---|
@@ -362,3 +364,11 @@ for reporting problems are on `microsoft-public-symbols`, not in the licence.
 `pingme.txt` (no match in any of the pages), the rule for compressed file names ending in `_`, a prose statement of the
 PDB signature-plus-age directory name, and guessed addresses `symbol-server-and-symbol-stores`, `symsrv-ini`,
 `using-symstore` (404). `pingme.txt` and the compressed-name rule stay `unconfirmed` against Microsoft's pages for symkit.
+
+## 14. Hyper-V boot and Packet Monitor pages (`hyperv`, `pktmon`)
+
+`hyperv` is six pages: `hyperv-generation` (Generation 1 versus 2), `hyperv-create-vm`, `hyperv-set-vmfirmware` (boot
+order), `hyperv-add-vmnetworkadapter` (`-IsLegacy`, the Generation 1 PXE adapter), `hyperv-set-vmbios` and
+`hyperv-architecture`. `pktmon` is five: `pktmon` (the overview), `pktmon-command`, `pktmon-start`,
+`pktmon-filter-add` and `pktmon-etl2pcap`. They were asked for to settle how a Hyper-V virtual machine boots from the
+network; the question has no page of its own (§4). They fetch with `msdocs fetch --family hyperv --family pktmon`.

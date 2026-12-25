@@ -221,7 +221,7 @@ def test_one_failure_is_reported_and_the_rest_go_on(home: Path) -> None:
     assert [o.status for o in outcomes] == ["failed", "imported"]
 
 
-def test_only_the_two_microsoft_hosts_may_be_asked(home: Path) -> None:
+def test_only_the_catalogued_hosts_may_be_asked(home: Path) -> None:
     fetcher = Fetcher(catalogue.HOSTS, Site({}), min_interval=0, collection="msdocs")
     with pytest.raises(LibError, match="refusing to fetch"):
         fetcher.get("https://example.org/pe-format", 10)
@@ -702,7 +702,7 @@ def test_a_document_that_disagrees_with_files_says_so_wherever_it_is_quoted(home
     entry = catalogue.find("codeview-s_local")
     assert entry is not None and set(catalogue.DISAGREES) <= {e.id for e in catalogue.ENTRIES}
     _fetch(home, [entry], Site({entry.url: b"# Zebra\n\nStripes.\n"}))
-    said = "disagrees with files: " + catalogue.DISAGREES["codeview-s_local"][:20]
+    said = "disagrees with files: " + str(catalogue.DISAGREES["codeview-s_local"])[:20]
     for call in (library.read, library.cite, library.outline, library.info):
         assert said in call("codeview-s_local", home=home)
 
@@ -846,7 +846,7 @@ def test_a_page_recorded_meanwhile_survives_a_bulk_fetch_and_a_reparse(home: Pat
 def test_every_document_that_disagrees_with_files_is_catalogued_and_says_what() -> None:
     assert len(catalogue.DISAGREES) >= 20
     known = {e.id for e in catalogue.ENTRIES}
-    assert set(catalogue.DISAGREES) <= known and all(len(v) > 20 for v in catalogue.DISAGREES.values())
+    assert set(catalogue.DISAGREES) <= known and all(len(str(v)) > 20 for v in catalogue.DISAGREES.values())
 
 
 def test_the_symbol_store_pages_are_catalogued_from_learn() -> None:
@@ -874,3 +874,17 @@ def test_the_symbol_store_pages_are_catalogued_from_learn() -> None:
     assert len(found) >= 36  # may only grow
     assert {"symstore"} <= autofetch.FAMILIES
     assert any("pingme.txt" in m.topic for m in catalogue.NOT_FOUND)
+
+
+def test_a_warning_covers_only_the_sections_a_read_returns_and_a_miss_names_the_closest(home: Path) -> None:
+    entry = _known("pe-format")
+    page = PAGE + "\n## Load configuration layout\n\nStripes.\n\n## Section data\n\nSpots.\n"
+    _fetch(home, [entry], Site({entry.url: page.encode()}))
+    mine = str(catalogue.DISAGREES["pe-format"]["load-configuration-layout"])  # type: ignore[index]
+    for call in (library.read, library.cite):
+        assert mine[:20] in call("pe-format§load-configuration-layout", home=home)
+        assert "disagrees" not in call("pe-format§section-data", home=home)
+    assert mine[:20] in library.read("pe-format", home=home) and mine[:20] in library.info("pe-format", home=home)
+    with pytest.raises(LibError) as miss:
+        library.read("pe-format§load-configuratn-layout", home=home)
+    assert "closest: load-configuration-layout" in miss.value.as_text()

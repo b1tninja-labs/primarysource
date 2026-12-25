@@ -67,6 +67,9 @@ publisher's terms and, if the owner accepts them, to set the variable. A terms U
 collection passes one that was read and checked. `Terms(url=None)` is the default, and both `gm` and `can` pass
 `None`: GM's and Bosch's terms pages were not verified, so the error does not point at one.
 
+**`msdocs` is the exception to all of this.** Its variable gates only the fetch of the one document whose own licence asks
+for permission, the Authenticode file (`docs/msdocs.md` §10). It records no acknowledgement and gates no read.
+
 ## 3b. Where the variables live: the checkout's `.env`
 
 The variables are the owner's assertion, so no agent sets them. In practice they are set once, by the owner, in
