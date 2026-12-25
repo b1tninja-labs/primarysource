@@ -198,6 +198,38 @@ def test_a_crawl_delay_in_robots_txt_raises_the_spacing(tmp_path: Path) -> None:
     assert pacer.interval == 30.0
 
 
+@pytest.mark.parametrize(
+    ("robots", "allowed"),
+    [
+        ("User-agent: *\nDisallow: /elsewhere/\n\nUser-agent: *\nDisallow: /assignments/\n", False),
+        ("User-agent: primarysource\nAllow: /\n\nUser-agent: primarysource\nDisallow: /assignments/ieee\n", False),
+        ("User-agent: *\nAllow: /\nDisallow: /assignments/\n", False),
+        ("User-agent: *\nDisallow: /assignments/\nAllow: /assignments/ieee-802-numbers/\n", True),
+        ("User-agent: *\nDisallow: /*/ieee-802-numbers.txt$\n", False),
+        ("User-agent: *\nAllow: /\n\nUser-agent: primarysource\nDisallow: /\n", False),
+        ("User-agent: *\nDisallow: /\n\nUser-agent: primarysource\nDisallow:\n", True),
+    ],
+    ids=["repeated-star", "repeated-named", "longest-disallow", "longest-allow", "wildcard", "named", "named-open"],
+)
+def test_repeated_groups_are_combined_and_the_longest_rule_wins(robots: str, allowed: bool) -> None:
+    plan = {"https://www.iana.org/robots.txt": Response(200, {}, robots.encode())}
+    transport = FakeTransport(plan=plan)
+    pacer = fetcher.Pacer(transport, sleep=lambda _: None)
+    if allowed:
+        assert pacer.fetch(SOURCES["iana"].url).status == 200
+    else:
+        with pytest.raises(LibError, match="robots.txt disallows"):
+            pacer.fetch(SOURCES["iana"].url)
+    assert len(transport.calls) == (2 if allowed else 1)
+
+
+def test_a_crawl_delay_over_the_shared_cap_is_still_honoured_in_full() -> None:
+    slow = Response(200, {}, b"User-agent: *\nCrawl-delay: 120\n")
+    pacer = fetcher.Pacer(FakeTransport(plan={"https://www.iana.org/robots.txt": slow}), sleep=lambda _: None)
+    pacer.fetch(SOURCES["iana"].url)
+    assert pacer.interval == 120.0
+
+
 def test_only_the_two_https_hosts_are_fetched_and_a_faster_interval_or_a_read_only_library_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

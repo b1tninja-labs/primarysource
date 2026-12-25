@@ -1,26 +1,28 @@
 """The polite transport of the ethertypes importer: robots.txt, pacing, a body ceiling, no redirects.
 
 Two hosts, https only, named in `HOSTS`. Before the first request to a host the importer reads that host's
-`/robots.txt` (RFC 9309): a 4xx answer means no rules, a 2xx is parsed and the path must be allowed for this
-program's agent token, and a 5xx or an unreachable host means "do not crawl", never "go ahead". A `Crawl-delay` the
-file asks for raises the spacing. Requests are paced (`MIN_INTERVAL` between any two, robots.txt included), the
-User-Agent names the program and its version, and a body over `MAX_BYTES` is refused, not truncated.
+`/robots.txt` (RFC 9309, `robots.py`): a 4xx answer means no rules, a 200 is parsed and the path must be allowed for
+this program's agent token (`AGENT`), and any other answer or an unreachable host means "do not crawl", never "go
+ahead". A `Crawl-delay` the file asks for raises the spacing, with no upper limit. Requests are paced (`MIN_INTERVAL`
+between any two, robots.txt included), the User-Agent names the program and its version, and a body over `MAX_BYTES`
+is refused, not truncated.
 
 The transport is a parameter, so tests inject one; the default uses `urllib`.
 """
 
 from __future__ import annotations
 
+import math
 import time
 import urllib.error
 import urllib.request
-import urllib.robotparser
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from primarysource import __version__
 from primarysource.errors import LibError
+from primarysource.robots import RobotRules, parse_robots
 
 AGENT = "primarysource"
 USER_AGENT = f"{AGENT}/{__version__} (+https://github.com/b1tninja-labs/primarysource; local copy of a registry file)"
@@ -76,7 +78,7 @@ class Pacer:
     clock: Callable[[], float] = time.monotonic
     requests: int = 0
     _last: float | None = None
-    _robots: dict[str, urllib.robotparser.RobotFileParser | None] = field(default_factory=dict)
+    _robots: dict[str, RobotRules] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.interval < MIN_INTERVAL:
@@ -93,23 +95,22 @@ class Pacer:
         self.requests += 1
         return self.transport(url, headers)
 
-    def _rules(self, host: str) -> urllib.robotparser.RobotFileParser | None:
-        """The host's parsed robots.txt, or None when it has none (a 4xx answer). Refuses on 5xx, an unreachable
-        host or a body too large to be a robots file."""
+    def _rules(self, host: str) -> RobotRules:
+        """The host's parsed robots.txt, empty when it has none (a 4xx answer). Refuses on any other answer that is
+        not 200, an unreachable host or a body too large to be a robots file."""
         if host in self._robots:
             return self._robots[host]
         url = f"https://{host}/robots.txt"
         reply = self._get(url, {"User-Agent": USER_AGENT, "Accept": "text/plain"})
-        rules: urllib.robotparser.RobotFileParser | None
         if 400 <= reply.status < 500:
-            rules = None
+            rules = RobotRules()
         elif reply.status == 200:
             if len(reply.body) > MAX_ROBOTS_BYTES:
                 raise LibError(
                     f"{url} is over {MAX_ROBOTS_BYTES:,} bytes", "this is not a robots file; nothing fetched"
                 )
-            rules = urllib.robotparser.RobotFileParser()
-            rules.parse(reply.body.decode("utf-8", errors="replace").splitlines())
+            text = reply.body.decode("utf-8", errors="replace")
+            rules = parse_robots(text, token=AGENT, max_delay=math.inf)
         else:
             raise LibError(
                 f"{url} answered HTTP {reply.status}, so crawling {host} is not allowed (RFC 9309)",
@@ -124,12 +125,11 @@ class Pacer:
         parts = urlsplit(url)
         host = parts.hostname or ""
         rules = self._rules(host)
-        if rules is not None:
-            if not rules.can_fetch(AGENT, url):
-                raise LibError(f"{host}/robots.txt disallows {parts.path} for {AGENT}", "nothing was fetched")
-            delay = rules.crawl_delay(AGENT)
-            if delay is not None and float(delay) > self.interval:
-                self.interval = float(delay)
+        target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        if not rules.allows(target):
+            raise LibError(f"{host}/robots.txt disallows {parts.path} for {AGENT}", "nothing was fetched")
+        if rules.crawl_delay > self.interval:
+            self.interval = rules.crawl_delay
         sent = {"User-Agent": USER_AGENT, "Accept": "text/plain", **(headers or {})}
         reply = self._get(url, sent)
         if len(reply.body) > MAX_BYTES:

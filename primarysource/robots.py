@@ -1,7 +1,8 @@
 """`robots.txt` rules as RFC 9309 reads them, for `fetch.Fetcher` and `primarysource manual`.
 
-Every group that names `ROBOTS_TOKEN` is combined into one; only when none does, every `*` group is (§2.2.1). Among
-the rules that match, the longest wins and Allow wins a tie, with `*` and a final `$` as patterns (§2.2.2, §2.2.3).
+Every group that names the caller's token (`ROBOTS_TOKEN` unless it says) is combined into one; only when none does,
+every `*` group is (§2.2.1). Among the rules that match, the longest wins and Allow wins a tie, with `*` and a final
+`$` as patterns (§2.2.2, §2.2.3).
 
 The standard library's `urllib.robotparser` is not used: it keeps the first `*` group only, takes the first rule
 that matches and reads `*` and `$` in a path as ordinary characters.
@@ -83,8 +84,9 @@ def _matches(pattern: str, target: str) -> bool:
     return target.find(last, at) >= 0
 
 
-def parse_robots(text: str | None) -> RobotRules:
-    """The rules that bind us. No robots.txt (`None`) leaves everything open (RFC 9309 §2.3.1.3)."""
+def parse_robots(text: str | None, *, token: str = ROBOTS_TOKEN, max_delay: float = MAX_CRAWL_DELAY) -> RobotRules:
+    """The rules that bind us. No robots.txt (`None`) leaves everything open (RFC 9309 §2.3.1.3). `token` is the
+    caller's product token, in lower case; `max_delay` is the longest `Crawl-delay` it is read as."""
     if text is None:
         return RobotRules()
     groups: list[tuple[list[str], list[tuple[bool, str]], float]] = []
@@ -112,10 +114,10 @@ def parse_robots(text: str | None) -> RobotRules:
                 delay = 0.0
             if not math.isfinite(delay) or delay < 0:
                 delay = 0.0
-            delay = min(delay, MAX_CRAWL_DELAY)
+            delay = min(delay, max_delay)
     if agents:
         groups.append((agents, rules, delay))
-    named = [g for g in groups if ROBOTS_TOKEN in g[0]]
+    named = [g for g in groups if token in g[0]]
     chosen = named or [g for g in groups if "*" in g[0]]
     if not chosen:
         return RobotRules()
