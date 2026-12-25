@@ -98,7 +98,7 @@ def _declare(part: str) -> Field | None:
         bits, text = found_bits[1], text[: found_bits.start()].rstrip()
     arrays = tuple(m[1].strip() for m in _ARRAY.finditer(text))
     text = _ARRAY.sub(" ", text).strip()
-    pointer = re.search(rf"\(\s*(?:{_IDENT}\s+)*\*+\s*({_IDENT})\s*\)\s*\(", text)
+    pointer = re.search(rf"\(\s*(?:{_IDENT}\s+)*\*+\s*(?:(?:const|volatile)\s+)*({_IDENT})\s*\)\s*\(", text)
     if pointer:
         return Field(" ".join(text.split()), pointer[1], arrays, bits, notes)
     names = list(re.finditer(_IDENT, text))
@@ -203,9 +203,15 @@ def _walk(body: str, stack: list[str], path: str) -> list[Field]:
             for marker in _MARKER.findall(tail):
                 _apply(stack, marker)
             name = " ".join(_MARKER.sub(" ", tail).split())
-            declarator = re.sub(r"\[[^\]]*\]", "", name).strip(" *")
-            segment = declarator if declarator else f"<{word}>"
+            declarator, *others = _split(name, ",")
+            segment = re.sub(r"\[[^\]]*\]", "", declarator).strip(" *") or f"<{word}>"
             found.extend(_walk(part[first + 1 : part.rfind("}")], stack, f"{path}{segment}."))
+            # further names after the closing brace are members of the same unnamed type
+            for other in others:
+                extra = _declare(f"{word} {other}")
+                if extra:
+                    under = tuple(c for c in stack if c)
+                    found.append(Field(extra.type, f"{path}{extra.name}", extra.array, conditions=under))
             continue
         for marker in _MARKER.findall(part):
             _apply(stack, marker)
@@ -283,7 +289,9 @@ def describe(kind: str, name: str, lines: list[str]) -> Description:
         before, inside = parts
         cleaned, _ = _annotations(_LINKAGE.sub(" ", before))
         returns = cleaned.strip()
-        returns = re.sub(rf"\(\s*(?:{_IDENT}\s+)*\*+\s*{re.escape(name)}\s*\)\s*$", "", returns)
+        returns = re.sub(
+            rf"\(\s*(?:{_IDENT}\s+)*\*+\s*(?:(?:const|volatile)\s+)*{re.escape(name)}\s*\)\s*$", "", returns
+        )
         returns = re.sub(rf"\b{re.escape(name)}\s*$", "", returns.strip()).strip()
         returns = re.sub(
             r"^(?:(?:typedef|extern|static|inline|__inline|__forceinline|FORCEINLINE)\b\s*)+", "", returns

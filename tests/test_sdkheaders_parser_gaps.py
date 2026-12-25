@@ -140,3 +140,10 @@ def test_a_revision_never_outranks_an_sdk_version() -> None:
     assert _default(versions) == "10.0.26100.0"
     del versions["10.0.26100.0"]
     assert _default(versions) == "g-a1bbbbbbbbbb"
+
+
+def test_a_const_function_pointer_member_and_names_after_a_nested_aggregate() -> None:
+    got = read("struct S { LPVOID (WINAPI * const Alloc)(SIZE_T n); };", "S")
+    assert [f.name for f in got.fields] == ["Alloc"]
+    got = read("struct S { struct { int z; } Items[3], *pItem; };", "S")
+    assert [(f.type, f.name) for f in got.fields] == [("int", "Items.z"), ("struct *", "pItem")]

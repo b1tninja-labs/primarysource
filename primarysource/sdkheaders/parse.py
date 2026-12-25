@@ -209,7 +209,7 @@ def _statement(
         head = flat.split("{", 1)[0]
         found = re.search(rf"({_IDENT})\s*\(", head)
         return (found[1], "function", (), ()) if found and "=" not in head else None
-    pointer = re.search(rf"\(\s*(?:{_IDENT}\s+)*\*\s*({_IDENT})\s*\)\s*\(", flat)
+    pointer = re.search(rf"\(\s*(?:{_IDENT}\s+)*\*\s*(?:(?:const|volatile)\s+)*({_IDENT})\s*\)\s*\(", flat)
     if pointer and flat.find("(") == pointer.start():
         return pointer[1], "typedef" if is_typedef else "variable", (), ()
     if flat.endswith(")"):
