@@ -1,6 +1,6 @@
 # yubico: Yubico's developer documentation for the YubiKey interfaces
 
-A fixed list of nineteen pages: the OATH, PIV, OpenPGP, management, OTP and Bio interfaces as Yubico publishes them on
+A fixed list of twenty-four pages: the OATH, PIV, OpenPGP, management, OTP and Bio interfaces as Yubico publishes them on
 developers.yubico.com and docs.yubico.com, and `ykdef.h` from the archived `yubikey-personalization` repository. It
 exists so that the `ybkit` project (D:\code\yubikeykit) can cite Yubico's own text instead of memory.
 
@@ -21,7 +21,7 @@ primarysource mcp --collection yubico           # yubico_read, _search, _outline
 |---|---|---|
 | `specification` | Yubico's own description of a device-level protocol | `ykoath`, `piv-extensions` |
 | `reference` | a guide that does not call itself a specification | `config-reference`, `piv-attestation`, `pgp-attestation`, `openpgp-enhancements` |
-| `sdk-manual` | documentation of Yubico's SDK that shows APDUs; secondary | `oath-commands`, `piv-commands`, `set-device-info`, `get-device-info`, `otp-commands`, `otp-read-status`, `otp-configure-slot`, `yubico-otp`, `piv-verify`, `piv-reset`, `piv-set-mgmt-key`, `bio-mpe` |
+| `sdk-manual` | documentation of Yubico's SDK that shows APDUs; secondary | `oath-commands`, `piv-commands`, `set-device-info`, `get-device-info`, `otp-commands`, `otp-read-status`, `otp-configure-slot`, `yubico-otp`, `piv-verify`, `piv-reset`, `piv-set-mgmt-key`, `piv-auth-mgmt`, `piv-metadata`, `piv-version`, `piv-attest`, `u2f-commands`, `bio-mpe` |
 | `source` | code, read as one fenced block | `ykdef` |
 
 No versioned specification was found for the management or OTP interface. The catalogue's URLs were located on
@@ -32,6 +32,9 @@ No versioned specification was found for the management or OTP interface. The ca
 under `docs.yubico.com/yesdk/users-manual/`, named by the owner on 2026-12-23 and not yet fetched or opened. Their
 titles are this package's, from the addresses. A corpus fetched before they were added still reads; `docs` shows
 them as `not fetched` until `sync --only <id>`.
+
+`piv-auth-mgmt`, `piv-metadata`, `piv-version`, `piv-attest` and `u2f-commands` were approved by the owner on 2026-12-25 and are
+SDK guide pages too.
 
 ## Fetching
 

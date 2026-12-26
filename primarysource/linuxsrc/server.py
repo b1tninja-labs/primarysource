@@ -18,9 +18,10 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructi
 
 INSTRUCTIONS = (
     "Source files of the Linux kernel (the GitHub mirror, over git), cited by repository, refspec and path. "
-    "Fourteen files are "
+    "Thirty-nine files are "
     "catalogued (the Hyper-V video, input and HID drivers, the EFI and simple framebuffers, EDID, i8042, atkbd and "
-    "the screen_info, virtio-gpu, virtio-input and input-event-codes uapi headers); any other file is fetched by a "
+    "the screen_info, virtio-gpu, virtio-input and input-event-codes uapi headers, the x86 boot protocol, sysfb and "
+    "vesafb, the virtio-gpu and virtio-input drivers and the VMBus header); any other file is fetched by a "
     "person with `primarysource linuxsrc fetch`. Loop: linuxsrc_files() -> linuxsrc_outline('<path>') -> "
     "linuxsrc_read('<ref>'). A ref is '[<repo>//]<path>[@<refspec>][§<section>][¶<n>]' or '<path>[@<refspec>]:"
     "<first>-<last>': the repo defaults to torvalds, the refspec to the tag v6.6 (the footer says 'defaulted'), a "

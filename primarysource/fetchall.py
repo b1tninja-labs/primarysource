@@ -9,8 +9,8 @@
 
 Each collection keeps its own command (`primarysource man import`, `primarysource elf fetch`, ...) and its own
 checks: this module calls it, with the arguments in `fetchplans.PLANS`, in this process, and goes on to the next when
-one fails. A collection whose own command downloads again on every run (`once`) is skipped when it already has data;
-`--again` runs it anyway.
+one fails. A collection whose own command downloads again on every run (`once`) is skipped when it already has data,
+unless the last `fetch` of it did not finish (`INCOMPLETE` in its folder); `--again` runs it anyway.
 
 Kinds, which decide what `--all` and a bare name do:
 
@@ -29,15 +29,19 @@ Kinds, which decide what `--all` and a bare name do:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-from primarysource import autoserve, registry, terms
+from primarysource import autoserve, registry, status, terms
 from primarysource.errors import LibError
 
 OPEN, GATED, HOLD, OWNER = "open", "gated", "hold", "owner"
+INCOMPLETE = ".fetch-incomplete"
+"""A hidden file in a `once` collection's folder while its fetch has not finished; hidden files are not data."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +99,10 @@ def _has_data(name: str) -> bool:
         return False
 
 
+def _marker(name: str) -> Path:
+    return status._resolve_home(name, status.INDEXED.get(name)) / INCOMPLETE
+
+
 def run_plan(
     plan: Plan,
     accept: bool,
@@ -102,23 +110,33 @@ def run_plan(
     *,
     entry: Callable[[str], Callable[[list[str]], Any]] = _entry,
     has_data: Callable[[str], bool] = _has_data,
+    marker: Callable[[str], Path] = _marker,
 ) -> Outcome:
     """Run one collection's command(s). A refusal by the terms gate, a `LibError` and a non-zero exit are outcomes,
     not exceptions: the next collection still runs."""
     if plan.kind == OWNER or not plan.steps:
         return Outcome(plan.name, "skipped", plan.note or "the owner supplies the files")
     gate = terms.Terms(plan.name, plan.name)
-    if plan.kind == GATED and not accept and not terms.accepted(gate):
+    try:
+        allowed = accept or ((plan.gate or plan.kind == GATED) and terms.accepted(gate))
+    except LibError as exc:  # a variable that says neither yes nor no
+        return Outcome(plan.name, "failed", exc.message + (f" ({exc.hint})" if exc.hint else ""))
+    if plan.kind == GATED and not allowed:
         return Outcome(
             plan.name,
             "refused",
             f"behind the terms gate: add --accept-terms to this command ({plan.note or 'read the publisher terms'}), "
             f"or set {gate.variable}=1",
         )
-    if plan.once and not again and has_data(plan.name):
+    unfinished = marker(plan.name) if plan.once else None
+    if unfinished is not None and not again and not unfinished.exists() and has_data(plan.name):
         return Outcome(plan.name, "skipped", "already has data; --again fetches it anew")
     if accept and (plan.gate or plan.kind == GATED):
         terms.grant_collection(plan.name)
+    if unfinished is not None:
+        with contextlib.suppress(OSError):  # without the marker a failed fetch needs `--again`
+            unfinished.parent.mkdir(parents=True, exist_ok=True)
+            unfinished.touch()
     for step in plan.steps:
         try:
             code = entry(plan.name)(list(step))
@@ -126,11 +144,16 @@ def run_plan(
             return Outcome(plan.name, "failed", exc.message + (f" ({exc.hint})" if exc.hint else ""))
         except SystemExit as exc:
             code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+            if code == 130:  # Ctrl-C, as a typer command reports it: stop the whole run
+                raise KeyboardInterrupt from None
         except Exception as exc:  # noqa: BLE001 - one collection's failure must not stop the others
             return Outcome(plan.name, "failed", f"{type(exc).__name__}: {exc}")
         if code not in (0, None):
             return Outcome(plan.name, "failed", f"`{' '.join(step)}` exited {code}")
-    skipped = " (sources behind the terms gate are left out: add --accept-terms)" if plan.gate and not accept else ""
+    if unfinished is not None:
+        with contextlib.suppress(OSError):
+            unfinished.unlink()
+    skipped = " (sources behind the terms gate are left out: add --accept-terms)" if plan.gate and not allowed else ""
     return Outcome(plan.name, "fetched", skipped.strip())
 
 
@@ -167,6 +190,7 @@ def main(
     *,
     entry: Callable[[str], Callable[[list[str]], Any]] = _entry,
     has_data: Callable[[str], bool] = _has_data,
+    marker: Callable[[str], Path] = _marker,
 ) -> int:
     args = _parser().parse_args(list(argv))
     table = plans()
@@ -188,7 +212,7 @@ def main(
             results.append(Outcome(plan.name, "planned", describe(plan)))
             continue
         print(f"== {plan.name}", flush=True)
-        results.append(run_plan(plan, args.accept_terms, args.again, entry=entry, has_data=has_data))
+        results.append(run_plan(plan, args.accept_terms, args.again, entry=entry, has_data=has_data, marker=marker))
         print(f"-- {plan.name}: {results[-1].state} {results[-1].detail}".rstrip(), flush=True)
     print()
     for result in results:

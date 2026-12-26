@@ -54,16 +54,18 @@ PLANS: tuple[Plan, ...] = (
         gate=True,
     ),
     Plan("iana", OPEN, (("import", "--all"),), "CC0, one request per registry"),
-    Plan("draft", OPEN, (("import", "--tracked"),), "IETF Trust TLP for drafts after 2015-03-25", once=True),
+    Plan(
+        "draft",
+        OPEN,
+        (("import", "--tracked"),),
+        "IETF Trust TLP for drafts after 2015-03-25; keeps stored revisions",
+    ),
     Plan("ecma", OPEN, (("fetch",), ("sync",)), "copying allowed with the notice kept; about 2.5 minutes"),
     Plan("w3c", OPEN, (("sync",),), "Recommendations only (318); `sync --all` is 1,700 specs, about 50 minutes"),
     Plan("virtio", OPEN, (("fetch",),), "OASIS notice, QEMU GPL, virtio-fs CC BY-SA; also fetches on first use"),
     Plan("hvspec", OPEN, (("fetch",),), "also fetches on first use; the docs say no gate is needed"),
     Plan(
         "bbf", OPEN, (("import-models",),), "BSD-3 models, 10.7 MB; the TR-069 report PDF is not fetched", once=True
-    ),
-    Plan(
-        "elf", OPEN, (("fetch",),), "8 sources are gated: --accept-terms adds them; 1 s between requests", gate=True
     ),
     Plan("dwarf", OPEN, (("fetch",),), "2 sources are gated; 60 s between requests, about 9 minutes", gate=True),
     Plan(
@@ -87,7 +89,6 @@ PLANS: tuple[Plan, ...] = (
         "6 kernel C files at the v7.3 commit and 2 docs.kernel.org guides, about 270 KB, GPL-2.0, no gate; "
         "reads robots.txt, 3 s apart",
     ),
-    Plan("card", OPEN, (("fetch",),), "1 source (GlobalPlatform) is gated", gate=True),
     Plan(
         "amd",
         OPEN,
@@ -133,15 +134,43 @@ PLANS: tuple[Plan, ...] = (
     ),
     Plan("riscv", OPEN, (("fetch",),), "9 PDFs (14 MB, CC-BY-4.0) from github.com release assets; no gate"),
     Plan("msos", OPEN, (("sync",), ("import",)), "links through go.microsoft.com/fwlink are gated", gate=True),
+    Plan("compfmt", OPEN, (("import",),), "public domain (xz) and copy-with-notice (LZ4); two requests", once=True),
+    Plan("distdocs", OPEN, (("import",),), "GPL-2.0; two trees", once=True),
+    Plan("dtspec", OPEN, (("import",),), "Apache-2.0; under 150 KB", once=True),
+    Plan("ghidrahelp", OPEN, (("import",),), "Apache-2.0; about 20 KB of text", once=True),
+    Plan("kerneldocs", OPEN, (("import",), ("import", "--commit", "v6.12")), "GPL-2.0; two versions", once=True),
+    Plan("m17", OPEN, (("import",),), "GFDL-1.3+, code samples GPL-2.0+; 0.1 MB", once=True),
+    Plan("mcpspec", OPEN, (("import",),), "Apache-2.0 and MIT; 2.2 MB", once=True),
+    Plan("pkcs11", OPEN, (("fetch",),), "OASIS notice allows copying; 2 documents"),
+    Plan("secureboot", OPEN, (("import",),), "BSD-2-Clause(-Patent) and LGPL-2.1; 3.2 MB, 82 requests", once=True),
+    Plan("supplychain", OPEN, (("import",),), "Apache-2.0, CC-BY-3.0, Community-Spec-1.0; about 1.7 MB", once=True),
+    Plan("systemddocs", OPEN, (("import",),), "LGPL-2.1+; 17 MB tarball", once=True),
+    Plan("uapi", OPEN, (("import",),), "CC-BY-4.0; about 1 MB", once=True),
     # --- gated: every source needs the owner's acceptance --------------------------------------------------------
     Plan("tcg", GATED, (("fetch",),), "single-copy licence, no redistribution; about 58 documents", gate=True),
+    Plan("openssh", GATED, (("import",),), "PROTOCOL files state no licence; 206 KB", once=True, gate=True),
+    Plan("pcsc", GATED, (("fetch",),), "no licence or terms stated; 17 documents", gate=True),
+    Plan("globalplatform", GATED, (("fetch",),), "GlobalPlatform License Agreement; 1 document", gate=True),
+    Plan("unicode", GATED, (("fetch",),), "personal or internal use only; 1 document", gate=True),
     # --- hold: named on purpose ---------------------------------------------------------------------------------
+    Plan(
+        "elf",
+        HOLD,
+        (("fetch",),),
+        "gABI all rights reserved, others state no licence; 8 more sources are gated (--accept-terms)",
+        gate=True,
+    ),
+    Plan("card", HOLD, (("fetch",),), "PC/SC grants no licence; GlobalPlatform is gated (--accept-terms)", gate=True),
+    Plan("linuxdoc", HOLD, (("import",),), "GPL-2.0, but about 225 MB; also fetches on first use", once=True),
+    Plan(
+        "archfmt", HOLD, (("import", "--allow-unpinned"),), "no digests recorded: trusts what it fetches", once=True
+    ),
     Plan("itur", HOLD, (("fetch",),), "ITU terms: personal, non-commercial use; about 20 MB"),
     Plan(
         "linuxsrc",
         HOLD,
         (("fetch",),),
-        "14 files, 270 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
+        "39 files, about 750 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
     ),
     Plan(
         "qemusrc",
@@ -153,7 +182,11 @@ PLANS: tuple[Plan, ...] = (
     Plan("usb", HOLD, (("fetch",),), "licence to evaluate, not to redistribute; 102 documents"),
     Plan("bluetooth", HOLD, (("fetch",),), "evaluation licence; about 874 MB and 85 minutes"),
     Plan(
-        "msdocs", HOLD, (("fetch",),), "Learn terms: personal use; the hypervisor families already fetch on first use"
+        "msdocs",
+        HOLD,
+        (("fetch",),),
+        "Learn terms: personal use; Authenticode is gated (--accept-terms)",
+        gate=True,
     ),
     Plan("fido", HOLD, (("fetch",),), "FIDO terms forbid commercial use; 59 documents, about 10 minutes"),
     Plan("uefi", HOLD, (("sync",),), "read-only specifications that grant no licence to distribute"),
@@ -188,5 +221,9 @@ PLANS: tuple[Plan, ...] = (
         "import the PDFs you have: primarysource mips fetch --file DOC_ID=PATH (no official copy is fetchable)",
     ),
     Plan("chm", OWNER, (), "import your .chm files: primarysource chm import"),
+    Plan(
+        "cdrom", OWNER, (), "put the El Torito and P128x PDFs and their text in its sources folder, then cdrom import"
+    ),
+    Plan("sdkheaders", OWNER, (), "import your SDK headers: primarysource sdkheaders import <Include folder>"),
     Plan("oid", OWNER, (), "derived from the itu collection's X.660"),
 )

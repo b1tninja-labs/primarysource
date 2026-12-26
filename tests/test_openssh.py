@@ -117,6 +117,12 @@ def _library(tmp_path: Path) -> OpensshLibrary:
     return OpensshLibrary(INVENTED, tmp_path, INFOS)
 
 
+def test_the_library_the_cli_and_server_build_knows_the_openssh_trees(tmp_path: Path) -> None:
+    library = OpensshLibrary(SPEC, tmp_path)
+    assert library.infos == TREES
+    assert {tree.name for tree in SPEC.trees} <= set(library.infos)
+
+
 # -- the catalogue ------------------------------------------------------------------------------------------------
 
 

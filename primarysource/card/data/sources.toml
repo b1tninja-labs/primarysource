@@ -6,6 +6,7 @@ interval = 1
 
 [[source]]
 doc_id = "pcsc1"
+skip_contents = true
 number = "PC/SC Part 1"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 1: Introduction and Architecture Overview"
 version = "Revision 2.01.01"
@@ -20,6 +21,7 @@ sha256 = "19a6bf9b33e8a77ecb29498e3d513b4bc6121c0cedc597f67b3b33da57c793b8"
 
 [[source]]
 doc_id = "pcsc2"
+skip_contents = true
 number = "PC/SC Part 2"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 2: Interface Requirements for Compatible IC Cards and Readers"
 version = "Revision 2.01.01"
@@ -34,6 +36,7 @@ sha256 = "39400aa5a297e9be02a98bcd8a0909aa6c73e9688ea76fab9331508505b61a68"
 
 [[source]]
 doc_id = "pcsc3"
+skip_contents = true
 number = "PC/SC Part 3"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 3: Requirements for PC-Connected Interface Devices (IFD Handler)"
 version = "Revision 2.01.09"
@@ -48,6 +51,7 @@ sha256 = "29672bf0baa2e03b6ec7f4512d45dff12867a1f8d5000817659e5e1c8956c2ca"
 
 [[source]]
 doc_id = "pcsc3-amd1"
+skip_contents = true
 number = "PC/SC Part 3 Amendment 1"
 title = "Part 3 Amendment 1"
 version = "Amendment 1 to Revision 2.01.09 (2011-06-03)"
@@ -62,6 +66,7 @@ sha256 = "c3f248fed0e051de44e4b405b8c4ffaa1e74f8e0cf331ed912c7bc3a2c080681"
 
 [[source]]
 doc_id = "pcsc4"
+skip_contents = true
 number = "PC/SC Part 4"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 4: IFD Design Considerations and Reference Design Information"
 version = "Revision 2.01.01"
@@ -76,6 +81,7 @@ sha256 = "7bd27802c61acdd72186aa55b9e0d4f3831b27ab1f5947279f22044c8cfda552"
 
 [[source]]
 doc_id = "pcsc5"
+skip_contents = true
 number = "PC/SC Part 5"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 5: ICC Resource Manager Definition"
 version = "Revision 2.01.01"
@@ -90,6 +96,7 @@ sha256 = "524c59e88e50ec0bb2171a7d4ad6369a80d9ab46eb31a77ba603d6d2fe7cb0ff"
 
 [[source]]
 doc_id = "pcsc6"
+skip_contents = true
 number = "PC/SC Part 6"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 6: ICC Service Provider Interface Definition"
 version = "Revision 2.01.01"
@@ -104,6 +111,7 @@ sha256 = "f553437b17b6d013482aabd6194369ce1ee6684e9d709c6e9565cb94962910f6"
 
 [[source]]
 doc_id = "pcsc7"
+skip_contents = true
 number = "PC/SC Part 7"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 7: Application Domain and Developer Design Considerations"
 version = "Revision 2.01.01"
@@ -118,6 +126,7 @@ sha256 = "6a1638a3f8ce124b7876c122dcd404bb579ea67aa49a8060f87bec51c5a3aebd"
 
 [[source]]
 doc_id = "pcsc8"
+skip_contents = true
 number = "PC/SC Part 8"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 8: Recommendations for ICC Security and Privacy Devices"
 version = "Revision 2.01.01"
@@ -132,6 +141,7 @@ sha256 = "8ad03700f9958c9637392e864c3a278119e2309eaf7e402f3525bad58ca2efc2"
 
 [[source]]
 doc_id = "pcsc9"
+skip_contents = true
 number = "PC/SC Part 9"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 9: IFDs with Extended Capabilities"
 version = "Revision 2.01.01"
@@ -146,6 +156,7 @@ sha256 = "03d625a7b5ca9009156e090ba854b5670427b89af450f016c1abc21b16e6e8a5"
 
 [[source]]
 doc_id = "pcsc10"
+skip_contents = true
 number = "PC/SC Part 10"
 title = "Interoperability Specification for ICCs and Personal Computer Systems, Part 10: IFDs with Secure PIN Entry Capabilities"
 version = "Revision 2.02.09"
@@ -160,6 +171,7 @@ sha256 = "53d8cf6899a36aeca03ad6f43e1ea792b7efbe64c1df4b9bc3e830ac91940eaa"
 
 [[source]]
 doc_id = "pkcs11-3.2"
+line_numbers_run_on = true
 number = "PKCS #11 Version 3.2"
 title = "PKCS #11 Specification Version 3.2"
 version = "OASIS Standard, 03 June 2026"
@@ -174,6 +186,7 @@ sha256 = "78c4f4caa2604b8f6ed18faeed825db6e2d82a35a7d515231c96625a35bdc3db"
 
 [[source]]
 doc_id = "pkcs11-3.1"
+line_numbers_run_on = true
 number = "PKCS #11 Version 3.1"
 title = "PKCS #11 Specification Version 3.1"
 version = "OASIS Standard, 23 July 2023"

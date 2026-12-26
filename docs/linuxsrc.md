@@ -43,11 +43,15 @@ A tag or branch is resolved to a **commit** when a file is fetched, and the comm
 
 ## What is fetched
 
-- **Fourteen paths are pre-pinned** in `primarysource/linuxsrc/data/sources.toml`, at the commit of `v6.6`
+- **Thirty-nine paths are pre-pinned** in `primarysource/linuxsrc/data/sources.toml`, at the commit of `v6.6`
   (`ffc253263a13...`, the commit `linuxdoc` pins): `include/uapi/linux/{screen_info,virtio_gpu,virtio_input,input-event-codes}.h`,
   `include/drm/drm_edid.h`, `drivers/gpu/drm/drm_edid.c`, `drivers/video/fbdev/{efifb,simplefb,hyperv_fb}.c`,
   `drivers/gpu/drm/hyperv/hyperv_drm_proto.c`, `drivers/hid/hid-hyperv.c`, `drivers/input/serio/{hyperv-keyboard,i8042}.c`,
-  `drivers/input/keyboard/atkbd.c`.
+  `drivers/input/keyboard/atkbd.c`; and, for the boot display path, virtio and VMBus,
+  `arch/x86/include/uapi/asm/bootparam.h`, `drivers/firmware/{sysfb,sysfb_simplefb}.c`, `include/linux/{sysfb,hyperv}.h`,
+  `drivers/video/fbdev/vesafb.c`, `drivers/virtio/virtio_input.c` and, in `drivers/gpu/drm/virtio/`, `Kconfig`, `Makefile`,
+  `virtgpu_{debugfs,display,drv,fence,gem,ioctl,kms,object,plane,prime,submit,trace_points,vq,vram}.c` and
+  `virtgpu_{drv,trace}.h`. `Kconfig` and `Makefile` are not C: each is one `head` section, read whole or by line range.
 - A ref naming one of them **at a tag** imports it on first use (a tag does not move), as `linuxdoc` does for a tag,
   when the network setting allows.
 - Every other path, and any branch or commit, is fetched **only** by a person running
@@ -78,7 +82,7 @@ copy into `sources.toml`. Other paths are cited by the blob id, file digest and 
 ## Commands
 
 ```
-primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 14 at v6.6
+primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 39 at v6.6
 primarysource linuxsrc index                       cut the imported files into sections again, rebuild the index (no network)
 primarysource linuxsrc list [PREFIX] [--toml]      the catalogue, what is imported, or the digests to pin
 primarysource linuxsrc versions                    imported editions: repo, refspecs -> commit, files, how it was read
@@ -99,7 +103,9 @@ cannot balance is still cut and carries a `warning:`.
 
 Kernel annotation macros are not names: `int edid_fixup __read_mostly = 6;` is `§edid_fixup`, and `__releases(x)`
 after a parameter list leaves the function's name. The scanner drops a listed set (`_ANNOTATIONS` in `csections.py`);
-one that is not listed can still be taken for the name. A bare macro call (`ATTRIBUTE_GROUPS(x);`,
+one that is not listed can still be taken for the name. A `;` inside an open
+parenthesis (the body of a tracepoint macro) ends nothing.
+A bare macro call (`ATTRIBUTE_GROUPS(x);`,
 `module_init(x);`, `EXPORT_SYMBOL(x);`) is not a section; read it by line range.
 
 **A repeated name.** The bare name belongs to the definition (a function body, a variable with an initialiser, a macro
@@ -117,8 +123,10 @@ and the prototype is `name.2`.
 
 The kernel is GPL-2.0-only (`COPYING`; `Documentation/process/license-rules.rst`), and each file carries its own SPDX
 tag, recorded as read from the head (`GPL-2.0-only`, `GPL-2.0 WITH Linux-syscall-note` for uapi headers, others
-possible). A file with no tag says so rather than guessing. Placement is **volume**: the files are fetched into the
-owner's home and are not baked into an image. No kernel text is in this repository; the tests use invented C.
+possible). A file with no tag is read for licence wording (the MIT and BSD notices, the
+GPL sentence) and recorded as `<id> (header wording, no SPDX tag)`; one whose head has neither says so rather than
+guessing. An edition imported before this keeps what it recorded until `fetch --force` reads the file again.
+Placement is **volume**: the files are fetched into the owner's home and are not baked into an image. No kernel text is in this repository; the tests use invented C.
 
 ## Where things are
 

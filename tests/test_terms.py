@@ -310,3 +310,27 @@ def test_the_command_line_refuses_a_gated_download_before_any_request(
     monkeypatch.delenv("PRIMARYSOURCE_UEFI_ACCEPT_TERMS", raising=False)
     assert cli.main(["uefi", "fetch"]) == 2
     assert "PRIMARYSOURCE_UEFI_ACCEPT_TERMS" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("_no_grants")
+def test_a_variable_that_says_no_is_not_prompted_over(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    gate = Terms("nobody", "Nobody")
+
+    class Context:
+        async def elicit(self, *args: object) -> None:
+            raise AssertionError("the owner was asked")
+
+    monkeypatch.setenv(gate.variable, "0")
+    assert asyncio.run(terms.ask(Context(), gate)) is False
+
+
+def test_accept_terms_is_not_served_as_a_read_only_tool() -> None:
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from primarysource.can.server import server
+
+    hints = {t.name: t.annotations for t in asyncio.run(server.list_tools())}
+    assert hints["can_accept_terms"] is not None and hints["can_accept_terms"].read_only_hint is False
