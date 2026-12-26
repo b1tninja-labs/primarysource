@@ -19,8 +19,14 @@ _TOKEN = re.compile(rf"{_IDENT}|\d\w*|\S")
 _LEXEME = re.compile(r"//|/\*|\"|'")
 _DIRECTIVE = re.compile(r"\s*#\s*(\w+)\s*(.*)", re.DOTALL)
 _DEFINE = re.compile(rf"({_IDENT})(\(([^()]*)\))?\s*(.*)", re.DOTALL)
-_GUID_MACRO = re.compile(rf"\s*DEFINE_[A-Z0-9_]+\s*\(\s*({_IDENT})\s*,")
+_GUID_MACRO = re.compile(rf"\s*(?:DEFINE_[A-Z0-9_]+|EXTERN_GUID)\s*\(\s*({_IDENT})\s*,")
 _INTERFACE = re.compile(rf"\s*(?:MIDL_INTERFACE|DECLARE_INTERFACE_?)\s*\([^)]*\)\s*({_IDENT})")
+_DECLARE_INTERFACE = re.compile(rf"\s*DECLARE_INTERFACE_?\s*\(\s*({_IDENT})")
+_DECLSPEC = re.compile(r"\b(?:DECLSPEC_\w+|__declspec|alignas)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)")
+_SUFFIXES = re.compile(r"\)(?:\s*\b(?:const|override|final|noexcept(?:\s*\([^()]*\))?))+\s*$")
+_FORWARD = re.compile(rf"\s*(?:class|struct|union|interface)\s+{_IDENT}\s*;?\s*$")
+_BARE_MACRO = re.compile(r"(?:EXTERN_C_(?:START|END)|BEGIN_INTERFACE|END_INTERFACE)$")
+_CONDITIONAL = re.compile(r"\s*#\s*(?:if|ifdef|ifndef|elif|else|endif)\b")
 _HANDLE = re.compile(rf"\s*DECLARE_HANDLE\s*\(\s*({_IDENT})\s*\)")
 _AGGREGATE = re.compile(rf"\b(struct|union|enum)\b(?:\s+(?:DECLSPEC_\w+(?:\([^)]*\))?\s+)*({_IDENT}))?[^;{{()]*\{{")
 _EXTERN_C = re.compile(r"\s*(?:extern\s+\"[^\"]*\"|namespace(?:\s+\w+)?)\s*\{?\s*$")
@@ -138,8 +144,11 @@ def _declarator(part: str) -> tuple[str, bool]:
     return (names[-1] if names else ""), "*" in part
 
 
-def _members(body: str, line_of: list[int], offset: int) -> tuple[Member, ...]:
+def _members(body: str, line_of: list[int], offset: int, marks: frozenset[int]) -> tuple[Member, ...]:
+    """The enumerators. One with no value written, after an `#if` since the last written value, gets the expression
+    `?`: what it counts on from depends on a condition this reader does not decide."""
     members: list[Member] = []
+    uncertain, previous = False, line_of[min(offset, len(line_of) - 1)]
     at = offset
     for part in _split_top(body):
         stripped = "\n".join(p for p in part.split("\n") if not p.lstrip().startswith("#"))
@@ -148,19 +157,38 @@ def _members(body: str, line_of: list[int], offset: int) -> tuple[Member, ...]:
         if names:
             # an annotation macro may precede the name; the name is the last identifier before `=`
             position = at + max(part.find(names[-1]), 0)
-            members.append(Member(names[-1], " ".join(expression.split()), line_of[min(position, len(line_of) - 1)]))
+            line = line_of[min(position, len(line_of) - 1)]
+            uncertain = uncertain or any(previous < mark < line for mark in marks)
+            written = " ".join(expression.split())
+            if written:
+                uncertain = False
+            members.append(Member(names[-1], written or ("?" if uncertain else ""), line))
+            previous = line
         at += len(part) + 1
     return tuple(members)
 
 
-def _statement(text: str, line_of: list[int]) -> tuple[str, str, tuple[str, ...], tuple[Member, ...]] | None:
+def _statement(
+    text: str, line_of: list[int], marks: frozenset[int] = frozenset()
+) -> tuple[str, str, tuple[str, ...], tuple[Member, ...]] | None:
     """(name, kind, aliases, enum members) of one complete statement, or None when it declares nothing named."""
-    for pattern, kind in ((_GUID_MACRO, "guid"), (_INTERFACE, "interface"), (_HANDLE, "typedef")):
+    for pattern, kind in (
+        (_GUID_MACRO, "guid"),
+        (_DECLARE_INTERFACE, "interface"),
+        (_INTERFACE, "interface"),
+        (_HANDLE, "typedef"),
+    ):
         found = pattern.match(text)
         if found:
             return found[1], kind, (), ()
+    # blanked in place, so positions in `line_of` still hold
+    text = _DECLSPEC.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)
     is_typedef = re.match(r"\s*typedef\b", text) is not None
-    aggregate = _AGGREGATE.search(text)
+    if _FORWARD.match(text):
+        return None
+    head, brace, _ = text.partition("{")
+    function_body = bool(brace) and not is_typedef and _SUFFIXES.sub(")", head.rstrip()).endswith(")")
+    aggregate = None if function_body else _AGGREGATE.search(text)
     if aggregate is not None:
         kind, tag = aggregate[1], aggregate[2] or ""
         close = text.rfind("}")
@@ -171,18 +199,18 @@ def _statement(text: str, line_of: list[int]) -> tuple[str, str, tuple[str, ...]
         pointers = [n for n, pointer in declared if n and pointer]
         names = [*(plain if is_typedef else []), tag, *(pointers if is_typedef else [])]
         names = list(dict.fromkeys(n for n in names if n))
-        members = _members(text[aggregate.end() : close], line_of, aggregate.end()) if kind == "enum" else ()
+        members = _members(text[aggregate.end() : close], line_of, aggregate.end(), marks) if kind == "enum" else ()
         if not names and not members:
             return None
         name = names[0] if names else f"enum@{line_of[0]}"
         return name, kind, tuple(names[1:]), members
-    flat = text.rstrip().rstrip(";").rstrip()
+    flat = _SUFFIXES.sub(")", text.rstrip().rstrip(";").rstrip())
     if "{" in flat:  # a function defined in the header: its name is before the first parameter list
         head = flat.split("{", 1)[0]
         found = re.search(rf"({_IDENT})\s*\(", head)
         return (found[1], "function", (), ()) if found and "=" not in head else None
-    pointer = re.search(rf"\(\s*(?:{_IDENT}\s+)*\*\s*({_IDENT})\s*\)\s*\(", flat)
-    if pointer:
+    pointer = re.search(rf"\(\s*(?:{_IDENT}\s+)*\*\s*(?:(?:const|volatile)\s+)*({_IDENT})\s*\)\s*\(", flat)
+    if pointer and flat.find("(") == pointer.start():
         return pointer[1], "typedef" if is_typedef else "variable", (), ()
     if flat.endswith(")"):
         depth = 0
@@ -190,7 +218,8 @@ def _statement(text: str, line_of: list[int]) -> tuple[str, str, tuple[str, ...]
             depth += 1 if flat[at] == ")" else -1 if flat[at] == "(" else 0
             if depth == 0:
                 found = re.search(rf"({_IDENT})\s*$", flat[:at])
-                if found and found[1] not in _KEYWORDS:
+                # a name with nothing before it is a macro call such as `C_ASSERT(...)`, not a prototype
+                if found and found[1] not in _KEYWORDS and (is_typedef or flat[: found.start()].strip()):
                     return found[1], "typedef" if is_typedef else "function", (), ()
                 return None
         return None
@@ -266,10 +295,10 @@ def parse(text: str) -> tuple[Declaration, ...]:
             if not stripped or stripped in ("}", "};"):
                 at += 1
                 continue
-            if _EXTERN_C.match(lines[at]):
+            if _EXTERN_C.match(code[at]) or _BARE_MACRO.match(stripped):
                 at += 1
                 continue
-            if stripped == "{" and at and _EXTERN_C.match(lines[at - 1]):
+            if stripped == "{" and at and _EXTERN_C.match(code[at - 1]):
                 at += 1
                 continue
             start, depth, parens = at, 0, 0
@@ -280,7 +309,8 @@ def parse(text: str) -> tuple[Declaration, ...]:
         macro_call = parens <= 0 and depth <= 0 and stripped.endswith(")") and _is_macro_statement(code, start, at)
         if (depth <= 0 and parens <= 0 and stripped.endswith(";")) or closed_body or macro_call:
             statement, line_of = _joined(code, start, at)
-            named = _statement(statement, line_of)
+            marks = frozenset(i + 1 for i in range(start, at + 1) if _CONDITIONAL.match(code[i]))
+            named = _statement(statement, line_of, marks)
             if named:
                 name, kind, aliases, members = named
                 found.append(
@@ -318,7 +348,7 @@ def _joined(code: list[str], first: int, last: int) -> tuple[str, list[int]]:
 
 def _is_function_body(statement: list[str]) -> bool:
     head = " ".join(statement).split("{", 1)[0].rstrip()
-    return head.endswith(")")
+    return _SUFFIXES.sub(")", head).endswith(")")
 
 
 def _is_macro_statement(code: list[str], first: int, at: int) -> bool:
