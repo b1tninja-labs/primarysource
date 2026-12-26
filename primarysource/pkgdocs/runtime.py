@@ -16,6 +16,7 @@ read's `next:` footer a ref: `§s¶<n>` where the next page starts. Lists (`docs
 
 from __future__ import annotations
 
+import io
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -102,6 +103,9 @@ class TreeSpec:
     build: Callable[[Mapping[str, bytes], Pin], Build]
     limits: fetch.Limits | None = None
     """Ceilings for a source that is larger than `fetch.Limits()` allows (a compiler's release tarball)."""
+    fetch_tar: Callable[[fetch.Opener | None, fetch.Throttle | None], bytes] | None = None
+    """For a tree that is not one downloadable archive: fetches its files and returns them packed (`fetch.pack`).
+    A pin's `sources` then only says where the files are (and how many leading path components to strip)."""
 
 
 FetchPin = Callable[
@@ -396,6 +400,14 @@ class Library:
             source = fetch.Source(archive, first.strip, subdir=first.subdir)
             fetched = fetch.read_local(
                 archive, source, include=tree.include, expect=expect, limits=limits or tree.limits
+            )
+        elif tree.fetch_tar is not None:
+            fetched = fetch.read_tree(
+                io.BytesIO(tree.fetch_tar(opener, throttle)),
+                pin.sources[0],
+                include=tree.include,
+                expect=expect,
+                limits=limits or tree.limits,
             )
         elif self.spec.fetch_pin is not None:
             fetched, extra = self.spec.fetch_pin(pin, tree.include, expect, limits or tree.limits, throttle)
@@ -705,19 +717,20 @@ class Library:
         """Sections matching the words of `query`, best first, one line each with the ref that reads it."""
         if start < 0 or limit < 1:
             raise LibError(f"start is a 0-based offset and limit positive (got {start}, {limit})", "")
-        scored: list[tuple[float, str]] = []
-        relaxed = False
+        # Each edition has its own index, and scores from two indexes do not compare: the editions take turns, each
+        # in its own order. As within one index, partial matches count only when no edition has every word.
+        ranked: list[tuple[bool, int, float, str]] = []
         for _, edition in self._editions():
             hits, was_relaxed = index.search(
                 edition.index_path, query, limit=start + limit + 1, doc_prefix=doc_prefix
             )
-            relaxed = relaxed or was_relaxed
-            for hit in hits:
+            for rank, hit in enumerate(hits):
                 doc = edition.entries[hit.doc]
                 ref = f"{self.spec.name}:{hit.doc}@{edition.commit[:12]}§{hit.section}"
-                scored.append((hit.score, f"{ref}: {doc.title} / {hit.title} -- {hit.snippet}"))
-        scored.sort(key=lambda row: -row[0])
-        window, nxt = cursor.window([line for _, line in scored], start, limit)
+                ranked.append((was_relaxed, rank, -hit.score, f"{ref}: {doc.title} / {hit.title} -- {hit.snippet}"))
+        relaxed = all(row[0] for row in ranked)
+        lines = [row[3] for row in sorted(ranked, key=lambda row: row[:3]) if row[0] == relaxed]
+        window, nxt = cursor.window(lines, start, limit)
         if not window:
             return render("no sections matched", {})
         footer: dict[str, str] = {"status": self._editions_provenance(), "next": nxt}

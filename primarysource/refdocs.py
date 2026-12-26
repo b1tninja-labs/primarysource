@@ -99,6 +99,8 @@ class Source:
     margin_numbers: bool = False
     skip_contents: bool = False
     """The contents page puts each page number on its own line, so its rows read as headings: they are not split."""
+    amendment: bool = False
+    """The PDF lists changes to another document and numbers nothing of its own (`amendment_sections`)."""
     line_numbers_run_on: bool = False
     """The PDF numbers its lines in the margin once through the document, not afresh on each page (OASIS)."""
     by_page: bool = False
@@ -136,6 +138,9 @@ class Source:
     topics: tuple[Topic, ...] = ()
     one_section: tuple[str, ...] = ()
     """File names of HTML pages whose headings are not sections of their own."""
+    glyphs: tuple[tuple[str, str], ...] = ()
+    """(private-use character, what it shows) for a PDF whose symbol font comes out as private-use code points, from
+    `glyphs = { ... }` in the list. Per document: the same code point is another sign in another font."""
 
     @property
     def url(self) -> str:
@@ -236,6 +241,12 @@ def parse_sources(text: str) -> SourceList:
         one_section = entry.get("one_section", [])
         if not isinstance(one_section, list) or not set(one_section) <= {_page_name(u) for u in urls}:
             raise LibError(f"{label}: one_section lists file names of the urls", "")
+        glyphs = entry.get("glyphs", {})
+        if not isinstance(glyphs, dict) or not all(
+            len(k) == 1 and "\ue000" <= k <= "\uf8ff" and isinstance(v, str) and len(v) == 1
+            for k, v in glyphs.items()
+        ):
+            raise LibError(f"{label}: glyphs maps one private-use character to one character", "")
         topics = _topics(entry, urls, label)
         if (topics or one_section) and entry["format"] != "html":
             raise LibError(f"{label}: topic and one_section apply to html only", "")
@@ -259,6 +270,7 @@ def parse_sources(text: str) -> SourceList:
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 line_numbers_run_on=bool(entry.get("line_numbers_run_on", False)),
                 skip_contents=bool(entry.get("skip_contents", False)),
+                amendment=bool(entry.get("amendment", False)),
                 by_page=bool(entry.get("by_page", False)),
                 tables=bool(entry.get("tables", False)),
                 in_zip=bool(entry.get("in_zip", False)),
@@ -272,6 +284,7 @@ def parse_sources(text: str) -> SourceList:
                 restricted=bool(entry.get("restricted", False)),
                 topics=topics,
                 one_section=tuple(one_section),
+                glyphs=tuple(glyphs.items()),
             )
         )
     interval = float(data.get("interval", 1.0))
@@ -609,6 +622,9 @@ def _is_heading(lines: Sequence[str], index: int, sec_id: str, title: str) -> bo
         following = next((_words(x) for x in lines[index + 1 : index + 4] if x.strip()), "")
         return following != ""  # "Appendix B" alone on a line is where the appendix starts
     number, _, rest = text.partition(" ")
+    if title == "Void" and number == sec_id:
+        # The contents says only "Void" while the body keeps the old title in front of it ("... (Deprecated)Void").
+        return re.search(r"(?<![A-Za-z])Void$", rest) is not None
     # A long title wraps in the body, so its first line is a prefix of the contents' title; some contents are
     # set in capitals.
     found, listed = rest.casefold(), title.casefold()
@@ -636,7 +652,8 @@ def recover_sections(lines: Sequence[str], sections: Sequence[Section]) -> list[
         for number in range(low + 1, high):
             if _is_heading(lines, number - 1, sec_id, title):
                 start[sec_id] = number
-                heading[sec_id] = title  # as the splitter gives it: the id is not repeated
+                # as the splitter gives it: the id is not repeated. A void heading keeps the words the body prints.
+                heading[sec_id] = _words(lines[number - 1]).partition(" ")[2] if title == "Void" else title
                 changed = True
                 break
     if not changed:
@@ -801,6 +818,47 @@ def _page_sections(pages: Sequence[str]) -> list[Section]:
     return sections
 
 
+_CLAUSE = re.compile(r"Clause (\d+(?:\.\d+)*)\b")
+_NEW_CHAPTER = re.compile(r"(\d+(?:\.\d+)+)\s+([A-Za-z].*)")
+_AMENDMENT_TITLE = re.compile(r"AMENDMENT \d+:")
+
+
+def amendment_sections(lines: Sequence[str]) -> list[Section]:
+    """The sections of an amendment, which numbers nothing of its own: it lists changes to another document.
+
+    A section starts at `Scope`, at a `Clause <n>` line in the first column (id `clause-<n>`, numbered on a repeat),
+    and at the numbered heading that follows `Add the following chapter:` (id is the number). A clause's section
+    takes in the `AMENDMENT <n>: ...` title just above it. Text before the first is read by line range."""
+    starts: list[tuple[str, str, int]] = []
+    used: set[str] = set()
+    above = (0, "")  # the last non-blank line
+    for number, line in enumerate(lines, start=1):
+        line = line.lstrip("\f")
+        text = _words(line)
+        if not text:
+            continue
+        heading = _words(re.split(r"\s{3,}", line.strip())[0])  # without what a second column puts on the line
+        start = number
+        base = ""
+        if above[1] == "Add the following chapter:" and (match := _NEW_CHAPTER.fullmatch(heading)):
+            base, heading = match[1], match[2]
+        elif clause := _CLAUSE.match(line):
+            base = f"clause-{clause[1]}"
+            if _AMENDMENT_TITLE.match(above[1]):
+                start = above[0]
+        elif line.rstrip() == "Scope":
+            base = "scope"
+        if base:
+            sec_id, counter = base, 2
+            while sec_id in used:
+                sec_id, counter = f"{base}-{counter}", counter + 1
+            used.add(sec_id)
+            starts.append((sec_id, heading, start))
+        above = (number, text)
+    ends = [start - 1 for _, _, start in starts[1:]] + [len(lines)]
+    return [Section(i, h, a, b) for (i, h, a), b in zip(starts, ends, strict=False)]
+
+
 def blank_contents(text: str) -> str:
     """`text` with a contents list blanked, every line count kept.
 
@@ -854,11 +912,14 @@ def pdf_to_text(
     raw: bool = False,
     line_numbers_run_on: bool = False,
     skip_contents: bool = False,
+    amendment: bool = False,
+    glyphs: Sequence[tuple[str, str]] = (),
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
     With `margin_numbers` the line number printed at the start of every line is removed (the line count stays).
     `by_page` is for a document whose headings are unnumbered, where numbered steps would be taken for them.
+    `amendment` cuts at `amendment_sections`' headings instead of numbered ones.
     `annexes` and `keep_bare_chapters` are `split_annexed`'s. With `raw` the pages are read with `pdftotext -raw`
     rather than `-layout`.
     `lift_tables` puts a table the PDF floated to the next page back where its text introduces it
@@ -867,6 +928,10 @@ def pdf_to_text(
     from primarysource.pdfcorpus.pages import read_pages
 
     pages, extractor, _created = read_pages(path, raw=raw or splitter in x86docs.RAW)
+    if glyphs:
+        from primarysource.pdfcorpus.tables import map_glyphs
+
+        pages = [map_glyphs(page, glyphs) for page in pages]
     if splitter:
         lines, sections = x86docs.splitter(splitter)(pages)
         return lines, sections, len(pages), extractor
@@ -874,6 +939,9 @@ def pdf_to_text(
         pages = [strip_margin_numbers(page) for page in pages]
     if line_numbers_run_on:
         pages = strip_running_line_numbers(pages)
+    if amendment:
+        lines = "\n".join(pages).split("\n")
+        return lines, amendment_sections(lines) or _page_sections(pages), len(pages), extractor
     for attempt in range(2):
         lines = "\n".join(pages).split("\n")
         body = "\n".join(pages)
@@ -900,6 +968,7 @@ def _write_tables(
     splitter: str = "",
     raw: bool = False,
     line_numbers_run_on: bool = False,
+    glyphs: Sequence[tuple[str, str]] = (),
 ) -> None:
     """The raw-mode sidecars of `pdf` in `root/tables`. A form feed is put at the start of each page's first line
     so the table regions' line numbers are the stored text's (`pdfcorpus.tables`). A page is found by the pages
@@ -919,7 +988,7 @@ def _write_tables(
     layout = "\n\f".join(pages)
     folder = root / "tables"
     folder.mkdir(parents=True, exist_ok=True)
-    tables.write_sidecars(folder, doc_id, pdf, layout)
+    tables.write_sidecars(folder, doc_id, pdf, tables.map_glyphs(layout, glyphs), glyphs)
 
 
 # --- the import -------------------------------------------------------------------------------------------------
@@ -1246,10 +1315,19 @@ def fetch_sources(
                     source.raw,
                     line_numbers_run_on=source.line_numbers_run_on,
                     skip_contents=source.skip_contents,
+                    amendment=source.amendment,
+                    glyphs=source.glyphs,
                 )
                 if source.tables:
                     _write_tables(
-                        root, source.doc_id, part, lines, source.splitter, source.raw, source.line_numbers_run_on
+                        root,
+                        source.doc_id,
+                        part,
+                        lines,
+                        source.splitter,
+                        source.raw,
+                        source.line_numbers_run_on,
+                        source.glyphs,
                     )
             elif source.format == "txt":
                 lines, sections = text_to_sections(bodies[0].decode("utf-8", errors="replace"))

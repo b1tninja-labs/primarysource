@@ -178,10 +178,12 @@ def test_a_pattern_that_never_finishes_gives_a_partial_footer_not_a_hang(
 
     rows = [("1.1", "", "a gadget is here"), ("1.2", "", "a" * 40 + "b"), ("1.3", "", "another gadget")]
     monkeypatch.setattr(index, "_rows", lambda _edition: rows)
-    monkeypatch.setattr(itu_mcp, "GREP_SECONDS", 1.0)
+    # Clause 1.2 never finishes, so the budget only decides how long the ready search process has to get through 1.1.
+    # On a loaded machine it can go unscheduled for more than a second.
+    monkeypatch.setattr(itu_mcp, "GREP_SECONDS", 10.0)
     result = _text(server, "itu_grep", pattern="gadget|(a+)+$", edition="T.0")
     footer = _footer(result)
-    assert footer["partial"].startswith("grep stopped after 1s")
+    assert footer["partial"].startswith("grep stopped after 10s")
     assert "next" not in footer
     assert "T.0§1.1" in result and "T.0§1.2" not in result, "what was found before the stall is kept"
 

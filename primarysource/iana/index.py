@@ -15,6 +15,7 @@ Python. The core's `sections_fts` table is built beside the rows for a ranked, s
 from __future__ import annotations
 
 import hashlib
+import math
 import sqlite3
 from functools import lru_cache
 from pathlib import Path
@@ -116,6 +117,22 @@ def _casefold(value: str | None) -> str:
     return (value or "").casefold()
 
 
+def _name_column(body: str | None) -> str:
+    """The casefolded `name:` column of a record's one-line text (`Record.text`), empty when it has none."""
+    return next((part[6:] for part in _casefold(body).split(" | ") if part.startswith("name: ")), "")
+
+
+def _rarity(conn: sqlite3.Connection, names: tuple[str, ...], hits: list[str], words: tuple[str, ...]) -> list[float]:
+    """A weight per word, larger the fewer records of `names` contain it."""
+    counts = ", ".join(f"total({hit})" for hit in hits)
+    marks = ",".join("?" * len(names))
+    row = conn.execute(
+        f"SELECT count(*), {counts} FROM sections WHERE doc_id IN ({marks})",  # noqa: S608
+        [*(word for word in words for _ in range(2)), *names],
+    ).fetchone()
+    return [math.log((row[0] + 1) / (found + 1)) for found in row[1:]]
+
+
 def search_rows(
     names: tuple[str, ...], words: tuple[str, ...], start: int, limit: int, base: Path | None = None
 ) -> tuple[list[tuple[str, str, str, str]], bool, bool]:
@@ -123,8 +140,9 @@ def search_rows(
     order, from `start`; whether more follow; and whether the result is relaxed. Words are already casefolded.
 
     When no record at all contains every word (and there is more than one word), the records containing any word
-    are returned instead, those with the most words first, and the third item is True. A strict search that found
-    something, even if `start` is past its end, is never relaxed."""
+    are returned instead and the third item is True: those with the most words first; among equals, those whose
+    words are rarer in `names`, then those with more (and rarer) words in the `name:` column, then file order. A
+    strict search that found something, even if `start` is past its end, is never relaxed."""
     digests = {name: file_digest(name, base) for name in names}
     conn = index.open_read(path(base), rebuild_command=REBUILD)
     try:
@@ -153,16 +171,20 @@ def search_rows(
             if not rows and len(words) > 1:
                 found = start > 0 and conn.execute(strict + "LIMIT 1", [*names, *pairs]).fetchone()  # noqa: S608
                 if not found:
+                    weights = _rarity(conn, names, hits, words)
+                    conn.create_function("name_column", 1, _name_column, deterministic=True)
                     score = " + ".join(f"CASE WHEN {hit} THEN 1 ELSE 0 END" for hit in hits)
+                    rare = " + ".join(f"CASE WHEN {hit} THEN ? ELSE 0 END" for hit in hits)
+                    named = " + ".join("CASE WHEN instr(name_column(body), ?) > 0 THEN ? ELSE 0 END" for _ in words)
+                    weighted: list[object] = []
+                    in_name: list[object] = []
+                    for word, weight in zip(words, weights, strict=True):
+                        weighted += [word, word, weight]
+                        in_name += [word, weight]
                     loose = select.format(marks=marks, cond=" OR ".join(hits))
                     rows = conn.execute(
-                        loose.replace(
-                            "SELECT doc_id, section_id, title, body",
-                            f"SELECT doc_id, section_id, title, body, {score} AS hits",
-                            1,
-                        )  # noqa: S608
-                        + "ORDER BY hits DESC, doc_id, ord LIMIT ? OFFSET ?",
-                        [*pairs, *names, *pairs, limit + 1, start],
+                        loose + f"ORDER BY {score} DESC, {rare} DESC, {named} DESC, doc_id, ord LIMIT ? OFFSET ?",
+                        [*names, *pairs, *pairs, *weighted, *in_name, limit + 1, start],
                     ).fetchall()
                     relaxed = bool(rows)
         except sqlite3.DatabaseError as error:
