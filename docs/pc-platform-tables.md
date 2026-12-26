@@ -119,7 +119,7 @@ No document or source file was downloaded for any of this.
 
 ## 6. Fetched on 2026-12-23, after the owner approved it
 
-On `claude/gracious-mahavira-5a231e`, not on `main`; 4966 tests pass (2 skipped), ruff and mypy are clean.
+Merged into `main` on 2026-12-25, with the 25 `linuxsrc` files `main` had added meanwhile (56 pinned in all).
 
 - **`linuxsrc`:** the 18 files of §5, 336,284 bytes. All are GPL-2.0 family or `BSD-3-Clause OR GPL-2.0`. The MCFG
   structure is in `actbl2.h`, so `actbl3.h` was not fetched.
