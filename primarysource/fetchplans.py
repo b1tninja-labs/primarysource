@@ -142,7 +142,7 @@ PLANS: tuple[Plan, ...] = (
     Plan("m17", OPEN, (("import",),), "GFDL-1.3+, code samples GPL-2.0+; 0.1 MB", once=True),
     Plan("mcpspec", OPEN, (("import",),), "Apache-2.0 and MIT; 2.2 MB", once=True),
     Plan("pkcs11", OPEN, (("fetch",),), "OASIS notice allows copying; 2 documents"),
-    Plan("openid", OPEN, (("fetch",),), "OIDF notice allows reproduction for implementing; 10 pages, 1.4 MB"),
+    Plan("openid", OPEN, (("fetch",),), "OIDF notice allows reproduction for implementing; 40 pages, 6.4 MB"),
     Plan(
         "saml",
         OPEN,
