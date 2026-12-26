@@ -170,7 +170,7 @@ PLANS: tuple[Plan, ...] = (
         "linuxsrc",
         HOLD,
         (("fetch",),),
-        "14 files, 270 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
+        "39 files, about 750 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
     ),
     Plan(
         "qemusrc",
