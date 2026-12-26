@@ -168,6 +168,19 @@ def test_cite_names_one_sentence_and_its_hash(home: Path) -> None:
         library.cite("9999§2.1¶9", home=home)
 
 
+def test_cite_refuses_a_clause_with_no_text_as_read_does(home: Path) -> None:
+    path = home / EXTRACTED / "9999_2024.json"
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    stored["sections"][IDS.index("3")]["text"] = ""
+    path.write_text(json.dumps(stored), encoding="utf-8")
+    with pytest.raises(LibError, match="no text of its own") as read:
+        library.read("9999§3", home=home)
+    with pytest.raises(LibError, match="no text of its own") as cited:
+        library.cite("9999§3", home=home)
+    assert cited.value.hint == read.value.hint
+    assert "e3b0c44298fc1c14" not in cited.value.as_text()
+
+
 def test_a_bare_number_reads_the_newest_imported_year(home: Path) -> None:
     _drop(home, "ISO_IEC_9999_2026(en).pdf")
     import_folder(home)
