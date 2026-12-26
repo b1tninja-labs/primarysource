@@ -17,7 +17,7 @@ The extra `[pcsc]` is `pypdf` (a fallback reader); `pdftotext` is the primary re
 
 ## 1. Terms (read 2026-12-16)
 
-The Workgroup's download page (`pcscworkgroup.com/specifications/download/`) lists the PDFs as direct links with no form and no terms text, and states no licence for them. Its Implementation Steps page tells an implementer to sign an Adopter's Agreement and then download the specifications. They are treated as restricted: local reading only.
+The Workgroup's download page (`pcscworkgroup.com/specifications/download/`) lists the PDFs as direct links with no form and no terms text, and the page itself states no licence for them. The Workgroup's Legal page (`pcscworkgroup.com/fm/legal/`) reportedly says all rights are reserved and grants no licence; that is as reported, not read for this record. Its Implementation Steps page tells an implementer to sign an Adopter's Agreement and then download the specifications. They are treated as restricted: local reading only.
 
 **Gate.** Every source is `restricted = true`: `pcsc fetch` requests nothing until the owner sets `PRIMARYSOURCE_PCSC_ACCEPT_TERMS=1` (`docs/terms-gate.md` says what such a variable is: the owner's assertion). The variable is the owner's to set; nothing here sets it.
 
@@ -25,6 +25,8 @@ The Workgroup's download page (`pcscworkgroup.com/specifications/download/`) lis
 
 `pcsc:<doc_id>§<section>`, a table `<doc_id>§table-<n>` (the raw-mode text of its page) or a line range
 `<doc_id>:<first>-<last>`.
+
+The two amendments (`pcsc-part3-amd1`, `pcsc-part10-amd1`) are cut at `Scope` (`§scope`), at each `Clause <n>` change (`§clause-2.5`; a repeat is `-2`) and at each chapter they add (`§2.5.12`, the base document's number). The title pages before `Scope` are read by line range.
 
 ## 3. Tests
 

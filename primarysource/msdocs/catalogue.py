@@ -270,7 +270,7 @@ def _mi_api() -> tuple[Entry, ...]:
     )
 
 
-_KINDS = {"nf": "function", "ns": "structure"}
+_KINDS = {"nf": "function", "ns": "structure", "ne": "enumeration"}
 
 
 def _platform() -> tuple[Entry, ...]:
@@ -303,9 +303,19 @@ def _platform() -> tuple[Entry, ...]:
         "trust",
         "historical",
         "Windows Server 2008 R2: the page that says a root missing from the local list is looked for on Windows "
-        "Update when a certificate that needs it is presented. No current page found says it in those terms.",
+        "Update when a certificate that needs it is presented. `policy-csp-admx-icm` says it now.",
     )
-    return (*api, *pages, on_demand)
+    requirements = Entry(
+        "trusted-root-program-requirements",
+        "Program Requirements - Microsoft Trusted Root Program",
+        LEARN_BASE + "security/trusted-root/program-requirements",
+        LEARN,
+        "trust",
+        "historical",
+        "The page says it is superseded: the requirements are now kept at "
+        "https://github.com/TrustedRootProgram/Program-Requirements.",
+    )
+    return (*api, *pages, on_demand, requirements)
 
 
 def _tbs() -> tuple[Entry, ...]:
@@ -591,19 +601,23 @@ NOT_FOUND: tuple[Missing, ...] = (
 )
 
 
-DISAGREES: dict[str, str] = {
-    # document: what it says that files on disk do not bear out (checked 2026-12-19, docs/msdocs.md §9)
-    "pe-format": (
-        "the load configuration table calls offset 0 Characteristics; it holds Size; images of Arm64EC "
-        "and Arm64X hold machine 0x8664 and 0xAA64 (0xA641 is in import libraries); ARM64EC import "
-        "members carry three strings and name type 4, and a third archive member named /<ECSYMBOLS>/; "
-        "debug types 12, 13 and 14 are in use but not listed, and extended DLL characteristics 0x80 is "
-        "not described; ARM64 .pdata entries are 8 bytes, a format the page does not give"
-    ),
-    "codeview-symbols": (
-        "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D; record "
-        "padding is zero bytes, not F1 F2 F3"
-    ),
+DISAGREES: dict[str, str | dict[str, str]] = {
+    # document: what it says that files on disk do not bear out (checked 2026-12-19, docs/msdocs.md §9). A page with
+    # several sections maps section id to text, so a read warns only about the sections it returns.
+    "pe-format": {
+        "load-configuration-layout": "offset 0 is called Characteristics; files hold Size there",
+        "machine-types": "Arm64EC and Arm64X images hold machine 0x8664 and 0xAA64 (0xA641 is in import libraries)",
+        "import-header": "ARM64EC import members carry three strings, not two",
+        "import-name-type": "name type 4 is used by ARM64EC import members and is not listed",
+        "archive-member-headers": "Arm64EC libraries have a third member, /<ECSYMBOLS>/, before the longnames member",
+        "debug-type": "types 12, 13 and 14 are in use but not listed",
+        "extended-dll-characteristics": "value 0x80 is in use but not described",
+        "the-pdata-section": "ARM64 .pdata entries are 8 bytes, a format the page does not give",
+    },
+    "codeview-symbols": {
+        "symbols-summary": "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D",
+        "symbol-record-framing": "record padding is zero bytes, not F1 F2 F3",
+    },
     "codeview-s_end": "scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END",
     "codeview-s_procs": (
         "p_end is the stream offset of the closing record (counting the 4-byte signature), not relative "

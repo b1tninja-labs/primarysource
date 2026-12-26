@@ -1,7 +1,5 @@
-# linuxsrc: what the collection pre-pins. Thirty-two files of the Linux kernel at the commit of the tag v6.6 (the commit
-# linuxdoc pins: primarysource.linuxdoc.catalogue.COMMIT): first the video, input and HID drivers and their headers,
-# then the PC firmware and platform tables (PCI and ECAM, $PIR, MP tables, descriptor tables, the EBDA, the boot
-# protocol and E820, ACPI, SMBIOS/DMI). Any other path is fetched only when a human runs
+# linuxsrc: what the collection pre-pins. Fifty-six files of the Linux kernel at the commit of the tag v6.6 (the commit
+# linuxdoc pins: primarysource.linuxdoc.catalogue.COMMIT). Any other path is fetched only when a human runs
 # `primarysource linuxsrc fetch <path>[@<refspec>]` naming it; nothing is crawled and no search fetches.
 #
 # Files are read with the `git` program from the repository's URL below (a blobless, single-commit fetch, then only the
@@ -124,109 +122,295 @@ blob = "c92e544c792df830ed7814c101a8f0b3664f8a2f"
 sha256 = "e18585107d6577b9d8c381f07022c32433821b8056eb89d096307f2c26056f36"
 
 [[file]]
+path = "arch/x86/include/uapi/asm/bootparam.h"
+about = "the x86 boot protocol: struct boot_params and the setup header"
+blob = "01d19fc223463d17eb6dcef28c9ca471abfa7aa2"
+sha256 = "e747dc0605f760a7873bfbb9bf6f95bebbc940fa2934a5a82c1966812190eed8"
+licence = "GPL-2.0 WITH Linux-syscall-note"
+
+[[file]]
+path = "drivers/firmware/sysfb.c"
+about = "registering the platform device for the firmware framebuffer"
+blob = "82fcfd29bc4d29116b051c946edb9b6535fd78ac"
+sha256 = "e0df4bfb83e30477167c70d0d97f4ed64967622d0951a5ed53ab7c6f674444d7"
+licence = "GPL-2.0-or-later"
+
+[[file]]
+path = "drivers/firmware/sysfb_simplefb.c"
+about = "turning screen_info into a simple-framebuffer mode"
+blob = "74363ed7501f64ac95382094850756b5b02cda7e"
+sha256 = "f533e7baad9c27d5bf30f054670beb7c96f6c61f3d499fb24078e2ed159a3ea9"
+licence = "GPL-2.0-or-later"
+
+[[file]]
+path = "include/linux/sysfb.h"
+about = "the generic system framebuffer declarations"
+blob = "19cb803dd5ecd1abbc3d88905082b5daf9cec33b"
+sha256 = "2e16a9d8252879ff037a931f63c097fdaa1f03ba890ac7780b0720684e9c001c"
+licence = "GPL-2.0-or-later"
+
+[[file]]
+path = "drivers/video/fbdev/vesafb.c"
+about = "the VESA linear framebuffer driver"
+blob = "c0edceea0a7934f37c5d2f49874e76948c6eef1e"
+sha256 = "13a987f463c97323c04d79e8cab65e0f5ebd810a18ce325f8868b0bcd29f91ac"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/virtio/virtio_input.c"
+about = "the virtio-input guest driver"
+blob = "3aa46703872dcc54cf541f714af9cb4f10f074ff"
+sha256 = "bcc942a7b9e4ac709ba9826e064aa95cc906eed4e88e2030b51390bfd9e0f73c"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "include/linux/hyperv.h"
+about = "the VMBus structures and the Hyper-V channel interface"
+blob = "2b00faf98017cc9c2a99da9f2cc29c45ecbaf2ec"
+sha256 = "81f0415f7af854aa9b6aac238e28e72f1895d09a07edbf4cc04e96e8646921cd"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/Kconfig"
+about = "the build option of the virtio-gpu DRM driver"
+blob = "ea06ff2aa4b457d09c251cc0baadc2c2850fd86d"
+sha256 = "f56dcb16709a587e6f549e5e811e8b2a8c2323c6ac26bdd407ac436449d592e7"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/Makefile"
+about = "the objects that make up the virtio-gpu DRM driver"
+blob = "d2e1788a82270a9b70cac3a0db0f74864ae5e3c4"
+sha256 = "b093778baa45116a242fb278c06c8b62d9c1dd5663d79d61233348afe5137222"
+licence = "GPL-2.0"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_debugfs.c"
+about = "virtio-gpu debugfs files"
+blob = "853dd9aa397eb8903e84e20197fcc29ad8c2284e"
+sha256 = "dff7ba80109b2e8e5b16a7e0879aaab546b48d0a326f19c4ac2f8b16c82ce1f7"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_display.c"
+about = "virtio-gpu CRTCs, encoders, connectors and framebuffers"
+blob = "ad924a8502e9025cd4c99a4342dee7c41965c409"
+sha256 = "9de42d4e21da584b2f0f96769c51bf8e7a235c1b7c4361dfcf494db22aa13b48"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_drv.c"
+about = "virtio-gpu driver registration, probe and remove"
+blob = "644b8ee51009bf92bf6263c098251fcb9b79b42b"
+sha256 = "b5f8575f8532fdcf7b2cf2c526e83dc7788caa234e1535501677b9c996d9fa58"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_drv.h"
+about = "virtio-gpu internal structures and declarations"
+blob = "4126c384286bffba69c4ab8032dfcb8807419a04"
+sha256 = "1d723d7eeb0b6436237acc2b4ac074953da1059efb97890cb7d25dea0852f662"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_fence.c"
+about = "virtio-gpu fences"
+blob = "f28357dbde3522f55382723084206618794e1d32"
+sha256 = "83199ad3f23fab434eba62d6cc821939fac4d3967f4ebe7f6b4f0fe73da62fb3"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_gem.c"
+about = "virtio-gpu GEM objects and dumb buffers"
+blob = "7db48d17ee3a8a9c638a8c6f9e58f35bd004b453"
+sha256 = "8508331c97838c144011e5c6e789c3350825468c4ccf7388d2bf9696863d0cba"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_ioctl.c"
+about = "the virtio-gpu ioctls"
+blob = "b24b11f25197da8039ce56103ffd4c7d264adff0"
+sha256 = "8fb595d90e213654489ad837320d79d4d3dfc3e29a0142fbba496d0464cf13a5"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_kms.c"
+about = "virtio-gpu device setup, feature negotiation and capability sets"
+blob = "5a3b5aaed1f36101f4d7c49c441f96539c0f7c8e"
+sha256 = "d33945ab2cc5bc02210db332a2fa1b8bbc747d29b2972c9cc0740490be3e5eec"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_object.c"
+about = "virtio-gpu buffer objects and resource ids"
+blob = "c7e74cf130221bbed3aa447e416065b03bf3e2b4"
+sha256 = "a26e29eecee86b60b9654cddfc50945bc2c7bd37ce1f669b4f446c62a112d912"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_plane.c"
+about = "virtio-gpu primary and cursor planes"
+blob = "a2e045f3a0004a1be3d7681fff95c79107cc4432"
+sha256 = "7e66d5902125b763c7630cf11c78b41b36f08b3f2cd0a4d0fbb618d214185c96"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_prime.c"
+about = "virtio-gpu PRIME buffer sharing"
+blob = "44425f20d91aa67999059f9f92b4a2f88e303d37"
+sha256 = "c6c137fb93d93530b32c9a8dafd51071628029ab63679f9ddbd758a50f194450"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_submit.c"
+about = "virtio-gpu command submission (execbuffer)"
+blob = "5c514946bbad974cdb05ee8ee6f456066b741255"
+sha256 = "d5e460bd58ec0d41529d4f9ba3581191ed782963a000aad9cb8ee1ef06303601"
+licence = "MIT"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_trace.h"
+about = "virtio-gpu tracepoint definitions"
+blob = "031bc77689d5104b2d6e9882678c6984fd29b0e8"
+sha256 = "9edde3478e3cb141677c568641cacadc04a2ed056052433d971fb81a9719651f"
+licence = "GPL-2.0"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_trace_points.c"
+about = "the instantiation of the virtio-gpu tracepoints"
+blob = "1970cb6f24ef462e5ba387ff8afd2525bb9920c1"
+sha256 = "f076a7c647b7f6a2e36315ba5a56cd7f6e1be98179b98eaf623a9ce72c48443a"
+licence = "GPL-2.0"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_vq.c"
+about = "virtio-gpu control and cursor virtqueues and the commands sent on them"
+blob = "b1a00c0c25a70b651c3b7291ff4b4a118dee9787"
+sha256 = "388f7b28b9e7735153cf2e01cab9a34fbcf8eedf4bceb1f158e77d03ef0f8450"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_vram.c"
+about = "virtio-gpu host-visible VRAM objects"
+blob = "25df81c027837c248a746e41856b5aa7e216b8d5"
+sha256 = "58561c4bc32b435785608efd057542cd4a37a2697b64f2cb85abb1e8f3649158"
+licence = "GPL-2.0"
+
+[[file]]
 path = "include/uapi/linux/pci_regs.h"
 about = "PCI and PCI Express configuration space register offsets, bits and capability ids"
 blob = "e5f558d9649396faed564c9156ab3d03b9aaa7ab"
 sha256 = "918f235c57a81a1a1be30c6c466e20b836b2dacb0862dee487cd643bc9cc8225"
+licence = "GPL-2.0 WITH Linux-syscall-note"
 
 [[file]]
 path = "arch/x86/include/asm/pci_x86.h"
 about = "x86 PCI internals: configuration access, ECAM regions and the $PIR IRQ routing table"
 blob = "70533fdcbf02c9a6fce1dedfd80694a5a5e9d837"
 sha256 = "185f7b3cd9125df8f1cf9126fe1902c4bfc774ba329ee9b3c8818fb47928cbab"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/pci/irq.c"
 about = "PCI interrupt routing on x86: the BIOS $PIR table and the chipset IRQ routers"
 blob = "0de436316a1dd147c057ac6b2db56701e357834f"
 sha256 = "5c6f0f1a8ddf525d866feef8059e455614aa4e5ce7d9db4ecf73016253b75a51"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/pci/direct.c"
 about = "PCI configuration access through I/O ports 0xCF8/0xCFC (mechanisms 1 and 2)"
 blob = "a51074c559824320fffbfefa07c82f55dbc178c6"
 sha256 = "c0dae951c62cc36cea53371d46dc0f51b0c34eae386a8cbc81439a6d61d2e6a1"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/pci/mmconfig-shared.c"
 about = "memory-mapped PCI configuration (ECAM): finding and checking the MCFG regions"
 blob = "4b3efaa82ab7c14a747cea8dbe50ad6645cf1981"
 sha256 = "356ec10a6b680b612f8fcd8f01fca0c253982b28316d723796597eb4928271a0"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/include/asm/mpspec_def.h"
 about = "the Intel MultiProcessor Specification table structures"
 blob = "6fb923a343098c3e01b67d7fd134d2d0677daff7"
 sha256 = "3da13ee0cd47e029be9405171b60075a730e84916817dc881c8c8f90cfd4a6ea"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/kernel/mpparse.c"
 about = "the parser of the MultiProcessor tables"
 blob = "b223922248e9f0af271a0fa69b19afb495b9840f"
 sha256 = "4b951a835408b01274d555b2f21f1c1b23fb2378514fbd77a6d48f696271ebe6"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/include/asm/desc_defs.h"
 about = "segment descriptor, gate and IDT entry structures"
 blob = "f7e7099af595c98aa53611949c008a7beae33cbb"
 sha256 = "22b45058714342bce4c1f1118c42923b50b0c1237da27fae7177f3b6682a955c"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/include/asm/segment.h"
 about = "segment selectors and the layout of the GDT"
 blob = "9d6411c6592050e03cc6d66fcffaef2d7511b13a"
 sha256 = "a8f4b49d3bcab9f5dd009199aa4eef9a76e81737e25894d0a2b8d9d0e8f643ea"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/boot/pm.c"
 about = "the real-mode setup code's switch to protected mode"
 blob = "40031a614712002d9f11d2606b37fd8cd809d269"
 sha256 = "ce25878cb33ac52aae7855e0780fd3478a9f865f21c6371dca36989cb315b739"
+licence = "GPL-2.0-only"
 
 [[file]]
 path = "arch/x86/include/asm/bios_ebda.h"
 about = "the address of the Extended BIOS Data Area"
 blob = "4d5a17e2febe87e583f4eed66570659ca84b4dc1"
 sha256 = "0772ce8d25823580425aa9641fe7fcb9492f3d88d60b6e80a66d5ca20f7551fc"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/kernel/ebda.c"
 about = "reserving the EBDA and BIOS memory below 1 MiB"
 blob = "38e7d597b6604d95fa381c2e487e5f85b1e6d646"
 sha256 = "32b3a9a449dd285954c004fc2ffb57b67330dae1ee20e7f1f15f7d5822e5c505"
-
-[[file]]
-path = "arch/x86/include/uapi/asm/bootparam.h"
-about = "struct boot_params and setup_header: the x86 boot protocol"
-blob = "01d19fc223463d17eb6dcef28c9ca471abfa7aa2"
-sha256 = "e747dc0605f760a7873bfbb9bf6f95bebbc940fa2934a5a82c1966812190eed8"
+licence = "GPL-2.0"
 
 [[file]]
 path = "arch/x86/include/asm/e820/types.h"
 about = "the E820 memory map types and tables"
 blob = "314f75d886d08a979dd63ebce1d150926959d202"
 sha256 = "93ed4ad5ebdd366550453d35a3cbce531b46394686bc531db56353626cea2e2f"
+licence = "GPL-2.0"
 
 [[file]]
 path = "include/acpi/actbl.h"
 about = "ACPI table header, RSDP, RSDT, XSDT, FADT and FACS structures"
 blob = "451f6276da494f38ffc92a65c74ebfe966f86453"
 sha256 = "448319627811329c327506d383a95c089579f6f8e635a045a581ecb4d7450ddf"
+licence = "BSD-3-Clause OR GPL-2.0"
 
 [[file]]
 path = "include/acpi/actbl2.h"
 about = "the ACPI table structures AEST to TDEL of ACPICA's actbl2.h, MADT and MCFG among them"
 blob = "3751ae69432f1285533a61db8e0c31d42ed5fa31"
 sha256 = "6504c9d973897fe9115fcce3caca113d43ee42e1ddba2c30bc4e94430538582c"
+licence = "BSD-3-Clause OR GPL-2.0"
 
 [[file]]
 path = "include/linux/dmi.h"
 about = "the kernel's DMI (SMBIOS) interface"
 blob = "927f8a8b7a1dddff8bec506bd14b970bd1691119"
 sha256 = "7ac204e4c1d9395936a2f55dc9e3e528e93d1a4e71b9e220b9290c8239b0ac83"
+licence = "GPL-2.0"
 
 [[file]]
 path = "drivers/firmware/dmi_scan.c"
 about = "finding and decoding the SMBIOS and DMI tables"
 blob = "015c95a825d315e02b586ece662d8c43cd484428"
 sha256 = "774707de150579d85cd1c572c077461da64914758710603354086a4d3dc47fe6"
+licence = "GPL-2.0-only"

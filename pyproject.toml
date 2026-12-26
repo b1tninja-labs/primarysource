@@ -58,7 +58,8 @@ linuxdoc = ["aiogit>=0.2"]
 # QEMU docs/specs at a tag, branch or commit: the standard library and the `git` program.
 qemuspecs = []
 # The Multiboot Specification from GRUB's git repository: aiogit (MIT) speaks the git protocol, no git program.
-multiboot = ["aiogit>=0.2"]
+# 0.3 is the first with `fetch_pack(max_bytes=...)`; PyPI had only 0.2.0 on 2026-12-23, so install it from a checkout.
+multiboot = ["aiogit>=0.3"]
 # The Model Context Protocol specification at a tag: the standard library and the `git` program.
 mcpspec = []
 # Ghidra help for the PDB feature at a release tag: the standard library and the `git` program.

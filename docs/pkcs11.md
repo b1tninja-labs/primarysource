@@ -1,7 +1,7 @@
-# pkcs11: OASIS PKCS #11 Cryptographic Token Interface (v3.1, v3.2)
+# pkcs11: OASIS PKCS #11 Cryptographic Token Interface (v3.0, v3.1, v3.2)
 
 Recorded 2026-12-16, asked for by the `cardkit` project (smart card and PIV tooling), which had no text of these
-documents to read. OASIS publishes both versions as OASIS Standards at docs.oasis-open.org. The collection fetches them from the publisher's own host and keeps them in the owner's home,
+documents to read. OASIS publishes these versions as OASIS Standards at docs.oasis-open.org; 3.0 is four documents (`pkcs11-base-3.0`, `pkcs11-curr-3.0`, `pkcs11-hist-3.0`, `pkcs11-profiles-3.0`), added 2026-12-25. The collection fetches them from the publisher's own host and keeps them in the owner's home,
 never in this repository.
 
 ```
@@ -19,7 +19,7 @@ The extra `[pkcs11]` is `pypdf` (a fallback reader); `pdftotext` is the primary 
 
 Each specification carries `Copyright OASIS Open` and says it is distributed under the OASIS IPR Policy. Section 14.1 of that policy lets the document be copied and furnished to others, and lets derivative works that explain or implement it be published without restriction, provided the copyright notice is kept and the document itself is not modified. The appendix that repeats the notice was not read in full.
 
-**No gate.** `pkcs11 fetch` needs no variable. Both files are pinned by sha256 in `sources.toml`; the v3.2 OASIS page marks the `.docx` as authoritative and this collection fetches the PDF of the same stage.
+**No gate.** `pkcs11 fetch` needs no variable. Every file is pinned by sha256 in `sources.toml`; the v3.2 OASIS page marks the `.docx` as authoritative and this collection fetches the PDF of the same stage.
 
 ## 2. Refs
 

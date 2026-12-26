@@ -1,6 +1,6 @@
 """`linuxsrc`: source files of the Linux kernel, cited by repository, refspec and path, read over git.
 
-Thirty-two files are pre-pinned (`data/sources.toml`); any other file is fetched only when a person runs
+Fifty-six files are pre-pinned (`data/sources.toml`); any other file is fetched only when a person runs
 `primarysource linuxsrc fetch <path>[@<refspec>]` naming it. A tag, a branch or a commit may be named, and the commit
 it resolves to is recorded and shown in every result. `docs/linuxsrc.md` is the description; no kernel text is kept
 in this repository.

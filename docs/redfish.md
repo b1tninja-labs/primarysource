@@ -47,7 +47,8 @@ home, not in the repository or an image, and the tests use invented schemas.
   request a second, with the User-Agent `primarysource-importer`, and uses them as a local reference (the
   `use=reference` signal). It never requests `redfish.dmtf.org`, whose crawl delay it would otherwise exceed; the
   same bundles are served from there too. Anyone who fetches should read both files again; neither host's page terms
-  were separately accepted by anyone here.
+  were separately accepted by anyone here. Both lists (`sources.toml` and `bundles.toml`) set `robots = true`, so each
+  fetch command reads `robots.txt` first and refuses an address it disallows to `primarysource-importer`.
 
 ## The documents (fetched 2026-12-19)
 

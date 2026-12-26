@@ -12,42 +12,17 @@ recorded as `<id> (header wording, no SPDX tag)`; a file whose head says neither
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from primarysource import __version__
 from primarysource.linuxsrc.library import Library as _Base
 from primarysource.linuxsrc.library import licence_of as _spdx
+from primarysource.linuxsrc.library import licence_wording
 
 NAME = "qemusrc"
 SOURCES = Path(__file__).resolve().parent / "data" / "sources.toml"
 USER_AGENT = f"primarysource/{__version__} (qemusrc, pinned git reader)"
 UNVERIFIED = "unverified: no SPDX tag and no licence wording in the file head"
-HEAD_BYTES = 6000
-
-_WORDS = re.compile(r"[\s*/#;]+")
-_GNU = re.compile(
-    r"gnu (?P<kind>lesser |library )?(?:general public license|gpl)\W+(?:as published by the free software "
-    r"foundation\W+)?(?:either )?version (?P<version>\d(?:\.\d)?)\b(?P<tail>.{0,100})",
-    re.I,
-)
-_LATER = re.compile(r"\bor (?:\(at your option\) )?(?:any )?later", re.I)
-_MIT = re.compile(r"permission is hereby granted, free of charge, to any person obtaining a copy", re.I)
-_BSD = re.compile(r"redistribution and use in source and binary forms.*neither the name of", re.I)
-
-
-def _wording(head: str) -> str:
-    """The licence the head's wording states, or ''. The first notice found decides."""
-    found = _GNU.search(head)
-    if found:
-        base = "LGPL" if found["kind"] else "GPL"
-        version = found["version"] if "." in found["version"] else found["version"] + ".0"
-        return f"{base}-{version}-{'or-later' if _LATER.search(found['tail']) else 'only'}"
-    if _MIT.search(head):
-        return "MIT"
-    if _BSD.search(head):
-        return "BSD-3-Clause"
-    return ""
 
 
 def licence_of(text: str) -> str:
@@ -55,8 +30,7 @@ def licence_of(text: str) -> str:
     tagged = _spdx(text, "")
     if tagged:
         return tagged
-    named = _wording(_WORDS.sub(" ", text[:HEAD_BYTES]))
-    return f"{named} (header wording, no SPDX tag)" if named else UNVERIFIED
+    return licence_wording(text) or UNVERIFIED
 
 
 class Library(_Base):

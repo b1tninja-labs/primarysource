@@ -7,16 +7,24 @@ request. Every tree is gated, so there is no partial import.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from pathlib import Path
+
 from primarysource import terms
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher
 from primarysource.openssh import fetcher as fetching
+from primarysource.openssh.catalogue import TREES
 from primarysource.pkgdocs import fetch
-from primarysource.pkgdocs.runtime import Report
+from primarysource.pkgdocs.runtime import Report, Spec
+from primarysource.supplychain.catalogue import TreeInfo
 from primarysource.supplychain.library import SupplyLibrary, _names
 
 
 class OpensshLibrary(SupplyLibrary):
+    def __init__(self, spec: Spec, home: Path | None = None, infos: Mapping[str, TreeInfo] | None = None) -> None:
+        super().__init__(spec, home, TREES if infos is None else infos)
+
     def import_edition(
         self,
         tree: str | None = None,

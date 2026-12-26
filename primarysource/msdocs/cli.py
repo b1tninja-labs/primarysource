@@ -24,7 +24,7 @@ from primarysource.msdocs import catalogue, importer, library, store
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="primarysource msdocs", description="Microsoft PE/COFF, Authenticode and Arm documents"
+        prog="primarysource msdocs", description="Microsoft PE/COFF, Authenticode, Arm and PDB documents"
     )
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser("fetch", help="fetch, pin, convert and index documents")
