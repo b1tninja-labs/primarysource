@@ -67,7 +67,7 @@ The CIM Schema class definitions are a second new collection, `cimschema` (`docs
 
 ## 2. What was added
 
-### 2.1 `msdocs` catalogue: 265 pages in three families (287 entries in all)
+### 2.1 `msdocs` catalogue: 265 pages in three families (287 entries in all at that date)
 
 Chosen by reading the Learn tables of contents on 2026-12-06; fetched 2026-12-06 through the collection's own rate-limited
 fetcher (2 s apart) and pinned by sha256: all 265 stored (two transient network failures were retried).

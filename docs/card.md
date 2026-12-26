@@ -28,8 +28,8 @@ as in `docs/tcg.md` §3). Home: `$PRIMARYSOURCE_CARD_HOME`, else `$PRIMARYSOURCE
 - **Terms.** Only a document whose publisher's licence has to be accepted, or was not read, is gated. PC/SC's notice
   grants no licence and disclaims warranty, and the PDFs are free downloads with no click-through; OASIS's notices
   (Appendix D) allow copying with the notice kept. GlobalPlatform says use is governed by its licence agreement, which
-  was not read, so `gp-card-2.3.1` is `restricted` until the owner sets the variable (or answers the `card_accept_terms`
-  tool where the client can ask). Pins and licence lines are in `primarysource/card/data/sources.toml`.
+  was not read, so `gp-card-2.3.1` is `restricted` until the owner sets the variable (`card` has no
+  `accept_terms` tool). Pins and licence lines are in `primarysource/card/data/sources.toml`.
 - **Not here.** ISO/IEC 7816-3/-4 (2005/2006 editions) are in `iso`; USB CCID 1.1 is in `usb`; NIST SP 800-73-5 Parts
   2 and 3 are in `nist` (-4 is withdrawn). USB/IP's protocol page (`docs.kernel.org/usb/usbip_protocol.html`) is an
   HTML page the PDF reader here does not split; it belongs with the kernel docs collection. GlobalPlatform 2.4 sits
