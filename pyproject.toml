@@ -192,6 +192,8 @@ globalplatform = ["pypdf>=5"]
 openid = []
 # OASIS SAML (primarysource/saml/): the same pypdf fallback reader as the other fetched PDFs.
 saml = ["pypdf>=5"]
+# Guidance on domains that send no mail (primarysource/mailbcp/): the same pypdf fallback reader.
+mailbcp = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []

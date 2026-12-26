@@ -191,6 +191,7 @@ INDEXED: dict[str, Probe] = {
     "globalplatform": Probe("primarysource globalplatform index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "openid": Probe("primarysource openid index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "saml": Probe("primarysource saml index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "mailbcp": Probe("primarysource mailbcp index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "elf": Probe(
         "primarysource elf index",

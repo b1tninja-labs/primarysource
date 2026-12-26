@@ -1,0 +1,34 @@
+# Guidance on protecting domains that send no mail: documents the `mailbcp` collection fetches from their publishers.
+# www.m3aawg.org/robots.txt (read 2026-12-26) does not disallow /sites/default/files/. www.gov.uk/robots.txt (read the
+# same day) disallows /*/print$ and /search/all* for every agent, and everything for a few named bots; the guidance
+# path is allowed.
+# Not behind the terms gate. No document text is kept in this repository.
+interval = 1
+
+[[source]]
+doc_id = "m3aawg-parked-domains"
+number = "M3AAWG-138"
+title = "M3AAWG Protecting Parked Domains Best Common Practices"
+version = "Updated June 2022"
+date = "2022-06"
+status = "final"
+format = "pdf"
+publisher = "Messaging, Malware and Mobile Anti-Abuse Working Group (M3AAWG), www.m3aawg.org"
+licence = "(c) 2022 Messaging, Malware and Mobile Anti-Abuse Working Group (the document's last page, read 2026-12-26); it states no licence or redistribution terms, so it is fetched for local reading only"
+urls = ["https://www.m3aawg.org/sites/default/files/doc_files/m3aawg_parked_domains_bcp-2022-06.pdf"]
+sha256 = "996081d6374ca393e7966b3cf2d619b030dec73fd26841ec10f2be88ab4d461a"
+by_page = true
+note = "one section a page: the headings are Roman numerals, which the numbered splitter does not cut, and it takes the numbered references at the end for sections"
+
+[[source]]
+doc_id = "uk-domains-no-email"
+number = "GOV.UK domains that do not send email"
+title = "Protect domains that do not send email"
+version = "GOV.UK guidance, published 2016-10-04, last updated 2021-03-01"
+date = "2021-03"
+status = "final"
+format = "html"
+publisher = "Government Digital Service and Central Digital and Data Office, www.gov.uk"
+licence = "Open Government Licence v3.0, except where otherwise stated (the page's footer, read 2026-12-26); (c) Crown copyright"
+urls = ["https://www.gov.uk/guidance/protect-domains-that-dont-send-email"]
+note = "no sha256 here: gov.uk pages change as the site does; pins.json pins what was first fetched"

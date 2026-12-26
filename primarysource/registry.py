@@ -111,6 +111,7 @@ BUILTIN: dict[str, str] = {
     "globalplatform": "primarysource.globalplatform:COLLECTION [globalplatform]",
     "openid": "primarysource.openid:COLLECTION [openid]",
     "saml": "primarysource.saml:COLLECTION [saml]",
+    "mailbcp": "primarysource.mailbcp:COLLECTION [mailbcp]",
     "man": "primarysource.man:COLLECTION",
     "info": "primarysource.info:COLLECTION",
     "virtio": "primarysource.virtio:COLLECTION",
