@@ -13,17 +13,18 @@ import json
 import re
 import sys
 import time
+import urllib.parse
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.robotparser import RobotFileParser
 
 from primarysource.errors import LibError
-from primarysource.fetch import USER_AGENT, Fetcher, Transport
+from primarysource.fetch import Fetcher, Transport
 from primarysource.fsutil import atomic_write, sha256
 from primarysource.home import collection_home
+from primarysource.robots import RobotRules, parse_robots
 from primarysource.uefi.book import Page, build, pages
 from primarysource.uefi.catalogue import (
     HOST,
@@ -91,28 +92,28 @@ def read_catalog(home: Path) -> tuple[list[Edition], dict[str, object]]:
 
 
 class Gate:
-    """A `Fetcher` that reads `robots.txt` first and refuses a URL it disallows for this crawler."""
+    """A `Fetcher` that reads `robots.txt` first and refuses a URL it disallows for this crawler (`robots.py`). Only a
+    404 means there are no rules; any other failure to read the file is raised, so nothing is fetched."""
 
     def __init__(self, fetcher: Fetcher) -> None:
         self._fetcher = fetcher
-        self._robots: RobotFileParser | None = None
+        self._robots: RobotRules | None = None
 
-    def _rules(self) -> RobotFileParser:
+    def _rules(self) -> RobotRules:
         if self._robots is None:
-            rules = RobotFileParser()
             try:
                 text = self._fetcher.get(ROBOTS, 1024 * 1024).decode("utf-8", "replace")
             except LibError as exc:
                 if "HTTP 404" not in exc.message:
                     raise
                 text = ""
-            rules.parse(text.splitlines())
-            self._robots = rules
+            self._robots = parse_robots(text)
         return self._robots
 
     def get(self, url: str, limit: int) -> bytes:
-        agent = USER_AGENT.split()[0]
-        if not self._rules().can_fetch(agent, url):
+        parts = urllib.parse.urlsplit(url)
+        target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        if not self._rules().allows(target):
             raise LibError(f"robots.txt disallows {url}", "this collection does not fetch what robots.txt refuses")
         return _get(self._fetcher, url, limit)
 
