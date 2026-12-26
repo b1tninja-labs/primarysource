@@ -43,9 +43,9 @@ def _source(doc_id: str, url: str, extra: str = "", fmt: str = "html") -> str:
     )
 
 
-def test_openid_lists_the_ten_final_specifications_pinned_at_fixed_revisions_and_is_not_gated() -> None:
+def test_openid_lists_final_specifications_and_drafts_pinned_at_fixed_revisions_and_is_not_gated() -> None:
     listed = refdocs.load_sources(openid_paths.sources_file())
-    assert {s.doc_id for s in listed.sources} == {
+    final = {
         "core",
         "discovery",
         "registration",
@@ -56,14 +56,53 @@ def test_openid_lists_the_ten_final_specifications_pinned_at_fixed_revisions_and
         "ssf",
         "caep",
         "fapi2-security",
+        "response-types",
+        "form-post",
+        "prompt-create",
+        "unmet-authn",
+        "rp-metadata-choices",
+        "eap-acr-values",
+        "federation",
+        "federation-1.1",
+        "federation-connect",
+        "ciba",
+        "authzen",
+        "fapi1-baseline",
+        "fapi1-advanced",
+        "fapi2-attacker",
+        "fapi2-signing",
+        "jarm",
+        "oid4vci",
+        "oid4vp",
+        "haip",
+        "ida",
+        "ida-schema",
+        "ida-claims",
+        "risc",
     }
+    drafts = {
+        "native-sso",
+        "siopv2",
+        "fapi-ciba",
+        "grant-management",
+        "caep-interop",
+        "igov-oauth2",
+        "igov-openid",
+    }
+    assert {s.doc_id for s in listed.sources} == final | drafts
     assert listed.hosts == ("openid.net",)
     for source in listed.sources:
-        assert source.format == "html" and source.status == "final" and not source.restricted, source.doc_id
+        assert source.format == "html" and not source.restricted, source.doc_id
+        assert source.status == ("draft" if source.doc_id in drafts else "final"), source.doc_id
         assert len(source.sha256) == 64, source.doc_id
         # the address of one revision, never the rolling name the Foundation replaces in place
         assert source.urls[0].startswith("https://openid.net/specs/"), source.doc_id
-        assert source.urls[0].endswith(("-final.html", "-errata1.html", "-errata2.html")), source.doc_id
+        suffixes = (
+            ("-ID1.html", "-ID2.html")
+            if source.doc_id in drafts
+            else ("-final.html", "-errata1.html", "-errata2.html")
+        )
+        assert source.urls[0].endswith(suffixes), source.doc_id
         assert "errata set" in source.version, source.doc_id
         assert source.heading_id == r"[A-Z]\.\d+(\.\d+)*", source.doc_id  # `A.4. Example ...` is section A.4
 
