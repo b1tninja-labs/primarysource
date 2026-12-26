@@ -176,7 +176,7 @@ PLANS: tuple[Plan, ...] = (
         "qemusrc",
         HOLD,
         (("fetch",),),
-        "37 files, about 340 KB, over git from the GitHub mirror of QEMU (no web page); held until the owner runs it",
+        "39 files, about 430 KB, over git from the GitHub mirror of QEMU (no web page); held until the owner runs it",
     ),
     Plan("itu", HOLD, (("sync", "--all"),), "ITU website terms: personal, non-commercial use; 29 editions"),
     Plan("usb", HOLD, (("fetch",),), "licence to evaluate, not to redistribute; 102 documents"),
