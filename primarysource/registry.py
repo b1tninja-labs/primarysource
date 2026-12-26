@@ -109,6 +109,8 @@ BUILTIN: dict[str, str] = {
     "pcsc": "primarysource.pcsc:COLLECTION [pcsc]",
     "pkcs11": "primarysource.pkcs11:COLLECTION [pkcs11]",
     "globalplatform": "primarysource.globalplatform:COLLECTION [globalplatform]",
+    "openid": "primarysource.openid:COLLECTION [openid]",
+    "saml": "primarysource.saml:COLLECTION [saml]",
     "man": "primarysource.man:COLLECTION",
     "info": "primarysource.info:COLLECTION",
     "virtio": "primarysource.virtio:COLLECTION",

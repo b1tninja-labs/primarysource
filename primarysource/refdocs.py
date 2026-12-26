@@ -103,6 +103,12 @@ class Source:
     """The PDF lists changes to another document and numbers nothing of its own (`amendment_sections`)."""
     line_numbers_run_on: bool = False
     """The PDF numbers its lines in the margin once through the document, not afresh on each page (OASIS)."""
+    keep_line_numbers: bool = False
+    """Store the margin line numbers the PDF prints (SAML's documents are cited by section and line): the sections
+    are found in the text without them, and the stored text, line for line the same length, keeps them."""
+    heading_id: str = ""
+    """A regular expression for an HTML document whose headings carry a designation that is not a section number
+    (`E\\d+` for an errata list's `E12: ...`): a heading that starts with a match has the match as its id."""
     by_page: bool = False
     """The PDF is one table laid over its pages, so numbered headings mislead: one section per page, `p<n>`."""
     tables: bool = False
@@ -159,6 +165,14 @@ class SourceList:
     robots: bool = False
     """`robots = true` in the list: each host's `robots.txt` is read before its first request and a disallowed
     address is refused."""
+
+
+def _compiles(pattern: object) -> bool:
+    try:
+        re.compile(str(pattern))
+    except re.error:
+        return False
+    return isinstance(pattern, str)
 
 
 def _page_name(url: str) -> str:
@@ -231,6 +245,15 @@ def parse_sources(text: str) -> SourceList:
             ),
             (any(s.doc_id == doc_id for s in sources), "duplicate doc_id"),
             (
+                bool(entry.get("keep_line_numbers"))
+                and not (entry.get("line_numbers_run_on") or entry.get("margin_numbers")),
+                "keep_line_numbers needs line_numbers_run_on or margin_numbers, which say where the numbers are",
+            ),
+            (
+                bool(entry.get("heading_id")) and (entry["format"] != "html" or not _compiles(entry["heading_id"])),
+                "heading_id applies to html and is a regular expression",
+            ),
+            (
                 "bytes" in entry and (not isinstance(entry["bytes"], int) or entry["bytes"] < 1),
                 "bytes is a positive integer",
             ),
@@ -269,6 +292,8 @@ def parse_sources(text: str) -> SourceList:
                 note=str(entry.get("note", "")),
                 margin_numbers=bool(entry.get("margin_numbers", False)),
                 line_numbers_run_on=bool(entry.get("line_numbers_run_on", False)),
+                keep_line_numbers=bool(entry.get("keep_line_numbers", False)),
+                heading_id=str(entry.get("heading_id", "")),
                 skip_contents=bool(entry.get("skip_contents", False)),
                 amendment=bool(entry.get("amendment", False)),
                 by_page=bool(entry.get("by_page", False)),
@@ -409,16 +434,19 @@ def html_to_text(
     topics: Sequence[Topic] = (),
     one_section: Sequence[str] = (),
     strict: bool = False,
+    heading_id: str = "",
 ) -> tuple[list[str], list[Section]]:
     """`(url, html)` pages -> the document's lines and its sections. Raises `LibError` when nothing is readable.
 
     The lines are the same with or without `topics` and `one_section`: they only say where sections are.
+    `heading_id` is `Source.heading_id`: a heading that starts with a match of it has the match as its id.
 
     `strict` reads section numbers with `_STRICT_NUMBER` and refuses a page that has text but no heading (a bot-check
     or error page, a file that is not HTML), so nothing is stored for it."""
     lines: list[str] = []
     sections: list[Section] = []
     used: set[str] = set()
+    designation = re.compile(heading_id) if heading_id else None
     for url, markup in pages:
         markup, marked = _mark_topics(url, markup, topics)
         converted = html_reader.convert(keep_marks_plain(markup), urlsplit(url).path, _PROFILE)
@@ -449,7 +477,8 @@ def html_to_text(
             if head.level == 1 and key:
                 sid = key
             else:
-                local = topic.id if topic else local_id(head.text, strict)
+                named = designation.match(head.text.strip()) if designation and not topic else None
+                local = topic.id if topic else named[0] if named and named[0] else local_id(head.text, strict)
                 sid = f"{key}.{local}" if key else local
             base, count = sid, 1
             while sid in used:
@@ -467,6 +496,26 @@ def html_to_text(
             "check what was fetched or saved; nothing was written",
         )
     return lines, sections
+
+
+_META_CHARSET = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
+
+
+def decode_html(body: bytes) -> str:
+    """A page's text. UTF-8 when the bytes are UTF-8; else the character set its own `<meta>` declares (a page
+    saved from a word processor says windows-1252, and its no-break spaces are not UTF-8); else UTF-8 with the
+    bytes that are not shown as U+FFFD."""
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    declared = _META_CHARSET.search(body[:8192])
+    if declared is not None:
+        try:
+            return body.decode(declared[1].decode("ascii"), errors="replace")
+        except LookupError:
+            pass
+    return body.decode("utf-8", errors="replace")
 
 
 # --- plain text --------------------------------------------------------------------------------------------------
@@ -564,7 +613,9 @@ def strip_running_line_numbers(pages: Sequence[str]) -> list[str]:
     A count starts at a 1 and only goes up, by at most `_RUNNING_STEP`, so a number in the text that happens to
     start a line (a table cell, a list step) is left alone unless it is the next in the count, within
     `_RUNNING_REACH` lines of the one before. A contents page can itself start with "1", so of all the counts the
-    longest one is the margin's."""
+    longest one is the margin's. The 1 itself may be missing (the title page of saml-core prints it beside a logo,
+    where pdftotext drops it), so a count may also start at any number up to `_RUNNING_STEP`; a document whose
+    footer lines carry a second, shorter count (SAML's) keeps that one."""
     lines = [page.split("\n") for page in pages]
     flat = [
         (page, position, line) for page, page_lines in enumerate(lines) for position, line in enumerate(page_lines)
@@ -577,7 +628,7 @@ def strip_running_line_numbers(pages: Sequence[str]) -> list[str]:
     ]
     best: list[tuple[int, int, re.Match[str]]] = []
     for start, (at, value, _) in enumerate(numbered):
-        if value != 1:
+        if value > _RUNNING_STEP:
             continue
         chain = [numbered[start]]
         last_at, last = at, value
@@ -914,6 +965,7 @@ def pdf_to_text(
     skip_contents: bool = False,
     amendment: bool = False,
     glyphs: Sequence[tuple[str, str]] = (),
+    keep_line_numbers: bool = False,
 ) -> tuple[list[str], list[Section], int, str]:
     """(lines, sections, page count, extractor). Without numbered headings the sections are the pages.
 
@@ -924,7 +976,9 @@ def pdf_to_text(
     rather than `-layout`.
     `lift_tables` puts a table the PDF floated to the next page back where its text introduces it
     (`lift_floated_tables`); it changes the order of the lines, so a document whose table sidecars are keyed by
-    them (`tables`) does not use it. `splitter` names a parser in `primarysource.x86docs` that replaces all this."""
+    them (`tables`) does not use it. `splitter` names a parser in `primarysource.x86docs` that replaces all this.
+    With `keep_line_numbers` the lines returned are the PDF's own, margin numbers included, and the sections are
+    those found without them (stripping keeps every line count); tables are then not lifted, as that moves lines."""
     from primarysource.pdfcorpus.pages import read_pages
 
     pages, extractor, _created = read_pages(path, raw=raw or splitter in x86docs.RAW)
@@ -935,10 +989,13 @@ def pdf_to_text(
     if splitter:
         lines, sections = x86docs.splitter(splitter)(pages)
         return lines, sections, len(pages), extractor
+    printed = list(pages)
     if margin_numbers:
         pages = [strip_margin_numbers(page) for page in pages]
     if line_numbers_run_on:
         pages = strip_running_line_numbers(pages)
+    if keep_line_numbers:
+        lift_tables = False
     if amendment:
         lines = "\n".join(pages).split("\n")
         return lines, amendment_sections(lines) or _page_sections(pages), len(pages), extractor
@@ -957,6 +1014,8 @@ def pdf_to_text(
             break
         pages = lifted
     sections = split_tail(pages, sections) if sections else _page_sections(pages)
+    if keep_line_numbers:
+        lines = "\n".join(printed).split("\n")
     return lines, sections, len(pages), extractor
 
 
@@ -1317,6 +1376,7 @@ def fetch_sources(
                     skip_contents=source.skip_contents,
                     amendment=source.amendment,
                     glyphs=source.glyphs,
+                    keep_line_numbers=source.keep_line_numbers,
                 )
                 if source.tables:
                     _write_tables(
@@ -1340,9 +1400,11 @@ def fetch_sources(
                 extractor = f"C source reader, SPDX {spdx_tag(text) or 'none'}"
                 pages = 1
             else:
-                texts = [b.decode("utf-8", errors="replace") for b in bodies]
+                texts = [decode_html(b) for b in bodies]
                 pairs = list(zip(source.urls, texts, strict=True))
-                lines, sections = html_to_text(pairs, source.topics, source.one_section, strict=strict)
+                lines, sections = html_to_text(
+                    pairs, source.topics, source.one_section, strict=strict, heading_id=source.heading_id
+                )
                 pages = len(bodies)
             written = ("\n".join(lines) + "\n").encode("utf-8")
             # Named for its content: the old text stays in place until index.json points at the new one.

@@ -142,6 +142,13 @@ PLANS: tuple[Plan, ...] = (
     Plan("m17", OPEN, (("import",),), "GFDL-1.3+, code samples GPL-2.0+; 0.1 MB", once=True),
     Plan("mcpspec", OPEN, (("import",),), "Apache-2.0 and MIT; 2.2 MB", once=True),
     Plan("pkcs11", OPEN, (("fetch",),), "OASIS notice allows copying; 2 documents"),
+    Plan("openid", OPEN, (("fetch",),), "OIDF notice allows reproduction for implementing; 10 pages, 1.4 MB"),
+    Plan(
+        "saml",
+        OPEN,
+        (("fetch",),),
+        "OASIS notice allows copying, SAML2int is CC-BY-SA-4.0; 16 PDFs and 2 pages, 6.3 MB",
+    ),
     Plan("secureboot", OPEN, (("import",),), "BSD-2-Clause(-Patent) and LGPL-2.1; 3.2 MB, 82 requests", once=True),
     Plan("supplychain", OPEN, (("import",),), "Apache-2.0, CC-BY-3.0, Community-Spec-1.0; about 1.7 MB", once=True),
     Plan("systemddocs", OPEN, (("import",),), "LGPL-2.1+; 17 MB tarball", once=True),

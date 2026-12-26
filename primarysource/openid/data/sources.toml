@@ -1,0 +1,139 @@
+# OpenID Foundation specifications: documents the `openid` collection fetches, from openid.net/specs only.
+# Each address is the fixed one of a published revision (`-errata2`, `-final`), not the rolling name
+# (`openid-connect-core-1_0.html`), which the Foundation replaces in place when an errata set is approved: on
+# 2026-12-26 each rolling page was byte for byte the fixed one listed here. `version` says which errata set a text
+# incorporates. openid.net/robots.txt (read 2026-12-26) disallows only /wp-admin/.
+# Not behind the terms gate: the notice in each document grants reproduction for implementing it.
+# No document text is kept in this repository.
+interval = 1
+
+[[source]]
+doc_id = "core"
+number = "OpenID Connect Core 1.0"
+title = "OpenID Connect Core 1.0 incorporating errata set 2"
+version = "Final, incorporating errata set 2 (2023-12-15)"
+date = "2023-12"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-connect-core-1_0-errata2.html"]
+sha256 = "4d016752a645e8a3c259baa4173b5a90cb6c82898ce868fc8444adde262a5aed"
+note = "also published as ISO/IEC 26131:2024, as openid.net lists it (iso.org not checked)"
+
+[[source]]
+doc_id = "discovery"
+number = "OpenID Connect Discovery 1.0"
+title = "OpenID Connect Discovery 1.0 incorporating errata set 2"
+version = "Final, incorporating errata set 2 (2023-12-15)"
+date = "2023-12"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-connect-discovery-1_0-errata2.html"]
+sha256 = "0401a07b35de50e914e195aa2c3c64cc4f6542464381c885d24a2623fbf75ec2"
+
+[[source]]
+doc_id = "registration"
+number = "OpenID Connect Dynamic Client Registration 1.0"
+title = "OpenID Connect Dynamic Client Registration 1.0 incorporating errata set 2"
+version = "Final, incorporating errata set 2 (2023-12-15)"
+date = "2023-12"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-connect-registration-1_0-errata2.html"]
+sha256 = "c151a4abab7704f2efa9b00530dcfeeefb3de6acbdbdf5ba05c9903f1de2a318"
+
+[[source]]
+doc_id = "rpinitiated-logout"
+number = "OpenID Connect RP-Initiated Logout 1.0"
+title = "OpenID Connect RP-Initiated Logout 1.0"
+version = "Final (2022-09-12), no errata set"
+date = "2022-09"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-connect-rpinitiated-1_0-final.html"]
+sha256 = "246432dafaa5556d896fa9b9ae4284b213ff6921b33478ed3b46bd6bd4aab804"
+
+[[source]]
+doc_id = "session"
+number = "OpenID Connect Session Management 1.0"
+title = "OpenID Connect Session Management 1.0"
+version = "Final (2022-09-12), no errata set"
+date = "2022-09"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-connect-session-1_0-final.html"]
+sha256 = "39845e66c9762c37925da3f116f6e922183fd545b7ee48cd6446ee0778c0bfb3"
+
+[[source]]
+doc_id = "frontchannel-logout"
+number = "OpenID Connect Front-Channel Logout 1.0"
+title = "OpenID Connect Front-Channel Logout 1.0"
+version = "Final (2022-09-12), no errata set"
+date = "2022-09"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-connect-frontchannel-1_0-final.html"]
+sha256 = "8b89f9f5a9386474b424a20dd24994763137d14d5f13915a9dd4e6cb71f9061b"
+
+[[source]]
+doc_id = "backchannel-logout"
+number = "OpenID Connect Back-Channel Logout 1.0"
+title = "OpenID Connect Back-Channel Logout 1.0 incorporating errata set 1"
+version = "Final, incorporating errata set 1 (2023-12-15)"
+date = "2023-12"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-connect-backchannel-1_0-errata1.html"]
+sha256 = "3b5c933d5269047b39a65166d5c4d8ff6852b06451f54ed2531b8f97299fdc50"
+
+[[source]]
+doc_id = "ssf"
+number = "OpenID Shared Signals Framework 1.0"
+title = "OpenID Shared Signals Framework Specification 1.0"
+version = "Final (2025-08-29), no errata set"
+date = "2025-08"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html"]
+sha256 = "240e1567017d628d835fa61f0c1cc75f566605f3decaa26a6742c33f7ecd4f16"
+
+[[source]]
+doc_id = "caep"
+number = "OpenID CAEP 1.0"
+title = "OpenID Continuous Access Evaluation Profile 1.0"
+version = "Final (2025-08-29), no errata set"
+date = "2025-08"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/openid-caep-1_0-final.html"]
+sha256 = "46337de47b7433b09008395896310cb0ed356e66abb4f99b33d2a31045a75931"
+
+[[source]]
+doc_id = "fapi2-security"
+number = "FAPI 2.0 Security Profile"
+title = "FAPI 2.0 Security Profile"
+version = "Final (2025-02-22), no errata set"
+date = "2025-02"
+status = "final"
+format = "html"
+publisher = "The OpenID Foundation"
+licence = "OpenID Foundation notice (the document's Notices appendix, read 2026-12-26): copyright The OpenID Foundation, which grants any interested party a royalty-free licence to reproduce, distribute and display the specification for the purposes of developing specifications and of implementing it, with attribution to the OIDF as the source"
+urls = ["https://openid.net/specs/fapi-security-profile-2_0-final.html"]
+sha256 = "26a49ad19b1f2b19ecc1cd9b825b4d5012f5e03a5dc8cb0dbd26462d39da465c"
