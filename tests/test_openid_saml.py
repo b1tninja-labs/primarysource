@@ -24,7 +24,7 @@ SPECIFICATION = (
     "<h2>1. Introduction</h2><p>A widget is invented.</p>"
     "<h3>1.1. Terminology</h3><p>A gizmo is a widget with a tag.</p>"
     "<h4>3.1.3.7. Widget Validation</h4><p>The quokka MUST validate the widget.</p>"
-    "<h2>Appendix A. Acknowledgements</h2><p>Nobody.</p></body></html>"
+    "<h2>Appendix A. Examples</h2><p>Invented.</p><h3>A.2. Example of a gizmo</h3><p>A numbat.</p></body></html>"
 )
 ERRATA = (
     b'<html><head><meta http-equiv=Content-Type content="text/html; charset=windows-1252"></head><body>'
@@ -65,6 +65,7 @@ def test_openid_lists_the_ten_final_specifications_pinned_at_fixed_revisions_and
         assert source.urls[0].startswith("https://openid.net/specs/"), source.doc_id
         assert source.urls[0].endswith(("-final.html", "-errata1.html", "-errata2.html")), source.doc_id
         assert "errata set" in source.version, source.doc_id
+        assert source.heading_id == r"[A-Z]\.\d+(\.\d+)*", source.doc_id  # `A.4. Example ...` is section A.4
 
 
 def test_saml_lists_the_eight_parts_the_errata_and_the_later_profiles_and_is_not_gated() -> None:
@@ -125,12 +126,12 @@ def test_a_fetched_specification_is_read_by_its_printed_section_number_and_info_
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("PRIMARYSOURCE_OPENID_ACCEPT_TERMS", raising=False)
-    listed = refdocs.parse_sources(_source("widgets", PAGE))
+    listed = refdocs.parse_sources(_source("widgets", PAGE, 'heading_id = "[A-Z]\\\\.\\\\d+"\n'))
     fetcher = refdocs.new_fetcher(listed.hosts, "openid", lambda url, limit: SPECIFICATION.encode(), 0)
     report = refdocs.fetch_sources(OPENID, listed.sources, fetcher, home=tmp_path, root=tmp_path / "corpus")
     assert [o.status for o in report.outcomes] == ["imported"], report.outcomes[0].note
     loaded = pdfcorpus_corpus.load_corpus(OPENID, tmp_path / "corpus")
-    assert {"1", "1.1", "3.1.3.7", "A"} <= {s.id for s in loaded.documents[0].sections}
+    assert {"1", "1.1", "3.1.3.7", "A", "A.2"} <= {s.id for s in loaded.documents[0].sections}
     assert "quokka MUST validate" in tools.read(loaded, "openid:widgets§3.1.3.7")
     info = tools.info(loaded, "widgets")
     assert "version: Final, incorporating errata set 2 (2026-01-15)" in info and "status: final" in info

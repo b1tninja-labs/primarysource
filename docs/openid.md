@@ -52,7 +52,7 @@ redistribution licence, so the text stays in the user's home.
 ## 3. Refs
 
 `openid:<doc_id>§<section>` with the printed section number (`openid:core§3.1.3.7`, `openid:discovery§4.1`), an
-appendix by its letter (`core§A.2`), or a line range `<doc_id>:<first>-<last>`. A heading with no number is a slug
+appendix by its letter and a part of one by its number (`core§A`, `core§A.4`), or a line range `<doc_id>:<first>-<last>`. A heading with no number is a slug
 of its words (`abstract`, `authors-addresses`; in the three 2025 documents each reference is one too,
 `ssf§rfc8417`).
 
