@@ -1,11 +1,14 @@
-"""The `systemddocs` collection: systemd manual pages for booting, unified kernel images and image tooling.
+"""The `systemddocs` collection: systemd manual pages for booting, unified kernel images, image tooling and services.
 
 Source, placement and pin (read 2026-12-05, see `docs/systemddocs.md`):
 
 - the tree is `man/` of systemd/systemd at the commit of the tag `v262.2`, a GitHub tarball (17 MB) read with
   `subdir="man"`; only the pages named in `PAGES` are kept: `systemd-stub(7)`, `systemd-boot(7)`, `ukify(1)`,
   `os-release(5)`, `kernel-install(8)`, `bootctl(1)`, `loader.conf(5)`, `systemd-measure(1)`, `systemd-pcrlock(8)`,
-  `kernel-command-line(7)`, `machine-id(5)`, `systemd-sysext(8)`, `repart.d(5)`, `bootup(7)` and a few more;
+  `kernel-command-line(7)`, `machine-id(5)`, `systemd-sysext(8)`, `repart.d(5)`, `bootup(7)` and a few more, and
+  (added 2026-12-26) the pages on running and confining a service: `systemd.exec(5)`, `systemd.service(5)`,
+  `systemd.unit(5)`, `systemd.socket(5)`, `systemd.resource-control(5)`, `systemd.kill(5)`, `systemd-analyze(1)`,
+  `systemd-creds(1)`;
 - the pages are DocBook 4.5 `refentry` files, read by `pkgdocs/readers/docbook.py`;
 - the licence is LGPL-2.1-or-later: each page carries `SPDX-License-Identifier: LGPL-2.1-or-later` (the build records
   it per page) and the repository's `LICENSE.LGPL2.1` is the licence text;
@@ -47,13 +50,22 @@ PAGES = (
     "systemd-stub",
     "systemd-sysext",
     "ukify",
+    # What confines and runs a service: the sandboxing and credential options, and the unit files that carry them.
+    "systemd-analyze",
+    "systemd-creds",
+    "systemd.exec",
+    "systemd.kill",
+    "systemd.resource-control",
+    "systemd.service",
+    "systemd.socket",
+    "systemd.unit",
 )
 
 PIN = Pin(
     commit=COMMIT,
     label="v262.2",
     date="2026-11-04",
-    files_sha256="24b60cd57fbc46d9dd008106135fbb3b6e34434aa642ea53c1c6c4e0b7f33836",
+    files_sha256="5b8acd4e307f1aa32637e1fc50c02b56506fe06d54ae898e8659d9c4705626f0",
     sources=(Source(f"https://codeload.github.com/systemd/systemd/tar.gz/{COMMIT}", strip=1, subdir="man"),),
 )
 
@@ -94,12 +106,12 @@ def build(files: Mapping[str, bytes], pin: Pin) -> Build:
 
 SPEC = Spec(
     name="systemddocs",
-    title="systemd manual pages (boot, UKI, images)",
+    title="systemd manual pages (boot, UKI, images, service sandboxing)",
     licence=LICENCE,
     trees=(
         TreeSpec(
             name="man",
-            title="man/ of systemd/systemd (DocBook), the boot and image pages",
+            title="man/ of systemd/systemd (DocBook), the boot, image and service pages",
             pins=(PIN,),
             include=pin_files(*(f"{name}.xml" for name in PAGES)),
             build=build,
@@ -109,7 +121,11 @@ SPEC = Spec(
         "systemd manual pages about booting and images from the user's imported copy at a pinned release: "
         "systemd-stub(7) (sections .linux, .osrel, .cmdline, .initrd, addons, profiles, PCR 11), systemd-boot(7), "
         "ukify(1), os-release(5), kernel-install(8), bootctl(1), loader.conf(5), systemd-measure(1), "
-        "systemd-pcrlock(8), kernel-command-line(7), machine-id(5), systemd-sysext(8), repart.d(5), bootup(7). "
+        "systemd-pcrlock(8), kernel-command-line(7), machine-id(5), systemd-sysext(8), repart.d(5), bootup(7). Also "
+        "the pages on running and confining a service: systemd.exec(5) (sandboxing: ProtectSystem=, "
+        "NoNewPrivileges=, SystemCallFilter=, DynamicUser=, credentials), systemd.service(5), systemd.unit(5), "
+        "systemd.socket(5), systemd.resource-control(5), systemd.kill(5), systemd-analyze(1) (its security verb) "
+        "and systemd-creds(1). "
         "Loop: systemddocs_search('<words>') -> systemddocs_outline('systemd-stub.7') -> systemddocs_read('<ref>'). "
         "A page id is name.section ('systemd-stub.7', or just 'systemd-stub'). A section is an id, an anchor, a "
         "heading or a unique part of one. Entities a page takes from a shared file read as [name]."
