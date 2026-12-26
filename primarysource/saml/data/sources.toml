@@ -245,6 +245,335 @@ urls = ["https://docs.oasis-open.org/security/saml/Post2.0/saml-ecp/v2.0/cs01/sa
 sha256 = "9195b6bb98b3fe8f4dd532fa967e49c29c81ba519421afbfc6b85bbfd17f576a"
 
 [[source]]
+doc_id = "saml-metadata-attr"
+number = "SAML V2.0 Entity Attributes 1.0"
+title = "SAML V2.0 Metadata Extension for Entity Attributes Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2009-08-04)"
+date = "2009-08"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-metadata-attr-cs-01.pdf"]
+sha256 = "15d332bf01534ab2b577974384f9f87704c8abb9b1717385a6e5bdc00ce933ea"
+
+[[source]]
+doc_id = "saml-assurance-profile"
+number = "SAML V2.0 Identity Assurance Profiles 1.0"
+title = "SAML V2.0 Identity Assurance Profiles Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2010-11-05)"
+date = "2010-11"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-assurance-profile-cs-01.pdf"]
+sha256 = "033a34d2b540ed7d97cd63ef9d76c236ecdc358dad6c3bc43f67a4506141ae16"
+
+[[source]]
+doc_id = "saml-attribute-ext"
+number = "SAML V2.0 Attribute Extensions 1.0"
+title = "SAML V2.0 Attribute Extensions Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2009-08-04)"
+date = "2009-08"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-attribute-ext-cs-01.pdf"]
+sha256 = "5107935c98ad96632276f0beef5df9a495bffdbaca83a4514356bd65a6a2edb0"
+
+[[source]]
+doc_id = "saml-attribute-kerberos"
+number = "SAML V2.0 Kerberos Attribute Profile 1.0"
+title = "SAML V2.0 Kerberos Attribute Profile Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2011-08-29)"
+date = "2011-08"
+status = "final"
+format = "pdf"
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-attribute-kerberos-cs01.pdf"]
+sha256 = "9250b848d4aeacfcc3b88676c75dafd40d97162474e8fc7c0717efa107c244b7"
+note = "the appendices are headed without a full stop (Appendix A Acknowledgments), so the acknowledgments and revision history are read with the last numbered section"
+
+[[source]]
+doc_id = "saml-attribute-x500"
+number = "SAML V2.0 X.500/LDAP Attribute Profile"
+title = "SAML V2.0 X.500/LDAP Attribute Profile"
+version = "Committee Specification 01 (2008-03-27)"
+date = "2008-03"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-attribute-x500-cs-01.pdf"]
+sha256 = "accdf9eee154f2f076438511125206baa9f879428f43214eebe1f817ebf06d3c"
+
+[[source]]
+doc_id = "saml-binding-simplesign"
+number = "SAML V2.0 HTTP POST SimpleSign Binding"
+title = 'SAMLv2.0 HTTP POST "SimpleSign" Binding'
+version = "Committee Specification 01 (2008-03-27)"
+date = "2008-03"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-binding-simplesign-cs-01.pdf"]
+sha256 = "e3204a1d75cf45c6ad3399a7f5adc200a58eac868ba775798c5b2304b09e90c1"
+
+[[source]]
+doc_id = "saml-delegation"
+number = "SAML V2.0 Delegation Restriction 1.0"
+title = "SAML V2.0 Condition for Delegation Restriction Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2009-11-15)"
+date = "2009-11"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-delegation-cs-01.pdf"]
+sha256 = "3750dde96e372e7be6384e1daf74fd8803165fbed58d66b354b6336592e2e95d"
+
+[[source]]
+doc_id = "saml-kerberos-subject-confirmation"
+number = "SAML V2.0 Kerberos Subject Confirmation Method 1.0"
+title = "SAML V2.0 Kerberos Subject Confirmation Method Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2011-08-29)"
+date = "2011-08"
+status = "final"
+format = "pdf"
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-kerberos-subject-confirmation-method-cs01.pdf"]
+sha256 = "09df9c9790cad13360b6ff7fb2408289eb33eaf6f6a1f368d28b3e591894ca17"
+note = "the appendices are headed without a full stop (Appendix A Acknowledgments), so the acknowledgments and revision history are read with the last numbered section"
+
+[[source]]
+doc_id = "saml-metadata-ext-query"
+number = "SAML Metadata Extension for Query Requesters"
+title = "Metadata Extension for SAML V2.0 and V1.x Query Requesters"
+version = "OASIS Standard (2007-11-01)"
+date = "2007-11"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-metadata-ext-query-os.pdf"]
+sha256 = "f28d4c979375164f3b04ce37a573a50c286e568eac82ead90fb13d677a57aa14"
+
+[[source]]
+doc_id = "saml-x509-authn-attrib"
+number = "SAML V2.0 X.509 Attribute Sharing Profile"
+title = "SAML V2.0 Attribute Sharing Profile for X.509 Authentication-Based Systems"
+version = "Committee Specification 01 (2008-03-27)"
+date = "2008-03"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-x509-authn-attrib-profile-cs-01.pdf"]
+sha256 = "0bfba5c29bd3d1ffcfccf1d25fdb606d44d0932fb957517d4d0ab6f9e3175128"
+
+[[source]]
+doc_id = "saml-1x-metadata"
+number = "SAML V1.x Metadata Profile"
+title = "Metadata Profile for the OASIS Security Assertion Markup Language (SAML) V1.x"
+version = "OASIS Standard (2007-11-01)"
+date = "2007-11"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml1x-metadata-os.pdf"]
+sha256 = "cb25f4f43f0bcc3cb4845d06b940d15c041e41212ed8af2c7c324b61f269c017"
+
+[[source]]
+doc_id = "saml-holder-of-key"
+number = "SAML V2.0 Holder-of-Key Assertion Profile 1.0"
+title = "SAML V2.0 Holder-of-Key Assertion Profile Version 1.0"
+version = "Version 1.0, Committee Specification 02 (2010-01-23)"
+date = "2010-01"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml2-holder-of-key-cs-02.pdf"]
+sha256 = "039517c43eca7a352267e0a04884c42bc11302c71f1ca01459d2ad31f2d814b9"
+
+[[source]]
+doc_id = "saml-deploy-x509"
+number = "SAML V2.0 Deployment Profiles for X.509 Subjects"
+title = "SAML V2.0 Deployment Profiles for X.509 Subjects"
+version = "Committee Specification 01 (2008-03-27)"
+date = "2008-03"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml2-profiles-deploy-x509-cs-01.pdf"]
+sha256 = "dc28211e0d1cc5b84609a8de4f807773bd1e58b53ed8b8da06e76a3579d0f69e"
+
+[[source]]
+doc_id = "saml-1x-assertion-subject"
+number = "SAML V1.1 Subject-based Assertion Profiles"
+title = "Subject-based Profiles for SAML V1.1 Assertions"
+version = "Committee Specification 01 (2008-10-07)"
+date = "2008-10"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml1-profiles-assertion-subject-cs-01.pdf"]
+sha256 = "2803560020b4803c90cc488725f3363f9d4bc5f191c60cc1a4f2760b7dc9cd02"
+
+[[source]]
+doc_id = "saml-tech-overview"
+number = "SAML V2.0 Technical Overview"
+title = "Security Assertion Markup Language (SAML) V2.0 Technical Overview"
+version = "Committee Draft 02 (2008-03-25)"
+date = "2008-03"
+status = "draft"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-tech-overview-2.0-cd-02.pdf"]
+sha256 = "d993e254207edfad30834a78785feda6b74699983d28f5962a89ed983061a3b7"
+note = "a committee draft, the only stage the Technical Overview reached. The PDF prints each chapter number in front of the margin line number, so chapters 1 to 6 are not sections of their own: a chapter's opening text is read with the section before it, and the chapter's numbered sections are found"
+
+[[source]]
+doc_id = "saml-async-slo"
+number = "SAML V2.0 Asynchronous Single Logout 1.0"
+title = "SAML V2.0 Asynchronous Single Logout Profile Extension Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2012-11-22)"
+date = "2012-11"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/saml-async-slo/v1.0/cs01/saml-async-slo-v1.0-cs01.pdf"]
+sha256 = "6b18895c247d2409203c7e17fd680d0e517df05566c85da059cb25a7a35df53c"
+note = "the appendices are headed without a full stop (Appendix A Acknowledgments), so the acknowledgments and revision history are read with the last numbered section"
+
+[[source]]
+doc_id = "saml-channel-binding-ext"
+number = "SAML V2.0 Channel Binding Extensions 1.0"
+title = "SAML V2.0 Channel Binding Extensions Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2013-07-10)"
+date = "2013-07"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/saml-channel-binding-ext/v1.0/cs01/saml-channel-binding-ext-v1.0-cs01.pdf"]
+sha256 = "a52796e04db261a47d7f222059593dd5f2ebfbea252487048e559070cbec5075"
+note = "the appendices are headed without a full stop (Appendix A Acknowledgments), so the acknowledgments and revision history are read with the last numbered section"
+
+[[source]]
+doc_id = "saml-kerberos-browser-sso"
+number = "SAML V2.0 Kerberos Web Browser SSO 1.0"
+title = "SAML V2.0 Kerberos Web Browser SSO Profile Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2012-02-07)"
+date = "2012-02"
+status = "final"
+format = "pdf"
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/saml-kerberos-browser-sso/v1.0/cs01/saml-kerberos-browser-sso-v1.0-cs01.pdf"]
+sha256 = "2702560644f87f2a6870b1f4be5f5397ef09c1ea476797ff72ebb997b51367cf"
+
+[[source]]
+doc_id = "saml-metadata-rpi"
+number = "SAML V2.0 Metadata RPI 1.0"
+title = "SAML V2.0 Metadata Extensions for Registration and Publication Information Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2012-04-03)"
+date = "2012-04"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/saml-metadata-rpi/v1.0/cs01/saml-metadata-rpi-v1.0-cs01.pdf"]
+sha256 = "5d7c9a52b22b1520a71d331ad206e84271710ca54ed6a0b32fe7f5748a168d79"
+note = "the appendices are headed without a full stop (Appendix A Acknowledgments), so the acknowledgments and revision history are read with the last numbered section"
+
+[[source]]
+doc_id = "saml-session-token"
+number = "SAML 2.0 Session Token Profile 1.0"
+title = "SAML 2.0 Session Token Profile Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2011-11-23)"
+date = "2011-11"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/saml-session-token/v1.0/cs01/saml-session-token-v1.0-cs01.pdf"]
+sha256 = "97a7a9460c54faa379000a9676ecb5ae89cb7fb98b1f71371a3e5c3eb90ea0d6"
+note = "the appendices are headed without a full stop (Appendix A Acknowledgments), so the acknowledgments and revision history are read with the last numbered section"
+
+[[source]]
+doc_id = "saml-attr-predicate"
+number = "SAML V2.0 Attribute Predicate Profile 1.0"
+title = "SAML V2.0 Attribute Predicate Profile Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2011-11-28)"
+date = "2011-11"
+status = "final"
+format = "pdf"
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-attr-predicate/v1.0/cs01/sstc-saml-attr-predicate-v1.0-cs01.pdf"]
+sha256 = "1d8fd9bb1d319683fcfac3dba607adcfc39e78b7341b85bb08ec3c4281b6da13"
+
+[[source]]
+doc_id = "saml-change-notify"
+number = "SAML V2.0 Change Notify Protocol 1.0"
+title = "SAML V2.0 Change Notify Protocol Version 1.0"
+version = "Version 1.0, Committee Specification 01 (2011-09-22)"
+date = "2011-09"
+status = "final"
+format = "pdf"
+line_numbers_run_on = true
+keep_line_numbers = true
+publisher = "OASIS Security Services (SAML) Technical Committee"
+licence = "OASIS notice (the document's Notices section, read 2026-12-26 in the Metadata UI standard; the others carry the same OASIS IPR Policy notice): copyright OASIS Open; the document may be copied and furnished to others, and works that explain or implement it published, with the notice kept; the document itself may not be modified"
+urls = ["https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml2-notify-protocol/v1.0/cs01/sstc-saml2-notify-protocol-v1.0-cs01.pdf"]
+sha256 = "9cb31cee08a8a1c13ec6a0bd447df6692a482f9f059b6a6406ff24ea1034177f"
+
+[[source]]
 doc_id = "saml-errata05"
 number = "SAML V2.0 Errata 05"
 title = "SAML Version 2.0 Errata 05"

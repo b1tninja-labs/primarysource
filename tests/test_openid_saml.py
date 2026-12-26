@@ -68,7 +68,7 @@ def test_openid_lists_the_ten_final_specifications_pinned_at_fixed_revisions_and
         assert source.heading_id == r"[A-Z]\.\d+(\.\d+)*", source.doc_id  # `A.4. Example ...` is section A.4
 
 
-def test_saml_lists_the_eight_parts_the_errata_and_the_later_profiles_and_is_not_gated() -> None:
+def test_saml_lists_the_eight_parts_the_errata_and_the_later_documents_and_is_not_gated() -> None:
     listed = refdocs.load_sources(saml_paths.sources_file())
     by_id = {s.doc_id: s for s in listed.sources}
     standard = {
@@ -93,8 +93,48 @@ def test_saml_lists_the_eight_parts_the_errata_and_the_later_profiles_and_is_not
         "saml-request-initiation",
         "saml-holder-of-key-browser-sso",
         "saml-ecp-2.0",
+        "saml-metadata-attr",
+        "saml-assurance-profile",
+        "saml-attribute-ext",
+        "saml-attribute-kerberos",
+        "saml-attribute-x500",
+        "saml-binding-simplesign",
+        "saml-delegation",
+        "saml-kerberos-subject-confirmation",
+        "saml-metadata-ext-query",
+        "saml-x509-authn-attrib",
+        "saml-1x-metadata",
+        "saml-holder-of-key",
+        "saml-deploy-x509",
+        "saml-1x-assertion-subject",
+        "saml-tech-overview",
+        "saml-async-slo",
+        "saml-channel-binding-ext",
+        "saml-kerberos-browser-sso",
+        "saml-metadata-rpi",
+        "saml-session-token",
+        "saml-attr-predicate",
+        "saml-change-notify",
     }
     assert set(by_id) == standard | later | {"saml-errata05", "saml2int"}
+    # the Technical Overview never got past a committee draft; everything else listed is approved
+    assert {s.doc_id for s in listed.sources if s.status != "final"} == {"saml-tech-overview"}
+    assert by_id["saml-tech-overview"].status == "draft"
+    # these print no margin line numbers: stripping "numbers" from them would take their chapter numbers
+    unnumbered = {
+        "saml-metadata-iop",
+        "saml-metadata-ui",
+        "saml-metadata-algsupport",
+        "saml-ecp-2.0",
+        "saml-attribute-kerberos",
+        "saml-kerberos-subject-confirmation",
+        "saml-kerberos-browser-sso",
+        "saml-attr-predicate",
+    }
+    for source in listed.sources:
+        if source.format == "pdf":
+            numbered = source.doc_id not in unnumbered
+            assert (source.line_numbers_run_on, source.keep_line_numbers) == (numbered, numbered), source.doc_id
     assert listed.hosts == ("docs.oasis-open.org", "kantarainitiative.github.io")
     for doc_id in standard:
         source = by_id[doc_id]

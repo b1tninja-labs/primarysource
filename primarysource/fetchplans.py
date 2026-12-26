@@ -147,7 +147,7 @@ PLANS: tuple[Plan, ...] = (
         "saml",
         OPEN,
         (("fetch",),),
-        "OASIS notice allows copying, SAML2int is CC-BY-SA-4.0; 16 PDFs and 2 pages, 6.3 MB",
+        "OASIS notice allows copying, SAML2int is CC-BY-SA-4.0; 38 PDFs and 2 pages, 13 MB",
     ),
     Plan(
         "mailbcp",
