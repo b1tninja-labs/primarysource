@@ -112,12 +112,13 @@ def detect(names: tuple[str, ...] | None = None, exclude: Iterable[str] = ()) ->
     served: list[str] = []
     skipped: dict[str, str] = {}
     excluded = frozenset(exclude)
-    for name in names if names is not None else registry.available():
+    known = registry.targets()
+    for name in names if names is not None else sorted(known):
         if name in excluded:
             skipped[name] = EXCLUDED
             continue
         try:
-            collection = registry.load(name)
+            collection = registry.load(name, known)
         except LibError as exc:
             skipped[name] = f"not loadable: {exc.message}" + (f" ({exc.hint})" if exc.hint else "")
             continue

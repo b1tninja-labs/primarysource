@@ -193,6 +193,13 @@ def _targets() -> dict[str, _Target]:
     return found
 
 
+def targets() -> Mapping[str, _Target]:
+    """Every registered collection, for passing to `load` when several are loaded at once. Each call reads the
+    entry points of every installed distribution (about 0.1 s where there are a few hundred), so a loop that
+    loads collections calls this once, not `load(name)` alone once per name."""
+    return _targets()
+
+
 def available() -> tuple[str, ...]:
     """Names of every registered collection, sorted. Nothing is imported."""
     return tuple(sorted(_targets()))
