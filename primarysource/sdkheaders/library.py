@@ -32,6 +32,7 @@ _GRAMMAR = RefGrammar(DOC_PATTERN, SECTION_PATTERN)
 _PREFIX = re.compile(r"^sdkheaders:", re.IGNORECASE)
 _BARE_NAME = re.compile(r"(?P<name>[A-Za-z_]\w*(?:~\d+)?)(?:\s*¶\s*(?P<para>\d+))?")
 MAX_LISTED = 12
+USERS_PER_LINE = 6
 
 
 class HeaderRefs:
@@ -102,7 +103,8 @@ def _open(what: str, version: str | None, home: Path | None, environ: Mapping[st
     terms.require_served(store.TERMS, record, [chosen], home, what, store.IMPORT_COMMAND, environ)
     conn = sqlite3.connect(f"{(home / store.DATABASE).resolve().as_uri()}?mode=ro", uri=True)
     with closing(conn):
-        recorded = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'uses'").fetchone() is not None
+        tables = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'uses'").fetchone() is not None
+        recorded = tables and record["versions"][chosen].get("xref", 0) >= store.XREF_LEVEL
         yield _Context(conn, chosen, version is None and len(have) > 1, recorded)
 
 
@@ -216,8 +218,8 @@ def _members_named(context: _Context, name: str, doc: str | None, limit: int) ->
     where = "" if doc is None else " AND doc = ?"
     args: tuple[Any, ...] = (context.version, name, *(() if doc is None else (doc,)), limit)
     rows = context.conn.execute(
-        f"SELECT doc, section, role, type FROM members WHERE version = ? AND name = ?{where} "  # noqa: S608
-        "ORDER BY doc, section LIMIT ?",
+        f"SELECT doc, section, MIN(role), type FROM members WHERE version = ? AND name = ?{where} "  # noqa: S608
+        "GROUP BY doc, section ORDER BY doc, section LIMIT ?",
         args,
     )
     return [(str(a), str(b), str(c), str(d)) for a, b, c, d in rows]
@@ -367,7 +369,9 @@ def search(
         lines = [f"sdkheaders:{f.doc}§{f.section}  {f.kind} {f.name} (declares it)" for f in exact]
         named = {(f.doc, f.section) for f in exact}
         if _BARE_NAME.fullmatch(query.strip()):
-            for found_in, section, role, type_ in _members_named(context, query.strip(), header, start + limit + 1):
+            for found_in, section, role, type_ in _members_named(
+                context, query.strip(), header, start + limit + 1 + len(named)
+            ):
                 if (found_in, section) not in named:
                     named.add((found_in, section))
                     lines.append(f"sdkheaders:{found_in}§{section}  {role} {query.strip()}: {type_}".rstrip(": "))
@@ -420,6 +424,11 @@ def xref(
             {
                 str(row[0])
                 for f in declared
+                if context.conn.execute(
+                    "SELECT 1 FROM names WHERE version = ? AND doc = ? AND section = ? AND name = ? "
+                    "AND role IN ('name', 'alias')",
+                    (context.version, f.doc, f.section, name),
+                ).fetchone()
                 for row in context.conn.execute(
                     "SELECT name FROM names WHERE version = ? AND doc = ? AND section = ? "
                     "AND role IN ('name', 'alias')",
@@ -444,15 +453,17 @@ def xref(
         f"carried: {n} {role} entries named {name} in {d} header(s) (search '{name}' lists them)"
         for role, n, d in carried
     ]
-    by_doc: dict[str, list[tuple[str, str]]] = {}
+    by_doc: dict[str, dict[str, list[str]]] = {}
     for doc, section, role in used:
-        by_doc.setdefault(str(doc), []).append((str(section), str(role)))
+        by_doc.setdefault(str(doc), {}).setdefault(str(section), []).append(str(role))
     if used:
-        lines.append(f"used by {len(used)} declaration(s) in {len(by_doc)} header(s):")
-    for doc, entries in by_doc.items():
-        shown = ", ".join(f"{section} ({role})" for section, role in entries[:6])
-        more = f", and {len(entries) - 6} more" if len(entries) > 6 else ""
-        lines.append(f"  {doc} [{len(entries)}]: {shown}{more}")
+        count = sum(len(sections) for sections in by_doc.values())
+        lines.append(f"used by {count} declaration(s) in {len(by_doc)} header(s):")
+    for doc, sections in by_doc.items():
+        entries = [f"{section} ({', '.join(roles)})" for section, roles in sections.items()]
+        # several lines for a busy header, so that paging reaches every declaration
+        for at in range(0, len(entries), USERS_PER_LINE):
+            lines.append(f"  {doc} [{len(entries)}]: {', '.join(entries[at : at + USERS_PER_LINE])}")
     window, nxt = cursor.window(lines, start, limit)
     footer = {
         "confidence": "uses are primarysource's reading of type text and macro bodies, not a preprocessed reference",
