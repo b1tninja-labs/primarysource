@@ -186,16 +186,13 @@ def test_the_commands_list_and_show_without_the_network(
 ENV = {"PRIMARYSOURCE_MANUAL_UPNP_ARCH_ACCEPT_TERMS": "1"}
 
 
-def fetch_urls(
-    home: Path, urls: list[str], robots: str | None = None, sleeps: list[float] | None = None
-) -> list[str]:
-    seen = sleeps if sleeps is not None else []
+def fetch_urls(home: Path, urls: list[str], robots: str | None = None) -> list[str]:
     return manual.fetch_source(
         "upnp_arch",
         environ=ENV,
         transport=lambda url, limit: BODY,
         robots=lambda _u: robots,
-        sleep=seen.append,
+        sleep=lambda _seconds: None,
         home=home,
         urls=urls,
     )
@@ -250,14 +247,34 @@ def test_a_later_files_robots_refusal_is_found_before_the_first_is_fetched(home:
 
 
 def test_the_interval_applies_between_files_of_one_host(home: Path) -> None:
+    # Time is faked: only a request and a sleep move it, so a loaded machine cannot change the result.
+    now = 1000.0
+    starts: list[float] = []
     waits: list[float] = []
-    fetch_urls(
-        home,
-        ["https://files.example.org/a.pdf", "https://files.example.org/b.pdf"],
-        "User-agent: *\nCrawl-delay: 7\n",
-        waits,
+
+    def transport(url: str, limit: int) -> bytes:
+        nonlocal now
+        starts.append(now)
+        now += 2.5  # the request takes a while, and that counts toward the interval
+        return BODY
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        waits.append(seconds)
+        now += seconds
+
+    manual.fetch_source(
+        "upnp_arch",
+        environ=ENV,
+        transport=transport,
+        robots=lambda _u: "User-agent: *\nCrawl-delay: 7\n",
+        clock=lambda: now,
+        sleep=sleep,
+        home=home,
+        urls=["https://files.example.org/a.pdf", "https://files.example.org/b.pdf"],
     )
-    assert any(w >= 6.9 for w in waits)
+    assert starts == [1000.0, 1007.0]
+    assert waits == [4.5]
 
 
 @pytest.mark.parametrize(
