@@ -91,7 +91,14 @@ def _tree(name: str) -> TreeSpec:
     commit, label, date, digest = _PINS[name]
     pin = Pin(commit, label, date, digest, (Source(sources.urls(name)[0]),))
     wanted = sources.FILES[name][2]
-    return TreeSpec(name, _TITLES[name], (pin,), lambda path: path in wanted, _build(name))
+    return TreeSpec(
+        name,
+        _TITLES[name],
+        (pin,),
+        lambda path: path in wanted,
+        _build(name),
+        fetch_tar=lambda opener, throttle: sources.fetch_tar(name, opener, throttle),
+    )
 
 
 SPEC = Spec(

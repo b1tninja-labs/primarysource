@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from cursor_check import follow_list, follow_read
-from iana_fixture import NAME, install, widgets
+from iana_fixture import NAME, install, table, widgets
 
 from primarysource import cli, registry
 from primarysource.errors import LibError
@@ -311,3 +311,29 @@ def test_a_contact_is_searchable_and_not_listed_under_refs(home: Path) -> None:
     found = reader.search("Ada Example", file=NAME)
     assert f"{NAME}§{NAME}-1¶2" in found and "contact: Ada Example" in found
     assert "refs: RFC9901, Section 4.2, Ada" not in found
+
+
+def test_a_relaxed_search_puts_rarer_words_then_the_name_column_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRIMARYSOURCE_HOME", str(tmp_path))
+    rows = [
+        {"value": "1", "name": "Clock", "description": "sprocket addresses"},
+        {"value": "2", "name": "Lamp", "description": "sprocket addresses"},
+        {"value": "3", "name": "Kettle", "description": "a quux sprocket"},
+        {"value": "4", "name": "Quux sprocket", "description": "spare"},
+        {"value": "5", "name": "Toaster", "description": "sprocket addresses"},
+        {"value": "6", "name": "Addresses", "description": "nothing else"},
+        {"value": "7", "name": "Quux", "description": "nothing else"},
+    ]
+    install(tmp_path, body=table(NAME, f"{NAME}-1", rows))
+    iana_index.build()
+
+    def found(start: int = 0, limit: int = 20) -> str:
+        return reader.search("quux sprocket addresses", limit=limit, start=start)
+
+    every = [ln.split("  ")[0].rpartition("¶")[2] for ln in found().split("\n\n")[0].splitlines()]
+    # two words before one; `quux` is rarer than `addresses`; a name match before file order
+    assert every == ["4", "3", "1", "2", "5", "7", "6"]
+    paged = [r for r in follow_list(lambda s: found(s, limit=2)) if "§" in r]
+    assert [ln.split("  ")[0].rpartition("¶")[2] for ln in paged] == every

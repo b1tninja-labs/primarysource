@@ -398,7 +398,7 @@ def _mentions(file: RegistryFile, scope: list[Registry], value: str, limit: int 
 def search(text: str, file: str | None = None, limit: int = 20, start: int = 0, base: Path | None = None) -> str:
     """Records whose registry title and columns contain every word of `text` (case-insensitive, literal, at most
     200 characters), across every imported file or one. If no record holds every word, the records holding some of
-    them, most words first, flagged `relaxed:`. One line per hit: `<ref>  <registry>: <record>`."""
+    them, most then rarest words first, flagged `relaxed:`. One line per hit: `<ref>  <registry>: <record>`."""
     words = text.casefold().split()
     if not words or len(text) > MAX_QUERY:
         raise LibError(f"not a search: {text!r}", f"give 1 to {MAX_QUERY} characters")

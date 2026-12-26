@@ -6,10 +6,10 @@ A file of the kernel is addressed by repository, refspec and path, cut into sect
     linuxsrc:stable//drivers/hid/hid-hyperv.c@linux-6.6.y§mousevsc_on_receive¶3
     linuxsrc:drivers/input/serio/i8042.c@<40 hex digits>:100-140
 
-**What is fetched, and when.** Fourteen paths are pinned in `data/sources.toml`. A ref that names one of them at a tag
-imports it on first use (a tag does not move), when the network setting allows. Every other path, and any branch or
-commit, is fetched only by `primarysource linuxsrc fetch <path>[@<refspec>]`, run by a person; no read, search or list
-ever requests anything else, and nothing is crawled.
+**What is fetched, and when.** Thirty-nine paths are pinned in `data/sources.toml`. A ref that names one of
+them at a tag imports it on first use (a tag does not move), when the network setting allows. Every other path, and
+any branch or commit, is fetched only by `primarysource linuxsrc fetch <path>[@<refspec>]`, run by a person; no
+read, search or list ever requests anything else, and nothing is crawled.
 
 **What a citation pins.** A tag or branch is resolved to a commit when it is fetched, and the commit is recorded and
 printed in the `status:` and `cite:` lines of every result. A ref a result prints (`next:`, a search hit, a cite)
@@ -55,6 +55,35 @@ def licence_of(text: str, none: str = NO_TAG) -> str:
     """The SPDX expression the file's head states, else `none`, the words saying it states none."""
     found = _SPDX.search(text[:4000])
     return _TAIL.sub("", found.group(1)).strip() if found else none
+
+
+_WORDS = re.compile(r"[\s*/#;]+")
+_GNU = re.compile(
+    r"gnu (?P<kind>lesser |library )?(?:general public license|gpl)\W+(?:as published by the free software "
+    r"foundation\W+)?(?:either )?version (?P<version>\d(?:\.\d)?)\b(?P<tail>.{0,100})",
+    re.I,
+)
+_LATER = re.compile(r"\bor (?:\(at your option\) )?(?:any )?later", re.I)
+_MIT = re.compile(r"permission is hereby granted, free of charge, to any person obtaining a copy", re.I)
+_BSD = re.compile(r"redistribution and use in source and binary forms.*neither the name of", re.I)
+HEAD_BYTES = 6000
+
+
+def licence_wording(text: str) -> str:
+    """The licence the wording in a file's head states (`MIT (header wording, no SPDX tag)`), or '' when it states
+    none that is recognised. The first notice found decides."""
+    head = _WORDS.sub(" ", text[:HEAD_BYTES])
+    name = ""
+    found = _GNU.search(head)
+    if found:
+        base = "LGPL" if found["kind"] else "GPL"
+        version = found["version"] if "." in found["version"] else found["version"] + ".0"
+        name = f"{base}-{version}-{'or-later' if _LATER.search(found['tail']) else 'only'}"
+    elif _MIT.search(head):
+        name = "MIT"
+    elif _BSD.search(head):
+        name = "BSD-3-Clause"
+    return f"{name} (header wording, no SPDX tag)" if name else ""
 
 
 def _now() -> str:
@@ -112,7 +141,10 @@ class Library:
     """What a person fetches, as an error says it."""
     SOURCES = SOURCES
     """The pre-pinned catalogue (`sources.toml`)."""
-    LICENCE_LINE = "licence: per file, as the SPDX tag in its head says (the kernel's COPYING); placement: volume"
+    LICENCE_LINE = (
+        "licence: per file, as its head says (the SPDX tag, else the licence wording; the kernel's COPYING); "
+        "placement: volume"
+    )
     NO_LICENCE = NO_TAG
     """What a file with no SPDX tag is recorded as."""
     USER_AGENT = gitobjects.USER_AGENT
@@ -132,8 +164,8 @@ class Library:
         self._objects = objects
 
     def licence_of(self, text: str) -> str:
-        """The licence recorded for a file's text; a subclass may read more of the head than the SPDX tag."""
-        return licence_of(text, self.NO_LICENCE)
+        """The licence recorded for a file's text: the SPDX tag in its head, else the licence wording there."""
+        return licence_of(text, "") or licence_wording(text) or self.NO_LICENCE
 
     @property
     def rebuild(self) -> str:

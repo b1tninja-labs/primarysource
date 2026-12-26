@@ -1,5 +1,5 @@
 """The pre-pinned catalogue (`data/sources.toml`): the default repository and tag, the repository aliases and the
-fourteen approved paths, each with the git blob id and the sha256 of its bytes at the pinned commit."""
+thirty-nine approved paths, each with the git blob id and the sha256 of its bytes at the pinned commit."""
 
 from __future__ import annotations
 

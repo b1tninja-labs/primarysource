@@ -24,13 +24,14 @@ import dataclasses
 import json
 import re
 import subprocess  # noqa: S404 - runs the user's own pdftotext on a PDF, with a fixed argv and no shell
+from collections.abc import Sequence
 from pathlib import Path
 
 from primarysource.errors import LibError
 from primarysource.readers import pdftotext
 
 _CAPTION = re.compile(
-    r"^\f*\s*Table\s+(?P<number>(?:[A-Z][-.])?[A-Z]?\d+(?:[-.]\d+)*)(?P<sep>[.:,]?)\s+(?:(?:[\u2014\u2013]|--)\s+)?(?P<title>(?:[A-Z]|\d+-[A-Za-z])\S.*?)\s*$"
+    r"^\f*\s*Table\s+(?P<number>(?:[A-Z][-.])?[A-Z]?\d+(?:[-.]\d+)*)(?P<sep>[.:,]?)\s+(?:(?P<dash>[\u2014\u2013]|--)\s+)?(?P<title>(?:[A-Z]|\d+-[A-Za-z])\S.*?)\s*$"
 )
 _LEADER = re.compile(r"\.{4,}|(?:\. ){4,}")
 _MAX_TITLE = 160
@@ -105,6 +106,8 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
     raw_ranges = _page_ranges(_lines(raw))
     layout_ranges = _page_ranges(layout)
     found: list[tuple[int, int, str, str]] = []  # (line, page index, number, title)
+    dashed: set[str] = set()  # numbers that have a `Table N — Title` caption somewhere
+    plain: set[int] = set()  # lines that matched without the dash
     for page_index, (first, last) in enumerate(layout_ranges):
         for at in range(first, last + 1):
             line = layout[at - 1]
@@ -114,6 +117,12 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
             if m.group("sep") == "," and m.group("title").endswith("."):
                 continue  # "Table 4, C/C++ type variants by data model." is a sentence, not a caption
             found.append((at, page_index, m.group("number"), m.group("title")))
+            if m.group("dash"):
+                dashed.add(m.group("number"))
+            else:
+                plain.add(at)
+    # A document that dashes a table's caption also has prose and index lines that start "Table N Name": drop those.
+    found = [f for f in found if f[2] not in dashed or f[0] not in plain]
     found = _without_contents_rows(found)
     regions: list[TableRegion] = []
     for k, (at_line, page_index, number, title) in enumerate(found):
@@ -128,10 +137,19 @@ def find_tables(layout_text: str, raw: str) -> list[TableRegion]:
     return regions
 
 
-def write_sidecars(corpus: Path, doc_id: str, pdf: Path, layout_text: str) -> list[TableRegion]:
+def map_glyphs(text: str, glyphs: Sequence[tuple[str, str]]) -> str:
+    """`text` with each private-use character of a symbol font written as what it shows (`Source.glyphs`)."""
+    for code, shown in glyphs:
+        text = text.replace(code, shown)
+    return text
+
+
+def write_sidecars(
+    corpus: Path, doc_id: str, pdf: Path, layout_text: str, glyphs: Sequence[tuple[str, str]] = ()
+) -> list[TableRegion]:
     """Write `<doc_id>.raw.txt` and `<doc_id>.tables.json` into `corpus` and return the table regions. A document
     with no table caption gets no sidecar. Raises `LibError` when `pdftotext -raw` cannot run."""
-    raw = raw_text(pdf)
+    raw = map_glyphs(raw_text(pdf), glyphs)
     regions = find_tables(layout_text, raw)
     tables = corpus / f"{doc_id}.tables.json"
     raw_file = corpus / f"{doc_id}.raw.txt"

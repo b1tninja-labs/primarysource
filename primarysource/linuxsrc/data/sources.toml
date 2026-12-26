@@ -1,4 +1,4 @@
-# linuxsrc: what the collection pre-pins. Fourteen files of the Linux kernel at the commit of the tag v6.6 (the commit
+# linuxsrc: what the collection pre-pins. Thirty-nine files of the Linux kernel at the commit of the tag v6.6 (the commit
 # linuxdoc pins: primarysource.linuxdoc.catalogue.COMMIT). Any other path is fetched only when a human runs
 # `primarysource linuxsrc fetch <path>[@<refspec>]` naming it; nothing is crawled and no search fetches.
 #
@@ -120,3 +120,178 @@ path = "drivers/input/keyboard/atkbd.c"
 about = "the AT and PS/2 keyboard driver"
 blob = "c92e544c792df830ed7814c101a8f0b3664f8a2f"
 sha256 = "e18585107d6577b9d8c381f07022c32433821b8056eb89d096307f2c26056f36"
+
+[[file]]
+path = "arch/x86/include/uapi/asm/bootparam.h"
+about = "the x86 boot protocol: struct boot_params and the setup header"
+blob = "01d19fc223463d17eb6dcef28c9ca471abfa7aa2"
+sha256 = "e747dc0605f760a7873bfbb9bf6f95bebbc940fa2934a5a82c1966812190eed8"
+licence = "GPL-2.0 WITH Linux-syscall-note"
+
+[[file]]
+path = "drivers/firmware/sysfb.c"
+about = "registering the platform device for the firmware framebuffer"
+blob = "82fcfd29bc4d29116b051c946edb9b6535fd78ac"
+sha256 = "e0df4bfb83e30477167c70d0d97f4ed64967622d0951a5ed53ab7c6f674444d7"
+licence = "GPL-2.0-or-later"
+
+[[file]]
+path = "drivers/firmware/sysfb_simplefb.c"
+about = "turning screen_info into a simple-framebuffer mode"
+blob = "74363ed7501f64ac95382094850756b5b02cda7e"
+sha256 = "f533e7baad9c27d5bf30f054670beb7c96f6c61f3d499fb24078e2ed159a3ea9"
+licence = "GPL-2.0-or-later"
+
+[[file]]
+path = "include/linux/sysfb.h"
+about = "the generic system framebuffer declarations"
+blob = "19cb803dd5ecd1abbc3d88905082b5daf9cec33b"
+sha256 = "2e16a9d8252879ff037a931f63c097fdaa1f03ba890ac7780b0720684e9c001c"
+licence = "GPL-2.0-or-later"
+
+[[file]]
+path = "drivers/video/fbdev/vesafb.c"
+about = "the VESA linear framebuffer driver"
+blob = "c0edceea0a7934f37c5d2f49874e76948c6eef1e"
+sha256 = "13a987f463c97323c04d79e8cab65e0f5ebd810a18ce325f8868b0bcd29f91ac"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/virtio/virtio_input.c"
+about = "the virtio-input guest driver"
+blob = "3aa46703872dcc54cf541f714af9cb4f10f074ff"
+sha256 = "bcc942a7b9e4ac709ba9826e064aa95cc906eed4e88e2030b51390bfd9e0f73c"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "include/linux/hyperv.h"
+about = "the VMBus structures and the Hyper-V channel interface"
+blob = "2b00faf98017cc9c2a99da9f2cc29c45ecbaf2ec"
+sha256 = "81f0415f7af854aa9b6aac238e28e72f1895d09a07edbf4cc04e96e8646921cd"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/Kconfig"
+about = "the build option of the virtio-gpu DRM driver"
+blob = "ea06ff2aa4b457d09c251cc0baadc2c2850fd86d"
+sha256 = "f56dcb16709a587e6f549e5e811e8b2a8c2323c6ac26bdd407ac436449d592e7"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/Makefile"
+about = "the objects that make up the virtio-gpu DRM driver"
+blob = "d2e1788a82270a9b70cac3a0db0f74864ae5e3c4"
+sha256 = "b093778baa45116a242fb278c06c8b62d9c1dd5663d79d61233348afe5137222"
+licence = "GPL-2.0"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_debugfs.c"
+about = "virtio-gpu debugfs files"
+blob = "853dd9aa397eb8903e84e20197fcc29ad8c2284e"
+sha256 = "dff7ba80109b2e8e5b16a7e0879aaab546b48d0a326f19c4ac2f8b16c82ce1f7"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_display.c"
+about = "virtio-gpu CRTCs, encoders, connectors and framebuffers"
+blob = "ad924a8502e9025cd4c99a4342dee7c41965c409"
+sha256 = "9de42d4e21da584b2f0f96769c51bf8e7a235c1b7c4361dfcf494db22aa13b48"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_drv.c"
+about = "virtio-gpu driver registration, probe and remove"
+blob = "644b8ee51009bf92bf6263c098251fcb9b79b42b"
+sha256 = "b5f8575f8532fdcf7b2cf2c526e83dc7788caa234e1535501677b9c996d9fa58"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_drv.h"
+about = "virtio-gpu internal structures and declarations"
+blob = "4126c384286bffba69c4ab8032dfcb8807419a04"
+sha256 = "1d723d7eeb0b6436237acc2b4ac074953da1059efb97890cb7d25dea0852f662"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_fence.c"
+about = "virtio-gpu fences"
+blob = "f28357dbde3522f55382723084206618794e1d32"
+sha256 = "83199ad3f23fab434eba62d6cc821939fac4d3967f4ebe7f6b4f0fe73da62fb3"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_gem.c"
+about = "virtio-gpu GEM objects and dumb buffers"
+blob = "7db48d17ee3a8a9c638a8c6f9e58f35bd004b453"
+sha256 = "8508331c97838c144011e5c6e789c3350825468c4ccf7388d2bf9696863d0cba"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_ioctl.c"
+about = "the virtio-gpu ioctls"
+blob = "b24b11f25197da8039ce56103ffd4c7d264adff0"
+sha256 = "8fb595d90e213654489ad837320d79d4d3dfc3e29a0142fbba496d0464cf13a5"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_kms.c"
+about = "virtio-gpu device setup, feature negotiation and capability sets"
+blob = "5a3b5aaed1f36101f4d7c49c441f96539c0f7c8e"
+sha256 = "d33945ab2cc5bc02210db332a2fa1b8bbc747d29b2972c9cc0740490be3e5eec"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_object.c"
+about = "virtio-gpu buffer objects and resource ids"
+blob = "c7e74cf130221bbed3aa447e416065b03bf3e2b4"
+sha256 = "a26e29eecee86b60b9654cddfc50945bc2c7bd37ce1f669b4f446c62a112d912"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_plane.c"
+about = "virtio-gpu primary and cursor planes"
+blob = "a2e045f3a0004a1be3d7681fff95c79107cc4432"
+sha256 = "7e66d5902125b763c7630cf11c78b41b36f08b3f2cd0a4d0fbb618d214185c96"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_prime.c"
+about = "virtio-gpu PRIME buffer sharing"
+blob = "44425f20d91aa67999059f9f92b4a2f88e303d37"
+sha256 = "c6c137fb93d93530b32c9a8dafd51071628029ab63679f9ddbd758a50f194450"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_submit.c"
+about = "virtio-gpu command submission (execbuffer)"
+blob = "5c514946bbad974cdb05ee8ee6f456066b741255"
+sha256 = "d5e460bd58ec0d41529d4f9ba3581191ed782963a000aad9cb8ee1ef06303601"
+licence = "MIT"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_trace.h"
+about = "virtio-gpu tracepoint definitions"
+blob = "031bc77689d5104b2d6e9882678c6984fd29b0e8"
+sha256 = "9edde3478e3cb141677c568641cacadc04a2ed056052433d971fb81a9719651f"
+licence = "GPL-2.0"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_trace_points.c"
+about = "the instantiation of the virtio-gpu tracepoints"
+blob = "1970cb6f24ef462e5ba387ff8afd2525bb9920c1"
+sha256 = "f076a7c647b7f6a2e36315ba5a56cd7f6e1be98179b98eaf623a9ce72c48443a"
+licence = "GPL-2.0"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_vq.c"
+about = "virtio-gpu control and cursor virtqueues and the commands sent on them"
+blob = "b1a00c0c25a70b651c3b7291ff4b4a118dee9787"
+sha256 = "388f7b28b9e7735153cf2e01cab9a34fbcf8eedf4bceb1f158e77d03ef0f8450"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "drivers/gpu/drm/virtio/virtgpu_vram.c"
+about = "virtio-gpu host-visible VRAM objects"
+blob = "25df81c027837c248a746e41856b5aa7e216b8d5"
+sha256 = "58561c4bc32b435785608efd057542cd4a37a2697b64f2cb85abb1e8f3649158"
+licence = "GPL-2.0"

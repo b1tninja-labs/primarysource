@@ -250,16 +250,43 @@ CATALOGUE = (
     "drivers/input/serio/hyperv-keyboard.c",
     "drivers/input/serio/i8042.c",
     "drivers/input/keyboard/atkbd.c",
+    # the graphics and virtio input additions
+    "arch/x86/include/uapi/asm/bootparam.h",
+    "drivers/firmware/sysfb.c",
+    "drivers/firmware/sysfb_simplefb.c",
+    "include/linux/sysfb.h",
+    "drivers/video/fbdev/vesafb.c",
+    "drivers/virtio/virtio_input.c",
+    "include/linux/hyperv.h",
+    "drivers/gpu/drm/virtio/Kconfig",
+    "drivers/gpu/drm/virtio/Makefile",
+    "drivers/gpu/drm/virtio/virtgpu_debugfs.c",
+    "drivers/gpu/drm/virtio/virtgpu_display.c",
+    "drivers/gpu/drm/virtio/virtgpu_drv.c",
+    "drivers/gpu/drm/virtio/virtgpu_drv.h",
+    "drivers/gpu/drm/virtio/virtgpu_fence.c",
+    "drivers/gpu/drm/virtio/virtgpu_gem.c",
+    "drivers/gpu/drm/virtio/virtgpu_ioctl.c",
+    "drivers/gpu/drm/virtio/virtgpu_kms.c",
+    "drivers/gpu/drm/virtio/virtgpu_object.c",
+    "drivers/gpu/drm/virtio/virtgpu_plane.c",
+    "drivers/gpu/drm/virtio/virtgpu_prime.c",
+    "drivers/gpu/drm/virtio/virtgpu_submit.c",
+    "drivers/gpu/drm/virtio/virtgpu_trace.h",
+    "drivers/gpu/drm/virtio/virtgpu_trace_points.c",
+    "drivers/gpu/drm/virtio/virtgpu_vq.c",
+    "drivers/gpu/drm/virtio/virtgpu_vram.c",
 )
 
 
-def test_the_manifest_pins_exactly_the_fourteen_approved_paths_at_the_linuxdoc_commit() -> None:
+def test_the_manifest_pins_exactly_the_thirty_nine_approved_paths_at_the_linuxdoc_commit() -> None:
     manifest = load()
     assert tuple(f.path for f in manifest.files) == CATALOGUE
     assert manifest.commit == LINUXDOC_COMMIT and manifest.refspec == "v6.6" and manifest.repo == "torvalds"
     assert manifest.default_repo.url == "https://github.com/torvalds/linux.git"
     for entry in manifest.files:
         assert len(entry.sha256) == 64 and len(entry.blob) == 40, entry.path
+    assert all(entry.licence for entry in manifest.files[14:])
     assert manifest.find_repo(None).name == "torvalds/linux"
     assert manifest.find_repo("stable").name == "linux/kernel/git/stable/linux.git"
     other = manifest.find_repo("linux/kernel/git/foo/bar.git")
@@ -398,6 +425,35 @@ def test_the_licence_is_the_spdx_tag_of_the_file_head_and_nothing_is_assumed_wit
         == "GPL-2.0 WITH Linux-syscall-note"
     )
     assert "none stated" in licence_of("int x;\n")
+
+
+def test_a_head_that_states_its_licence_in_words_is_recorded_as_stating_it(tmp_path: Path) -> None:
+    library_ = Library(tmp_path, environ={})
+    mit = (
+        "/*\n * Invented notice.\n *\n * Permission is hereby granted, free of charge, to any\n"
+        " * person obtaining a copy of this invented thing.\n */\nint x;\n"
+    )
+    assert library_.licence_of(mit) == "MIT (header wording, no SPDX tag)"
+    assert library_.licence_of("// SPDX-License-Identifier: GPL-2.0\n" + mit) == "GPL-2.0"
+    assert "none stated" in library_.licence_of("/* an invented driver */\nint x;\n")
+
+
+def test_a_semicolon_inside_a_macro_calls_parentheses_declares_nothing() -> None:
+    text = (
+        "DECLARE_DEMO_CLASS(demo_cmd,\n"
+        "\tDEMO_FIELDS(\n"
+        "\t\t__field(int, dev)\n"
+        "\t),\n"
+        "\tDEMO_ASSIGN(\n"
+        "\t\t__entry->dev = dev;\n"
+        "\t\t__entry->seq = seq;\n"
+        "\t),\n"
+        '\tDEMO_PRINT("dev=%d;", __entry->dev)\n'
+        ");\n"
+        "\n"
+        "int after_the_call;\n"
+    )
+    assert [s.id for s in cut(text).sections] == ["head", "after_the_call"]
 
 
 # -- fetching: robots, politeness, pins, the network setting ------------------------------------------------------
