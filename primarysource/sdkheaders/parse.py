@@ -32,7 +32,7 @@ _HANDLE = re.compile(rf"\s*DECLARE_HANDLE\s*\(\s*({_IDENT})\s*\)")
 _AGGREGATE = re.compile(rf"\b(struct|union|enum)\b(?:\s+(?:DECLSPEC_\w+(?:\([^)]*\))?\s+)*({_IDENT}))?[^;{{()]*\{{")
 ANNOTATION = re.compile(
     # SAL names end in `_`; a tag such as `_GADGET_NODE` or a type such as `__int64` does not match
-    r"\b(?:_[A-Z]\w*_(?!\w)|__RPC_\w+|__drv_\w+|__nullterminated\b|__field_\w+"
+    r"\b(?:_[A-Z]\w*_(?!\w)(?!\s*\*)|__success\b|__RPC_\w+|__drv_\w+|__nullterminated\b|__field_\w+"
     r"|__(?:in|out|inout|deref|ecount|bcount|reserved)(?:_\w*)?(?!\w)|(?:IN|OUT|OPTIONAL)\b)"
     r"(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?"
 )
@@ -243,7 +243,8 @@ def _statement(
         found = re.search(rf"({_IDENT})\s*\(", head)
         return (found[1], "function", (), ()) if found and "=" not in head else None
     pointer = re.search(rf"\(\s*(?:{_IDENT}\s+)*\*\s*(?:(?:const|volatile)\s+)*({_IDENT})\s*\)\s*\(", flat)
-    if pointer and flat.find("(") == pointer.start():
+    # the first parenthesis at depth 0: not one inside a parameter list, but perhaps after an annotation macro's own
+    if pointer and flat[: pointer.start()].count("(") == flat[: pointer.start()].count(")"):
         return pointer[1], "typedef" if is_typedef else "variable", (), ()
     if flat.endswith(")"):
         depth = 0

@@ -131,3 +131,42 @@ def test_an_archive_member_that_cannot_be_bounded_is_refused(tmp_path: Path) -> 
         bundle.writestr("a.h", "int a;")
     with pytest.raises(LibError, match="not stored or deflated"):
         store.archive_entries(archive)
+
+
+@pytest.mark.parametrize("annotation", ["__success(return != 0)", "_Ret_writes_(4)"])
+def test_an_annotation_before_a_function_pointer_typedef(annotation: str) -> None:
+    assert _named(f"typedef {annotation} int (*PGIZ_F)(int n);")["PGIZ_F"].kind == "typedef"
+
+
+def test_a_type_that_looks_like_an_annotation_stays_before_a_star() -> None:
+    assert _describe("void F(_In_ _MY_TAG_ *p);", "F").parameters[0].type == "_MY_TAG_ *"
+
+
+def test_shell_and_ole_macros_and_declspec_are_not_types() -> None:
+    assert _describe("SHSTDAPI_(BOOL) GizShell(void);", "GizShell").returns == "BOOL"
+    assert _describe("WINOLEAPI GizOle(void);", "GizOle").returns == "HRESULT"
+    fields = _describe("struct GIZ_A { DECLSPEC_ALIGN(8) ULONG64 a; };", "GIZ_A").fields
+    assert fields[0].type == "ULONG64"
+
+
+def test_several_function_pointers_in_one_member_statement() -> None:
+    text = "struct GIZ_P { int (*f)(int, int), (*g)(void); void *(*h)(int), *ctx; };"
+    assert [f.name for f in _describe(text, "GIZ_P").fields] == ["f", "g", "h", "ctx"]
+
+
+@pytest.mark.parametrize("expression", ["(~0U) / 2", "~0UL / 1000", "(0U - 1) / 2"])
+def test_unsigned_division_of_a_wrapped_value_gives_no_value(expression: str) -> None:
+    assert values.evaluate(expression, lambda _: ()) is None
+
+
+def test_an_archive_prefix_is_a_folder(tmp_path: Path) -> None:
+    archive = tmp_path / "x.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("c/um/a.h", "int a;")
+        bundle.writestr("c/umx/b.h", "int b;")
+    assert [e.doc for e in store.archive_entries(archive, "c/um")] == ["a.h"]
+
+
+def test_folders_that_differ_only_in_case_are_refused() -> None:
+    with pytest.raises(LibError):
+        gitmirror.check_names(["Dir/a.h", "dir/b.h"])

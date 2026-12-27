@@ -82,7 +82,7 @@ class _Context:
 def _default(versions: Mapping[str, Mapping[str, object]]) -> str:
     """The highest SDK version number; with only mirrored revisions, the one imported last. A commit hash says
     nothing about age, so a revision never outranks an SDK version by its digits."""
-    numbered = [v for v, entry in versions.items() if not entry.get("revision")]
+    numbered = [v for v, entry in versions.items() if not entry.get("revision") and re.fullmatch(r"\d+(\.\d+)+", v)]
     if numbered:
         return max(numbered, key=store.version_key)
     return max(versions, key=lambda v: (str(versions[v].get("imported", "")), v))

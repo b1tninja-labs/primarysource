@@ -115,6 +115,13 @@ def check_names(names: Sequence[str]) -> None:
         parts = name.split("/")
         if any("/".join(parts[:end]) in seen for end in range(1, len(parts))):
             raise LibError(f"{name!r} is inside a name that is also a file", "nothing was written")
+    spelled: dict[str, str] = {}
+    for name in names:
+        parts = name.split("/")
+        for end in range(1, len(parts)):
+            folder = "/".join(parts[:end])
+            if spelled.setdefault(folder.lower(), folder) != folder:
+                raise LibError(f"two folders differ only in case: {folder!r}", "nothing was written")
 
 
 def plan(source: GitSource, paths: Sequence[str], commit: str = "") -> str:
@@ -265,10 +272,13 @@ class Mirrored:
     """False when the branch tip was already mirrored and nothing but the ref list was requested."""
     previous: str = ""
     """The commit that was the newest before this run, empty at the first."""
+    narrowed: str = ""
+    """Set for a run that named other files than the source does, so that it is its own version."""
 
     @property
     def label(self) -> str:
-        return f"{self.folder.parent.name}-{self.commit[:12]}"
+        # a `--path` run has its own folder and its own version, so that it does not replace the full import
+        return f"{self.folder.parent.name}-{self.commit[:12]}{self.narrowed}"
 
 
 def current(home: Path, source: GitSource) -> dict[str, object]:
@@ -310,6 +320,7 @@ def mirror(
     # a narrowed set of paths has its own folder, so that one digest covers everything in it
     narrowed = f"-{hashlib.sha256(','.join(sorted(chosen)).encode()).hexdigest()[:8]}" if chosen else ""
     folder = home / "git" / source.id / f"{commit}{narrowed}"
+    own = "" if chosen == source.paths else narrowed
     pins = _pins(home)
     key = f"{source.id}@{commit}:{','.join(sorted(chosen)) or '*'}"
     known = pins.get(key)
@@ -317,7 +328,7 @@ def mirror(
     recorded = str(known.get("manifest_sha256", "")) if known else ""
     if known and recorded and folder.is_dir() and manifest_digest(_held(folder)) == recorded:
         _remember(home, source, commit, str(known.get("date", "")), before)
-        return Mirrored(folder, commit, str(known.get("date", "")), recorded, False, before)
+        return Mirrored(folder, commit, str(known.get("date", "")), recorded, False, before, own)
     files, date = (reader or default_reader(source.url))(source.url, commit, chosen)
     check_names(list(files))
     digest = manifest_digest(files)
@@ -330,8 +341,12 @@ def mirror(
             )
     staging = folder.with_name(f"{folder.name}.part")
     shutil.rmtree(staging, ignore_errors=True)
-    for name, data in files.items():
-        atomic_write(staging / name, data)
+    try:
+        for name, data in files.items():
+            atomic_write(staging / name, data)
+    except OSError as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise LibError(f"could not write the mirror: {exc}", "a name may be too long for this disk") from exc
     # only this mirror writes there, so a copy that no longer matches its digest is replaced whole
     shutil.rmtree(folder, ignore_errors=True)
     if files:
@@ -341,7 +356,7 @@ def mirror(
     pins[key] = {"url": source.url, "commit": commit, "date": date, "paths": list(chosen), "manifest_sha256": digest}
     atomic_write(home / GIT_PINS_FILE, (json.dumps(pins, indent=2, sort_keys=True) + "\n").encode())
     _remember(home, source, commit, date, before)
-    return Mirrored(folder, commit, date, digest, True, before)
+    return Mirrored(folder, commit, date, digest, True, before, own)
 
 
 def _held(folder: Path) -> dict[str, bytes]:

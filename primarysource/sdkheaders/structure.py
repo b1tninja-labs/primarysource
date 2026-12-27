@@ -17,12 +17,14 @@ from primarysource.sdkheaders.parse import ANNOTATION as _ANNOTATION
 
 _IDENT = r"[A-Za-z_]\w*"
 _LINKAGE = re.compile(
-    r"\b(?:WINAPI|NTAPI|APIENTRY|CALLBACK|STDMETHODCALLTYPE|__stdcall|__cdecl|__fastcall|__declspec\s*\([^)]*\)"
-    r"|DECLSPEC_\w+(?:\([^)]*\))?|[A-Z][A-Z0-9]*_API|EXTERN_C|NTSYSAPI|NTSYSCALLAPI)\b"
+    r"\b(?:WINAPI|NTAPI|APIENTRY|CALLBACK|STDMETHODCALLTYPE|__stdcall|__cdecl|__fastcall|[A-Z][A-Z0-9]*_API|EXTERN_C"
+    r"|NTSYSAPI|NTSYSCALLAPI)\b|\b(?:__declspec\s*\([^)]*\)|DECLSPEC_\w+(?:\s*\([^)]*\))?)"
 )
 # an export or calling-convention macro by its shape, dropped from a return type only when a type remains
 _EXPORT = re.compile(r"[A-Z][A-Z0-9_]*(?:API|APIV|APICALL|CALL|CALLTYPE|_ENTRY|_EXPORT|_IMPORT)|PASCAL|FAR|NEAR")
-_STDAPI = re.compile(r"\bSTD(?:API|METHODIMP)(?:V)?(?:_\s*\(\s*([^()]+?)\s*\)|\b)")
+_STDAPI = re.compile(
+    r"\b(?:(?:SH|LW)?STDAPI|STDMETHODIMP|WINOLEAPI|WINOLEAUTAPI)(?:V)?(?:_\s*\(\s*([^()]+?)\s*\)|\b)"
+)
 _VTABLE = re.compile(r"\b(?:BEGIN|END)_INTERFACE\b")
 _STDMETHOD = re.compile(
     rf"\bSTDMETHOD(?:_\s*\(\s*(?P<type>[^,()]+?)\s*,\s*(?P<typed>{_IDENT})\s*\)|\s*\(\s*(?P<name>{_IDENT})\s*\))"
@@ -259,7 +261,8 @@ def _declarators(text: str) -> list[Field]:
     if declared is None or (others and not declared.name):
         return [Field("(unparsed)", text)]
     found = [declared]
-    base = declared.type.rstrip(" *")
+    # of `int (*f)(int), *p`, what the further names share is the type before the first parenthesis
+    base = declared.type.split("(", 1)[0].rstrip(" *")
     for other in others:
         following = _declare(f"{base} {other}")
         found.append(following if following else Field("(unparsed)", other))

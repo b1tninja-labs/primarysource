@@ -425,7 +425,8 @@ def archive_entries(archive: Path, prefix: str = "", only: Sequence[str] = ()) -
         seen: set[str] = set()
         for info in bundle.infolist():
             name = info.filename
-            if info.is_dir() or not name.lower().endswith(".h") or not name.startswith(prefix):
+            under = not prefix or name.startswith(prefix.rstrip("/") + "/")
+            if info.is_dir() or not name.lower().endswith(".h") or not under:
                 continue
             if name.startswith("/") or ".." in name.split("/") or ":" in name:
                 raise LibError(f"{archive.name} has a member named {name!r}", "refusing an archive with such a path")
@@ -555,6 +556,8 @@ def import_entries(
                     declared += _store_file(conn, version, entry.doc, Path(entry.origin), data)
                     manifest.update(f"{hashlib.sha256(data).hexdigest()}  {entry.doc}\n".encode())
                     stored += 1
+        if not stored:
+            raise LibError("every header is over the size limit", "nothing was changed")
         replace(temporary, home / DATABASE)
     finally:
         temporary.unlink(missing_ok=True)

@@ -55,7 +55,7 @@ def evaluate(expression: str, lookup: Lookup) -> int | None:
     budget = [MAX_EXPANSIONS]
     try:
         items = _expand(tokens(expression), lookup, 0, frozenset(), budget)
-        value = _evaluate(items, lookup, 0, frozenset())
+        value = _evaluate(items, lookup, 0, frozenset(), bool(_unsigned_width(items)))
     except (_Unknown, ValueError, OverflowError, ZeroDivisionError, RecursionError):
         return None
     # unsigned arithmetic wraps in C; rather than model each width, give no value when the result left its range
@@ -172,7 +172,7 @@ def format_value(value: int) -> str:
     return f"0x{value:0{width}X} ({value})"
 
 
-def _evaluate(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str]) -> int:
+def _evaluate(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str], unsigned: bool = False) -> int:
     if depth > MAX_DEPTH or not items or len(items) > MAX_TOKENS:
         raise _Unknown
     at = 0
@@ -225,6 +225,8 @@ def _evaluate(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str]
         while _PRECEDENCE.get(peek(), 0) >= minimum:
             operator = take()
             other = binary(_PRECEDENCE[operator] + 1, nesting)
+            if unsigned and operator in ("/", "%", ">>") and (value < 0 or other < 0):
+                raise _Unknown  # in C the negative operand has wrapped, so the result would differ
             value = _apply(operator, value, other)
             if value.bit_length() > MAX_BITS:
                 raise _Unknown
