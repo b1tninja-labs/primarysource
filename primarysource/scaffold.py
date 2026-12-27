@@ -217,8 +217,9 @@ def compose(served: Sequence[Served], *, bare: bool = False, only_tools: Collect
     `/healthz` is the exception: a collection's own is not carried, because it may report on that collection's data,
     and the composed server answers with `serve.health_route`, which reports liveness only.
 
-    Each tool is rebuilt from its function with `structured_output=False` and behind `guard`, so the contract
-    holds whatever the collection registered. Each collection keeps its own state (database, home directory,
+    Each tool is behind `guard` and text only, whatever the collection registered: one that already is (as
+    `add_tools` leaves it) is copied under its new name, any other is rebuilt from its function, which costs
+    generating its schema again. Each collection keeps its own state (database, home directory,
     loaded corpus): its functions are reused, not copied. A collection's completion handler is carried over: a
     request for a renamed prompt reaches it under the prompt's own name, and one for a resource template reaches
     the collection that owns the template. A clash raises `LibError` before anything runs.
@@ -254,17 +255,20 @@ def compose(served: Sequence[Served], *, bare: bool = False, only_tools: Collect
             if only_tools is not None and plain not in only_tools:
                 continue
             name = public_name(item.name, tool.name, bare=bare)
-            rebuilt = Tool.from_function(
-                guard(tool.fn),
-                name=name,
-                title=tool.title,
-                description=tool.description,
-                annotations=tool.annotations,
-                icons=tool.icons,
-                meta=tool.meta,
-                structured_output=False,
-            )
-            claim(tools, "tool", name, item.name, rebuilt)
+            if getattr(tool.fn, "__primarysource_guarded__", False) and tool.output_schema is None:
+                served_tool = tool.model_copy(update={"name": name})
+            else:
+                served_tool = Tool.from_function(
+                    guard(tool.fn),
+                    name=name,
+                    title=tool.title,
+                    description=tool.description,
+                    annotations=tool.annotations,
+                    icons=tool.icons,
+                    meta=tool.meta,
+                    structured_output=False,
+                )
+            claim(tools, "tool", name, item.name, served_tool)
         for prompt in source._prompt_manager.list_prompts():
             name = public_name(item.name, prompt.name, bare=bare)
             claim(prompts, "prompt", name, item.name, prompt.model_copy(update={"name": name}))
