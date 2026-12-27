@@ -232,3 +232,13 @@ def test_the_edk2_tag_shape_and_crlf_reading_leave_linuxsrc_as_it_was() -> None:
     assert base.TAG.fullmatch("v6.6") and base.TAG.fullmatch("v11.2.0-rc1") and not base.TAG.fullmatch(TAG)
     assert base().decode(b"a\r\nb\n") == "a\r\nb\n"
     assert Library().decode(b"a\r\nb\rc\n") == "a\nb\rc\n"
+
+
+def test_a_licence_stated_only_in_words_is_not_inferred_for_an_edk_ii_file() -> None:
+    head = (
+        "/* Redistribution and use in source and binary forms, with or without modification, are permitted.\n"
+        "   Neither the name of the company nor the names of its contributors may be used. */\n"
+    )
+    library = Library.__new__(Library)
+    assert library.licence_of(head) == edk2_library.NO_LICENCE
+    assert library.licence_of("// SPDX-License-Identifier: BSD-2-Clause-Patent\n") == "BSD-2-Clause-Patent"

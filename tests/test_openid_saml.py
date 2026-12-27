@@ -239,6 +239,8 @@ def test_a_page_is_utf_8_unless_its_bytes_are_not_and_it_declares_another_charac
     assert refdocs.decode_html(declared) == '<meta charset="iso-8859-1"><p>caf\u00e9</p>'
     assert refdocs.decode_html(b"<p>caf\xe9</p>") == "<p>caf\ufffd</p>"
     assert refdocs.decode_html(b'<meta charset="no-such-set"><p>caf\xe9</p>').endswith("caf\ufffd</p>")
+    for name in (b"idna", b"undefined"):  # codecs Python knows that raise UnicodeError here
+        assert refdocs.decode_html(b'<meta charset="' + name + b'"><p>caf\xe9</p>').endswith("caf\ufffd</p>")
 
 
 def test_the_margin_line_numbers_are_kept_in_the_stored_text_and_the_sections_are_found_without_them(

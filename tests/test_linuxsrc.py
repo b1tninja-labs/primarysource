@@ -787,3 +787,25 @@ def test_the_server_offers_the_seven_prefixed_tools_and_serves_a_read(
     )
     assert "demo_remove" in text and f"commit {TAG_COMMIT}" in text
     assert lib.home.root == tmp_path
+
+
+def test_a_parenthesis_opened_in_both_arms_of_a_conditional_does_not_swallow_what_follows() -> None:
+    text = (
+        "#ifdef A\n"
+        "static int foo(int a,\n"
+        "#else\n"
+        "static int foo(\n"
+        "#endif\n"
+        "  int b);\n"
+        "int later_one;\n"
+        "#define Z 1\n"
+        "int later_two;\n"
+        "static void real_fn(void)\n"
+        "{\n"
+        "}\n"
+    )
+    found = {s.id: (s.first, s.last) for s in cut(text).sections}
+    assert found["later_one"] == (7, 7)
+    assert found["later_two"] == (9, 9)
+    assert found["real_fn"] == (10, 12)
+    assert "foo" in found

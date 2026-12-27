@@ -513,7 +513,7 @@ def decode_html(body: bytes) -> str:
     if declared is not None:
         try:
             return body.decode(declared[1].decode("ascii"), errors="replace")
-        except LookupError:
+        except (LookupError, UnicodeError):  # an unknown set, or a codec that refuses (`idna`, `undefined`)
             pass
     return body.decode("utf-8", errors="replace")
 

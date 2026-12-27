@@ -17,6 +17,7 @@ from pathlib import Path
 
 from primarysource import __version__
 from primarysource.linuxsrc.library import Library as _Base
+from primarysource.linuxsrc.library import licence_of
 
 NAME = "edk2src"
 SOURCES = Path(__file__).resolve().parent / "data" / "sources.toml"
@@ -38,6 +39,10 @@ class Library(_Base):
     USER_AGENT = USER_AGENT
     TAG = re.compile(r"edk2-stable\d{6}(?:\.\d+)?")
     WHERE = "https://github.com/tianocore/edk2.git"
+
+    def licence_of(self, text: str) -> str:
+        """The SPDX tag in the file head, else `NO_LICENCE`: unlike `linuxsrc`, wording is not read as a licence."""
+        return licence_of(text, "") or self.NO_LICENCE
 
     def decode(self, data: bytes) -> str:
         return super().decode(data).replace("\r\n", "\n")
