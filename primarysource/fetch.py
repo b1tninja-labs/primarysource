@@ -1,7 +1,7 @@
 """The pinned fetch: polite, bounded, and checked before anything is parsed or kept.
 
 - https only, to named hosts, no credentials, the default port; a redirect is followed only to a URL that passes
-  the same check;
+  the same check, and, where `robots.txt` is read, only to a path it allows (`checking_redirects`);
 - one request per `min_interval` seconds (one per second by default) per `Fetcher`;
 - a byte ceiling on every body; the pinned sha256 is checked (`verify`) before the bytes are parsed or written;
 - the collection's network settings (`primarysource.settings`) are honoured: offline or read-only refuses before a
@@ -29,6 +29,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from http.client import HTTPMessage
 from pathlib import Path
@@ -52,6 +53,7 @@ __all__ = [
     "StreamTransport",
     "Transport",
     "check_url",
+    "checking_redirects",
     "sha256",
     "urllib_stream_transport",
     "urllib_transport",
@@ -104,8 +106,22 @@ def check_url(url: str, hosts: Sequence[str]) -> None:
         raise LibError(f"refusing to fetch {url!r}", "only the default https port is allowed")
 
 
+_REDIRECT_CHECK: ContextVar[Callable[[str], None] | None] = ContextVar("redirect_check", default=None)
+
+
+@contextlib.contextmanager
+def checking_redirects(check: Callable[[str], None] | None) -> Iterator[None]:
+    """While inside, the urllib transports call `check` with the address of every redirect before requesting it; it
+    raises to refuse. A context variable, so that it reaches a transport built before the caller knew its rule."""
+    token = _REDIRECT_CHECK.set(check)
+    try:
+        yield
+    finally:
+        _REDIRECT_CHECK.reset(token)
+
+
 class _Guard(urllib.request.HTTPRedirectHandler):
-    """Follow a redirect only to a URL that passes `check_url`."""
+    """Follow a redirect only to a URL that passes `check_url` and the check `checking_redirects` set, if any."""
 
     def __init__(self, hosts: Sequence[str]) -> None:
         self._hosts = hosts
@@ -114,6 +130,8 @@ class _Guard(urllib.request.HTTPRedirectHandler):
         self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str, headers: HTTPMessage, newurl: str
     ) -> urllib.request.Request | None:
         check_url(newurl, self._hosts)
+        if check := _REDIRECT_CHECK.get():
+            check(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -260,7 +278,8 @@ class Fetcher:
             robots_url = f"https://{host}/robots.txt"
             self._pace()
             try:
-                body = self._transport(robots_url, ROBOTS_MAX)
+                with checking_redirects(None):  # robots.txt itself is always allowed, wherever it has moved to
+                    body = self._transport(robots_url, ROBOTS_MAX)
             except LibError as exc:
                 status = re.search(r"HTTP (\d{3})", exc.message)
                 unreadable = (
@@ -283,6 +302,10 @@ class Fetcher:
                 "nothing was requested; save the file from a browser and import it with --file",
             )
 
+    def _following(self) -> AbstractContextManager[None]:
+        """Hold redirects to `robots.txt` too, when this fetcher reads it; otherwise leave a caller's check alone."""
+        return checking_redirects(self._check_robots) if self._robots else contextlib.nullcontext()
+
     def _begin(self, url: str) -> None:
         """Check the URL and the settings (and `robots.txt` when asked), then wait out the interval and count the
         request."""
@@ -295,7 +318,8 @@ class Fetcher:
     def get(self, url: str, max_bytes: int) -> bytes:
         """The body of `url`, or a `LibError` if it is not allowed, fails, or is larger than `max_bytes`."""
         self._begin(url)
-        body = self._transport(url, max_bytes)
+        with self._following():
+            body = self._transport(url, max_bytes)
         if len(body) > max_bytes:
             raise LibError(
                 f"{url} is larger than {max_bytes} bytes", "the pinned file is smaller; do not import this"
@@ -444,7 +468,7 @@ class Fetcher:
                 return offset, digest.hexdigest()  # a complete .part: the digest check decides
             self._begin(url)
             try:
-                with self._stream(url, offset) as response:
+                with self._following(), self._stream(url, offset) as response:
                     status = response.status
                     if status == 416:
                         if not offset:
