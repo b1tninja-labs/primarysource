@@ -6,10 +6,10 @@ A file of the kernel is addressed by repository, refspec and path, cut into sect
     linuxsrc:stable//drivers/hid/hid-hyperv.c@linux-6.6.y§mousevsc_on_receive¶3
     linuxsrc:drivers/input/serio/i8042.c@<40 hex digits>:100-140
 
-**What is fetched, and when.** Fourteen paths are pinned in `data/sources.toml`. A ref that names one of them at a tag
-imports it on first use (a tag does not move), when the network setting allows. Every other path, and any branch or
-commit, is fetched only by `primarysource linuxsrc fetch <path>[@<refspec>]`, run by a person; no read, search or list
-ever requests anything else, and nothing is crawled.
+**What is fetched, and when.** Fifty-six paths are pinned in `data/sources.toml`. A ref that names one of
+them at a tag imports it on first use (a tag does not move), when the network setting allows. Every other path, and
+any branch or commit, is fetched only by `primarysource linuxsrc fetch <path>[@<refspec>]`, run by a person; no
+read, search or list ever requests anything else, and nothing is crawled.
 
 **What a citation pins.** A tag or branch is resolved to a commit when it is fetched, and the commit is recorded and
 printed in the `status:` and `cite:` lines of every result. A ref a result prints (`next:`, a search hit, a cite)
@@ -33,7 +33,7 @@ from primarysource.fsutil import sha256
 from primarysource.home import collection_home
 from primarysource.linuxsrc import gitobjects
 from primarysource.linuxsrc.csections import CSection, cut
-from primarysource.linuxsrc.manifest import Manifest, Repo, load
+from primarysource.linuxsrc.manifest import SOURCES, Manifest, Repo, load
 from primarysource.linuxsrc.refs import Target, format_target, is_commit, parse_target
 from primarysource.linuxsrc.store import Edition, Home, StoredFile, slug
 from primarysource.model import Document, Section, Unit, span_hash
@@ -51,10 +51,39 @@ _TAG = re.compile(r"v\d+\.\d+(?:\.\d+)?(?:-rc\d+)?")
 NO_TAG = "none stated in the file head (the kernel's COPYING applies)"
 
 
-def licence_of(text: str) -> str:
-    """The SPDX expression the file's head states, else the words saying it states none."""
+def licence_of(text: str, none: str = NO_TAG) -> str:
+    """The SPDX expression the file's head states, else `none`, the words saying it states none."""
     found = _SPDX.search(text[:4000])
-    return _TAIL.sub("", found.group(1)).strip() if found else NO_TAG
+    return _TAIL.sub("", found.group(1)).strip() if found else none
+
+
+_WORDS = re.compile(r"[\s*/#;]+")
+_GNU = re.compile(
+    r"gnu (?P<kind>lesser |library )?(?:general public license|gpl)\W+(?:as published by the free software "
+    r"foundation\W+)?(?:either )?version (?P<version>\d(?:\.\d)?)\b(?P<tail>.{0,100})",
+    re.I,
+)
+_LATER = re.compile(r"\bor (?:\(at your option\) )?(?:any )?later", re.I)
+_MIT = re.compile(r"permission is hereby granted, free of charge, to any person obtaining a copy", re.I)
+_BSD = re.compile(r"redistribution and use in source and binary forms.*neither the name of", re.I)
+HEAD_BYTES = 6000
+
+
+def licence_wording(text: str) -> str:
+    """The licence the wording in a file's head states (`MIT (header wording, no SPDX tag)`), or '' when it states
+    none that is recognised. The first notice found decides."""
+    head = _WORDS.sub(" ", text[:HEAD_BYTES])
+    name = ""
+    found = _GNU.search(head)
+    if found:
+        base = "LGPL" if found["kind"] else "GPL"
+        version = found["version"] if "." in found["version"] else found["version"] + ".0"
+        name = f"{base}-{version}-{'or-later' if _LATER.search(found['tail']) else 'only'}"
+    elif _MIT.search(head):
+        name = "MIT"
+    elif _BSD.search(head):
+        name = "BSD-3-Clause"
+    return f"{name} (header wording, no SPDX tag)" if name else ""
 
 
 def _now() -> str:
@@ -99,7 +128,29 @@ def _units(lines: Sequence[str]) -> tuple[str, ...]:
 
 class Library:
     """The collection's installed editions. `home` replaces the collection home (tests); `objects` builds the
-    `ObjectStore` a fetch reads a repository through, `environ` is the settings' environment."""
+    `ObjectStore` a fetch reads a repository through, `environ` is the settings' environment.
+
+    A collection that serves the source files of another repository (`qemusrc`, `edk2src`) subclasses this and
+    sets the class attributes below; nothing else is copied.
+    """
+
+    NAME = NAME
+    TITLE = "Linux kernel source files"
+    EMPTY = "kernel source"
+    NOUN = "kernel source file"
+    """What a person fetches, as an error says it."""
+    SOURCES = SOURCES
+    """The pre-pinned catalogue (`sources.toml`)."""
+    LICENCE_LINE = (
+        "licence: per file, as its head says (the SPDX tag, else the licence wording; the kernel's COPYING); "
+        "placement: volume"
+    )
+    NO_LICENCE = NO_TAG
+    """What a file with no SPDX tag is recorded as."""
+    USER_AGENT = gitobjects.USER_AGENT
+    TAG = _TAG
+    """What a release tag of the repository looks like: a catalogue path at one is imported on first use."""
+    WHERE = "the repository named in each edition"
 
     def __init__(
         self,
@@ -109,10 +160,22 @@ class Library:
         objects: Callable[[Repo], gitobjects.ObjectStore] | None = None,
         environ: Mapping[str, str] | None = None,
     ) -> None:
-        self.manifest = manifest or load()
+        self.manifest = manifest or load(self.SOURCES)
         self._environ = environ
-        self.home = Home(home if home is not None else collection_home(NAME, environ=environ))
+        self.home = Home(home if home is not None else collection_home(self.NAME, environ=environ), self.NAME)
         self._objects = objects
+
+    def licence_of(self, text: str) -> str:
+        """The licence recorded for a file's text: the SPDX tag in its head, else the licence wording there."""
+        return licence_of(text, "") or licence_wording(text) or self.NO_LICENCE
+
+    def decode(self, data: bytes) -> str:
+        """A file's bytes as the text that is cut, stored and read; the digests are of the bytes, not of this."""
+        return data.decode("utf-8")
+
+    @property
+    def rebuild(self) -> str:
+        return f"primarysource {self.NAME} index"
 
     # -- naming ----------------------------------------------------------------------------------------------
 
@@ -120,7 +183,7 @@ class Library:
         """A ref that names the edition's commit, so it reads the same bytes whenever it is read."""
         repo = self.manifest.by_name(edition.repo_path)
         alias = None if repo.name == self.manifest.default_repo.name else repo.alias
-        return NAME + ":" + format_target(Target(path, alias, edition.commit, section, para))
+        return self.NAME + ":" + format_target(Target(path, alias, edition.commit, section, para))
 
     def _locate(self, repo: Repo, refspec: str) -> tuple[str, str, str] | None:
         """(commit, kind, resolved-when) for a refspec that is already known here, or None."""
@@ -154,7 +217,7 @@ class Library:
             if edition is not None and target.path in edition.files:
                 return _Where(edition, alias, refspec, kind, resolved, tuple(defaulted)), edition.load(target.path)
         pinned = self.manifest.file(target.path) is not None
-        if auto and pinned and (_TAG.fullmatch(refspec) or not target.refspec and target.repo is None):
+        if auto and pinned and (self.TAG.fullmatch(refspec) or not target.refspec and target.repo is None):
             self.fetch([Target(target.path, target.repo, refspec)])
             return self._where(target, auto=False)
         shown = format_target(Target(target.path, target.repo, target.refspec or refspec))
@@ -162,7 +225,7 @@ class Library:
             f"{target.path} is not imported at {refspec}" + (" (the default)" if target.refspec is None else ""),
             "a path in the catalogue at a tag is fetched on first use when the network allows; "
             "any other file, branch or commit is fetched by a person",
-            f"primarysource {NAME} fetch {shown}",
+            f"primarysource {self.NAME} fetch {shown}",
         )
 
     def _status_line(self, where: _Where) -> str:
@@ -189,7 +252,11 @@ class Library:
         if self._objects is not None:
             return self._objects(repo)
         return gitobjects.ObjectStore(
-            self.home.root / "git" / slug(repo.name), repo.url, throttle=fetch.Throttle(self.manifest.interval)
+            self.home.root / "git" / slug(repo.name),
+            repo.url,
+            throttle=fetch.Throttle(self.manifest.interval),
+            collection=self.NAME,
+            user_agent=self.USER_AGENT,
         )
 
     def _resolve(self, repo: Repo, refspec: str, store: gitobjects.ObjectStore) -> gitrefs.Resolved:
@@ -208,7 +275,7 @@ class Library:
         """Fetch each named file at its refspec (default: the catalogue at the default tag) with git and add it to
         the edition of the commit. The commit and its trees come in one request, the blobs of the named paths in
         the next ones; a path is requested only because it is named here."""
-        settings.settings(NAME, environ=self._environ).require_network("a kernel source file")
+        settings.settings(self.NAME, environ=self._environ).require_network(f"a {self.NOUN}")
         chosen = list(targets) or [Target(f.path) for f in self.manifest.files]
         groups: dict[tuple[str, str], list[Target]] = {}
         for target in chosen:
@@ -232,15 +299,15 @@ class Library:
                 digest = sha256(blob.data)
                 pin = self._pin(repo, found.commit, blob.path, digest, blob.oid)
                 try:
-                    text = blob.data.decode("utf-8")
+                    text = self.decode(blob.data)
                 except UnicodeDecodeError as exc:
                     raise LibError(
-                        f"{blob.path} is not UTF-8 text ({exc.reason})", "linuxsrc serves text files"
+                        f"{blob.path} is not UTF-8 text ({exc.reason})", f"{self.NAME} serves text files"
                     ) from exc
                 sections = cut(text)
                 stored = StoredFile(
-                    blob.path, digest, len(blob.data), licence_of(text), text, sections.sections, sections.warnings,
-                    blob.oid,
+                    blob.path, digest, len(blob.data), self.licence_of(text), text, sections.sections,
+                    sections.warnings, blob.oid,
                 )  # fmt: skip
                 edition = self.home.write_file(
                     repo.name,
@@ -248,7 +315,7 @@ class Library:
                     {
                         "repo": alias,
                         "refspecs": [found.refspec],
-                        "user_agent": gitobjects.USER_AGENT,
+                        "user_agent": self.USER_AGENT,
                         "url": repo.url,
                         "canonical": repo.canonical,
                         "fetched_with": "git (blobless single-commit fetch, then the named blobs)",
@@ -300,7 +367,7 @@ class Library:
     # -- index -----------------------------------------------------------------------------------------------
 
     def _build_index(self, edition: Edition) -> int:
-        edition = Edition(edition.path)
+        edition = Edition(edition.path, self.NAME)
         documents = []
         for path in sorted(edition.files):
             stored = edition.load(path)
@@ -315,16 +382,24 @@ class Library:
                 for s in stored.sections
             )
             documents.append(Document(path, path, Unit.BLOCK, sections))
-        return index.rebuild(edition.index_path, documents, rebuild_command=REBUILD)
+        return index.rebuild(edition.index_path, documents, rebuild_command=self.rebuild)
 
     def reindex(self) -> list[tuple[str, int]]:
-        """Rebuild the search index of every imported edition from what is stored; no network."""
-        return [(e.commit, self._build_index(e)) for e in self.home.editions()]
+        """Cut every imported file again from its stored text and rebuild the search index of every edition; no
+        network. This is how files imported by an older scanner get the current section ids."""
+        done = []
+        for edition in self.home.editions():
+            for path in sorted(edition.files):
+                stored = edition.load(path)
+                found = cut(stored.text)
+                if (found.sections, found.warnings) != (stored.sections, stored.warnings):
+                    edition.recut(path, found.sections, found.warnings)
+            done.append((edition.commit, self._build_index(edition)))
+        return done
 
     # -- sections --------------------------------------------------------------------------------------------
 
-    @staticmethod
-    def _section(stored: StoredFile, token: str) -> CSection:
+    def _section(self, stored: StoredFile, token: str) -> CSection:
         sections = stored.sections
         wanted = " ".join(token.split())
         exact = [s for s in sections if s.id == wanted] or [
@@ -339,7 +414,7 @@ class Library:
             names = ", ".join(f"'{s.id}'" for s in qualified)
             raise LibError(f"{wanted!r} names more than one section of {stored.path}", f"say which: {names}")
         close = get_close_matches(wanted, [s.id for s in sections], n=5, cutoff=0.6)
-        hint = f"did you mean: {', '.join(close)}" if close else f"{NAME}_outline('{stored.path}') lists them"
+        hint = f"did you mean: {', '.join(close)}" if close else f"{self.NAME}_outline('{stored.path}') lists them"
         raise LibError(f"no section {token!r} in {stored.path}", hint)
 
     # -- the tools -------------------------------------------------------------------------------------------
@@ -349,7 +424,7 @@ class Library:
         the section's nth line. The `next:` footer is the ref that reads the next page."""
         if max_tokens < 1:
             raise LibError("max_tokens must be positive", "")
-        target = parse_target(ref)
+        target = parse_target(ref, self.NAME)
         where, stored = self._where(target, auto=True)
         lines = stored.lines
         start = 1
@@ -405,7 +480,7 @@ class Library:
     def cite(self, ref: str) -> str:
         """The citation for a ref: the ref with the commit in it, the lines, the digest of the file and the hash
         of the exact text cited."""
-        target = parse_target(ref)
+        target = parse_target(ref, self.NAME)
         where, stored = self._where(target, auto=True)
         lines = stored.lines
         if target.lines is not None:
@@ -430,7 +505,7 @@ class Library:
         """A file's sections, each with its kind, its lines and the ref that reads it."""
         if start < 0:
             raise LibError(f"start is a 0-based offset, not {start}", "pass the start= value of the last next: line")
-        target = parse_target(ref)
+        target = parse_target(ref, self.NAME)
         where, stored = self._where(Target(target.path, target.repo, target.refspec), auto=True)
         rows = [
             f"{'  ' if s.parent else ''}{s.id}  [{s.kind}]  lines {s.first}-{s.last}  "
@@ -455,12 +530,14 @@ class Library:
         editions = self.home.editions()
         if not editions:
             raise LibError(
-                f"no kernel source is imported (nothing under {self.home.root})", "", f"primarysource {NAME} fetch"
+                f"no {self.EMPTY} is imported (nothing under {self.home.root})",
+                "",
+                f"primarysource {self.NAME} fetch",
             )
         scored: list[tuple[float, str]] = []
         relaxed = False
         for edition in editions:
-            conn = index.open_read(edition.index_path, rebuild_command=REBUILD)
+            conn = index.open_read(edition.index_path, rebuild_command=self.rebuild)
             try:
                 result = index.search(conn, query, ranking=RANKING, limit=start + limit + 1, doc_prefix=doc_prefix)
             finally:
@@ -535,14 +612,14 @@ class Library:
 
     def status(self) -> str:
         """What is pinned, what is imported, the network setting and the licence."""
-        config = settings.settings(NAME, environ=self._environ)
+        config = settings.settings(self.NAME, environ=self._environ)
         editions = self.home.editions()
         pins = self.home.pins().get(self.manifest.commit, {})
         known = sum(1 for f in self.manifest.files if f.sha256 or f.path in pins)
         written = sum(1 for f in self.manifest.files if f.sha256)
         lines = [
-            "Linux kernel source files (read over git from the repository named in each edition)",
-            "licence: per file, as the SPDX tag in its head says (the kernel's COPYING); placement: volume",
+            f"{self.TITLE} (read over git from {self.WHERE})",
+            self.LICENCE_LINE,
             f"default: {self.manifest.repo}//…@{self.manifest.refspec} = commit {self.manifest.commit}",
             f"catalogue: {len(self.manifest.files)} paths, {known} with a digest ({written} in sources.toml)",
             f"network: {config.network}" + (f" ({config.network_variable})" if config.network_variable else ""),

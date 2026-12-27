@@ -123,7 +123,7 @@ def open_index(corpus: Corpus) -> sqlite3.Connection:
 
 SUPERSEDED = 0.6
 BACK_MATTER = 0.5
-BACK_MATTER_IDS = frozenset({"index"})
+BACK_MATTER_IDS = frozenset({"index", "contents", "table-of-contents"})
 BACK_MATTER_PREFIXES = {"dsp0134": ("c.",)}
 """Per document, id prefixes of back matter that repeats the body's words and so outranks it: the SMBIOS change log
 (`C.3.10.0`, one section per release) names every structure type each release touched."""
@@ -139,16 +139,18 @@ def search(
     superseded: Collection[str] = (),
     superseded_weight: float = SUPERSEDED,
     blend: bool = False,
+    adjust: index.RankAdjust | None = None,
 ) -> index.SearchResult:
     """`index.search` with this collection's ranking, optionally within one document.
 
     A section of a document named in `superseded` scores `superseded_weight` times what it would, and a
-    back-matter section (id `index`) `BACK_MATTER` times: a current body section ranks above an equally good
-    one of an older edition or of the index, which lists every term and explains none.
+    back-matter section (id `index`, or a contents list: `contents`, `table-of-contents`) `BACK_MATTER` times: a
+    current body section ranks above an equally good one of an older edition or of the index or contents list,
+    which name every heading and explain none.
     """
     old = frozenset(superseded)
 
-    def adjust(hit: index.Hit, _query: str) -> float:
+    def shared(hit: index.Hit, query_text: str) -> float:
         factor = superseded_weight if hit.doc_id in old else 1.0
         section = hit.section_id.lower()
         back = (
@@ -156,9 +158,9 @@ def search(
             or section.endswith(".index")
             or section.startswith(BACK_MATTER_PREFIXES.get(hit.doc_id, ()))
         )
-        return factor * (BACK_MATTER if back else 1.0)
+        return factor * (BACK_MATTER if back else 1.0) * (adjust(hit, query_text) if adjust else 1.0)
 
-    ranking = replace(RANKING, adjust=adjust, blend=blend or RANKING.blend)
+    ranking = replace(RANKING, adjust=shared, blend=blend or RANKING.blend)
     return index.search(conn, query, ranking=ranking, limit=limit, start=start, doc_id=doc_id)
 
 

@@ -7,7 +7,7 @@ of these is one, so this is a separate collection; nothing is duplicated.
 
 ```
 primarysource msdocs fetch                  # every catalogued document, 2 s apart; stored ones are skipped
-primarysource msdocs fetch --family hyperv-wmi    # one family: pe, arm, arm-abi, load-config, hyperv, hyperv-guest, exfat, pktmon, mi-api, mi-guide, hyperv-wmi, tbs, enroll, tlfs, whp
+primarysource msdocs fetch --family hyperv-wmi    # one family: `msdocs fetch --help` lists them all
 primarysource msdocs fetch pe-format --force --repin
 primarysource msdocs info                   # each document's date and status; the topics not found
 primarysource msdocs info authenticode-pe   # address, dates, sha256, terms
@@ -30,7 +30,7 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
   `msdocs:pe-format§appendix-a-calculating-authenticode-pe-image-hash` names `#appendix-a-calculating-authenticode-pe-image-hash`.
   A unique beginning also resolves (`§appendix-a`).
 - **The Word document** is read from `word/document.xml` with `readers/zipstream.py` and `readers/xml.py` (nothing is
-  unpacked to disk): headings from the Heading1 to Heading3 styles, `PlainText` runs as one fenced block (ASN.1, C),
+  unpacked to disk): headings from the Heading1 to Heading4 styles, `PlainText` runs as one fenced block (ASN.1, C),
   term and definition pairs as one block, list items with their printed numbers, tables as pipe tables. The table of
   contents and Figure 1 (a picture) are dropped.
 - Each fetched file is pinned by sha256 on first fetch; a later fetch whose bytes differ is `changed` and refused until
@@ -93,6 +93,7 @@ The extra `[msdocs]` is empty (standard library only); `mcp` serves. Home: `$PRI
 | CHPE / x86-on-Arm hybrid binary layout | **no document**; `IMAGE_CHPE_METADATA_X86` is declared in `ntimage.h` (`microsoft/wdkmetadata`) |
 | `IMAGE_ARM64EC_METADATA` | **no document**; declared in the same `ntimage.h`, field names only; not in `winnt.h` of SDK 10.0.26100.0 |
 | Dynamic value relocation table records (and Arm64X) | **no document**; declarations in the SDK's `winnt.h` and in `ntimage.h` |
+| A Hyper-V PXE or network boot page | **not found** under that name (Learn searches of 2026-12-05); the facts are in `hyperv-generation`, `hyperv-set-vmfirmware` and `hyperv-add-vmnetworkadapter` |
 | A page called "Common Arm64EC porting issues" | **not found** under that name; closest `arm64ec-abi`, `arm64ec-abi-conventions`, `arm-migration-issues` |
 
 What Microsoft documents for Windows on Arm: the Arm64EC concept, interoperability and how to identify Arm64EC binaries
@@ -135,20 +136,28 @@ primarysource msdocs fetch --family certstore --family cng --family schannel --f
 
 What they say about the Windows ROOT store (quote the ref, not this summary):
 
-- **Not every trusted root need be in it.** `automatic-root-certificates-update` (historical, Windows Server 2008 R2)
-  says that when a certificate's issuer is not in the local list, Windows looks on Windows Update and adds the root if
-  Microsoft lists it. `certificate-trust` (current) describes the trusted and untrusted CTLs and their daily update,
-  and `nf-wincrypt-certgetcertificatechain` has a flag, `CERT_CHAIN_DISABLE_AUTH_ROOT_AUTO_UPDATE`, that turns the
-  automatic root update off for one chain. So enumerating the store is a snapshot, which is an inference from these pages; none
-  says so in those words.
+- **Not every trusted root need be in it.** `policy-csp-admx-icm` (current) says that, unless the policy turns it
+  off, a computer presented with a certificate from an untrusted root asks Windows Update whether Microsoft has added
+  that CA. `automatic-root-certificates-update` (historical, Windows Server 2008 R2) says the same, and
+  `nf-wincrypt-certgetcertificatechain` has a flag, `CERT_CHAIN_DISABLE_AUTH_ROOT_AUTO_UPDATE`, that stops the
+  automatic update of third-party roots (a flag of one call, so for one chain: an inference). That enumerating the
+  store downloads nothing, so it is a snapshot, is an inference.
 - **Untrusted certificates are kept apart.** The disallowed list is its own CTL (`certificate-trust`,
-  `configure-trusted-roots-disallowed-certificates`), and chain building reports
-  `CERT_TRUST_IS_EXPLICIT_DISTRUST` (`ns-wincrypt-cert_trust_status`). `nf-wincrypt-certenumcertificatesinstore` says
-  nothing about excluding them: a caller that takes anchors out of the store must do it, or ask Windows to verify the
-  chain (`CertGetCertificateChain`, `CertVerifyCertificateChainPolicy`).
+  `configure-trusted-roots-disallowed-certificates`), there is a Disallowed store that takes precedence over the
+  others (`troubleshoot-imds-certificates`), and chain building reports `CERT_TRUST_IS_EXPLICIT_DISTRUST`
+  (`ns-wincrypt-cert_trust_status`). `nf-wincrypt-certenumcertificatesinstore` says nothing about excluding them. From
+  that silence it follows, as an inference, that a caller taking anchors out of the store must exclude them itself, or
+  ask Windows to verify the chain (`CertGetCertificateChain`, `CertVerifyCertificateChainPolicy`; the second was not
+  read for this).
+- **Some distrust is by date or by purpose.** The deployment notices (`trusted-root-release-2025-08`) distrust only
+  certificates issued after a date for some roots, per purpose, which a bare list of anchors cannot express.
+  `ne-certenroll-certenroll_propertyid` lists the property ids; for the ones that look like distrust (104, 122, 126 and
+  127) it gives a value and no description, and no other page found says what they hold.
 - `nf-wincrypt-certopensystemstorew` says the function reaches current user certificates only, and
   `local-machine-and-current-user-certificate-stores` says current user stores, except Personal, inherit the local
-  machine's. Read both before choosing `CertOpenSystemStoreW` or `CertOpenStore` with a system store location.
+  machine's. The pages differ in scope and can both be true; that `CertOpenSystemStoreW` of `ROOT` then includes the
+  machine's roots is an inference that neither states, so test it. Read both before choosing `CertOpenSystemStoreW` or
+  `CertOpenStore` with a system store location.
 - OpenSSL's `truststore:OSSL_STORE-winstore` (its provider for the ROOT store) says certificates cannot all be
   enumerated through it (only searched by name) and that the store's added constraining properties are not honoured.
 
@@ -174,7 +183,8 @@ change it there and fetch with `--repin`.
 
 Read against images, PDBs from Visual Studio 18 (MSVC 14.50.35717), arm64 import libraries and `winnt.h` of SDK
 10.0.26100.0, with parsers written for the check and a second check of the longer list by a different parser. Each of these
-documents carries the line as a `warning:` on `read`, `outline`, `cite` and `info` (`catalogue.DISAGREES`).
+documents carries the line as a `warning:` on `read`, `outline`, `cite` and `info` (`catalogue.DISAGREES`). A page with
+several sections (`pe-format`, `codeview-symbols`) warns on a `read` or `cite` only about the sections it returns.
 
 | Document | What the files show |
 |---|---|
@@ -308,3 +318,65 @@ The addresses under `virtualization/hyper-v-on-windows/user-guide/` that the not
 ```
 primarysource msdocs fetch --family hyperv-guest --family exfat
 ```
+
+## 12. Hyper-V architecture, integration services and AddKvpItems (added 2026-12-19)
+
+Read from hvworker's notes. `hyperv-architecture` (`windows-server/virtualization/hyper-v/architecture`, family `hyperv`; its glossary names the VM worker process), `hyperv-integration-services` (`.../manage/manage-hyper-v-integration-services`, family `hyperv-guest`) and `addkvpitems-msvm-virtualsystemmanagementservice` (family `hyperv-wmi`, now 22 pages). The addresses were loaded once with `Accept: text/markdown` and answered 200 without a redirect; none has been through the converter. `msdocs fetch --family hyperv-guest` fetches the second.
+
+## 13. Symbol stores, symbol servers and the public symbol server (`symstore`, added 2026-12-20)
+
+Asked for by symkit (a caching symbol-server proxy, `D:\code\symkit`), whose protocol notes could cite no document of the
+store layout. 36 Learn pages under `windows-hardware/drivers/debugger/` plus the public symbol server's licence terms
+(`legal/windows-sdk/microsoft-symbol-server-license-terms`), all loaded with `Accept: text/markdown` on 2026-12-20 and
+imported with the ordinary fetcher; the ids are the address tails (`msdocs:symbol-store-folder-tree`). The family is in
+`autofetch.FAMILIES`, so a page downloads the first time it is read. The list is `primarysource/msdocs/symstore_pages.py`.
+
+```
+primarysource msdocs fetch --family symstore
+```
+
+Where to read what (sections are Learn's anchor slugs; `outline` lists them):
+
+- Public server address, `srv*cache*https://msdl.microsoft.com/download/symbols`, TLS 1.2 or later, `.symfix`:
+  `microsoft-public-symbols`. It summarises the licence terms (debugging and testing use, no unauthorised use) and links them.
+- Two-tier layout and `index2.txt`, the `000Admin` folder (`convertstore.exe`), the single-tier tree: `symbol-store-folder-tree`.
+  `configuring-the-registry` (UriTiers) says the presence of `index2.txt` in the root marks a 2-tier store and gives both
+  path forms, with `file.ptr` and a compressed `widget.dl_` as the candidate names.
+- `file.ptr`, `refs.ptr`, a lookup directory from time stamp and image size or signature and age: `symbol-storage-format`
+  (`file.ptr` also in `configuring-the-registry`); `symstore` states the lookup rule; `handling-file-pointers` covers
+  pointers added with `/p`; `file-system-references-and-symbol-files` is about 8.3 short file names. `000admin` holds one
+  file per transaction plus `server.txt` and `history.txt`: `symstore-transactions`.
+- Compression: `symstore-command-line-options` (`/compress [CAB|ZIP]`), `advanced-symsrv-use` (a compressed file stays
+  compressed in mid-level stores and is expanded in the bottom store; HTTP and compressed stores always use a downstream store).
+- Proxying and caching: `symproxy`, `installing-symproxy`, `configuring-iis-for-symproxy`, `configuring-the-registry`,
+  `caching-acquired-symbol-files`, `dealing-with-unavailable-symbol-stores`, `setting-up-exclusion-lists`,
+  `firewalls-and-proxy-servers`, `http-symbol-stores`.
+- Symbol path syntax (`srv*`, `symsrv*`, `cache*`): `symbol-path`, `using-a-symbol-server`, `environment-variables`.
+
+### Terms of the public symbol server (read 2026-12-20, `microsoft-symbol-server-license-terms`, last updated June 2022)
+
+A licence agreement between the user and Microsoft, accepted by using the server, including through third-party tools.
+Paraphrased: the Symbol Items (symbols, binaries and executables served) may be downloaded in any number of copies,
+including deployment inside an internal corporate network, solely for performance, security or functional debugging and
+testing of the user's own software as used with Microsoft software, or as Microsoft otherwise authorises. Section 5
+forbids reverse engineering beyond that debugging purpose, removing Microsoft's notices, unlawful use, and "share,
+publish, rent, or lease" of the Symbol Items or offering them as stand-alone offerings to others. The server may collect
+usage data (section 2), updates may be installed automatically, Microsoft is not obliged to provide support, and only
+direct damages are recoverable, up to US$5. Consequence for a caching proxy: section 1 expressly covers deployment
+inside an internal corporate network for those purposes; serving Microsoft's files beyond that is where section 5(d)
+applies and needs Microsoft's authorisation (a reading of the text, not legal advice). TLS 1.2 or later and the address
+for reporting problems are on `microsoft-public-symbols`, not in the licence.
+
+### Searched for and not found (also in `msdocs info`)
+
+`pingme.txt` (no match in any of the pages), the rule for compressed file names ending in `_`, a prose statement of the
+PDB signature-plus-age directory name, and guessed addresses `symbol-server-and-symbol-stores`, `symsrv-ini`,
+`using-symstore` (404). `pingme.txt` and the compressed-name rule stay `unconfirmed` against Microsoft's pages for symkit.
+
+## 14. Hyper-V boot and Packet Monitor pages (`hyperv`, `pktmon`)
+
+`hyperv` is six pages: `hyperv-generation` (Generation 1 versus 2), `hyperv-create-vm`, `hyperv-set-vmfirmware` (boot
+order), `hyperv-add-vmnetworkadapter` (`-IsLegacy`, the Generation 1 PXE adapter), `hyperv-set-vmbios` and
+`hyperv-architecture`. `pktmon` is five: `pktmon` (the overview), `pktmon-command`, `pktmon-start`,
+`pktmon-filter-add` and `pktmon-etl2pcap`. They were asked for to settle how a Hyper-V virtual machine boots from the
+network; the question has no page of its own (§4). They fetch with `msdocs fetch --family hyperv --family pktmon`.

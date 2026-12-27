@@ -104,6 +104,11 @@ class GitSubtree:
     evidence: tuple[str, ...] = ()
     runner: Runner = run_git
     allow_local: bool = False
+    extra: tuple[str, ...] = ()
+    """Single files outside `subdir`, named by their path in the repository. Each is returned in `Fetched.files`
+    under that full path (a name inside `subdir` is relative to it, so the two cannot be confused), and one that the
+    commit does not have is left out, not an error. With any, the checkout names files, not directories, so only
+    those blobs are fetched."""
 
     def __call__(
         self,
@@ -157,21 +162,28 @@ class GitSubtree:
                 raise fetch.Refused(
                     f"{url} gave a commit that is not {commit}", "the ref moved, or the mirror disagrees"
                 )
-            git(
-                [
-                    "sparse-checkout",
-                    "set",
-                    "--cone",
-                    self.subdir,
-                    *sorted({str(Path(p).parent) for p in self.evidence if "/" in p}),
-                ],
-                work,
-            )
+            if self.extra:
+                patterns = [f"/{self.subdir}/", *(f"/{p}" for p in (*self.evidence, *self.extra))]
+                git(["sparse-checkout", "set", "--no-cone", *patterns], work)
+            else:
+                git(
+                    [
+                        "sparse-checkout",
+                        "set",
+                        "--cone",
+                        self.subdir,
+                        *sorted({str(Path(p).parent) for p in self.evidence if "/" in p}),
+                    ],
+                    work,
+                )
             wait.wait()
             git([*local, "checkout", "-q", "--detach", commit], work)
             listing = git(["ls-tree", "-r", "-z", "--full-tree", commit, "--", self.subdir], work)
             date = git(["show", "-s", "--format=%cI", commit], work).strip()
             files, kept, skipped = self._read(work, listing, include, limits)
+            if self.extra:
+                more = git(["ls-tree", "-r", "-z", "--full-tree", commit, "--", *self.extra], work)
+                files, kept = self._read_extra(work, more, files, kept, limits)
             evidence = tuple(self._evidence(work))
         finally:
             shutil.rmtree(work, onexc=_unlock)
@@ -226,6 +238,23 @@ class GitSubtree:
                 raise fetch.Refused(f"the selected files total more than {limits.total_bytes:,} bytes", "")
             files[name] = data
         return files, kept, skipped
+
+    def _read_extra(
+        self, work: Path, listing: str, files: dict[str, bytes], kept: int, limits: fetch.Limits
+    ) -> tuple[dict[str, bytes], int]:
+        for entry in (e for e in listing.split("\0") if e):
+            meta, _, path = entry.partition("\t")
+            if meta.split(" ")[0] not in ("100644", "100755") or path not in self.extra:
+                continue
+            target = work / path
+            if target.stat().st_size > limits.member_bytes:
+                raise fetch.Refused(f"refusing {path!r}: over the {limits.member_bytes:,} byte limit per file", "")
+            data = target.read_bytes()
+            kept += len(data)
+            if kept > limits.total_bytes:
+                raise fetch.Refused(f"the selected files total more than {limits.total_bytes:,} bytes", "")
+            files[path] = data
+        return files, kept
 
     def _evidence(self, work: Path) -> list[Evidence]:
         found: list[Evidence] = []

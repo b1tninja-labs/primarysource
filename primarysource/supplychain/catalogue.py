@@ -1,6 +1,6 @@
 """The `supplychain` collection: software supply-chain specifications, each a pinned tree of a public repository.
 
-Eight trees, each at a full commit (a release tag where the repository has one), with every file listed by path,
+Nine trees, each at a full commit (a release tag where the repository has one), with every file listed by path,
 size and git blob sha1. The lists were read from the GitHub git-tree API on 2026-12-16 (`gh api
 repos/<o>/<r>/git/trees/<commit>?recursive=1`), and the commit of each tag from `git/ref/tags/<tag>`; they are in
 `data.py`, generated, and `docs/supplychain.md` says how. What is fetched is checked against that list before
@@ -8,7 +8,7 @@ anything is parsed: a file whose size or blob sha1 differs from the pin, a file 
 the list does not name, refuses the import.
 
 Placement is `layer` for every tree (each licence permits a private copy), and every tree carries its own licence
-line. The Community Specification License 1.0 (SPDX, SLSA, Sigstore) and CC-BY-3.0 (SPDX 2.3) make attribution a
+line. The Community Specification License 1.0 (SPDX, SLSA, Sigstore, TUF) and CC-BY-3.0 (SPDX 2.3) make attribution a
 condition of any derivative work, and this collection stores a reduced, indexed copy, so the credit is in every
 citation (`cite:` footer) and in `supplychain_status`.
 
@@ -207,6 +207,19 @@ _META: dict[str, tuple[str, str, str, str, str, TreeLicence]] = {
             "no tags exist: the text is main at the pinned commit",
         ),
     ),
+    "tuf": (
+        "The Update Framework (TUF) specification",
+        "The Update Framework Specification, version 1.0.37",
+        "the TUF Working Group (The Update Framework, a Cloud Native Computing Foundation project)",
+        "v1.0.37",
+        "raw",
+        TreeLicence(
+            "Community-Spec-1.0",
+            "governance/04-license.md at the tag v1.0.37: specifications in the repository are subject to the "
+            "Community Specification License 1.0 (LICENSE.md is its text; source code Apache-2.0)",
+            True,
+        ),
+    ),
 }
 
 
@@ -313,7 +326,8 @@ INSTRUCTIONS = (
     "property and vocabulary under model/<Profile>/Classes|Properties|Vocabularies; spdx3-narr: conformance, "
     "serializations and annexes) and SPDX 2.3 (spdx2), the in-toto attestation framework (intoto: spec/v1 "
     "statement, envelope and resource descriptor, spec/predicates/*), SLSA 1.2 (slsa), DSSE (dsse), the OCI image "
-    "format (oci-image) and the Sigstore client, Fulcio and Rekor specifications (sigstore). Loop: "
+    "format (oci-image), the Sigstore client, Fulcio and Rekor specifications (sigstore) and the TUF "
+    "specification (tuf/tuf-spec). Loop: "
     "supplychain_search('<words>') or supplychain_docs('intoto/spec') -> supplychain_outline('<doc>') -> "
     "supplychain_read('<ref>'). A document id is '<tree>/<path in the repository, without .md>'. Every result "
     "names the commit read: these are pinned releases (SPDX 3.1 is a release candidate and not here; the "

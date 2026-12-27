@@ -6,9 +6,11 @@ Invented bytes and a fake transport only: no network.
 from __future__ import annotations
 
 import contextlib
+import email.message
 import hashlib
 import io
 import os
+import urllib.response
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -376,3 +378,149 @@ def test_a_url_check_replaces_the_host_list_and_the_default_transports_stay_clos
         fetch.get(f"http://{HOST}/x", 10)
     with pytest.raises(LibError, match="refusing to fetch"):
         fetch.get(URL, 10)  # passes the check; the default transport still allows no host
+
+
+def _asked(robots: str, path: str) -> bool:
+    """Whether a `Fetcher` told to read `robots` requests `path`; a refusal requests nothing but robots.txt."""
+    seen: list[str] = []
+
+    def transport(url: str, limit: int) -> bytes:
+        seen.append(url)
+        return robots.encode() if url.endswith("/robots.txt") else b"ok"
+
+    fetcher = Fetcher(HOSTS, transport, robots=True, environ=ONLINE, min_interval=0)
+    try:
+        fetcher.get(f"https://{HOST}{path}", 1000)
+    except LibError as exc:
+        assert "robots.txt disallows" in exc.message and seen == [f"https://{HOST}/robots.txt"]
+        return False
+    return True
+
+
+TWO_STAR_GROUPS = (
+    "User-agent: *\nDisallow: /one/\n\nUser-agent: otherbot\nDisallow: /\n\nUser-agent: *\nDisallow: /two/\n"
+)
+TWO_NAMED_GROUPS = (
+    "User-agent: primarysource-importer\nDisallow: /one/\n\nUser-agent: *\nDisallow: /star/\n\n"
+    "User-agent: PrimarySource-Importer\nDisallow: /two/\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("robots", "path", "allowed"),
+    [
+        (TWO_STAR_GROUPS, "/one/a", False),
+        (TWO_STAR_GROUPS, "/two/a", False),
+        (TWO_STAR_GROUPS, "/three/a", True),
+        (TWO_NAMED_GROUPS, "/one/a", False),
+        (TWO_NAMED_GROUPS, "/two/a", False),
+        (TWO_NAMED_GROUPS, "/star/a", True),
+    ],
+)
+def test_repeated_robots_groups_for_the_same_agent_are_combined(robots: str, path: str, allowed: bool) -> None:
+    assert _asked(robots, path) is allowed
+
+
+@pytest.mark.parametrize(
+    ("rules", "path", "allowed"),
+    [
+        ("Disallow: /pub/\nAllow: /pub/open/", "/pub/open/a", True),
+        ("Allow: /pub/\nDisallow: /pub/shut/", "/pub/shut/a", False),
+        ("Disallow: /pub/a\nAllow: /pub/a", "/pub/a", True),
+        ("Disallow: /*.bin$", "/pub/a.bin", False),
+        ("Disallow: /*.bin$", "/pub/a.bin.txt", True),
+        ("Disallow: /a*a$", "/a", True),
+        ("Disallow: /*x*y", "/pub/x/y/z", False),
+        ("Disallow: /*x*y", "/pub/y/x", True),
+        ("Disallow: /private/", "/%70rivate/a", False),
+        ("Disallow: /%70rivate/", "/private/a", False),
+        ("Disallow: /get?id=", "/get?id=3", False),
+        ("Disallow: /", "/robots.txt", True),
+        # the longer rule is longer as octets on the wire, not as characters typed
+        ("Allow: /\u00e9*zz\nDisallow: /\u00e9\u00e9", "/%C3%A9%C3%A9zz", False),
+        # §2.2.3: a percent-encoded `$` or `*` in a rule is the character itself in a path
+        ("Disallow: /pub/a-%24", "/pub/a-$", False),
+        ("Disallow: /pub/a-%2A.bin", "/pub/a-*.bin", False),
+        ("Disallow: /pub/a-%2A.bin", "/pub/a-x.bin", True),
+        ("Disallow: /pub/a$b", "/pub/a$b", False),
+        # only CR and LF end a line, so the rest of a comment stays a comment
+        ("Disallow: /pub # x\x0cAllow: /pub/a", "/pub/a", False),
+        ("Disallow: /pub # x\u2028Allow: /pub/a", "/pub/a", False),
+    ],
+)
+def test_robots_rules_are_matched_as_rfc_9309_says(rules: str, path: str, allowed: bool) -> None:
+    assert _asked(f"User-agent: *\n{rules}\n", path) is allowed
+
+
+def _web(monkeypatch: pytest.MonkeyPatch, pages: dict[str, tuple[int, str]]) -> list[str]:
+    """urllib's https handler answering from `pages` (url -> status, then a Location or a body); returns the urls
+    asked for, so the real redirect handling runs with no network."""
+    seen: list[str] = []
+
+    def answer(_handler: object, request: urllib.request.Request) -> urllib.response.addinfourl:
+        url = request.full_url
+        seen.append(url)
+        status, text = pages[url]
+        headers = email.message.Message()
+        if 300 <= status < 400:
+            headers["Location"] = text
+        reply = urllib.response.addinfourl(io.BytesIO(text.encode()), headers, url, status)
+        reply.msg = "invented"  # type: ignore[attr-defined]
+        return reply
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", answer)
+    return seen
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["get", "download"])
+def test_a_redirect_to_a_disallowed_path_is_not_requested(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, streamed: bool
+) -> None:
+    seen = _web(
+        monkeypatch,
+        {
+            f"https://{HOST}/robots.txt": (200, "User-agent: *\nDisallow: /shut/\n"),
+            f"https://{HOST}/open": (302, "/shut/a"),
+        },
+    )
+    fetcher = Fetcher([HOST], robots=True, min_interval=0)
+    with pytest.raises(LibError, match="robots.txt disallows /shut/a"):
+        if streamed:
+            fetcher.download(f"https://{HOST}/open", tmp_path / "f", sha256="0" * 64, size=2)
+        else:
+            fetcher.get(f"https://{HOST}/open", 100)
+    assert seen == [f"https://{HOST}/robots.txt", f"https://{HOST}/open"]
+
+
+def test_a_redirect_is_held_to_the_robots_file_of_the_host_it_leads_to(monkeypatch: pytest.MonkeyPatch) -> None:
+    other = "cdn.example.org"
+    pages = {
+        f"https://{HOST}/robots.txt": (200, ""),
+        f"https://{HOST}/a": (302, f"https://{other}/b"),
+        f"https://{other}/robots.txt": (200, "User-agent: *\nDisallow: /b\n"),
+        f"https://{other}/b": (200, "ok"),
+    }
+    seen = _web(monkeypatch, pages)
+    with pytest.raises(LibError, match=f"{other}'s robots.txt disallows /b"):
+        Fetcher([HOST, other], robots=True, min_interval=0).get(f"https://{HOST}/a", 100)
+    assert seen[-1] == f"https://{other}/robots.txt"
+    pages[f"https://{other}/robots.txt"] = (200, "")
+    assert Fetcher([HOST, other], robots=True, min_interval=0).get(f"https://{HOST}/a", 100) == b"ok"
+
+
+def test_a_moved_robots_file_is_followed_and_a_fetcher_without_robots_reads_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _web(
+        monkeypatch,
+        {
+            f"https://{HOST}/robots.txt": (301, "/moved.txt"),
+            f"https://{HOST}/moved.txt": (200, "User-agent: *\nDisallow: /moved.txt\n"),
+            f"https://{HOST}/a": (302, "/b"),
+            f"https://{HOST}/b": (200, "ok"),
+        },
+    )
+    assert Fetcher([HOST], robots=True, min_interval=0).get(f"https://{HOST}/a", 100) == b"ok"
+    seen.clear()
+    assert Fetcher([HOST], min_interval=0).get(f"https://{HOST}/a", 100) == b"ok"
+    assert seen == [f"https://{HOST}/a", f"https://{HOST}/b"]

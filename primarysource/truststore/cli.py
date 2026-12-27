@@ -32,16 +32,17 @@ def import_tree(
 ) -> list[Report]:
     """Fetch `tree`'s files (or take `tar`) and install them."""
     lib = library or Library(SPEC)
-    data = tar if tar is not None else sources.fetch_tar(tree)
+    if tar is None:  # the tree's `fetch_tar`, behind the network settings
+        return lib.import_edition(tree, allow_unpinned=allow_unpinned)
     with tempfile.TemporaryDirectory(prefix="truststore-") as scratch:
         archive = Path(scratch) / f"{tree}.tar"
-        archive.write_bytes(data)
+        archive.write_bytes(tar)
         return lib.import_edition(tree, archive=str(archive), allow_unpinned=allow_unpinned)
 
 
 def main(argv: Sequence[str]) -> int:
     args = list(argv)
-    if not args or args[0] != "import" or _option(args, "--archive") is not None:
+    if not args or args[0] != "import" or _option(args, "--archive") is not None or {"-h", "--help"} & set(args):
         return run(SPEC, args)
     only = _option(args, "--tree")
     if only is not None and only not in sources.TREES:

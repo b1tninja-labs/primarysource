@@ -285,7 +285,7 @@ def _line(conn: sqlite3.Connection, kind: str, name: str, query: str = "", conte
     return "  ".join(part for part in (text, summary, f"| {extra}" if extra else "") if part)
 
 
-def _exact(conn: sqlite3.Connection, query: str, kind: str | None) -> tuple[list[str], bool]:
+def _exact(conn: sqlite3.Connection, query: str, kind: str | None, concepts: bool = True) -> tuple[list[str], bool]:
     """Lines for what the query names rather than describes: an encoding, an instruction word, `REG.FIELD`, a
     numbered element, a concept of `curated.CONCEPTS`. The flag says the query was only an encoding or a word,
     so a text search would answer nothing."""
@@ -343,6 +343,14 @@ def _exact(conn: sqlite3.Connection, query: str, kind: str | None) -> tuple[list
             for line in lookup.field_lines(register[1].split("\n\n"), split[1]):
                 cut = line if len(line) <= 160 else line[:157] + "..."
                 lines.append(f"{PREFIX}reg/{register[0]}.{split[1]}  {cut}")
+    if concepts:
+        lines.extend(_concept_lines(conn, query, kind))
+    return lines, False
+
+
+def _concept_lines(conn: sqlite3.Connection, query: str, kind: str | None) -> list[str]:
+    """Lines for what a plain phrase of `curated.CONCEPTS` in `query` means."""
+    lines: list[str] = []
     if kind in (None, "reg", "insn", "feat"):
         for name in curated.concept_names(query):
             for found_kind in ("reg", "feat", "insn") if kind is None else (kind,):
@@ -350,7 +358,7 @@ def _exact(conn: sqlite3.Connection, query: str, kind: str | None) -> tuple[list
                 if row is not None:
                     lines.append(_line(conn, found_kind, row[0], query))
                     break
-    return lines, False
+    return lines
 
 
 def _names_in(conn: sqlite3.Connection, query: str) -> list[str]:
@@ -413,11 +421,15 @@ def related(query: str, limit: int = 3, home: Path | None = None) -> list[str]:
     It never raises: no index gives no lines."""
     try:
         with _open(home) as conn:
-            lines, only = _exact(conn, query, None)
-            if not lines or lines[0].startswith("no "):
-                lines = _names_in(conn, query)
-            elif not only:
-                lines = [*lines, *(x for x in _names_in(conn, query) if x not in lines)]
+            lines, only = _exact(conn, query, None, concepts=False)
+            if only and lines and not lines[0].startswith("no "):
+                return [x for x in lines if x.startswith(PREFIX)][:limit]
+            # what the query names (a register, a REG.FIELD) before what a plain phrase of it means: with three
+            # lines to show, `HCR_EL2 ... stage 2` must not be answered by the registers of "stage 2" alone
+            named = [x for x in lines if not x.startswith("no ")]
+            named.extend(x for x in _names_in(conn, query) if x not in named)
+            named.extend(x for x in _concept_lines(conn, query, None) if x not in named)
+            lines = named
     except LibError:
         return []
     return [x for x in lines if x.startswith(PREFIX)][:limit]

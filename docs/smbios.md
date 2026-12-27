@@ -21,7 +21,8 @@ provided that correct attribution is given. As DMTF specifications may be revise
 version and release date should always be noted." The file is a free download with no click-through, so there is no
 terms gate; it is kept in the owner's home, not in the repository or an image. (The `dmtf` collection holds the CIM
 and WBEM specifications, which dmtf.org served only to a browser on 2026-12-06; the SMBIOS PDF answered an ordinary
-client on 2026-12-19, and the fetch said so with no change to its headers.)
+client on 2026-12-19, and the fetch said so with no change to its headers.) The list sets `robots = true`, so
+`primarysource smbios fetch` reads dmtf.org's `robots.txt` first and refuses an address it disallows to `primarysource-importer`.
 
 ## The document (fetched 2026-12-19)
 

@@ -1,0 +1,243 @@
+# edk2src: what the collection pre-pins. 31 industry-standard headers of EDK II (PCI and PCI Express, ACPI, SMBIOS, the
+# MP table) at the commit of the tag edk2-stable202611. The list is the one the owner approved on 2026-12-23
+# (1,404,502 bytes). Any other path is fetched only when a human runs `primarysource edk2src fetch <path>[@<refspec>]`
+# naming it; nothing is crawled and no search fetches.
+#
+# Files are read with the `git` program from github.com/tianocore/edk2.git (a blobless, single-commit fetch, then only
+# the blobs of the named paths): no web page is requested, so robots.txt does not come into it. Only that repository is
+# read: scm_paths = false refuses a git.kernel.org path.
+#
+# Each file records `blob`, the git object id of its bytes, and `sha256`, the digest of the same bytes (CRLF line ends
+# and all), both at the pinned commit, and the `licence` its head states (the SPDX tag). A fetch refuses bytes that
+# match neither digest. No EDK II text is kept in this repository.
+interval = 2
+
+[defaults]
+collection = "edk2src"
+scm_paths = false
+repo = "edk2"
+refspec = "edk2-stable202611"
+commit = "556dcfb466e9f05affeaff881d738807f8156d3c"
+
+# `url` is where git reads from; `canonical` is the page the project cites itself by (never requested here).
+[repos.edk2]
+name = "tianocore/edk2"
+url = "https://github.com/tianocore/edk2.git"
+canonical = "https://github.com/tianocore/edk2"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Pci.h"
+about = "PCI configuration space: the umbrella header"
+blob = "6409f25d41f576b3d6503519bc9d73c8c9f8b0e3"
+sha256 = "42db0b91fd83f018f9b2c3d562453fa64cebc4143d150c7cd7b3f3442893377e"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Pci22.h"
+about = "PCI Local Bus 2.2 configuration space registers and structures"
+blob = "67f8183a16ccee7b980ccd3f858a138a68a2135a"
+sha256 = "6de723b8094f1d4f416fa8342282571b36944a42d813d71eedc7460237eb868c"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Pci23.h"
+about = "PCI 2.3 additions"
+blob = "96c1cf59e06e24355ebf4991747da32bb17e8194"
+sha256 = "10c1b5f66216ffe3b4edfb1c5b1f4220f79acb9d863b79e5af80d2c62ea59755"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Pci30.h"
+about = "PCI 3.0 additions"
+blob = "a2d979a27b857c250144dbecd4ea17255e09cd1f"
+sha256 = "d864cd574ac031f6d0dc8830d2cdf056a76c13d606e22988f42276396ae3b241"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/PciCodeId.h"
+about = "PCI class codes and capability ids"
+blob = "9af91ad2ee67c0951194784bd265f0657f08e159"
+sha256 = "a4c3fabef1175e3ad4c60b484a8fffb4be04ad68b978f4d181649efa0cb4a95c"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/PciExpress21.h"
+about = "PCI Express 2.1 registers"
+blob = "dd9a09872a0558e2c2097415732a620e0c293199"
+sha256 = "f60337ec3ef49926f04cdb9dbb697bff223761f939d3573a22ff45896dc2991c"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/PciExpress30.h"
+about = "PCI Express 3.0 registers"
+blob = "0e476407187b84358bbb867c4a24ebb7d1faf66c"
+sha256 = "8ab2ae067f8f63c5a2071788ff8ae255c015121d02846f05eea7e493dd1b8f33"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/PciExpress31.h"
+about = "PCI Express 3.1 registers"
+blob = "cb3235fad07a48bcc6004d2d84e4c3a656e3c540"
+sha256 = "d466626b867c960bc19e75420195d210fc1d492c89121558d87d0e7233e84522"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/PciExpress40.h"
+about = "PCI Express 4.0 registers"
+blob = "7b966a691b013c7ffe75d023d0b0e25cec0b918f"
+sha256 = "672757e0550c45e7b32b2eaf157ab4057d5eab0514e268be8866d28b73d13ec6"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/PciExpress50.h"
+about = "PCI Express 5.0 registers"
+blob = "a7c47bbd90b492c950fc0590054dbeed08fe1037"
+sha256 = "35f86a4d76e9083a8621cddf778c96a48d3bf96d8a71943fd4bed3fc3142cb8d"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/PciExpress60.h"
+about = "PCI Express 6.0 registers"
+blob = "276b80e04a0e9eb343acc46d04d48ab1784f16da"
+sha256 = "aaf608c8122e8e0bb1fea9a74ce826fbdbc2aaa8467a28b70651b0e49c9aabbb"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/PciExpress70.h"
+about = "PCI Express 7.0 registers"
+blob = "d9e9213c12a12d86a357e040ebbd857f6911a2db"
+sha256 = "2edce280ca147fccfbaeea0e4bc619f24366444efb26a155a65bdf3927645930"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/MemoryMappedConfigurationSpaceAccessTable.h"
+about = "ACPI MCFG table: PCI Express memory-mapped configuration space"
+blob = "fc3a8505f4aeb8e664d774d80d15b9b3a6f0f77d"
+sha256 = "9a8db866fe34e966bf10540cfd1742671a426e5fe13b46a8dfe688b3cd44691e"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/SmBios.h"
+about = "SMBIOS entry points and structure types"
+blob = "fed7ef1b656e479f7c3296879f9d2a073401578a"
+sha256 = "b29411fda419f01f1b13aa6940b74d4a06970a8197f9e035e82cfeeadaba5457"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/LegacyBiosMpTable.h"
+about = "Intel MultiProcessor Specification tables"
+blob = "56fbd6abbb891ed9073fc4715d327b074d4847f0"
+sha256 = "17c3a5a056a2f3c1b8022c4c2881963b7a54f9e389abcba82a5de4d95c6e1ece"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi.h"
+about = "ACPI: the umbrella header"
+blob = "8be7b6a4ea3e6be7f7c51f98284b635f1d51acac"
+sha256 = "745556c4210e03a8238727f54fbfec93fe17439e150a0e44af8d48e0e86ed028"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi10.h"
+about = "ACPI 1.0 tables and structures"
+blob = "177779bfaff089ffcd22ae89d150ef2cb0fb8029"
+sha256 = "55b8450e1f393b7d5eb0cbc3fd39d7f0db5da60052ec59eacc43cd63d5f42fc5"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi20.h"
+about = "ACPI 2.0 tables and structures"
+blob = "df9cf44dd98b8e305aa67868ab7173cd026c530c"
+sha256 = "8754c2b2acd7fd77f27506448ddc5427d196c92146249ffef71dee9dd364ee85"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi30.h"
+about = "ACPI 3.0 tables and structures"
+blob = "09429e96e279ad7cd770899dd84a0ee4d41343d2"
+sha256 = "ca86c3d192585f64d07232ab0dec59f1aac2e5d36740a21e0a206a59176c660d"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi40.h"
+about = "ACPI 4.0 tables and structures"
+blob = "6c129979f0b16378742c0f698c9ba8a888fef970"
+sha256 = "3ef9f3294fbe713c7ed715ae69e0eff0b997792a4fdcc2ade0f33ae588b70b7b"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi50.h"
+about = "ACPI 5.0 tables and structures"
+blob = "0c0f60fb663edaa76455adb4d22150f680518308"
+sha256 = "7fac6ae73f7061b008fa9707c873771b69f09fb9ff73d6026ea32fbd7f6faa63"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi51.h"
+about = "ACPI 5.1 tables and structures"
+blob = "6b92af578fd4161985c5c90c5b0a6829299e93d6"
+sha256 = "e58505211fa3863eaa93b9e4e1cb82128318bc2a392ecdf49ab1086506ad7726"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi60.h"
+about = "ACPI 6.0 tables and structures"
+blob = "0a0a88e385c97672ecca3cd16d1f09b80074a238"
+sha256 = "e9f7637646ea289e738fe4dad248819362bf8135e89137e627756432186097c9"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi61.h"
+about = "ACPI 6.1 tables and structures"
+blob = "1389538cac8ac403365b8a4de1be7e36654f0bb6"
+sha256 = "64a5e5663e5875a592a59ebbf2156393d0844709fce9c0c37136eacbf0a16490"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi62.h"
+about = "ACPI 6.2 tables and structures"
+blob = "f384eb7ea304208eea791acdbc718c1bf2ff0614"
+sha256 = "7dbbd7565b904a3cf5f77e71bd027b5cbecc79ea66641c0d29bdefd9421dc02e"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi63.h"
+about = "ACPI 6.3 tables and structures"
+blob = "8bdd556bd9f1584e44ff26f4ddcb74f44d2491ec"
+sha256 = "c15d966e7f3939716bca9a9f9e0ebf30f514c480c24faa7fcc0525c68550508d"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi64.h"
+about = "ACPI 6.4 tables and structures"
+blob = "0b9c3febf97afffe7a16aa08205c7441750871c8"
+sha256 = "e0523d69aacb9d75187ece2dd25a6da41650eb5109108264d0021f4a3d7691fa"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi65.h"
+about = "ACPI 6.5 tables and structures"
+blob = "2b747ff42ac649429abc61ed2022e1cf12feb833"
+sha256 = "0cd3d68773929258af2ea4225b9c70faeeaf4f0c6f402f81413a8f9d9c53ba0f"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi66.h"
+about = "ACPI 6.6 tables and structures"
+blob = "49a7d369a41cfae1fefb45dcf345b081e0db1edb"
+sha256 = "58dd9ac6ad607d506a3d968e42b71ab028ea15fe1c5a00b52987dba0fea2bc34"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/Acpi67.h"
+about = "ACPI 6.7 tables and structures"
+blob = "0e709c46a0aaf91580e3b9f80a73be409ad99fe9"
+sha256 = "e49e942d3335ed9f12647f9f6d54caf1568de90b44fa41d452612ce813be1412"
+licence = "BSD-2-Clause-Patent"
+
+[[file]]
+path = "MdePkg/Include/IndustryStandard/AcpiAml.h"
+about = "ACPI Machine Language opcodes"
+blob = "e3720a300905d1a03c96d0b552d6e01a7835d6bb"
+sha256 = "2cc788ed002c96dfe959cd77bb180ebfa5eda0eb7686b448483386d4a0e3b56f"
+licence = "BSD-2-Clause-Patent"

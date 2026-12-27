@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+from primarysource.index import Hit
 from primarysource.pdfcorpus.models import Section
 from primarysource.x86docs import close, generic, lines_of, unique
 
@@ -95,6 +96,45 @@ def clean(pages: Sequence[str]) -> list[str]:
     return out
 
 
+FORMER_NAMES: tuple[tuple[str, str], ...] = (
+    ("Platform Firmware Information", "BIOS Information"),
+    ("Firmware Characteristics", "BIOS Characteristics"),
+    ("Firmware Language Information", "BIOS Language Information"),
+)
+"""(current title start, the name editions before 3.10 gave it): a reader still says `BIOS Information`."""
+
+
+def with_former_names(starts: Sequence[tuple[str, str, int]]) -> list[tuple[str, str, int]]:
+    """The headings, each one that was renamed carrying the old name (`... (Type 0) (formerly BIOS Information
+    (Type 0))`), so a search for the name a driver or an older manual uses finds the section; the change log, which
+    mentions the old name, is back matter and ranks below."""
+    out: list[tuple[str, str, int]] = []
+    for sec_id, heading, at in starts:
+        for new, old in FORMER_NAMES:
+            found = heading.find(new)
+            if 0 <= found <= len(sec_id) + 2 and "formerly" not in heading:
+                tail = heading[found + len(new) :]
+                heading = f"{heading} (formerly {old}{tail})"
+                break
+        out.append((sec_id, heading, at))
+    return out
+
+
+_ASKED_TYPE = re.compile(r"\btype\s*#?\s*(\d{1,3})\b", re.IGNORECASE)
+_NAMED_TYPE = re.compile(r"\(Type (\d{1,3})\b")
+TYPE_BOOST = 4.0
+
+
+def type_adjust(hit: Hit, query: str) -> float:
+    """A structure section (`Memory Device (Type 17)`) scores `TYPE_BOOST` times when the question says its type
+    number. The words of a structure table are the same in every structure (offset, length, value, description), so
+    a question for `Type 0` or `Type 17` is otherwise answered by whichever table happens to repeat its other words,
+    and the section numbered 7.17 (Type 16) shares the digits."""
+    asked = set(_ASKED_TYPE.findall(query))
+    named = _NAMED_TYPE.search(hit.title)
+    return TYPE_BOOST if asked and named and named.group(1) in asked else 1.0
+
+
 def _in_order(starts: list[tuple[str, str, int]]) -> list[tuple[str, str, int]]:
     """The longest run of headings whose numbers never go down. A sentence that wraps to a line beginning `2.1 of
     this specification` looks like heading 2.1 in the middle of chapter 7; it is out of order and is dropped."""
@@ -149,4 +189,4 @@ def split(pages: Sequence[str]) -> tuple[list[str], list[Section]]:
         starts.extend(_change_log(lines, annexes))
     if not annexes:
         starts = _in_order(starts)
-    return lines, close(starts, len(lines))
+    return lines, close(with_former_names(starts), len(lines))

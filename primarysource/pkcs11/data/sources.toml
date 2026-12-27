@@ -5,6 +5,7 @@ interval = 1
 
 [[source]]
 doc_id = "pkcs11-spec-3.1"
+line_numbers_run_on = true
 number = "PKCS #11 Specification v3.1"
 title = "PKCS #11 Specification Version 3.1"
 version = "Version 3.1, OASIS Standard (2023-07-23)"
@@ -19,6 +20,7 @@ sha256 = "77f2db97a1ff504ad4b6d59118df62362d9de2834c9b3c40fc68ab3c521ac16d"
 
 [[source]]
 doc_id = "pkcs11-spec-3.2"
+line_numbers_run_on = true
 number = "PKCS #11 Specification v3.2"
 title = "PKCS #11 Specification Version 3.2"
 version = "Version 3.2, OASIS Standard (2026-06-03)"
@@ -32,3 +34,62 @@ urls = ["https://docs.oasis-open.org/pkcs11/pkcs11-spec/v3.2/os/pkcs11-spec-v3.2
 sha256 = "78c4f4caa2604b8f6ed18faeed825db6e2d82a35a7d515231c96625a35bdc3db"
 note = "the OASIS page marks the .docx as the authoritative file; this is the PDF of the same stage"
 
+
+[[source]]
+doc_id = "pkcs11-base-3.0"
+line_numbers_run_on = true
+number = "PKCS #11 Base Specification v3.0"
+title = "PKCS #11 Cryptographic Token Interface Base Specification Version 3.0"
+version = "Version 3.0, OASIS Standard (2020-06-15)"
+date = "2020-06"
+status = "superseded"
+format = "pdf"
+tables = true
+publisher = "OASIS PKCS 11 Technical Committee"
+licence = "OASIS notice (Notices section of the document, read 2026-12-25): copyright OASIS Open 2020; the document may be copied and furnished to others with the notice kept, and may not itself be modified"
+urls = ["https://docs.oasis-open.org/pkcs11/pkcs11-base/v3.0/os/pkcs11-base-v3.0-os.pdf"]
+sha256 = "fbb3a84657ad7c06c982b511cc9541e9ec08f5f10e4e07dc2e0efa71f8cc7cc8"
+
+[[source]]
+doc_id = "pkcs11-curr-3.0"
+line_numbers_run_on = true
+number = "PKCS #11 Current Mechanisms Specification v3.0"
+title = "PKCS #11 Cryptographic Token Interface Current Mechanisms Specification Version 3.0"
+version = "Version 3.0, OASIS Standard (2020-06-15)"
+date = "2020-06"
+status = "superseded"
+format = "pdf"
+tables = true
+publisher = "OASIS PKCS 11 Technical Committee"
+licence = "OASIS notice (Notices section of the document, read 2026-12-25): copyright OASIS Open 2020; the document may be copied and furnished to others with the notice kept, and may not itself be modified"
+urls = ["https://docs.oasis-open.org/pkcs11/pkcs11-curr/v3.0/os/pkcs11-curr-v3.0-os.pdf"]
+sha256 = "8353c556da60940dce5f0054c0d2f790a9c9ccc7ef6e6ff44f15aab30d086faf"
+
+[[source]]
+doc_id = "pkcs11-hist-3.0"
+line_numbers_run_on = true
+number = "PKCS #11 Historical Mechanisms Specification v3.0"
+title = "PKCS #11 Cryptographic Token Interface Historical Mechanisms Specification Version 3.0"
+version = "Version 3.0, OASIS Standard (2020-06-15)"
+date = "2020-06"
+status = "superseded"
+format = "pdf"
+tables = true
+publisher = "OASIS PKCS 11 Technical Committee"
+licence = "OASIS notice (Notices section of the document, read 2026-12-25): copyright OASIS Open 2020; the document may be copied and furnished to others with the notice kept, and may not itself be modified"
+urls = ["https://docs.oasis-open.org/pkcs11/pkcs11-hist/v3.0/os/pkcs11-hist-v3.0-os.pdf"]
+sha256 = "d3cd42b3d17abfe068ed410967da38df97a4f14763bbf33aa10c1605ba7eb0a5"
+
+[[source]]
+doc_id = "pkcs11-profiles-3.0"
+number = "PKCS #11 Profiles v3.0"
+title = "PKCS #11 Cryptographic Token Interface Profiles Version 3.0"
+version = "Version 3.0, OASIS Standard (2020-06-15)"
+date = "2020-06"
+status = "superseded"
+format = "pdf"
+tables = true
+publisher = "OASIS PKCS 11 Technical Committee"
+licence = "OASIS notice (Notices section of the document, read 2026-12-25): copyright OASIS Open 2020; the document may be copied and furnished to others with the notice kept, and may not itself be modified"
+urls = ["https://docs.oasis-open.org/pkcs11/pkcs11-profiles/v3.0/os/pkcs11-profiles-v3.0-os.pdf"]
+sha256 = "0694f9974d6a54b094c57a043aa8a740414fcc0a2dc150ee117a696bc7b082d7"

@@ -10,7 +10,8 @@ primarysource mcp --collection multiboot       # multiboot_search, _read, _outli
 ```
 
 `PRIMARYSOURCE_MULTIBOOT_NETWORK=offline` (or `PRIMARYSOURCE_NETWORK=offline`) stops every fetch, an explicit one too.
-`aiogit` is the `[multiboot]` extra (`pip install "primarysource[multiboot]"`); without it the fetch says so.
+`aiogit` is the `[multiboot]` extra, 0.3 or newer (the first that caps the size of a fetch). PyPI had only 0.2.0 on
+2026-12-23, so install it from a checkout of `aiogit` first; without it, or with an older one, the fetch says so.
 
 ## Where the text is, and where it is not
 

@@ -124,6 +124,22 @@ def test_closing_guard_lines_and_later_includes_are_sections_of_their_own() -> N
     assert "trailer" not in _sections("#ifdef X\nstruct a { int b; };\n#endif\nstruct c { int d; };\n")
 
 
+def test_an_include_run_ends_at_the_first_line_that_is_not_an_include() -> None:
+    text = (
+        "#ifndef KOALA_H\n#define KOALA_H\n\n#include <a.h>\n#include <b.h>\n\n"
+        '#ifdef CONFIG_X\n#include <x.h>\n#endif\n\n#include "c.h"\n\n'
+        '#ifdef DEBUG\n# define KOALA_TAG "a"\n#else\n# define KOALA_TAG "b"\n#endif\n\n'
+        "#define KOALA_MAX 3\n"
+    )
+    lines, sections = c_to_text(text)
+    found = {s.id: (s.heading, s.start_line, s.end_line) for s in sections}
+    assert found["includes"][1:] == (4, 12)  # a conditional that holds only includes stays in the run
+    assert found["preprocessor"] == ("preprocessor lines after the includes", 13, 13)
+    assert found["KOALA_TAG"][1] == 14
+    assert found["KOALA_MAX"][1:] == (19, 19)
+    assert [n for s in sections for n in range(s.start_line, s.end_line + 1)] == list(range(1, len(lines) + 1))
+
+
 def test_a_definition_gets_the_bare_id_and_the_forward_declaration_or_prototype_gets_a_suffix() -> None:
     text = (
         "struct wombat;\n"

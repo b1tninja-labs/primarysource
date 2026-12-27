@@ -45,13 +45,42 @@ path in `command`. Startup takes 9 to 16 seconds (see below); if the client's co
 | `iana_lookup('pxe-arch', '7')` | `dhcpv6-parameters§processor-architecture¶8`, value `0x00 0x07`, x64 UEFI |
 | `iana_search('x64 UEFI')` | the `0x00 0x07` record first, then `0x00 0x10` (x64 uefi boot from http); 0.1 to 0.6 s |
 | `iana_cite('dhcp-option#93')` | `cite:` line with the file's update date, and a `span:` hash |
-| `primarysource_collections` | lists served and not-served collections with the reason for each |
+| `primarysource_collections` | lists served and not-served collections with the reason for each, and the server's commit |
+| `primarysource_reload` | added later, not part of this measurement: see below |
 | `--exclude-collection itu --exclude-collection rfc` | 85 tools (108 minus the 14 itu and 9 rfc tools) |
 | `--only-tools search,read,cite` | 54 tools: only tools with those unprefixed names, plus `primarysource_collections` |
 | `--exclude-collection nosuch` | exits at startup with `error:` and a `hint:` listing the collections (the client sees "Connection closed"; the reason is on stderr) |
 
 The parameter is `registry`, not `alias`, and `iana_search` takes `text`, not `query`; the tool schemas say so, and a
 wrong name returns an ordinary tool error rather than crashing the server.
+
+## Picking up new data and new code
+
+A server decides what it serves when it starts. Two things change after that.
+
+**New data** (a first import or fetch): call `primarysource_reload`. It scans the home folders again, adds the tools of
+each collection that has data now, and announces `tools/list_changed`. It reports what it added and what is still not
+served. It only adds:
+
+- Nothing is removed or restarted. A collection whose data went away keeps its tools.
+- `--exclude-collection`, `--only-tools`, `--bare-names` and `--read-only` apply as they did at start. With
+  `--bare-names`, a newcomer whose tool names clash is left out and the report says so.
+- It does not read `.env` again. A changed variable needs a reconnect.
+- The server's `instructions` were sent at connect and keep their old text. A collection's prompts and resources are
+  added but not announced; its HTTP routes, if it has any, wait for a reconnect.
+- A server started without `auto` has no such tool.
+
+**New code** (the checkout moved to another commit): reconnect the MCP server. `primarysource_collections` names the
+commit the process started from and says `STALE` once the checkout's HEAD differs; `primarysource_reload` does not
+load code. Uncommitted edits are not noticed. A package that is not in a git checkout of its own, or a machine without
+git, reports the commit as unknown.
+
+**The notification.** With the `mcp` library 2.3.0: over stdio, a handshake client is told `tools.listChanged` at
+`initialize` and receives `notifications/tools/list_changed`; a 2026-07-28 client receives it on its
+`subscriptions/listen` stream. `tests/test_reload.py::test_a_client_over_stdio_is_told_the_tool_list_changed` drives
+both with the SDK's own client. Over `--transport http` the server is stateless, so only the `subscriptions/listen`
+route exists, and no test drives it. **Whether the Claude desktop app (or Claude Code) lists the tools again on this
+notification has not been tested.** If the new tools do not appear, reconnect the server.
 
 ## A collection whose extra is missing
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from primarysource import __version__
@@ -106,9 +106,11 @@ def build_server(spec: Spec, library: Library | None = None) -> Any:
     return server
 
 
-def _parser(spec: Spec) -> argparse.ArgumentParser:
+def _parser(spec: Spec, own: Mapping[str, str] | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=f"primarysource {spec.name}", description=spec.title)
     commands = parser.add_subparsers(dest="command", required=True)
+    for name, text in (own or {}).items():  # the collection runs these itself; here so that --help names them
+        commands.add_parser(name, help=text)
     imp = commands.add_parser("import", help="fetch the pinned edition (one request per second) and install it")
     imp.add_argument("--tree", help="only this tree")
     imp.add_argument("--commit", help="a pinned edition other than the current one: a label or commit prefix")
@@ -154,9 +156,9 @@ def _write(text: str) -> None:
         sys.stdout.write(text)
 
 
-def run(spec: Spec, argv: Sequence[str], library: Library | None = None) -> int:
+def run(spec: Spec, argv: Sequence[str], library: Library | None = None, own: Mapping[str, str] | None = None) -> int:
     """`primarysource <collection> ...`: exit 0, or 1 with the error and its hint on stderr."""
-    args = _parser(spec).parse_args(list(argv))
+    args = _parser(spec, own).parse_args(list(argv))
     lib = library or Library(spec)
     try:
         if args.command == "import":

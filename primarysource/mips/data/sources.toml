@@ -1,7 +1,7 @@
 # MIPS architecture documents: what the `mips` collection imports.
 # The official MIPS document bucket is gone and nothing official can be requested, so every source is `manual`: the owner
-# imports a copy with `primarysource mips fetch --file DOC_ID=PATH`. The one exception is md00086, which also has the address
-# of an unofficial university-course mirror (see its note); a bare fetch skips it unless the terms are accepted (`--accept-terms`). Titles are as listed by the owner; the copy's own title page decides the revision.
+# imports a copy with `primarysource mips fetch --file DOC_ID=PATH`. The exceptions are md00086 and md00090, which also have the
+# address of an unofficial university-course mirror (see their notes); a bare fetch skips it unless the terms are accepted (`--accept-terms`). Titles are as listed by the owner; the copy's own title page decides the revision.
 # No document text is kept in this repository. See primarysource/elf/data/sources.toml for the field meanings.
 interval = 1
 hosts = ["www.ece.lsu.edu", "ece.lsu.edu"]
@@ -43,17 +43,19 @@ note = "Local import only. The date is when the source was listed, not the docum
 doc_id = "md00090"
 number = "MD00090"
 title = "MIPS32 Architecture for Programmers Volume III: The MIPS32 Privileged Resource Architecture"
-version = "the edition of the copy you import"
-date = "2026-12"
+version = "Revision 6.02, July 10, 2015"
+date = "2015-07"
 status = "final"
 format = "pdf"
 publisher = "MIPS Technologies, Inc."
-splitter = "mips"
-manual = true
+splitter = "mips-pra"
+tables = true
+manual = false
 restricted = true
-licence = "not read: the official MIPS document bucket is gone and no copy can be requested (checked 2026-12-19), so nothing is fetched; the owner's copy is imported with --file and its own terms apply. Kept in the user's own home only, never in a repository or image."
-urls = []
-note = "Local import only. The date is when the source was listed, not the document's: `info` gives the edition the copy carries."
+licence = "no licence is stated on the course site; the title page calls the document Public and supplied `as is' and it is MIPS's, and an unofficial mirror grants nothing. Behind the terms gate: the owner accepts that before it is fetched. Kept in the user's own home only, never in a repository or image."
+urls = ["https://www.ece.lsu.edu/ee4720/doc/mips32-r6-3.pdf"]
+sha256 = "1f16bb9b83fff84fcba954ea5b4f2b390d2f2a3042ed0cdd012cf78f892b263d"
+note = "Unofficial: a copy on the Louisiana State University ECE 4720 course site, with no licence stated; added with the owner's approval (2026-12-23). The PDF's title page says \"Document Number: MD00090, Revision 6.02, July 10, 2015\". Requested only on `fetch md00090` with the terms accepted. Splitter: mips-pra, since this is a numbered volume, not an instruction set."
 
 [[source]]
 doc_id = "md00582"

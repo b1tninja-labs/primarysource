@@ -23,6 +23,8 @@ _DEFINE = re.compile(r"#\s*define\s+(\w+)")
 _TAGGED = re.compile(r"\b(struct|union|enum)\s+(\w+)\s*$")
 _INCLUDE = re.compile(r"#\s*include\b")
 _ENDIF = re.compile(r"#\s*endif\b")
+_OPEN_IF = re.compile(r"#\s*if(?:def|ndef)?\b")
+_CONDITIONAL = re.compile(r"#\s*(?:if|ifdef|ifndef|elif|else|endif)\b")
 _IDENT = re.compile(r"[A-Za-z_]\w*")
 _NOT_A_NAME = {"__packed", "__attribute__", "packed", "__aligned", "__rcu", "const", "volatile"}
 _SAFE = re.compile(r"[^0-9A-Za-z._()-]")
@@ -120,11 +122,30 @@ def _directive_end(lines: Sequence[str], index: int) -> int:
     return index
 
 
+def _only_includes(clean: Sequence[str], index: int) -> bool:
+    """True when the conditional block opened at `index` holds nothing but includes and nested conditionals."""
+    depth = 0
+    for at in range(index, len(clean)):
+        text = clean[at].strip()
+        if not text:
+            continue
+        if _OPEN_IF.match(text):
+            depth += 1
+        elif _ENDIF.match(text):
+            depth -= 1
+            if depth == 0:
+                return True
+        elif not (_INCLUDE.match(text) or _CONDITIONAL.match(text)):
+            return False
+    return False
+
+
 def _scan(lines: Sequence[str]) -> list[_Found]:
     clean = _clean(lines)
     found: list[_Found] = []
     count = len(lines)
     index = 0
+    in_includes = False  # inside a run of #include lines; it ends at the first line that is not one
     while index < count:
         text = clean[index]
         if not text.strip():
@@ -132,10 +153,20 @@ def _scan(lines: Sequence[str]) -> list[_Found]:
             continue
         if text[:1] == "#":
             match = _DEFINE.match(lines[index])
+            was_includes, in_includes = in_includes, False
             if match:
                 found.append(_Found(index, match[1], "#define"))
-            elif _INCLUDE.match(lines[index]) and found and found[-1].kind != "includes":
-                found.append(_Found(index, "includes", "includes"))
+            elif _INCLUDE.match(lines[index]):
+                in_includes = True
+                if found and found[-1].kind != "includes":
+                    found.append(_Found(index, "includes", "includes"))
+            elif was_includes and (
+                (_OPEN_IF.match(text) and not _only_includes(clean, index)) or not _CONDITIONAL.match(text)
+            ):
+                # a conditional block with more than includes in it, or any other directive, ends the run
+                found.append(_Found(index, "preprocessor", "preprocessor"))
+            elif was_includes:
+                in_includes = True  # a conditional line around includes stays part of the run
             index = _directive_end(lines, index) + 1
             continue
         if text[:1].isspace() or text.lstrip().startswith("}"):
@@ -294,6 +325,7 @@ def split_c(lines: Sequence[str]) -> list[Section]:
             "preamble": "file header and includes",
             "includes": "includes after the first declaration",
             "trailer": "closing preprocessor lines",
+            "preprocessor": "preprocessor lines after the includes",
         }.get(kind or name) or f"{kind} {name}"
         sections.append(Section(sid, heading, first + 1, last + 1))
     return sections

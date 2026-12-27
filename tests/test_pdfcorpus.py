@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from primarysource import cli, pdfcorpus
+from primarysource import cli, index, pdfcorpus
 from primarysource.errors import LibError
 from primarysource.pdfcorpus import fts, tools
 from primarysource.pdfcorpus.corpus import Corpus, CorpusError
@@ -637,6 +637,18 @@ def test_an_index_section_ranks_below_an_equal_body_section(mutable_corpus: Path
     assert _hits(tools.search(loaded, "marmot")) == ["book§3", "book§index"]
 
 
+def test_a_contents_list_ranks_below_an_equal_body_section(mutable_corpus: Path) -> None:
+    text = "alpine marmot burrow\nalpine marmot burrow\n"
+    sections = [("contents", "Notes"), ("3", "Notes")]
+    _add_document(mutable_corpus, "book", text, "final", sections, first=True)
+    toc = [("table-of-contents", "Notes"), ("4", "Notes")]
+    _add_document(mutable_corpus, "sheet", text, "final", toc, first=True)
+    loaded = load_corpus(mutable_corpus)
+    fts.build(loaded)
+    assert _hits(tools.search(loaded, "marmot", doc="book")) == ["book§3", "book§contents"]
+    assert _hits(tools.search(loaded, "marmot", doc="sheet")) == ["sheet§4", "sheet§table-of-contents"]
+
+
 def test_down_weighting_never_hides_a_hit(mutable_corpus: Path) -> None:
     _add_document(mutable_corpus, "old", "marmot\n", "superseded", [("index", "Index")], first=True)
     loaded = load_corpus(mutable_corpus)
@@ -657,3 +669,25 @@ def test_blended_search_and_a_lower_superseded_weight_are_opt_in(mutable_corpus:
     assert "doc§1" in _hits(tools.search(blended, "marmot burrow"))
     assert "doc§2" in _hits(tools.search(blended, "marmot burrow"))  # a partial match is ranked, not dropped
     assert _hits(tools.search(plain, "marmot burrow")) == ["doc§1"]  # without the option only whole matches
+
+
+def test_a_collection_can_rescale_hits_by_the_question(mutable_corpus: Path) -> None:
+    # Two sections hold the query word equally; the adjustment prefers the one whose heading names what was asked.
+    _add_document(
+        mutable_corpus,
+        "doc",
+        "marmot\nmarmot\n",
+        "final",
+        [("1", "Alpha (Type 1)"), ("2", "Beta (Type 2)")],
+        first=True,
+    )
+
+    def prefer(hit: index.Hit, query: str) -> float:
+        return 5.0 if "type 2" in query.lower() and "(Type 2)" in hit.title else 1.0
+
+    plain = load_corpus(mutable_corpus)
+    adjusted = _load(dataclasses.replace(SPEC, rank_adjust=prefer), mutable_corpus)
+    assert adjusted.rank_adjust is prefer and plain.rank_adjust is None
+    fts.build(adjusted)
+    assert _hits(tools.search(adjusted, "marmot type 2"))[0] == "doc§2"
+    assert _hits(tools.search(adjusted, "marmot"))[0] == "doc§1"  # a question that does not ask is untouched

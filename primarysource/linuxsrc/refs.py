@@ -35,7 +35,6 @@ _REF = re.compile(
     r"(?:\s*¶\s*(?P<para>\d+))?"
     r"(?::(?P<first>\d+)-(?P<last>\d+))?\s*"
 )
-_PREFIX = "linuxsrc:"
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 
 
@@ -51,11 +50,11 @@ class Target:
     lines: tuple[int, int] | None = None
 
 
-def split_doc(doc: str) -> tuple[str | None, str, str | None]:
+def split_doc(doc: str, scheme: str = "linuxsrc") -> tuple[str | None, str, str | None]:
     """`(repo, path, refspec)` of a ref's document part."""
     match = _DOC.fullmatch(doc)
     if match is None:
-        raise LibError(f"not a document of linuxsrc: {doc!r}", "expected [<repo>//]<path>[@<refspec>]")
+        raise LibError(f"not a document of {scheme}: {doc!r}", "expected [<repo>//]<path>[@<refspec>]")
     return match["repo"], match["path"], match["refspec"]
 
 
@@ -64,31 +63,32 @@ def is_commit(refspec: str) -> bool:
     return _HEX40.fullmatch(refspec) is not None
 
 
-def parse_target(text: str) -> Target:
-    """The `Target` a ref (a leading `linuxsrc:` is optional) names, or a `LibError`."""
+def parse_target(text: str, scheme: str = "linuxsrc") -> Target:
+    """The `Target` a ref (a leading `<scheme>:` is optional) names, or a `LibError`. `scheme` is the collection's
+    name: `qemusrc` reads the same grammar."""
     cleaned = text.strip()
-    if cleaned.lower().startswith(_PREFIX):
-        cleaned = cleaned[len(_PREFIX) :]
+    if cleaned.lower().startswith(scheme + ":"):
+        cleaned = cleaned[len(scheme) + 1 :]
     match = _REF.fullmatch(cleaned)
     if match is None:
         raise LibError(
-            f"not a linuxsrc ref: {text!r}",
+            f"not a {scheme} ref: {text!r}",
             "expected [<repo>//]<path>[@<refspec>][§<section>][¶n] or <path>[@<refspec>]:<first>-<last>",
         )
-    repo, path, refspec = split_doc(match["doc"])
+    repo, path, refspec = split_doc(match["doc"], scheme)
     para = int(match["para"]) if match["para"] else None
     if para is not None and para < 1:
-        raise LibError(f"not a linuxsrc ref: {text!r}", "¶ is 1-based")
+        raise LibError(f"not a {scheme} ref: {text!r}", "¶ is 1-based")
     section = match["section"].strip() if match["section"] else None
     lines: tuple[int, int] | None = None
     if match["first"]:
         if section is not None or para is not None:
-            raise LibError(f"not a linuxsrc ref: {text!r}", "a line range cannot be combined with a section")
+            raise LibError(f"not a {scheme} ref: {text!r}", "a line range cannot be combined with a section")
         lines = (int(match["first"]), int(match["last"]))
         if lines[0] < 1 or lines[1] < lines[0]:
             raise LibError(f"not a line range: {text!r}", "lines are 1-based and first <= last")
     if para is not None and section is None:
-        raise LibError(f"not a linuxsrc ref: {text!r}", "¶ counts the lines of a section: name one with §")
+        raise LibError(f"not a {scheme} ref: {text!r}", "¶ counts the lines of a section: name one with §")
     return Target(path, repo, refspec, section, para, lines)
 
 
@@ -105,17 +105,22 @@ def format_target(target: Target) -> str:
 
 
 class LinuxsrcRefs:
-    """The collection's `RefParser`: `Ref.doc` is `[<repo>//]<path>[@<refspec>]`."""
+    """The collection's `RefParser`: `Ref.doc` is `[<repo>//]<path>[@<refspec>]`. `scheme` is the collection's name;
+    a subclass (`qemusrc`) sets it and nothing else."""
+
+    scheme = "linuxsrc"
 
     def parse(self, text: str) -> Ref:
-        target = parse_target(text)
+        target = parse_target(text, self.scheme)
         doc = format_target(Target(target.path, target.repo, target.refspec))
         return Ref(doc, target.section, target.para, None, target.lines)
 
     def format(self, ref: Ref) -> str:
         if ref.anchor is not None:
-            raise LibError(f"not a linuxsrc ref: {ref!r}", "linuxsrc has sections and line ranges, not anchors")
+            raise LibError(
+                f"not a {self.scheme} ref: {ref!r}", f"{self.scheme} has sections and line ranges, not anchors"
+            )
         if ref.doc is None:
-            raise LibError(f"not a linuxsrc ref: {ref!r}", "a ref names a file")
-        repo, path, refspec = split_doc(ref.doc)
+            raise LibError(f"not a {self.scheme} ref: {ref!r}", "a ref names a file")
+        repo, path, refspec = split_doc(ref.doc, self.scheme)
         return format_target(Target(path, repo, refspec, ref.section, ref.para, ref.lines))

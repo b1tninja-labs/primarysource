@@ -10,7 +10,8 @@ formats. Joliet is **not** here: its specification was not downloaded (owner dec
 Import: `primarysource cdrom import` (after the variable above; no network; it reads `sources/` in the collection's home, on this machine
 `D:\reference\cdrom\sources`, or the folder named by `PRIMARYSOURCE_CDROM_SOURCES`). Serve: `primarysource mcp
 --collection cdrom`. Tools: `cdrom_read`, `_outline`, `_search`, `_cite`, `_docs`, `_status`. A running MCP server
-shows a new collection only after it is restarted.
+shows a new collection only after it is restarted, or, with `--collection auto`, after `primarysource_reload`
+(`docs/mcp-auto.md`).
 
 | | `eltorito` | `susp` | `rrip` |
 |---|---|---|---|

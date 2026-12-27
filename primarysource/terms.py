@@ -84,10 +84,10 @@ def grant_collection(collection: str) -> None:
 def accepted(terms: Terms, environ: Mapping[str, str] | None = None) -> bool:
     """True when the owner's variable says yes, or the owner accepted in this process (`grant`). A value that is
     neither a yes nor a no is a `LibError`."""
-    if terms.variable in _GRANTED:
-        return True
     env = os.environ if environ is None else environ
     value = (env.get(terms.variable) or "").strip()
+    if terms.variable in _GRANTED:
+        return True
     if not value or value.lower() in DECLINE:
         return False
     if value.lower() in ACCEPT:
@@ -173,6 +173,9 @@ async def ask(ctx: Any, terms: Terms) -> bool:
     for this process on a yes. Optional by design: a client that does not support elicitation, a decline, a cancel
     or an error all answer False, so the variable stays the way to accept and nothing breaks without a prompt."""
     from pydantic import BaseModel, Field
+
+    if (os.environ.get(terms.variable) or "").strip().lower() in DECLINE:
+        return False
 
     class Accept(BaseModel):
         accept: bool = Field(

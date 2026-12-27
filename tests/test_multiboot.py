@@ -349,3 +349,18 @@ def test_an_import_through_the_library_pins_the_digest_and_serves_the_sections(
     assert "gasket" in library.search("gasket")
     assert "0xCAFE0001" in library.read("1.1.1")  # a bare section number needs no document
     assert "0xCAFE0001" in library.read("1.1.1@" + repo.commit_oid[:8])
+
+
+def test_an_aiogit_that_cannot_cap_a_fetch_is_refused_before_any_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    files = make_files(generated_include(TEXI))
+    repo = Repo(files)
+    install(monkeypatch, repo)
+
+    async def old_fetch_pack(url: str, wants: Sequence[str], depth: int = 0, filter_spec: str = "") -> Any:
+        raise AssertionError("an unbounded fetch was made")
+
+    monkeypatch.setattr(sys.modules["aiogit"], "fetch_pack", old_fetch_pack)
+    pin = Pin(repo.commit_oid, "0.6.96", "", None, catalogue.PIN.sources)
+    with pytest.raises(LibError, match="cannot cap the size"):
+        fetcher()(pin, catalogue.include, None, None, NoWait())
+    assert repo.requests == []

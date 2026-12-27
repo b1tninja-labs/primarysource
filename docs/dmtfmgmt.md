@@ -14,7 +14,7 @@ Home: `$PRIMARYSOURCE_DMTFMGMT_HOME`, else `$PRIMARYSOURCE_HOME/dmtfmgmt`. The e
 
 ## Terms
 
-Each document's own copyright notice (read 2026-12-19) gives one of two wordings: DMTF "Members and non-members may reproduce DMTF specifications and documents for uses consistent with this purpose [promoting enterprise and systems management and interoperability], provided that correct attribution is given", or the shorter "Members and non-members may reproduce DMTF specifications and documents, provided that correct attribution is given". Both ask that the version and release date be noted. The files are free downloads with no click-through, so there is no terms gate; they are kept in the owner's home, not in the repository or an image. `primarysource dmtfmgmt list` prints each document's licence line. dmtf.org answered an ordinary client with a descriptive User-Agent; its robots.txt disallows AI crawlers by name, so the fetch is one request a second from the owner's own command, never a crawl.
+Each document's own copyright notice (read 2026-12-19) gives one of two wordings: DMTF "Members and non-members may reproduce DMTF specifications and documents for uses consistent with this purpose [promoting enterprise and systems management and interoperability], provided that correct attribution is given", or the shorter "Members and non-members may reproduce DMTF specifications and documents, provided that correct attribution is given". Both ask that the version and release date be noted. The files are free downloads with no click-through, so there is no terms gate; they are kept in the owner's home, not in the repository or an image. `primarysource dmtfmgmt list` prints each document's licence line. dmtf.org answered an ordinary client with a descriptive User-Agent; its robots.txt disallows AI crawlers by name, so the fetch is one request a second from the owner's own command, never a crawl. The list sets `robots = true`, so that command reads `robots.txt` first and refuses an address it disallows to `primarysource-importer`.
 
 ## The documents (fetched 2026-12-19, newest published edition of each)
 
@@ -35,8 +35,11 @@ Each document's own copyright notice (read 2026-12-19) gives one of two wordings
 | `dsp1057` | Virtual System Profile | 1.0.0, 2010-04 | 56 pages, 0.7 MB | 107 |
 | `dsp0136` | Alert Standard Format (ASF) Specification | 2.0.0, 2003-04 | 99 pages, 0.7 MB | 143 |
 | `dsp0252` | CMDBf Specification | 1.0.1, 2010-04 | 74 pages, 0.8 MB | 83 |
+| `dsp0222` | Network Controller Sideband Interface (NC-SI) Specification | 1.2.1, 2026-07-21 | 1,915,842 bytes | 483 |
 
-2153 sections in all (the audit below says what they are).
+2153 sections in all for the first fifteen (the audit below says what they are).
+
+`dsp0222` is a manual entry (`manual = true`, `urls = []`): a bare `fetch` never takes it and nothing is requested. dmtf.org's robots.txt (read 2026-12-21) allows the path for the importer's token, so this is a choice, not a prohibition; the `pmci` collection lists the same file with an automated fetch. The owner saves it in a browser and runs `primarysource dmtfmgmt fetch dsp0222 --file dsp0222=PATH`; the bytes are checked against the sha256 in `sources.toml`. Its licence line is from the document's own copyright notice, read 2026-12-21.
 
 Left out, and why:
 

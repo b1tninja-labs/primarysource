@@ -35,6 +35,8 @@ class BundleList:
     hosts: tuple[str, ...]
     bundles: tuple[Bundle, ...]
     interval: float = 1.0
+    robots: bool = False
+    """`robots = true` in the list: each host's `robots.txt` is read before its first request."""
 
 
 def parse(text: str) -> BundleList:
@@ -76,7 +78,9 @@ def parse(text: str) -> BundleList:
     ids = [b.bundle_id for b in out]
     if len(set(ids)) != len(ids):
         raise LibError("bundles.toml repeats a bundle_id", "")
-    return BundleList(tuple(data.get("hosts", ())), tuple(out), float(data.get("interval", 1.0)))
+    return BundleList(
+        tuple(data.get("hosts", ())), tuple(out), float(data.get("interval", 1.0)), bool(data.get("robots", False))
+    )
 
 
 def load(path: Path) -> BundleList:

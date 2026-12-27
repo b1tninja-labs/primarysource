@@ -135,6 +135,13 @@ def write_edition(
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def _written(path: Path) -> int:
+    try:
+        return (path / RECORD).stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 def installed(base: Path) -> list[Edition]:
     """Every readable edition under `base`, newest import first. A damaged one is skipped, not hidden by
     raising: `find` reports the damage when it is the one asked for."""
@@ -147,7 +154,9 @@ def installed(base: Path) -> list[Edition]:
                 found.append(Edition(child))
             except LibError:
                 continue
-    found.sort(key=lambda e: str(e.record.get("imported", "")), reverse=True)
+    # `imported` has one-second resolution, so two imports inside a second tie; the record file's own mtime
+    # (finer, and written in install order) breaks the tie instead of the directory name, which is random.
+    found.sort(key=lambda e: (str(e.record.get("imported", "")), _written(e.path)), reverse=True)
     return found
 
 

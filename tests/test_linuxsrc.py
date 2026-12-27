@@ -250,16 +250,61 @@ CATALOGUE = (
     "drivers/input/serio/hyperv-keyboard.c",
     "drivers/input/serio/i8042.c",
     "drivers/input/keyboard/atkbd.c",
+    # the graphics and virtio input additions
+    "arch/x86/include/uapi/asm/bootparam.h",
+    "drivers/firmware/sysfb.c",
+    "drivers/firmware/sysfb_simplefb.c",
+    "include/linux/sysfb.h",
+    "drivers/video/fbdev/vesafb.c",
+    "drivers/virtio/virtio_input.c",
+    "include/linux/hyperv.h",
+    "drivers/gpu/drm/virtio/Kconfig",
+    "drivers/gpu/drm/virtio/Makefile",
+    "drivers/gpu/drm/virtio/virtgpu_debugfs.c",
+    "drivers/gpu/drm/virtio/virtgpu_display.c",
+    "drivers/gpu/drm/virtio/virtgpu_drv.c",
+    "drivers/gpu/drm/virtio/virtgpu_drv.h",
+    "drivers/gpu/drm/virtio/virtgpu_fence.c",
+    "drivers/gpu/drm/virtio/virtgpu_gem.c",
+    "drivers/gpu/drm/virtio/virtgpu_ioctl.c",
+    "drivers/gpu/drm/virtio/virtgpu_kms.c",
+    "drivers/gpu/drm/virtio/virtgpu_object.c",
+    "drivers/gpu/drm/virtio/virtgpu_plane.c",
+    "drivers/gpu/drm/virtio/virtgpu_prime.c",
+    "drivers/gpu/drm/virtio/virtgpu_submit.c",
+    "drivers/gpu/drm/virtio/virtgpu_trace.h",
+    "drivers/gpu/drm/virtio/virtgpu_trace_points.c",
+    "drivers/gpu/drm/virtio/virtgpu_vq.c",
+    "drivers/gpu/drm/virtio/virtgpu_vram.c",
+    # the PC platform and firmware tables
+    "include/uapi/linux/pci_regs.h",
+    "arch/x86/include/asm/pci_x86.h",
+    "arch/x86/pci/irq.c",
+    "arch/x86/pci/direct.c",
+    "arch/x86/pci/mmconfig-shared.c",
+    "arch/x86/include/asm/mpspec_def.h",
+    "arch/x86/kernel/mpparse.c",
+    "arch/x86/include/asm/desc_defs.h",
+    "arch/x86/include/asm/segment.h",
+    "arch/x86/boot/pm.c",
+    "arch/x86/include/asm/bios_ebda.h",
+    "arch/x86/kernel/ebda.c",
+    "arch/x86/include/asm/e820/types.h",
+    "include/acpi/actbl.h",
+    "include/acpi/actbl2.h",
+    "include/linux/dmi.h",
+    "drivers/firmware/dmi_scan.c",
 )
 
 
-def test_the_manifest_pins_exactly_the_fourteen_approved_paths_at_the_linuxdoc_commit() -> None:
+def test_the_manifest_pins_exactly_the_fifty_six_approved_paths_at_the_linuxdoc_commit() -> None:
     manifest = load()
     assert tuple(f.path for f in manifest.files) == CATALOGUE
     assert manifest.commit == LINUXDOC_COMMIT and manifest.refspec == "v6.6" and manifest.repo == "torvalds"
     assert manifest.default_repo.url == "https://github.com/torvalds/linux.git"
     for entry in manifest.files:
         assert len(entry.sha256) == 64 and len(entry.blob) == 40, entry.path
+    assert all(entry.licence for entry in manifest.files[14:])
     assert manifest.find_repo(None).name == "torvalds/linux"
     assert manifest.find_repo("stable").name == "linux/kernel/git/stable/linux.git"
     other = manifest.find_repo("linux/kernel/git/foo/bar.git")
@@ -313,6 +358,63 @@ def test_the_two_arms_of_a_conditional_do_not_both_count_and_a_repeated_name_is_
     assert result.warnings == ()
 
 
+def _ids(text: str) -> list[str]:
+    return [s.id for s in cut(text).sections if s.kind != "head"]
+
+
+def test_an_annotation_macro_is_not_taken_for_the_name() -> None:
+    text = (
+        "static int demo_fixup __read_mostly = 6;\n"
+        "static const struct demo_id demo_quirks[] __initconst = {\n\t{ },\n};\n"
+        "static unsigned long demo_mask __ro_after_init;\n"
+        'static struct demo_stat demo_stats __section(".data") __aligned(sizeof(long));\n'
+        "static void demo_unlock(struct demo_dev *dev) __releases(&dev->lock)\n{\n}\n"
+        "static int __demo_command(void)\n{\n\treturn 0;\n}\n"
+    )
+    assert _ids(text) == ["demo_fixup", "demo_quirks", "demo_mask", "demo_stats", "demo_unlock", "__demo_command"]
+
+
+def test_a_name_on_the_line_after_its_type_is_not_run_together_with_it() -> None:
+    text = (
+        "enum demo_range\ndemo_default_range(const struct demo_mode *mode);\n"
+        "static int\ndemo_probe_bus(void)\n{\n\treturn 0;\n}\n"
+        "void\ndemo_fill_frame(struct demo_frame *frame,\n\t\tint quant);\n"
+        "typedef struct {\n\tint a;\n} __packed\ndemo_t;\n"
+    )
+    assert _ids(text) == ["demo_default_range", "demo_probe_bus", "demo_fill_frame", "typedef demo_t"]
+
+
+def test_a_function_type_and_a_pointer_to_a_function_are_named() -> None:
+    text = (
+        "typedef int demo_read_fn(void *context, int block);\n"
+        "typedef void (*demo_cb_t)(int);\n"
+        "static void (*demo_hook)(struct demo_dev *, const void *data);\n"
+        "static bool (*demo_filter)(unsigned char data,\n\t\t\t     struct demo_dev *dev);\n"
+    )
+    assert _ids(text) == ["typedef demo_read_fn", "typedef demo_cb_t", "demo_hook", "demo_filter"]
+
+
+def test_the_definition_owns_the_bare_name_and_prototypes_are_numbered_after_it() -> None:
+    text = (
+        "static void demo_clocks(struct demo_par *par);\n"
+        "static struct demo_block demo_notifier;\n"
+        "#ifdef DEMO_CLK\n"
+        "static void demo_clocks(struct demo_par *par)\n{\n}\n"
+        "#else\n"
+        "static void demo_clocks(struct demo_par *par) { }\n"
+        "#endif\n"
+        "static struct demo_block demo_notifier = {\n\t.next = 0,\n};\n"
+    )
+    found = [(s.id, s.kind, s.first) for s in cut(text).sections]
+    assert found == [
+        ("demo_clocks.3", "declaration", 1),
+        ("demo_notifier.2", "variable", 2),
+        ("demo_clocks", "function", 4),
+        ("demo_clocks.2", "function", 8),
+        ("demo_notifier", "variable", 10),
+    ]
+
+
 def test_unbalanced_braces_give_a_warning_not_a_failure() -> None:
     result = cut("int f(void)\n{\n\tif (1) {\n}\nint g(void);\n")
     assert result.warnings and any("balance" in w for w in result.warnings)
@@ -341,6 +443,35 @@ def test_the_licence_is_the_spdx_tag_of_the_file_head_and_nothing_is_assumed_wit
         == "GPL-2.0 WITH Linux-syscall-note"
     )
     assert "none stated" in licence_of("int x;\n")
+
+
+def test_a_head_that_states_its_licence_in_words_is_recorded_as_stating_it(tmp_path: Path) -> None:
+    library_ = Library(tmp_path, environ={})
+    mit = (
+        "/*\n * Invented notice.\n *\n * Permission is hereby granted, free of charge, to any\n"
+        " * person obtaining a copy of this invented thing.\n */\nint x;\n"
+    )
+    assert library_.licence_of(mit) == "MIT (header wording, no SPDX tag)"
+    assert library_.licence_of("// SPDX-License-Identifier: GPL-2.0\n" + mit) == "GPL-2.0"
+    assert "none stated" in library_.licence_of("/* an invented driver */\nint x;\n")
+
+
+def test_a_semicolon_inside_a_macro_calls_parentheses_declares_nothing() -> None:
+    text = (
+        "DECLARE_DEMO_CLASS(demo_cmd,\n"
+        "\tDEMO_FIELDS(\n"
+        "\t\t__field(int, dev)\n"
+        "\t),\n"
+        "\tDEMO_ASSIGN(\n"
+        "\t\t__entry->dev = dev;\n"
+        "\t\t__entry->seq = seq;\n"
+        "\t),\n"
+        '\tDEMO_PRINT("dev=%d;", __entry->dev)\n'
+        ");\n"
+        "\n"
+        "int after_the_call;\n"
+    )
+    assert [s.id for s in cut(text).sections] == ["head", "after_the_call"]
 
 
 # -- fetching: robots, politeness, pins, the network setting ------------------------------------------------------
@@ -579,6 +710,21 @@ def test_index_rebuilds_from_what_is_stored_without_the_network(tmp_path: Path, 
     assert "demo_remove" in lib.search("demo_remove")
 
 
+def test_index_cuts_a_stored_file_again_so_an_older_scanners_names_are_replaced(
+    tmp_path: Path, kernel: Kernel
+) -> None:
+    lib = imported(tmp_path, kernel)
+    edition = lib.home.editions()[0]
+    now = edition.load(DEMO)
+    old = tuple(dataclasses.replace(s, id="__old_name") if s.id == "demo_remove" else s for s in now.sections)
+    edition.recut(DEMO, old, ("stale",))
+    before = len(kernel.requests)
+    lib.reindex()
+    stored = lib.home.editions()[0].load(DEMO)
+    assert (stored.sections, stored.warnings) == (now.sections, now.warnings)
+    assert "§demo_remove:" in lib.search("demo_remove") and len(kernel.requests) == before
+
+
 def test_files_versions_and_status_say_what_is_pinned_imported_and_allowed(tmp_path: Path, kernel: Kernel) -> None:
     lib = library(tmp_path, kernel)
     assert "not imported" in lib.files() and "nothing is imported" in lib.versions()
@@ -641,3 +787,25 @@ def test_the_server_offers_the_seven_prefixed_tools_and_serves_a_read(
     )
     assert "demo_remove" in text and f"commit {TAG_COMMIT}" in text
     assert lib.home.root == tmp_path
+
+
+def test_a_parenthesis_opened_in_both_arms_of_a_conditional_does_not_swallow_what_follows() -> None:
+    text = (
+        "#ifdef A\n"
+        "static int foo(int a,\n"
+        "#else\n"
+        "static int foo(\n"
+        "#endif\n"
+        "  int b);\n"
+        "int later_one;\n"
+        "#define Z 1\n"
+        "int later_two;\n"
+        "static void real_fn(void)\n"
+        "{\n"
+        "}\n"
+    )
+    found = {s.id: (s.first, s.last) for s in cut(text).sections}
+    assert found["later_one"] == (7, 7)
+    assert found["later_two"] == (9, 9)
+    assert found["real_fn"] == (10, 12)
+    assert "foo" in found

@@ -76,3 +76,30 @@ def test_an_annex_that_is_not_a_change_log_is_not_split_by_version() -> None:
     page = "ANNEX A\n(informative)\nConformance guidelines\n1.0.0 2001-\n02-03\ntext\n"
     _lines, sections = smbios.split([page])
     assert [s.id for s in sections] == ["A"]
+
+
+def test_a_renamed_structure_carries_the_name_older_editions_gave_it() -> None:
+    starts = [
+        ("7.1", "7.1 Platform Firmware Information (Type 0)", 10),
+        ("7.1.2.1", "7.1.2.1 Firmware Characteristics Extension Byte 1", 20),
+        ("7.2", "7.2 System Information (Type 1)", 30),
+        ("7.46", "7.46 Firmware Inventory Information (Type 45)", 40),
+    ]
+    out = smbios.with_former_names(starts)
+    assert out[0][1].endswith("(formerly BIOS Information (Type 0))")
+    assert out[1][1].endswith("(formerly BIOS Characteristics Extension Byte 1)")
+    assert out[2] == starts[2] and out[3] == starts[3]
+    assert smbios.with_former_names(out) == out
+
+
+def test_a_question_that_names_a_type_number_prefers_that_structure() -> None:
+    from primarysource.index import Hit
+
+    def hit(title: str) -> Hit:
+        return Hit("spec", "7.1", "Spec", title, "", 1.0)
+
+    assert smbios.type_adjust(hit("Widget Information (Type 17)"), "Type 17 offsets") == smbios.TYPE_BOOST
+    assert smbios.type_adjust(hit("Gadget (Type 5, Obsolete)"), "what is type 5?") == smbios.TYPE_BOOST
+    assert smbios.type_adjust(hit("Gadget (Type 16)"), "Type 1 offsets") == 1.0  # 1 is not 16
+    assert smbios.type_adjust(hit("Widget Information (Type 17)"), "memory device offsets") == 1.0
+    assert smbios.type_adjust(hit("Widget Fields"), "Type 17 offsets") == 1.0

@@ -133,8 +133,12 @@ ISA question: `HFENCE.GVMA` alone returns the SBI RFENCE functions first.
   overlaps and says to read `§table-N`; do that for any value that matters. A worked case: in the layout text of
   `riscv-spec§vol2.5.2.10`, Table 124 shows `9 Sv39x4`, `10 Sv48x4`, `11-15 Sv57x4`, while the raw text has the values
   `0, 1-7, 8, 9, 10, 11-15` against `Bare, reserved, Sv39x4, Sv48x4, Sv57x4, reserved`, so **Sv39x4 is MODE 8, Sv48x4 is 9,
-  Sv57x4 is 10**. And `riscv_read('riscv-spec§table-124')` returns only the caption's page, because the table body is on
-  the next page: a table whose caption sits at the foot of a page is cut off (shared `pdfcorpus.tables`).
+  Sv57x4 is 10**. The layout text is the splitter's input and is not changed: the cause is `pdftotext -layout` itself (the
+  Value column and the names of a table whose Reserved rows span lines are printed against the wrong rows), and a splitter cannot repair a column order
+  the text no longer holds. `riscv_read('riscv-spec§table-124')` is the remedy, and it now returns the table: a caption at
+  the foot of a page (nothing after it but the two running-foot lines) takes the next page of raw text as well
+  (`pdfcorpus.tables.find_tables`, test `test_a_caption_at_the_foot_of_a_page_takes_the_next_page_of_raw_text_too`). In raw
+  mode the value, name and description runs of the table are still separate blocks, in row order.
 - **The Volume I instruction listing (`vol1.A.rv32i-base-instruction-set` and its neighbours) is unreadable in layout
   text**: the left-hand field columns and the right-hand opcode and mnemonic columns are printed as separate runs, so a row
   such as `JAL` cannot be re-assembled from the text. The raw text has one row per instruction (`imm[20|10:1|11|19:12] rd
@@ -151,6 +155,14 @@ ISA question: `HFENCE.GVMA` alone returns the SBI RFENCE functions first.
   name lands in `§9.2` first and `§10.4` second.
 - Section titles of the PDFs whose text layer scrambles a heading and have no table-of-contents entry (the ISA manual's
   contents lines are not read, because numbers restart in each volume) keep the scrambled punctuation.
+
+## Second question set (2026-12-20)
+
+Thirty questions a hypervisor developer would ask (H-extension CSRs, `hfence`, `htval`/`htinst`, IMSIC, SBI HSM/IPI/RFENCE,
+PLIC, CLINT), each with the accepted refs written before the run: 27 had an accepted section in the first five results (20
+first). The three misses are not ranking defects: PLIC and CLINT are not held (below; the hits are AIA and privileged-ISA
+sections that mention them), and `IMSIC eidelivery eithreshold registers` puts `riscv-aia§3.8.1` sixth behind sections that
+mention both names (`§8.3.3`, `§3.10`, `§3.7`); `eidelivery` alone finds it first.
 
 ## What is not here
 

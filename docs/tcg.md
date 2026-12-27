@@ -85,8 +85,8 @@ TPMS_ATTEST only. No revision is assumed to be the one a project targets.
   fetched.
 - **EK Credential Profile.** 2.5 R2 (2022-01-26) is the one WebAuthn cites; 2.7 (2026-03-16) is TCG's newest.
 - **Added 2026-12-16** (what the first list left out): the PC Client Platform Firmware Profile 1.06 r52 and 1.05 r23
-  (`pfp-*`), the TCG EFI Protocol Specification 1.22 and 1.13 with errata 0.5 (`efi-protocol-*`, the EFI_TCG2_PROTOCOL
-  that `uefi` lacks), PTP 1.03, 1.04, 1.05 and r43 with their errata (`ptp-*`), the Algorithm Registry 1.15 to 1.35
+  (`pfp-*`), the TCG EFI Protocol Specification for TPM 2.0 (`efi-protocol-2.0`, Family 2.0 revision 00.13,
+  the EFI_TCG2_PROTOCOL that `uefi` lacks, with errata 0.5) and its TPM 1.2 predecessor 1.22 (`efi-protocol-tpm1.2`), PTP 1.03, 1.04, 1.05 and r43 with their errata (`ptp-*`), the Algorithm Registry 1.15 to 1.35
   (`algreg-1.*`), and the TPM 2.0 Mobile Common Profile r31. The first page of each PDF gave the date. The 01.59 and
   Version 184 files are named for what the file name says; the PDFs' own front matter was not otherwise compared.
 - **Not fetched.** The Automotive Thin profile (no public file was found), the Mobile Reference Architecture, firmware

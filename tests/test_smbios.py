@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from primarysource import registry
+import pytest
+
+from primarysource import refdocs, registry
+from primarysource.errors import LibError
 from primarysource.refdocs import load_sources
 from primarysource.smbios import COLLECTION, paths
 from primarysource.x86docs import NAMES, RAW, smbios
@@ -55,6 +58,27 @@ def test_the_source_list_is_one_open_pinned_document_from_dmtf() -> None:
     assert source.sha256 is not None and len(source.sha256) == 64
     assert all(url.startswith("https://www.dmtf.org/") for url in source.urls)
     assert "smbios" in NAMES and "smbios" in RAW, "the margin numbers come out of -raw text"
+
+
+def test_the_shipped_list_has_robots_txt_read_first_and_a_disallowed_address_is_not_requested() -> None:
+    listed = refdocs.load_sources(paths.sources_file())
+    assert listed.robots and listed.robots_open == ()
+    requested: list[str] = []
+
+    def transport(url: str, max_bytes: int) -> bytes:
+        requested.append(url)
+        if url.endswith("/robots.txt"):
+            return b"User-agent: primarysource-importer\nDisallow: /invented-closed/\n"
+        return b"invented"
+
+    fetcher = refdocs.new_fetcher(
+        listed.hosts, "smbios", transport, listed.interval, listed.robots, listed.robots_open
+    )
+    fetcher._sleep = lambda seconds: None  # no real waiting between requests
+    with pytest.raises(LibError, match="disallows /invented-closed/x.pdf"):
+        fetcher.get("https://www.dmtf.org/invented-closed/x.pdf", 1000)
+    assert requested == ["https://www.dmtf.org/robots.txt"]
+    assert fetcher.get("https://www.dmtf.org/invented-open/x.pdf", 1000) == b"invented"
 
 
 def test_the_collection_is_registered_with_its_prefix() -> None:

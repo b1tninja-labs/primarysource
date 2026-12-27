@@ -79,6 +79,43 @@ def test_a_document_type_declaration_is_refused_whatever_it_declares(hostile: by
         _xml.parse(hostile)
 
 
+TYPES = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n<!-- invented -->\n'
+    '<!DOCTYPE invented-entities [\n<!ENTITY num "[0-9]">\n<!ENTITY dot \'\\.\'>\n<!ENTITY lt2 "a-z">]>\n'
+    '<dm:document xmlns:dm="urn:invented:datamodel-1-0" spec="urn:invented:types-1-0" file="types.xml">\n'
+    '  <dataType name="Octet"><description>x &num;&dot;&lt2; y</description>\n'
+    '  <string pattern="&num;&dot;"/></dataType>\n'
+    "</dm:document>\n"
+)
+
+
+def test_a_declaration_of_literal_entities_only_is_expanded_by_hand_and_nothing_else() -> None:
+    root = _xml.parse(TYPES.encode())
+    kind = root[0]
+    assert kind.find("description").text == "x [0-9]\\.a-z y"  # type: ignore[union-attr]
+    assert kind.find("string").attrib["pattern"] == "[0-9]\\."  # type: ignore[union-attr]
+    for hostile in (
+        b'<!DOCTYPE d [<!ENTITY a "x"><!ENTITY b "&a;&a;">]><d>&b;</d>',  # nesting
+        b'<!DOCTYPE d [<!ENTITY a "x"><!ENTITY a "y">]><d>&a;</d>',  # redeclared
+        b'<!DOCTYPE d [<!ENTITY a "<b/>">]><d>&a;</d>',  # markup in a literal
+        b'<!DOCTYPE d [<!ENTITY a SYSTEM "file:///x">]><d>&a;</d>',
+        b'<!DOCTYPE d SYSTEM "x.dtd" [<!ENTITY a "x">]><d>&a;</d>',
+        b'<!DOCTYPE d [<!ENTITY % a "x"> %a;]><d/>',
+        b'<!DOCTYPE d [<!ELEMENT d ANY><!ENTITY a "x">]><d>&a;</d>',
+        b'<!DOCTYPE d [<!ENTITY a "' + b"x" * 300 + b'">]><d>&a;</d>',  # over the length bound
+        "".join(f'<!ENTITY e{i} "x">' for i in range(17)).join(("<!DOCTYPE d [", "]><d/>")).encode(),
+    ):
+        with pytest.raises(LibError):
+            _xml.parse(hostile)
+    with pytest.raises(LibError, match="undefined entity"):
+        _xml.parse(b'<!DOCTYPE d [<!ENTITY a "x">]><d>&other;</d>')
+
+
+def test_an_entity_value_with_a_quote_or_ampersand_cannot_break_out_of_an_attribute() -> None:
+    root = _xml.parse(b'<!DOCTYPE d [<!ENTITY q \'a"b\'>]><d v="&q;"/>')
+    assert root.attrib["v"] == 'a"b'
+
+
 def test_a_declaration_hidden_by_the_encoding_is_still_refused() -> None:
     utf16 = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE a [<!ENTITY e "x">]><a>&e;</a>'.encode("utf-16")
     with pytest.raises(LibError, match="document type declaration"):
@@ -210,6 +247,30 @@ def test_a_model_with_the_wrong_digest_or_a_dtd_is_not_installed(tmp_path: Path)
     assert not (tmp_path / "models" / f"{NODE}.xml").exists()
 
 
+def test_an_unpinned_model_is_fetched_parsed_and_its_digest_recorded_on_first_import(tmp_path: Path) -> None:
+    from primarysource.bbf.catalogue import Model
+
+    types = {"tr-999-types": TYPES}
+    cat = catalogue(types)
+    unpinned = Model("tr-999-types", "tr-999-types.xml", "Types", len(TYPES) * 2, "")
+    cat = type(cat)(cat.repo, cat.commit, cat.raw_base, cat.model_terms, cat.report_terms, (unpinned,), cat.reports)
+    assert not unpinned.pinned
+    result = import_models(tmp_path, cat=cat, transport=transport(types))
+    assert result.ids == ("tr-999-types",)
+    assert read_record(tmp_path)["models"]["tr-999-types"] == sha(TYPES.encode())
+    loaded = library.load("tr-999-types", tmp_path)  # the stored file, DTD and all, is read again
+    assert isinstance(loaded, library.LoadedModel) and loaded.model.nodes
+
+
+def test_the_catalogue_lists_the_tr_106_types_and_tr_098_files_unpinned_at_the_pinned_commit() -> None:
+    cat = packaged_catalogue()
+    found = {m.id: m for m in cat.models}
+    for name in ("tr-106-types", "tr-098-1-8-0"):
+        assert found[name].path == f"{name}.xml" and not found[name].pinned and found[name].size > 0
+    assert all(m.pinned for m in cat.models if m.id not in found.keys() & {"tr-106-types", "tr-098-1-8-0"})
+    assert "digest not pinned" in library.docs("tr-106")
+
+
 def test_only_the_named_hosts_and_one_request_per_second_hold(tmp_path: Path) -> None:
     with pytest.raises(LibError, match="refusing"):
         import_models(tmp_path, cat=catalogue(base="https://evil.invalid/"), transport=transport())
@@ -269,7 +330,7 @@ def test_the_packaged_catalogue_pins_models_and_tr_069() -> None:
         3066832,
         "21622e4ab362f0b31d5ce15f40bd259dc28cedba095046cf48b5cac2512ba115",
     )
-    assert "tr-181-2-22-0-ip" in {m.id for m in cat.models} and "tr-106-types" not in {m.id for m in cat.models}
+    assert "tr-181-2-22-0-ip" in {m.id for m in cat.models}
     bad = {"id": "A_B", "path": "A_B.xml", "title": "t", "size": 1, "sha256": "0" * 64}
     raw = {"repo": "r", "commit": "0" * 40, "raw_base": "b", "terms": {"models": _terms(), "reports": _terms()}}
     with pytest.raises(ValueError, match="malformed"):

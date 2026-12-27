@@ -27,6 +27,20 @@
    "sha256": "cef5e578b4f9bb25c6b74d1bc286071a35a5a606f23cb07507e6972f4c1b1e38"
   },
   {
+   "id": "tr-098-1-8-0",
+   "path": "tr-098-1-8-0.xml",
+   "title": "InternetGatewayDevice:1 data model, 1.8 changes over 1.7 (TR-098 line; title not read)",
+   "size": 6000,
+   "sha256": ""
+  },
+  {
+   "id": "tr-106-types",
+   "path": "tr-106-types.xml",
+   "title": "Data Model Data Types (TR-106 types)",
+   "size": 22000,
+   "sha256": ""
+  },
+  {
    "id": "tr-181-2-22-0-atm",
    "path": "tr-181-2-22-0-atm.xml",
    "title": "Device:2 Root Data Model: Common Object definitions [ATM]",

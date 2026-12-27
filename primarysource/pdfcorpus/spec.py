@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from primarysource import index
 from primarysource.pdfcorpus.models import Document
 from primarysource.terms import Terms
 
@@ -48,6 +49,10 @@ class CorpusSpec:
     blend_search: bool = False
     """Rank a section that holds only some of the query's words by the share it holds, instead of only when no
     section holds them all (`index.Ranking.blend`): for a collection whose questions are several identifiers long."""
+    rank_adjust: Callable[[index.Hit, str], float] | None = None
+    """A factor for each hit's score given the raw query (`index.RankAdjust`), applied after the shared demotion of
+    superseded and back-matter sections: for a collection whose sections are named by something the words of a
+    question rarely carry (SMBIOS `Type 0`, which every structure's table repeats in its own number)."""
     also: str = ""
     """Another collection whose hits `search` shows beneath its own on the first page (`primarysource.related`):
     `redfish` for a collection whose questions are often answered by a Redfish schema or registry."""

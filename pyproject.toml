@@ -58,19 +58,33 @@ linuxdoc = ["aiogit>=0.2"]
 # QEMU docs/specs at a tag, branch or commit: the standard library and the `git` program.
 qemuspecs = []
 # The Multiboot Specification from GRUB's git repository: aiogit (MIT) speaks the git protocol, no git program.
-multiboot = ["aiogit>=0.2"]
+# 0.3 is the first with `fetch_pack(max_bytes=...)`; PyPI had only 0.2.0 on 2026-12-23, so install it from a checkout.
+multiboot = ["aiogit>=0.3"]
+# The Model Context Protocol specification at a tag: the standard library and the `git` program.
+mcpspec = []
+# Ghidra help for the PDB feature at a release tag: the standard library and the `git` program.
+ghidrahelp = []
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
+# QEMU source files at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
+qemusrc = []
+# EDK II source headers at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
+edk2src = []
 distdocs = []
 systemddocs = []
 uapi = []
 kerneldocs = []
 cdrom = []
 compfmt = []
+archfmt = []
 dtspec = []
 sysvabi = []
 # Software supply-chain specifications (primarysource/supplychain/): pinned git trees, standard library only.
 supplychain = []
+# The OpenSSH PROTOCOL files and man pages (primarysource/openssh/): pinned git trees behind a terms gate, standard library only.
+openssh = []
+# Secure Boot support material (primarysource/secureboot/): pinned git trees, standard library only.
+secureboot = []
 truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
@@ -105,6 +119,13 @@ bluetooth = ["pypdf>=5"]
 # Bosch CAN specification and SAE PDFs from the owner's own copies (primarysource/can/, sae/, on primarysource/localpdf/):
 # pypdf reads them at import only, as for iso. No new dependency.
 can = ["pypdf>=5"]
+# T10 SCSI standards and Open Group C706 from the owner's own PDFs (primarysource/t10/, c706/, on primarysource/localpdf/).
+t10 = ["pypdf>=5"]
+c706 = ["pypdf>=5"]
+# T13 ACS, NVM Express and Intel AHCI, the same way.
+t13 = ["pypdf>=5"]
+nvme = ["pypdf>=5"]
+ahci = ["pypdf>=5"]
 dmtf = ["pypdf>=5"]
 cimschema = []
 sae = ["pypdf>=5"]
@@ -165,6 +186,7 @@ tcg = ["pypdf>=5"]
 card = ["pypdf>=5"]
 hvspec = ["pypdf>=5"]
 nicdocs = ["pypdf>=5"]
+e1000docs = ["pypdf>=5"]
 amd = ["pypdf>=5"]
 intel = ["pypdf>=5"]
 smbios = ["pypdf>=5"]
@@ -179,9 +201,20 @@ dmtfmgmt = ["pypdf>=5"]
 pcsc = ["pypdf>=5"]
 pkcs11 = ["pypdf>=5"]
 globalplatform = ["pypdf>=5"]
+# OpenID Foundation specifications (primarysource/openid/): HTML read with the standard library, so the extra names
+# the collection.
+openid = []
+# OASIS SAML (primarysource/saml/): the same pypdf fallback reader as the other fetched PDFs.
+saml = ["pypdf>=5"]
+# Guidance on domains that send no mail (primarysource/mailbcp/): the same pypdf fallback reader.
+mailbcp = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []
+# Yubico developer documentation (primarysource/yubico/): HTML pages fetched with the standard library.
+yubico = []
+# GnuPG protocol documents (primarysource/gnupg/): HTML with the standard library; pypdf extracts the two PDFs at sync.
+gnupg = ["pypdf>=5"]
 
 [project.scripts]
 primarysource = "primarysource.cli:main"

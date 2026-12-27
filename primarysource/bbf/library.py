@@ -433,6 +433,7 @@ def docs(filter_text: str = "", home: Path | None = None) -> str:
                 lines.append("... (narrow with a filter)")
                 break
             state = "imported" if model.id in record["models"] else "not imported"
-            lines.append(f"{state:<13} {model.id}  {model.title}")
+            note = "" if model.pinned else "  (digest not pinned; the commit is)"
+            lines.append(f"{state:<13} {model.id}  {model.title}{note}")
             shown += 1
     return "\n".join(lines)

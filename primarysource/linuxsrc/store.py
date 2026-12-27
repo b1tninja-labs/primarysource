@@ -37,12 +37,12 @@ def _write_json(path: Path, value: Any) -> None:
     atomic_write(path, (json.dumps(value, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8"))
 
 
-def _read_json(path: Path) -> Any:
+def _read_json(path: Path, name: str = "linuxsrc") -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise LibError(
-            f"{path} is unreadable ({exc})", "", "primarysource linuxsrc fetch <path>@<refspec> --force"
+            f"{path} is unreadable ({exc})", "", f"primarysource {name} fetch <path>@<refspec> --force"
         ) from exc
 
 
@@ -69,9 +69,10 @@ class StoredFile:
 class Edition:
     """One repository at one commit, opened for reading."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, name: str = "linuxsrc") -> None:
         self.path = path
-        self.record: dict[str, Any] = _read_json(path / "edition.json")
+        self.name = name
+        self.record: dict[str, Any] = _read_json(path / "edition.json", name)
 
     @property
     def commit(self) -> str:
@@ -90,12 +91,22 @@ class Edition:
     def index_path(self) -> Path:
         return self.path / INDEX
 
+    def recut(self, path: str, sections: tuple[CSection, ...], warnings: tuple[str, ...]) -> None:
+        """Replace the sections of an imported file, for a scanner that now cuts its stored text differently."""
+        target = self.path / "files" / (urllib.parse.quote(path, safe="") + ".json")
+        data = _read_json(target, self.name)
+        data["sections"] = [s.to_json() for s in sections]
+        data["warnings"] = list(warnings)
+        _write_json(target, data)
+        self.files[path]["sections"] = len(sections)
+        _write_json(self.path / "edition.json", self.record)
+
     def load(self, path: str) -> StoredFile:
         if path not in self.files:
             raise LibError(
-                f"{path} is not imported at {self.commit[:12]}", "primarysource linuxsrc list shows what is"
+                f"{path} is not imported at {self.commit[:12]}", f"primarysource {self.name} list shows what is"
             )
-        data = _read_json(self.path / "files" / (urllib.parse.quote(path, safe="") + ".json"))
+        data = _read_json(self.path / "files" / (urllib.parse.quote(path, safe="") + ".json"), self.name)
         return StoredFile(
             str(data["path"]),
             str(data["sha256"]),
@@ -111,8 +122,9 @@ class Edition:
 class Home:
     """The collection's home folder."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, name: str = "linuxsrc") -> None:
         self.root = root
+        self.name = name
 
     def repo_dir(self, repo_path: str) -> Path:
         return self.root / "repos" / slug(repo_path)
@@ -121,7 +133,7 @@ class Home:
         path = self.repo_dir(repo_path) / "refs.json"
         if not path.is_file():
             return {}
-        found: dict[str, dict[str, str]] = _read_json(path)
+        found: dict[str, dict[str, str]] = _read_json(path, self.name)
         return found
 
     def record_ref(self, repo_path: str, refspec: str, kind: str, commit: str, when: str) -> None:
@@ -141,7 +153,7 @@ class Home:
             for child in sorted(repo_dir.iterdir()) if repo_dir.is_dir() else []:
                 if child.is_dir() and _COMMIT.fullmatch(child.name) and (child / "edition.json").is_file():
                     try:
-                        found.append(Edition(child))
+                        found.append(Edition(child, self.name))
                     except LibError:
                         continue
         found.sort(key=lambda e: str(e.record.get("updated", "")), reverse=True)
@@ -149,7 +161,7 @@ class Home:
 
     def edition(self, repo_path: str, commit: str) -> Edition | None:
         path = self.repo_dir(repo_path) / commit
-        return Edition(path) if (path / "edition.json").is_file() else None
+        return Edition(path, self.name) if (path / "edition.json").is_file() else None
 
     def write_file(
         self,
@@ -164,7 +176,7 @@ class Home:
         base = self.repo_dir(repo_path) / commit
         record: dict[str, Any] = {}
         if (base / "edition.json").is_file():
-            record = _read_json(base / "edition.json")
+            record = _read_json(base / "edition.json", self.name)
         else:
             record = {"commit": commit, "repo_path": repo_path, "created": when, "files": {}, "refspecs": []}
         for refspec in meta.get("refspecs", []):
@@ -195,7 +207,7 @@ class Home:
         }
         _write_json(base / "files" / (urllib.parse.quote(stored.path, safe="") + ".json"), payload)
         _write_json(base / "edition.json", record)
-        return Edition(base)
+        return Edition(base, self.name)
 
     # -- digests recorded the first time a catalogue path was fetched at the pinned commit -----------------
 
@@ -203,7 +215,7 @@ class Home:
         path = self.root / "pins.json"
         if not path.is_file():
             return {}
-        found: dict[str, dict[str, dict[str, str]]] = _read_json(path)
+        found: dict[str, dict[str, dict[str, str]]] = _read_json(path, self.name)
         return found
 
     def record_pin(self, commit: str, path: str, sha256: str, blob: str) -> None:

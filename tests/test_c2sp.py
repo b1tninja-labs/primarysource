@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -102,6 +103,16 @@ def test_pin_specs_reports_size_title_and_digest() -> None:
     )
     with pytest.raises(LibError, match="not a specification id"):
         pin_specs(BASE, COMMIT, ["../x"], Fetcher(HOSTS, transport()))
+
+
+def test_two_installs_in_the_same_second_are_ordered_by_install_not_by_commit_name(tmp_path: Path) -> None:
+    older, newer = "aa" + "0" * 38, "bb" + "0" * 38
+    for commit, written in ((older, 1_000_000_000), (newer, 2_000_000_000)):
+        record = tmp_path / commit / "install.json"
+        record.parent.mkdir()
+        record.write_text(json.dumps({"commit": commit, "imported": "2026-01-01T00:00:00+00:00"}), encoding="utf-8")
+        os.utime(record, ns=(written, written))
+    assert [c for c, _ in library.installs(tmp_path)] == [newer, older]  # the newest install first, tie or not
 
 
 def test_the_packaged_catalogue_is_pinned_to_ctspys_commit() -> None:

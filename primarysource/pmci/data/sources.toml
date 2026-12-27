@@ -1,7 +1,9 @@
 # PMCI: what the `pmci` collection fetches, from dmtf.org only.
 # Pinned by sha256 as first fetched; `fetch` refuses other bytes. No document text is kept in this repository.
 # See primarysource/elf/data/sources.toml for the field meanings.
+# robots = true: the host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 hosts = ["www.dmtf.org"]
 
 [[source]]

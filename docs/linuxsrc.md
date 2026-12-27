@@ -1,7 +1,7 @@
 # linuxsrc: Linux kernel source files, cited by repository, refspec and path
 
-`linuxsrc` serves **source files** of the Linux kernel (the drivers and headers a Hyper-V guest, a framebuffer or an
-input stack is written against), cut into sections you can cite. `linuxdoc` serves the kernel's `Documentation/`;
+`linuxsrc` serves **source files** of the Linux kernel (the drivers and headers a Hyper-V guest, a framebuffer, an
+input stack or PC firmware tables are written against), cut into sections you can cite. `linuxdoc` serves the kernel's `Documentation/`;
 this is the code.
 
 ## Ref grammar
@@ -43,11 +43,19 @@ A tag or branch is resolved to a **commit** when a file is fetched, and the comm
 
 ## What is fetched
 
-- **Fourteen paths are pre-pinned** in `primarysource/linuxsrc/data/sources.toml`, at the commit of `v6.6`
+- **Fifty-six paths are pre-pinned** in `primarysource/linuxsrc/data/sources.toml`, at the commit of `v6.6`
   (`ffc253263a13...`, the commit `linuxdoc` pins): `include/uapi/linux/{screen_info,virtio_gpu,virtio_input,input-event-codes}.h`,
   `include/drm/drm_edid.h`, `drivers/gpu/drm/drm_edid.c`, `drivers/video/fbdev/{efifb,simplefb,hyperv_fb}.c`,
   `drivers/gpu/drm/hyperv/hyperv_drm_proto.c`, `drivers/hid/hid-hyperv.c`, `drivers/input/serio/{hyperv-keyboard,i8042}.c`,
-  `drivers/input/keyboard/atkbd.c`.
+  `drivers/input/keyboard/atkbd.c`; and, for the boot display path, virtio and VMBus,
+  `arch/x86/include/uapi/asm/bootparam.h`, `drivers/firmware/{sysfb,sysfb_simplefb}.c`, `include/linux/{sysfb,hyperv}.h`,
+  `drivers/video/fbdev/vesafb.c`, `drivers/virtio/virtio_input.c` and, in `drivers/gpu/drm/virtio/`, `Kconfig`, `Makefile`,
+  `virtgpu_{debugfs,display,drv,fence,gem,ioctl,kms,object,plane,prime,submit,trace_points,vq,vram}.c` and
+  `virtgpu_{drv,trace}.h`. `Kconfig` and `Makefile` are not C: each is one `head` section, read whole or by line range.
+  For the PC platform: `include/uapi/linux/pci_regs.h`,
+  `arch/x86/include/asm/{pci_x86,mpspec_def,desc_defs,segment,bios_ebda}.h`, `arch/x86/pci/{irq,direct,mmconfig-shared}.c`,
+  `arch/x86/kernel/{mpparse,ebda}.c`, `arch/x86/boot/pm.c`, `arch/x86/include/asm/e820/types.h`, `include/acpi/{actbl,actbl2}.h`, `include/linux/dmi.h`,
+  `drivers/firmware/dmi_scan.c`. `actbl.h` includes `actbl1.h` and `actbl3.h`, which are not in the catalogue.
 - A ref naming one of them **at a tag** imports it on first use (a tag does not move), as `linuxdoc` does for a tag,
   when the network setting allows.
 - Every other path, and any branch or commit, is fetched **only** by a person running
@@ -78,8 +86,8 @@ copy into `sources.toml`. Other paths are cited by the blob id, file digest and 
 ## Commands
 
 ```
-primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 14 at v6.6
-primarysource linuxsrc index                       rebuild the search index of every imported edition (no network)
+primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 56 at v6.6
+primarysource linuxsrc index                       cut the imported files into sections again, rebuild the index (no network)
 primarysource linuxsrc list [PREFIX] [--toml]      the catalogue, what is imported, or the digests to pin
 primarysource linuxsrc versions                    imported editions: repo, refspecs -> commit, files, how it was read
 primarysource linuxsrc status                      pin, catalogue, network setting, what is imported, licence
@@ -94,16 +102,35 @@ MCP tools (`primarysource mcp --collection linuxsrc`): `linuxsrc_read`, `_outlin
 A C file is cut by a brace counter over the text with comments and string literals blanked; it runs no preprocessor.
 Functions, declarations, `struct`/`union`/`enum`/`typedef`, initialised tables and `#define`s (a multi-line macro is
 one section) are named; two or more consecutive `#define` lines are also a block; the lines above the first item are
-`head`. At `#else` the brace depth returns to the `#if`, so both arms of a conditional do not count. A file the scan
-cannot balance is still cut and carries a `warning:`. An item hidden behind a macro that looks like a type may be
-unnamed; read it by line range.
+`head`. A function type (`typedef int name(args)`) and a pointer to a function (`(*name)(args)`) are named. At `#else` the brace depth returns to the `#if`, so both arms of a conditional do not count. A file the scan
+cannot balance is still cut and carries a `warning:`.
+
+Kernel annotation macros are not names: `int edid_fixup __read_mostly = 6;` is `§edid_fixup`, and `__releases(x)`
+after a parameter list leaves the function's name. The scanner drops a listed set (`_ANNOTATIONS` in `csections.py`);
+one that is not listed can still be taken for the name. A `;` inside an open
+parenthesis (the body of a tracepoint macro) ends nothing.
+A bare macro call (`ATTRIBUTE_GROUPS(x);`,
+`module_init(x);`, `EXPORT_SYMBOL(x);`) is not a section; read it by line range.
+
+**A repeated name.** The bare name belongs to the definition (a function body, a variable with an initialiser, a macro
+call that defines one), so `§name` reads the code. Prototypes and tentative variables are `name.2`, `name.3`, numbered
+after every definition, each group in file order. Two definitions, as in the arms of `#if`/`#else`, keep their file
+order: the first is `name`.
+
+**Ids can change with the scanner, not with the file.** The ids above are stored when a file is imported. After an
+upgrade, `primarysource linuxsrc index` cuts the stored text again, with no request. Line-range refs
+(`:100-140`) do not depend on the scanner; a section ref does, so cite by line range where the exact span must hold.
+Editions imported before this change call a definition that followed a prototype `name.2`; after `index` it is `name`
+and the prototype is `name.2`.
 
 ## Licence
 
 The kernel is GPL-2.0-only (`COPYING`; `Documentation/process/license-rules.rst`), and each file carries its own SPDX
-tag, recorded as read from the head (`GPL-2.0-only`, `GPL-2.0 WITH Linux-syscall-note` for uapi headers, others
-possible). A file with no tag says so rather than guessing. Placement is **volume**: the files are fetched into the
-owner's home and are not baked into an image. No kernel text is in this repository; the tests use invented C.
+tag, recorded as read from the head (`GPL-2.0-only` or `GPL-2.0`, `GPL-2.0 WITH Linux-syscall-note` for uapi headers,
+`BSD-3-Clause OR GPL-2.0` for the ACPICA headers, others possible). A file with no tag is read for licence wording (the MIT and BSD notices, the
+GPL sentence) and recorded as `<id> (header wording, no SPDX tag)`; one whose head has neither says so rather than
+guessing. An edition imported before this keeps what it recorded until `fetch --force` reads the file again.
+Placement is **volume**: the files are fetched into the owner's home and are not baked into an image. No kernel text is in this repository; the tests use invented C.
 
 ## Where things are
 

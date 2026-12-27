@@ -15,6 +15,7 @@ from primarysource.msdocs import (
     hyperv_pages,
     pdbrs_pages,
     platform_pages,
+    symstore_pages,
     tbs_pages,
     wmi_pages,
 )
@@ -186,6 +187,20 @@ ENTRIES: tuple[Entry, ...] = (
         "The address under virtualization/hyper-v-on-windows/user-guide/ redirects here",
     ),
     _learn(
+        "hyperv-architecture",
+        "Hyper-v Architecture",
+        "windows-server/virtualization/hyper-v/architecture",
+        "hyperv",
+        "root and child partitions, VMBus, VSP and VSC, and a glossary that names the VM worker process (VMWP)",
+    ),
+    _learn(
+        "hyperv-integration-services",
+        "Manage Hyper-V Integration Services",
+        "windows-server/virtualization/hyper-v/manage/manage-hyper-v-integration-services",
+        "hyperv-guest",
+        "turning the integration services (including data exchange) on and off in the host and the guest",
+    ),
+    _learn(
         "hyperv-enhanced-session",
         "Share devices with Hyper-V Windows virtual machines (Enhanced Session Mode)",
         "windows-server/virtualization/hyper-v/enhanced-session-mode",
@@ -255,7 +270,7 @@ def _mi_api() -> tuple[Entry, ...]:
     )
 
 
-_KINDS = {"nf": "function", "ns": "structure"}
+_KINDS = {"nf": "function", "ns": "structure", "ne": "enumeration"}
 
 
 def _platform() -> tuple[Entry, ...]:
@@ -288,9 +303,19 @@ def _platform() -> tuple[Entry, ...]:
         "trust",
         "historical",
         "Windows Server 2008 R2: the page that says a root missing from the local list is looked for on Windows "
-        "Update when a certificate that needs it is presented. No current page found says it in those terms.",
+        "Update when a certificate that needs it is presented. `policy-csp-admx-icm` says it now.",
     )
-    return (*api, *pages, on_demand)
+    requirements = Entry(
+        "trusted-root-program-requirements",
+        "Program Requirements - Microsoft Trusted Root Program",
+        LEARN_BASE + "security/trusted-root/program-requirements",
+        LEARN,
+        "trust",
+        "historical",
+        "The page says it is superseded: the requirements are now kept at "
+        "https://github.com/TrustedRootProgram/Program-Requirements.",
+    )
+    return (*api, *pages, on_demand, requirements)
 
 
 def _tbs() -> tuple[Entry, ...]:
@@ -404,6 +429,11 @@ _HYPERV_V2_PAGES = (
     ("msvm-imagemanagementservice", "Msvm_ImageManagementService class", "msvm-imagemanagementservice"),
     ("msvm-concretejob", "Msvm_ConcreteJob class", "msvm-concretejob"),
     ("msvm-guestcommunicationservice", "Msvm_GuestCommunicationService class", "msvm-guestcommunicationservice"),
+    (
+        "addkvpitems-msvm-virtualsystemmanagementservice",
+        "AddKvpItems method of the Msvm_VirtualSystemManagementService class",
+        "addkvpitems-msvm-virtualsystemmanagementservice",
+    ),
     ("hyperv-v2-querying-networking", "Querying networking objects", "querying-networking-objects"),
 )
 
@@ -490,6 +520,17 @@ def _hyperv() -> tuple[Entry, ...]:
 ENTRIES += _hyperv()
 
 
+def _symstore() -> tuple[Entry, ...]:
+    """The symbol store, symbol server and symbol path pages of `symstore_pages`, and the public symbol server's
+    licence terms (family `symstore`; the id is the address tail)."""
+    pages = [_learn(doc, title, symstore_pages.DEBUGGER + doc, "symstore") for doc, title in symstore_pages.PAGES]
+    doc, title, path = symstore_pages.LICENCE
+    return (*pages, _learn(doc, title, path, "symstore"))
+
+
+ENTRIES += _symstore()
+
+
 NOT_FOUND: tuple[Missing, ...] = (
     Missing(
         "CHPE / x86-on-Arm hybrid binary layout",
@@ -532,22 +573,51 @@ NOT_FOUND: tuple[Missing, ...] = (
         "not added: the rdpkit and pxekit notes do not cite them (pxekit marks both as unconfirmed, not fetched), "
         "so no page was chosen for them.",
     ),
+    Missing(
+        "pingme.txt in a symbol store",
+        "not found: no page of the symstore family (searched 2026-12-20 over every page listed in docs/msdocs.md) "
+        "mentions pingme.txt. The store layout pages name index2.txt (two-tier), 000Admin (convertstore.exe's lock "
+        "folder), file.ptr and refs.ptr; the file's role is not documented here.",
+    ),
+    Missing(
+        "The rule for compressed symbol file names (ending in an underscore) in a store",
+        "not found as a naming rule: symstore-command-line-options describes /compress [CAB|ZIP] and "
+        "advanced-symsrv-use says a compressed file is kept compressed in mid-level stores and expanded in the "
+        "bottom-most store. Underscore names appear only as examples in configuring-the-registry (UriTiers: "
+        "widget.dl_ beside widget.dll and file.ptr; UriFilter: foo.pd_ for HTTP and UNC compressed requests); "
+        "no page states the rule for forming them.",
+    ),
+    Missing(
+        "The 32-hex-digit PDB signature plus age directory name, spelled out",
+        "not found as one statement: symstore says lookups use signature and age for a .pdb and time stamp and size "
+        "for an image, and symbol-storage-format shows .dbg and .pdb directory examples only; the GUID form of the "
+        "PDB directory is not described in words.",
+    ),
+    Missing(
+        "Pages named symbol-server-and-symbol-stores, symsrv-ini, using-symstore (Learn address guesses)",
+        "404 on 2026-12-20 under windows-hardware/drivers/debugger/; the pages that exist are "
+        "symbol-stores-and-symbol-servers and advanced-symsrv-use.",
+    ),
 )
 
 
-DISAGREES: dict[str, str] = {
-    # document: what it says that files on disk do not bear out (checked 2026-12-19, docs/msdocs.md §9)
-    "pe-format": (
-        "the load configuration table calls offset 0 Characteristics; it holds Size; images of Arm64EC "
-        "and Arm64X hold machine 0x8664 and 0xAA64 (0xA641 is in import libraries); ARM64EC import "
-        "members carry three strings and name type 4, and a third archive member named /<ECSYMBOLS>/; "
-        "debug types 12, 13 and 14 are in use but not listed, and extended DLL characteristics 0x80 is "
-        "not described; ARM64 .pdata entries are 8 bytes, a format the page does not give"
-    ),
-    "codeview-symbols": (
-        "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D; record "
-        "padding is zero bytes, not F1 F2 F3"
-    ),
+DISAGREES: dict[str, str | dict[str, str]] = {
+    # document: what it says that files on disk do not bear out (checked 2026-12-19, docs/msdocs.md §9). A page with
+    # several sections maps section id to text, so a read warns only about the sections it returns.
+    "pe-format": {
+        "load-configuration-layout": "offset 0 is called Characteristics; files hold Size there",
+        "machine-types": "Arm64EC and Arm64X images hold machine 0x8664 and 0xAA64 (0xA641 is in import libraries)",
+        "import-header": "ARM64EC import members carry three strings, not two",
+        "import-name-type": "name type 4 is used by ARM64EC import members and is not listed",
+        "archive-member-headers": "Arm64EC libraries have a third member, /<ECSYMBOLS>/, before the longnames member",
+        "debug-type": "types 12, 13 and 14 are in use but not listed",
+        "extended-dll-characteristics": "value 0x80 is in use but not described",
+        "the-pdata-section": "ARM64 .pdata entries are 8 bytes, a format the page does not give",
+    },
+    "codeview-symbols": {
+        "symbols-summary": "S_GDATA32 and S_LDATA32 are given as 0x1007 and 0x1008; files hold 0x110C and 0x110D",
+        "symbol-record-framing": "record padding is zero bytes, not F1 F2 F3",
+    },
     "codeview-s_end": "scopes opened by S_INLINESITE (0x114D) end with 0x114E, not S_END",
     "codeview-s_procs": (
         "p_end is the stream offset of the closing record (counting the 4-byte signature), not relative "

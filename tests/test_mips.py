@@ -30,10 +30,10 @@ def test_every_source_is_restricted_and_only_the_lsu_mirror_has_an_address() -> 
     }
     assert all(s.restricted for s in listed.sources)
     addressed = [s for s in listed.sources if s.urls]
-    assert [s.doc_id for s in addressed] == ["md00086"]
-    assert urlsplit(addressed[0].urls[0]).hostname == "www.ece.lsu.edu" and addressed[0].sha256
+    assert [s.doc_id for s in addressed] == ["md00086", "md00090"]
+    assert all(urlsplit(s.urls[0]).hostname == "www.ece.lsu.edu" and s.sha256 for s in addressed)
     assert all(s.manual for s in listed.sources if not s.urls)
-    assert "unofficial" in addressed[0].note.lower() and "no licence" in addressed[0].note.lower()
+    assert all("unofficial" in s.note.lower() and "no licence" in s.note.lower() for s in addressed)
 
 
 def test_the_collection_is_registered_with_its_prefix() -> None:
@@ -71,3 +71,10 @@ def test_a_second_page_of_one_instruction_repeats_its_heading_without_a_new_sect
     page = "ZAP" + " " * 60 + "Zap Word\n\nFormat: ZAP rd\n"
     _lines, sections = mips.split([_page(page), _page("ZAP" + " " * 60 + "Zap Word\n\nPurpose: continued\n")])
     assert [s.id for s in sections] == ["ZAP"]
+
+
+def test_a_numbered_volume_keeps_the_sections_after_a_heading_the_pdf_does_not_give() -> None:
+    contents = "".join(f"    1.{n}: Zap Register {n} {'.' * 20} {n}\n" for n in range(1, 5))
+    body = "".join(f"1.{n} Zap Register {n}\n\ntext\n\n" for n in (1, 2, 4))  # 1.3 is a picture
+    _lines, sections = mips.split_numbered([contents, f"Chapter 1: Zaps\n\n1 Zaps\n\n{body}"])
+    assert [s.id for s in sections][-3:] == ["1.1", "1.2", "1.4"]

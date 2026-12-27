@@ -180,6 +180,19 @@ def _appendices(lines: Sequence[str], after: int) -> list[tuple[str, str, int]]:
     return found
 
 
+_CONTENTS_COLON = re.compile(r"(?m)^(\s*\d+(?:\.\d+)+):(?=\s)")
+"""The volume III contents writes `9.21: Wired Register ..... 169`; the shared splitter reads `9.21 Wired`."""
+
+
+def split_numbered(pages: Sequence[str]) -> tuple[list[str], list[Section]]:
+    """A numbered volume (MD00090, the privileged architecture): the shared splitter, with the contents' colons
+    removed so that the contents vouches for the headings. Without it, one heading the PDF does not give as text
+    (9.21 in revision 6.02) drops every later section of the chapter."""
+    plain = [_CONTENTS_COLON.sub(r"\1", page) for page in pages]
+    lines, _owner = lines_of(plain)
+    return lines, close(generic(plain), len(lines))
+
+
 def split(pages: Sequence[str]) -> tuple[list[str], list[Section]]:
     lines, _owner = lines_of(pages)
     cuts = generic(pages)

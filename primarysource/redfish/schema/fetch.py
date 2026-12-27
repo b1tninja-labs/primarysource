@@ -35,7 +35,7 @@ class Outcome:
 
 
 def new_fetcher(listed: BundleList) -> Fetcher:
-    return Fetcher(listed.hosts, min_interval=listed.interval, collection="redfish")
+    return Fetcher(listed.hosts, min_interval=listed.interval, collection="redfish", robots=listed.robots)
 
 
 def select(listed: BundleList, ids: Sequence[str]) -> list[Bundle]:

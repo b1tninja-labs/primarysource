@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import re
 import shutil
 import tempfile
@@ -31,6 +32,13 @@ from primarysource.pkgdocs import fetch
 
 _COMMIT_TIME = re.compile(rb"^committer .*? (\d+) [+-]\d{4}$", re.MULTILINE)
 _PACK_BYTES = 20_000_000
+_INSTALL = "install aiogit 0.3 or newer; PyPI had only 0.2.0 on 2026-12-23, so install it from a checkout of aiogit"
+
+
+def _bounds_a_fetch(fetch_pack: Callable[..., Any]) -> bool:
+    """Whether `fetch_pack` takes `max_bytes`: aiogit 0.2.0 does not, and an unbounded fetch is not made instead."""
+    parameters = inspect.signature(fetch_pack).parameters
+    return "max_bytes" in parameters or any(p.kind is p.VAR_KEYWORD for p in parameters.values())
 
 
 def _oid(kind: str, body: bytes) -> str:
@@ -112,10 +120,9 @@ async def _fetch(
             fetch_pack,
         )
     except ImportError:
-        raise LibError(
-            "this collection needs the aiogit package",
-            'install it with: pip install "primarysource[multiboot]"',
-        ) from None
+        raise LibError("this collection needs the aiogit package", _INSTALL) from None
+    if not _bounds_a_fetch(fetch_pack):
+        raise LibError("the installed aiogit cannot cap the size of a fetch (0.3 or newer can)", _INSTALL)
     git_dir = work / ".git"
     store = NativePackStore(git_dir / "objects" / "pack")
     try:

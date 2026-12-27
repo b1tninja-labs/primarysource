@@ -15,7 +15,7 @@ from primarysource.redfish import COLLECTION, paths
 from primarysource.redfish.schema import bundles, library, model, store
 from primarysource.redfish.schema import fetch as schema_fetch
 from primarysource.redfish.schema.refs import GRAMMAR
-from primarysource.refdocs import load_sources
+from primarysource.refdocs import load_sources, new_fetcher
 
 SCHEMA_ZIP = fx.schema_zip()
 REGISTRY_ZIP = fx.registry_zip()
@@ -82,6 +82,45 @@ def test_the_bundle_list_is_two_pinned_zips_each_with_a_licence_reading() -> Non
     for bundle in listed.bundles:
         assert len(bundle.sha256) == 64 and bundle.size > 0 and bundle.url.startswith("https://www.dmtf.org/")
         assert "copyright" in bundle.licence.lower() or "Creative Commons" in bundle.licence
+
+
+def test_the_shipped_list_has_robots_txt_read_first_and_a_disallowed_address_is_not_requested() -> None:
+    listed = load_sources(paths.sources_file())
+    assert listed.robots and listed.robots_open == ()
+    requested: list[str] = []
+
+    def transport(url: str, max_bytes: int) -> bytes:
+        requested.append(url)
+        if url.endswith("/robots.txt"):
+            return b"User-agent: primarysource-importer\nDisallow: /invented-closed/\n"
+        return b"invented"
+
+    fetcher = new_fetcher(listed.hosts, "redfish", transport, listed.interval, listed.robots, listed.robots_open)
+    fetcher._sleep = lambda seconds: None  # no real waiting between requests
+    with pytest.raises(LibError, match="disallows /invented-closed/x.pdf"):
+        fetcher.get("https://www.dmtf.org/invented-closed/x.pdf", 1000)
+    assert requested == ["https://www.dmtf.org/robots.txt"]
+    assert fetcher.get("https://www.dmtf.org/invented-open/x.pdf", 1000) == b"invented"
+
+
+def test_the_shipped_bundle_list_has_robots_txt_read_first_and_a_disallowed_address_is_not_requested() -> None:
+    listed = bundles.load(paths.bundles_file())
+    assert listed.robots
+    requested: list[str] = []
+
+    def transport(url: str, max_bytes: int) -> bytes:
+        requested.append(url)
+        if url.endswith("/robots.txt"):
+            return b"User-agent: primarysource-importer\nDisallow: /invented-closed/\n"
+        return b"invented"
+
+    fetcher = schema_fetch.new_fetcher(listed)
+    fetcher._transport = transport
+    fetcher._sleep = lambda seconds: None  # no real waiting between requests
+    with pytest.raises(LibError, match="disallows /invented-closed/x.pdf"):
+        fetcher.get("https://www.dmtf.org/invented-closed/x.pdf", 1000)
+    assert requested == ["https://www.dmtf.org/robots.txt"]
+    assert fetcher.get("https://www.dmtf.org/invented-open/x.pdf", 1000) == b"invented"
 
 
 def test_a_bundle_without_a_licence_or_with_a_bad_digest_is_refused() -> None:

@@ -17,6 +17,11 @@ from primarysource.pkgdocs import index, serving, store
 from primarysource.pkgdocs.runtime import Library
 from primarysource.qemuspecs.catalogue import REPO, SPEC
 
+_OWN = {  # run by `main`, not by `serving`
+    "fetch": "import the default release, or each tag, branch or full commit named, with git",
+    "index": "rebuild the search index of every imported edition, with no network",
+}
+
 
 def reindex(library: Library) -> list[str]:
     """Rebuild each installed edition's index from its stored documents; one line per edition."""
@@ -35,6 +40,7 @@ def reindex(library: Library) -> list[str]:
 def main(argv: Sequence[str]) -> int:
     args = list(argv)
     if args and args[0] == "index":
+        argparse.ArgumentParser(prog="primarysource qemuspecs index", description=_OWN["index"]).parse_args(args[1:])
         try:
             print("\n".join(reindex(Library(SPEC))))
         except LibError as exc:
@@ -65,4 +71,4 @@ def main(argv: Sequence[str]) -> int:
             if code:
                 return code
         return 0
-    return serving.run(SPEC, args)
+    return serving.run(SPEC, args, own=_OWN)

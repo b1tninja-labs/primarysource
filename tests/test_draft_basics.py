@@ -186,6 +186,20 @@ def test_the_tracked_catalogue_is_well_formed_and_pins_the_revision_it_read() ->
         catalogue.tracked("draft-nobody-nothing")
 
 
+def test_the_older_entries_keep_their_pins_and_record_the_newer_revision_the_datatracker_showed() -> None:
+    seen = {
+        "draft-ietf-sidrops-8210bis": ("29", "31"),
+        "draft-ietf-sidrops-aspa-verification": ("29", "34"),
+        "draft-ietf-sidrops-aspa-profile": ("31", "34"),
+    }
+    for name, (read, latest) in seen.items():
+        found = catalogue.tracked(name)
+        assert (found.rev_read, found.rev_seen) == (read, latest)
+        assert set(found.pins) == {read} and found.checked == "2026-12-19"
+    queued = catalogue.tracked("draft-ietf-opsawg-pcaplinktype")
+    assert queued.rev_read == "18" and not queued.rev_seen and "RFC Editor queue" in queued.why
+
+
 def test_the_drafts_the_projects_cite_are_tracked_live_and_unpinned_until_read() -> None:
     cited = {
         "draft-ietf-tls-mlkem": "tlskit",
