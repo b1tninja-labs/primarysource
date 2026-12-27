@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from primarysource.errors import LibError
-from primarysource.fetch import Fetcher, Transport
+from primarysource.fetch import Fetcher, Transport, checking_redirects
 from primarysource.fsutil import atomic_write, sha256
 from primarysource.home import collection_home
 from primarysource.robots import RobotRules, parse_robots
@@ -93,7 +93,8 @@ def read_catalog(home: Path) -> tuple[list[Edition], dict[str, object]]:
 
 class Gate:
     """A `Fetcher` that reads `robots.txt` first and refuses a URL it disallows for this crawler (`robots.py`). Only a
-    404 means there are no rules; any other failure to read the file is raised, so nothing is fetched."""
+    404 means there are no rules; any other failure to read the file is raised, so nothing is fetched. A redirect is
+    checked like the address asked for."""
 
     def __init__(self, fetcher: Fetcher) -> None:
         self._fetcher = fetcher
@@ -110,12 +111,16 @@ class Gate:
             self._robots = parse_robots(text)
         return self._robots
 
-    def get(self, url: str, limit: int) -> bytes:
+    def _allow(self, url: str) -> None:
         parts = urllib.parse.urlsplit(url)
         target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         if not self._rules().allows(target):
             raise LibError(f"robots.txt disallows {url}", "this collection does not fetch what robots.txt refuses")
-        return _get(self._fetcher, url, limit)
+
+    def get(self, url: str, limit: int) -> bytes:
+        self._allow(url)
+        with checking_redirects(self._allow):
+            return _get(self._fetcher, url, limit)
 
 
 def fetch_catalog(home: Path, *, transport: Transport | None = None) -> list[Edition]:
