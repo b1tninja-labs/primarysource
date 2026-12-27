@@ -36,6 +36,8 @@ _PRECEDENCE = {"|": 1, "^": 2, "&": 3, "<<": 4, ">>": 4, "+": 5, "-": 5, "*": 6,
 class Macro:
     body: str
     params: tuple[str, ...] | None = None
+    term: bool = False
+    """An enumerator: it stands for its value, not for its text, so `B * 2` with `B = A + 1` is not `A + 1 * 2`."""
 
 
 Lookup = Callable[[str], tuple[Macro, ...]]
@@ -102,6 +104,10 @@ def _expand(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str], 
         # `#define Z Z` expands to itself and no further; an enumerator of the same name then supplies the value
         macros = tuple(m for m in macros if m.params is not None or tokens(m.body) != [token])
         called = at < len(items) and items[at] == "("
+        # `(NTSTATUS)x` is a cast, whatever some header defines that name to be
+        if token in _CASTS and out and out[-1] == "(" and at < len(items) and items[at] == ")":
+            out.append(token)
+            continue
         if not macros or all(m.params is not None for m in macros) and not called:
             out.append(token)
             continue
@@ -126,7 +132,11 @@ def _expand(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str], 
                     for p, a in zip(macro.params, arguments, strict=True)
                 }
                 body = [t for item in body for t in given.get(item, [item])]
-            expansions.append(_expand(body, lookup, depth + 1, seen | {token}, budget))
+            expanded = _expand(body, lookup, depth + 1, seen | {token}, budget)
+            if macro.term:
+                value = _evaluate(expanded, lookup, 0, frozenset())
+                expanded = ["(", *(["-"] if value < 0 else []), str(abs(value)), ")"]
+            expansions.append(expanded)
         out.extend(_agreed(expansions, lookup))
         if len(out) > MAX_TOKENS:
             raise _Unknown
@@ -139,7 +149,7 @@ def _agreed(expansions: list[list[str]], lookup: Lookup) -> list[str]:
     first = expansions[0]
     if all(other == first for other in expansions):
         return first
-    if not all(len(e) == 1 or (e[0] == "(" and e[-1] == ")") for e in expansions):
+    if not all(len(e) == 1 or (e and e[0] == "(" and e[-1] == ")") for e in expansions):
         raise _Unknown
     values = {_evaluate(e, lookup, 0, frozenset()) for e in expansions}
     if len(values) != 1:

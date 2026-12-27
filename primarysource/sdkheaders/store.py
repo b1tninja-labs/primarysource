@@ -165,6 +165,7 @@ def _name_rows(version: str, doc: str, section: str, d: Declaration) -> Iterator
 _IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*")
 _LITERAL = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""")
 _LITERAL_PREFIX = re.compile(r"\b(?:L|u8|u|U)(?=[\"'])")
+_BASE_TYPES = frozenset({"void", "int", "char", "short", "long", "float", "double", "__int64", "unsigned", "signed"})
 _NOT_A_TYPE_NAME = frozenset(
     {"struct", "union", "enum", "const", "volatile", "unsigned", "signed", "void", "int", "char", "short", "long"}
     | {"float", "double", "__int64", "__ptr64", "__ptr32", "extern", "static", "inline", "typedef", "virtual"}
@@ -304,7 +305,7 @@ def _member_rows(
     named = [(role, item, item.name.split("(", 1)[0].rsplit(".", 1)[-1]) for role, item in items]
     names = frozenset(name for _, _, name in named) | {d.name}
     for role, item, name in named:
-        if name in _NOT_A_TYPE_NAME or item.type in _NOT_A_TYPE_NAME - {"void", "int", "char", "short", "long"}:
+        if name in _NOT_A_TYPE_NAME or item.type in _NOT_A_TYPE_NAME - _BASE_TYPES:
             continue
         yield (version, name, doc, section, role, item.type)
         types = (_declarator_types if "(" in item.type else _type_names)(item.type, names)

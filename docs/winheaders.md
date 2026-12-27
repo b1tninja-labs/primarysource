@@ -57,7 +57,7 @@ Search covers declaration text and the comment above it.
 **New in this change** (a read, under the header's own lines, as `fields:`, `returns:`, `parameters:` notes):
 
 - a struct or union lists its fields: type, name, array bounds, bit width, annotations; a nested aggregate is
-  `struct { ... } Name`; a field that cannot be split is listed as `(unparsed)`;
+  flattened into its fields as `Name.field`; a field that cannot be split is listed as `(unparsed)`;
 - a function or function typedef gives its return type and parameters, with SAL annotations (`_In_`, `_Outptr_...`)
   set aside, a variadic `...` kept, and `void` read as none;
 - the footer's `confidence:` says these notes are this package's reading, and the `span:` hash covers header text only;

@@ -170,3 +170,37 @@ def test_an_archive_prefix_is_a_folder(tmp_path: Path) -> None:
 def test_folders_that_differ_only_in_case_are_refused() -> None:
     with pytest.raises(LibError):
         gitmirror.check_names(["Dir/a.h", "dir/b.h"])
+
+
+def test_a_cast_is_not_replaced_by_another_headers_typedef_macro() -> None:
+    table = {"NTSTATUS": (values.Macro("LONG"),), "S_BAD": (values.Macro("((NTSTATUS)0xC0000001L)"),)}
+    assert values.evaluate("S_BAD", lambda n: table.get(n, ())) == 0xC0000001
+
+
+def test_a_macro_that_is_empty_on_one_side_gives_no_value() -> None:
+    table = {"API": (values.Macro(""), values.Macro("1"))}
+    assert values.evaluate("API", lambda n: table.get(n, ())) is None
+
+
+def test_enumerators_stand_for_their_values_however_long_the_chain() -> None:
+    table = {"A0": (values.Macro("1", term=True),)}
+    table |= {f"A{n}": (values.Macro(f"(A{n - 1} + 1)", term=True),) for n in range(1, 31)}
+    table["B"] = (values.Macro("A5 + 1", term=True),)
+    assert values.evaluate("A30", lambda n: table.get(n, ())) == 31
+    assert values.evaluate("B * 2", lambda n: table.get(n, ())) == 14
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "typedef _IRQL_requires_max_(1) long (*PGIZ_C)(int a);",
+        "_Function_class_(CB) typedef void (*PGIZ_C)(int a);",
+    ],
+)
+def test_annotated_callback_typedefs(text: str) -> None:
+    assert _named(text)["PGIZ_C"].kind == "typedef"
+
+
+def test_the_iid_form_of_an_interface_is_an_interface() -> None:
+    text = 'DECLARE_INTERFACE_IID_(IGizB, IUnknown, "0-0")\n{\n  STDMETHOD(Go)(THIS) PURE;\n};\n'
+    assert _named(text)["IGizB"].kind == "interface"

@@ -182,14 +182,14 @@ def _one(context: _Context, name: str, doc: str | None) -> tuple[Found, str]:
 def _lookup(context: _Context, prefer: str) -> values.Lookup:
     def lookup(name: str) -> tuple[values.Macro, ...]:
         rows = context.conn.execute(
-            "SELECT doc, body, params FROM names WHERE version = ? AND name = ? AND body IS NOT NULL",
+            "SELECT doc, body, params, role FROM names WHERE version = ? AND name = ? AND body IS NOT NULL",
             (context.version, name),
         ).fetchall()
         near = [r for r in rows if r[0] == prefer]
         return tuple(
             dict.fromkeys(
-                values.Macro(body, None if params is None else tuple(json.loads(params)))
-                for _, body, params in near or rows
+                values.Macro(body, None if params is None else tuple(json.loads(params)), role == "member")
+                for _, body, params, role in near or rows
             )
         )
 
