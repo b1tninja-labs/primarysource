@@ -7,8 +7,10 @@ every `*` group is (§2.2.1). Among the rules that match, the longest wins and A
 The standard library's `urllib.robotparser` is not used: it keeps the first `*` group only, takes the first rule
 that matches and reads `*` and `$` in a path as ordinary characters.
 
-`Crawl-delay` is not part of the RFC. It is read for callers that pace by it, and like a rule it ends a group's
-`User-agent` lines.
+`Crawl-delay` is not part of the RFC. It is read for callers that pace by it. As another record it must not interfere
+with the RFC's own (§2.2.4), so it does not end a group's `User-agent` lines: the agents above and below it share the
+rules that follow, even across a blank line, which can close a site more widely than its author meant. The delay is
+the group's (the longest it states); before the first `User-agent` line it belongs to no group and is ignored.
 """
 
 from __future__ import annotations
@@ -108,15 +110,13 @@ def parse_robots(text: str | None, *, token: str = ROBOTS_TOKEN, max_delay: floa
         elif key in ("allow", "disallow"):
             open_group = True
             rules.append((key == "allow", value))
-        elif key == "crawl-delay":
-            open_group = True
+        elif key == "crawl-delay" and agents:
             try:
-                delay = float(value)
+                asked = float(value)
             except ValueError:
-                delay = 0.0
-            if not math.isfinite(delay) or delay < 0:
-                delay = 0.0
-            delay = min(delay, max_delay)
+                continue
+            if math.isfinite(asked):
+                delay = max(delay, min(asked, max_delay))
     if agents:
         groups.append((agents, rules, delay))
     named = [g for g in groups if token in g[0]]

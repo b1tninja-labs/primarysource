@@ -20,6 +20,7 @@ from primarysource.c2sp import _fetch as shim
 from primarysource.errors import LibError
 from primarysource.fetch import Fetcher, Pin, Response, check_url, urllib_transport, verify
 from primarysource.fsutil import LockStale
+from primarysource.robots import parse_robots
 from primarysource.settings import NetworkDisabled
 
 HOST = "files.invented.example"
@@ -450,6 +451,32 @@ def test_repeated_robots_groups_for_the_same_agent_are_combined(robots: str, pat
 )
 def test_robots_rules_are_matched_as_rfc_9309_says(rules: str, path: str, allowed: bool) -> None:
     assert _asked(f"User-agent: *\n{rules}\n", path) is allowed
+
+
+@pytest.mark.parametrize(
+    "robots",
+    [
+        "User-agent: primarysource-importer\nCrawl-delay: 10\nUser-agent: otherbot\nDisallow: /\n",
+        # the strict reading, even where the author probably meant two groups
+        "User-agent: *\nCrawl-delay: 10\n\nUser-agent: otherbot\nDisallow: /\n",
+    ],
+)
+def test_a_crawl_delay_does_not_end_a_groups_user_agent_lines(robots: str) -> None:
+    assert _asked(robots, "/a") is False
+    assert parse_robots(robots).crawl_delay == 10
+
+
+@pytest.mark.parametrize(
+    ("robots", "delay"),
+    [
+        ("Crawl-delay: 10\nUser-agent: *\nDisallow: /shut/\n", 0),
+        ("User-agent: *\nCrawl-delay: 10\nUser-agent: otherbot\nCrawl-delay: 2\nDisallow: /shut/\n", 10),
+        ("User-agent: *\nCrawl-delay: 10\nCrawl-delay: soon\n", 10),
+        ("User-agent: *\nDisallow: /shut/\nCrawl-delay: 10\nUser-agent: otherbot\nCrawl-delay: 30\n", 10),
+    ],
+)
+def test_a_crawl_delay_is_the_longest_its_own_group_states(robots: str, delay: float) -> None:
+    assert parse_robots(robots).crawl_delay == delay
 
 
 def _web(monkeypatch: pytest.MonkeyPatch, pages: dict[str, tuple[int, str]]) -> list[str]:
