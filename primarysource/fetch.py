@@ -129,9 +129,13 @@ class _Guard(urllib.request.HTTPRedirectHandler):
     def redirect_request(
         self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str, headers: HTTPMessage, newurl: str
     ) -> urllib.request.Request | None:
-        check_url(newurl, self._hosts)
-        if check := _REDIRECT_CHECK.get():
-            check(newurl)
+        try:
+            check_url(newurl, self._hosts)
+            if check := _REDIRECT_CHECK.get():
+                check(newurl)
+        except LibError as exc:
+            fp.close()  # urllib closes it only after this returns
+            raise LibError(f"{req.full_url} redirects to {newurl}: {exc.message}", exc.hint, exc.action) from exc
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -299,12 +303,17 @@ class Fetcher:
         if not rules.allows(target):
             raise LibError(
                 f"{host}'s robots.txt disallows {parts.path or '/'} to {ROBOTS_TOKEN}",
-                "nothing was requested; save the file from a browser and import it with --file",
+                "that address was not requested; save the file from a browser and import it with --file",
             )
 
     def _following(self) -> AbstractContextManager[None]:
         """Hold redirects to `robots.txt` too, when this fetcher reads it; otherwise leave a caller's check alone."""
-        return checking_redirects(self._check_robots) if self._robots else contextlib.nullcontext()
+        return checking_redirects(self._allow_hop) if self._robots else contextlib.nullcontext()
+
+    def _allow_hop(self, url: str) -> None:
+        """A redirect about to be followed: allowed by `robots.txt`, then paced and counted like any request."""
+        self._check_robots(url)
+        self._pace()
 
     def _begin(self, url: str) -> None:
         """Check the URL and the settings (and `robots.txt` when asked), then wait out the interval and count the

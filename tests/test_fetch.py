@@ -524,3 +524,29 @@ def test_a_moved_robots_file_is_followed_and_a_fetcher_without_robots_reads_none
     seen.clear()
     assert Fetcher([HOST], min_interval=0).get(f"https://{HOST}/a", 100) == b"ok"
     assert seen == [f"https://{HOST}/a", f"https://{HOST}/b"]
+
+
+def test_a_redirect_hop_is_paced_and_counted_and_a_refused_one_says_where_it_came_from(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    other = "cdn.example.org"
+    seen = _web(
+        monkeypatch,
+        {
+            f"https://{HOST}/robots.txt": (200, ""),
+            f"https://{HOST}/a": (302, f"https://{other}/b"),
+            f"https://{other}/robots.txt": (200, ""),
+            f"https://{other}/b": (200, "ok"),
+            f"https://{HOST}/out": (302, "https://elsewhere.example.net/x"),
+        },
+    )
+    now = [0.0]
+
+    def wait(seconds: float) -> None:
+        now[0] += seconds
+
+    fetcher = Fetcher([HOST, other], robots=True, min_interval=5, clock=lambda: now[0], sleep=wait)
+    assert fetcher.get(f"https://{HOST}/a", 100) == b"ok"
+    assert fetcher.requests == len(seen) == 4 and now[0] == 15
+    with pytest.raises(LibError, match=f"{HOST}/out redirects to https://elsewhere.example.net/x: refusing"):
+        fetcher.get(f"https://{HOST}/out", 100)
