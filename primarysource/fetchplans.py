@@ -127,9 +127,9 @@ PLANS: tuple[Plan, ...] = (
         "x86platform",
         OPEN,
         (("fetch",),),
-        "7 device references (about 3 MB) from two university mirrors and 5 Intel documents from cdrdv2.intel.com, "
-        "whose robots.txt disallows it; all behind the terms gate; the TI datasheet is import-only: "
-        "x86platform fetch --file tl16c550c=PATH",
+        "7 device references and the BIOS Boot Specification (about 3 MB) from university mirrors "
+        "and 5 Intel documents from cdrdv2.intel.com, whose robots.txt disallows it; all behind the terms gate; "
+        "the TI datasheet and Plug and Play BIOS are import-only: x86platform fetch --file DOC_ID=PATH",
         gate=True,
     ),
     Plan("riscv", OPEN, (("fetch",),), "9 PDFs (14 MB, CC-BY-4.0) from github.com release assets; no gate"),
@@ -142,6 +142,19 @@ PLANS: tuple[Plan, ...] = (
     Plan("m17", OPEN, (("import",),), "GFDL-1.3+, code samples GPL-2.0+; 0.1 MB", once=True),
     Plan("mcpspec", OPEN, (("import",),), "Apache-2.0 and MIT; 2.2 MB", once=True),
     Plan("pkcs11", OPEN, (("fetch",),), "OASIS notice allows copying; 2 documents"),
+    Plan("openid", OPEN, (("fetch",),), "OIDF notice allows reproduction for implementing; 40 pages, 6.4 MB"),
+    Plan(
+        "saml",
+        OPEN,
+        (("fetch",),),
+        "OASIS notice allows copying, SAML2int is CC-BY-SA-4.0; 38 PDFs and 2 pages, 13 MB",
+    ),
+    Plan(
+        "mailbcp",
+        OPEN,
+        (("fetch",),),
+        "OGL-3.0; M3AAWG states no terms, local reading only; 1 PDF and 1 page, 0.5 MB",
+    ),
     Plan("secureboot", OPEN, (("import",),), "BSD-2-Clause(-Patent) and LGPL-2.1; 3.2 MB, 82 requests", once=True),
     Plan("supplychain", OPEN, (("import",),), "Apache-2.0, CC-BY-3.0, Community-Spec-1.0; about 1.7 MB", once=True),
     Plan("systemddocs", OPEN, (("import",),), "LGPL-2.1+; 17 MB tarball", once=True),
@@ -170,13 +183,19 @@ PLANS: tuple[Plan, ...] = (
         "linuxsrc",
         HOLD,
         (("fetch",),),
-        "14 files, 270 KB, over git from the GitHub mirror (no web page); held until the owner runs it",
+        "56 files, about 1.1 MB, over git from the GitHub mirror (no web page); held until the owner runs it",
     ),
     Plan(
         "qemusrc",
         HOLD,
         (("fetch",),),
-        "37 files, about 340 KB, over git from the GitHub mirror of QEMU (no web page); held until the owner runs it",
+        "39 files, about 430 KB, over git from the GitHub mirror of QEMU (no web page); held until the owner runs it",
+    ),
+    Plan(
+        "edk2src",
+        HOLD,
+        (("fetch",),),
+        "31 headers, 1.4 MB, over git from EDK II on GitHub (no web page); held until the owner runs it",
     ),
     Plan("itu", HOLD, (("sync", "--all"),), "ITU website terms: personal, non-commercial use; 29 editions"),
     Plan("usb", HOLD, (("fetch",),), "licence to evaluate, not to redistribute; 102 documents"),

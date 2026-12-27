@@ -1,5 +1,5 @@
 """x86platform: the source list (Intel's five and TI's one fetched behind the terms gate, seven university mirrors
-pinned and gated) and the splitter for 1990s device datasheets.
+pinned and gated, two BIOS specifications of which one is fetched) and the splitter for 1990s device datasheets.
 
 The pages are invented: they copy the layout of a datasheet's headings and register tables, never its words.
 """
@@ -15,12 +15,13 @@ from primarysource.x86platform import paths
 
 INTEL = {"vt-d", "tdx-module", "tdx-1.0", "pch-100-vol2", "pch-200-vol2"}
 MIRRORS = {"ioapic-82093aa", "mp-spec-1.4", "8259a", "82c54", "pc16550d", "m48t86", "hpet-1.0a"}
+BIOS_SPECS = {"bios-boot-1.01", "pnp-bios-1.0a"}
 
 
 def test_the_intel_and_ti_documents_are_fetched_despite_the_terms_and_are_gated_and_pinned() -> None:
     listed = load_sources(paths.sources_file())
     by_id = {s.doc_id: s for s in listed.sources}
-    assert set(by_id) == INTEL | MIRRORS | {"tl16c550c"}
+    assert set(by_id) == INTEL | MIRRORS | BIOS_SPECS | {"tl16c550c"}
     for doc_id in INTEL:
         source = by_id[doc_id]
         assert not source.manual and source.restricted and len(source.urls) == 1, source.doc_id
@@ -42,10 +43,25 @@ def test_the_mirrors_are_pinned_gated_and_from_the_two_university_hosts_only() -
         assert source.restricted and not source.manual and len(source.sha256) == 64
         assert "unofficial" in source.note.lower()
         hosts = {urlsplit(u).hostname for d in MIRRORS for u in by_id[d].urls}
-        assert hosts == {"pdos.csail.mit.edu", "courses.cs.washington.edu"}
+    assert hosts == {"pdos.csail.mit.edu", "courses.cs.washington.edu"}
     # The Intel hosts are named because getContent redirects to cdrdv2-public.intel.com; www.ti.com serves tl16c550c
-    assert set(listed.hosts) == hosts | {"cdrdv2.intel.com", "cdrdv2-public.intel.com", "www.ti.com"}
+    other = {"cdrdv2.intel.com", "cdrdv2-public.intel.com", "www.ti.com", "www.scs.stanford.edu"}
+    assert set(listed.hosts) == hosts | other
     assert "stand-in for the Motorola MC146818" in by_id["m48t86"].note
+
+
+def test_the_bios_specifications_are_gated_the_fetched_one_is_pinned_and_the_http_one_is_import_only() -> None:
+    by_id = {s.doc_id: s for s in load_sources(paths.sources_file()).sources}
+    assert all(by_id[doc_id].restricted for doc_id in BIOS_SPECS)
+    # Only what has been downloaded is pinned and has a notice that has been read
+    assert not by_id["pnp-bios-1.0a"].sha256 and by_id["pnp-bios-1.0a"].licence.startswith("not read yet")
+    assert len(by_id["bios-boot-1.01"].sha256) == 64 and "distribute" in by_id["bios-boot-1.01"].licence
+    boot = by_id["bios-boot-1.01"]
+    assert not boot.manual and boot.size == 183180
+    assert boot.urls == ("https://www.scs.stanford.edu/05au-cs240c/lab/specsbbs101.pdf",)
+    pnp = by_id["pnp-bios-1.0a"]
+    assert pnp.manual and pnp.urls == () and pnp.size == 198965
+    assert "http://www.osdever.net/documents/PNPBIOSSpecification-v1.0a.pdf" in pnp.note
 
 
 def test_the_collection_is_registered_with_its_prefix() -> None:

@@ -176,6 +176,32 @@ def test_a_page_robots_txt_disallows_is_never_requested(tmp_path: Path) -> None:
     assert "missing page Private/Secret.html" in results[0].note
 
 
+@pytest.mark.parametrize(
+    ("robots", "allowed"),
+    [
+        ("User-agent: *\nDisallow: /one/\n\nUser-agent: *\nDisallow: /specs/UEFI/\n", False),
+        (
+            "User-agent: primarysource-importer\nDisallow: /one/\n\n"
+            "User-agent: primarysource-importer\nDisallow: /specs/UEFI/\n",
+            False,
+        ),
+        ("User-agent: *\nAllow: /specs/\nDisallow: /specs/UEFI/\n", False),
+        ("User-agent: *\nDisallow: /specs/\nAllow: /specs/UEFI/\n", True),
+        ("User-agent: *\nDisallow: /specs/*/9.9/\n", False),
+    ],
+)
+def test_robots_groups_are_combined_and_the_longest_rule_wins(robots: str, allowed: bool) -> None:
+    site = Site({ROBOTS: robots.encode()})
+    gate = sync.Gate(sync._fetcher(site.transport()))
+    if allowed:
+        assert gate.get(UEFI, 1 << 20) == UEFI_INDEX.encode()
+        assert site.asked == [ROBOTS, UEFI]
+    else:
+        with pytest.raises(LibError, match="robots.txt disallows"):
+            gate.get(UEFI, 1 << 20)
+        assert site.asked == [ROBOTS]
+
+
 def test_pages_are_kept_as_published_with_their_digests(tmp_path: Path) -> None:
     _sync(tmp_path, Site())
     folder = tmp_path / "pages" / "uefi-9.9"

@@ -20,8 +20,10 @@ The kernel's annotation macros (`__read_mostly`, `__initconst`, `__releases(x)`;
 dropped before a name is taken. The list is explicit because `__` also starts real names (`__i8042_command`).
 
 The scan is a brace counter over the text with comments and string literals blanked, so it needs the file to be
-balanced; at a preprocessor `#else` or `#elif` the depth returns to where the `#if` was, so the two arms of a
-conditional do not both count. A file it cannot balance is still cut, and carries a warning. Nothing here runs or
+balanced; at a preprocessor `#else` or `#elif` the depth and the count of open parentheses return to where the
+`#if` was, so the two arms of a conditional do not both count. A `;` inside an open parenthesis does not end
+a statement, so the body of a macro call such as a tracepoint definition yields no variables of its own. A file it
+cannot balance is still cut, and carries a warning. Nothing here runs or
 expands the preprocessor, so an item hidden behind a macro that looks like a type or a name is named by what the
 text shows.
 """
@@ -271,8 +273,9 @@ class _Scan:
     def run(self) -> None:
         depth = 0
         extern_blocks = 0
-        conditions: list[int] = []
+        conditions: list[tuple[int, int]] = []  # depth and open parentheses where each `#if` was
         header: list[str] = []
+        parens = 0  # parentheses open in `header`
         header_first = 0
         item: _Item | None = None
         tail: list[str] = []
@@ -288,9 +291,9 @@ class _Scan:
                 directive = _DIRECTIVE.match(stripped)
                 word = directive.group(1) if directive else ""
                 if word in ("if", "ifdef", "ifndef"):
-                    conditions.append(depth)
+                    conditions.append((depth, parens))
                 elif word in ("else", "elif", "elifdef", "elifndef") and conditions:
-                    depth = conditions[-1]
+                    depth, parens = conditions[-1]
                 elif word == "endif" and conditions:
                     conditions.pop()
                 elif word == "define" and depth == 0 and item is None:
@@ -307,10 +310,10 @@ class _Scan:
                         text = "".join(header)
                         if re.match(r'extern\s*"', text):
                             extern_blocks += 1
-                            header, header_first = [], 0
+                            header, header_first, parens = [], 0, 0
                             continue
                         item = self.open_item(text, number, header_first)
-                        header, header_first = [], 0
+                        header, header_first, parens = [], 0, 0
                         tail = []
                     depth += 1
                 elif char == "}":
@@ -331,15 +334,17 @@ class _Scan:
                     else:
                         tail.append(char if not char.isspace() else " ")
                 elif depth == 0:
-                    if char == ";":
+                    # a `;` inside an open parenthesis (the arguments of a tracepoint macro) ends nothing
+                    if char == ";" and parens <= 0:
                         self.statement("".join(header), header_first or number, number)
-                        header, header_first = [], 0
+                        header, header_first, parens = [], 0, 0
                     elif char.isspace():
                         if header and header[-1] != " ":
                             header.append(" ")
                     else:
                         header_first = header_first or number
                         header.append(char)
+                        parens += (char == "(") - (char == ")")
             # the end of a line separates words like any other white space: `int` and `name(` on two lines
             if header and header[-1] != " ":
                 header.append(" ")

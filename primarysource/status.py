@@ -121,6 +121,7 @@ INDEXED: dict[str, Probe] = {
     "ghidrahelp": _pkgdocs("ghidrahelp"),
     "linuxsrc": Probe("primarysource linuxsrc index", serves_without_index=False),
     "qemusrc": Probe("primarysource qemusrc index", serves_without_index=False),
+    "edk2src": Probe("primarysource edk2src index", serves_without_index=False),
     "distdocs": _pkgdocs("distdocs"),
     "systemddocs": _pkgdocs("systemddocs"),
     "uapi": _pkgdocs("uapi"),
@@ -188,6 +189,9 @@ INDEXED: dict[str, Probe] = {
     "pcsc": Probe("primarysource pcsc index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "pkcs11": Probe("primarysource pkcs11 index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "globalplatform": Probe("primarysource globalplatform index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "openid": Probe("primarysource openid index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "saml": Probe("primarysource saml index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "mailbcp": Probe("primarysource mailbcp index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "elf": Probe(
         "primarysource elf index",
