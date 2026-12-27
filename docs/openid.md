@@ -77,6 +77,9 @@ from, distribute, perform and display the specification, solely for developing s
 it, provided the OIDF is attributed as the source. Fetching a copy to implement from is inside that grant.
 `openid.net/robots.txt` disallows only `/wp-admin/`.
 
+The list sets `robots = true`, so `openid fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 **No gate.** `openid fetch` needs no variable. Nothing is shipped: the licence is for those purposes, not a general
 redistribution licence, so the text stays in the user's home.
 

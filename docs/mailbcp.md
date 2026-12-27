@@ -32,6 +32,9 @@ Both are advice, not standards. The records they use are defined by RFCs; cite t
   otherwise stated; Crown copyright. `www.gov.uk/robots.txt` disallows `/*/print$` and `/search/all*` for every
   agent and everything for a few named bots; the guidance path is allowed.
 
+The list sets `robots = true`, so `mailbcp fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 **No gate.** The PDF is pinned by sha256 in `sources.toml`. The page is not, because gov.uk pages change;
 `pins.json` pins what was first fetched.
 

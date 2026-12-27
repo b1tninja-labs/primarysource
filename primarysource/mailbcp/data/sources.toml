@@ -3,7 +3,9 @@
 # same day) disallows /*/print$ and /search/all* for every agent, and everything for a few named bots; the guidance
 # path is allowed.
 # Not behind the terms gate. No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 
 [[source]]
 doc_id = "m3aawg-parked-domains"

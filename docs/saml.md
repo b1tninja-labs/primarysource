@@ -96,6 +96,9 @@ Policy. The sentence was found in every OASIS file listed; the notice was read i
 `saml2int` is Kantara's, from `kantarainitiative.github.io` (no `robots.txt`): its License section says Creative
 Commons Attribution-ShareAlike 4.0 International, copyright 2019 by the respective contributors.
 
+The list sets `robots = true`, so `saml fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 **No gate.** `saml fetch` needs no variable. Each PDF is pinned by sha256 in `sources.toml`. The errata page is
 not: OASIS adds description tags to its head when serving it, so its bytes are not the committee's file;
 `pins.json` pins what was first fetched.

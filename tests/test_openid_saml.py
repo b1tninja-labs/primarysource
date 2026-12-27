@@ -5,7 +5,9 @@ stored text, a line count whose first number is missing). Invented text and an i
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -41,6 +43,28 @@ def _source(doc_id: str, url: str, extra: str = "", fmt: str = "html") -> str:
         f'version = "Final, incorporating errata set 2 (2026-01-15)"\ndate = "2026-01"\nstatus = "final"\n'
         f'format = "{fmt}"\npublisher = "Nobody"\nlicence = "invented"\nurls = ["{url}"]\n{extra}'
     )
+
+
+@pytest.mark.parametrize("sources_file", [openid_paths.sources_file, saml_paths.sources_file], ids=["openid", "saml"])
+def test_the_shipped_list_has_robots_txt_read_first_and_a_disallowed_address_is_not_requested(
+    sources_file: Callable[[], Path],
+) -> None:
+    listed = refdocs.load_sources(sources_file())
+    requested: list[str] = []
+
+    def transport(url: str, limit: int) -> bytes:
+        requested.append(url)
+        return b"User-agent: *\nDisallow: /\n"
+
+    fetcher = refdocs.new_fetcher(
+        listed.hosts, "openid", transport, listed.interval, listed.robots, listed.robots_open
+    )
+    first = {urlsplit(s.urls[0]).hostname: s.urls[0] for s in reversed(listed.sources)}
+    assert set(first) == set(listed.hosts)
+    for url in first.values():
+        with pytest.raises(LibError, match="robots.txt disallows"):
+            fetcher.get(url, 1000)
+    assert requested == [f"https://{host}/robots.txt" for host in first]
 
 
 def test_openid_lists_final_specifications_and_drafts_pinned_at_fixed_revisions_and_is_not_gated() -> None:

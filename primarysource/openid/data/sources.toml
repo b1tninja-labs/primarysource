@@ -7,7 +7,9 @@
 # `heading_id` names an appendix subsection by its number (`A.4. Example ...` is `A.4`), which is otherwise a slug.
 # Not behind the terms gate: the notice in each document grants reproduction for implementing it.
 # No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 
 [[source]]
 doc_id = "core"

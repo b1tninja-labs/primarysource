@@ -7,7 +7,9 @@
 # docs.oasis-open.org/robots.txt (read 2026-12-26) has no rules.
 # Not behind the terms gate: the OASIS notice allows copying and furnishing the unmodified document with its notice.
 # No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 
 [[source]]
 doc_id = "saml-core"

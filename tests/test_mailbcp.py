@@ -5,10 +5,12 @@ only.
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
 from primarysource import refdocs, registry
+from primarysource.errors import LibError
 from primarysource.mailbcp import paths
 from primarysource.mailbcp.spec import SPEC
 from primarysource.pdfcorpus import corpus as pdfcorpus_corpus
@@ -37,6 +39,23 @@ def test_mailbcp_lists_the_two_documents_and_is_not_gated() -> None:
     page = by_id["uk-domains-no-email"]
     assert page.format == "html" and not page.sha256 and "pins.json" in page.note
     assert page.licence.startswith("Open Government Licence v3.0")
+
+
+def test_the_shipped_list_has_robots_txt_read_first_and_a_disallowed_address_is_not_requested() -> None:
+    listed = refdocs.load_sources(paths.sources_file())
+    requested: list[str] = []
+
+    def transport(url: str, limit: int) -> bytes:
+        requested.append(url)
+        return b"User-agent: *\nDisallow: /\n"
+
+    fetcher = refdocs.new_fetcher(
+        listed.hosts, "mailbcp", transport, listed.interval, listed.robots, listed.robots_open
+    )
+    for source in listed.sources:
+        with pytest.raises(LibError, match="robots.txt disallows"):
+            fetcher.get(source.urls[0], 1000)
+    assert requested == [f"https://{urlsplit(s.urls[0]).hostname}/robots.txt" for s in listed.sources]
 
 
 def test_the_collection_is_registered_with_its_prefix() -> None:
