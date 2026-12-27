@@ -1,11 +1,11 @@
-"""T10 SCSI standards (SAM, SPC, SBC): the owner's own PDFs, and the working drafts T10 serves as PDFs.
+"""T10 SCSI standards (SAM, SPC, SBC, MMC): the owner's own PDFs, and the two drafts T10 still opens to guests.
 
 A local-only volume on `primarysource.localpdf`, behind the terms-acknowledgement gate. The approved standards are
-INCITS publications sold through ANSI and the INCITS store, so they are only ever imported from the owner's copy.
-`drafts.htm` says only T10 members may access the working drafts, while the project pages
-(`t10.org/members/w_<project>.htm`) state no access rule; `primarysource t10 fetch <key> --yes` therefore asks the
-publisher first (robots.txt, then a HEAD) and downloads only when it answers with a PDF, refusing any sign-in or
-membership answer. A draft is stored under its revision (`sam-5-r21`) and labelled a draft. No T10 text is in this
+INCITS publications that are sold, so they are only ever imported from the owner's copy. `t10.org/drafts.htm` marks
+the final working draft of every published standard "Only T10 members are permitted to access this document" (read
+2026-12-27), so those are listed with that refusal and never fetched; a member imports their own copy. The drafts
+of standards still in development (SPC-7, SBC-6) carry no such line, and `primarysource t10 fetch <key> --yes` asks
+for those. A draft is stored under its revision (`sam-5-r21`) and labelled a draft. No T10 text is in this
 repository.
 """
 
@@ -26,8 +26,10 @@ FAMILIES = {
     "sam": "SCSI Architecture Model",
     "spc": "SCSI Primary Commands",
     "sbc": "SCSI Block Commands",
+    "mmc": "SCSI Multi-Media Commands",
 }
 INCITS = {
+    351: "spc-2",
     366: "sam-2",
     447: "sam-4",
     515: "sam-5",
@@ -40,24 +42,33 @@ INCITS = {
     514: "sbc-3",
     506: "sbc-4",
     571: "sbc-5",
+    430: "mmc-5",
+    468: "mmc-6",
 }
-"""INCITS number -> project, from T10's publications page (read 2026-12-19). Approved standards only."""
+"""INCITS number -> project, from T10's drafts and publications pages (read 2026-12-27). Approved standards only."""
 
 _DRAFT = re.compile(
-    r"^(?P<fam>sam|spc|sbc)[-_ ]?(?P<n>\d)(?:[-_ ]?r(?P<rev>\d+[a-z]?))?(?:\b.*)?\.pdf$", re.IGNORECASE
+    r"^(?P<fam>sam|spc|sbc|mmc)[-_ ]?(?P<n>\d)(?:[-_ ]?r(?P<rev>\d+[a-z]?))?(?:\b.*)?\.pdf$", re.IGNORECASE
 )
-_INCITS = re.compile(r"^(?:ansi[-_ ]?)?incits[-_ ]?(?P<num>\d{3})\b.*\.pdf$", re.IGNORECASE)
+_INCITS = re.compile(r"^(?:ansi[-_ +]?)?incits[-_ +]?(?P<num>\d{3})\b(?P<rest>.*)\.pdf$", re.IGNORECASE)
+_AMENDMENT = re.compile(r"(?<![a-z])am(?:d|endment)?[-_ +]?(?P<n>\d)(?!\d)", re.IGNORECASE)
 
 
 def name_file(name: str, digest: str) -> DocId | None:
-    """`sam5r21.pdf` is the draft `sam-5-r21`; `sam-5.pdf` and `INCITS 515-2016.pdf` are the approved `sam-5`."""
+    """`sam5r21.pdf` is the draft `sam-5-r21`; `sam-5.pdf` and `INCITS 515-2017.pdf` are the approved `sam-5`;
+    `INCITS 468-2010 AM1.pdf` is the amendment `mmc-6-am1`, kept apart from the standard it amends."""
     found = _INCITS.match(name)
     if found is not None:
         project = INCITS.get(int(found["num"]))
         if project is None:
             return None
         family, number = project.split("-")
-        return DocId(project, project, f"{family.upper()}-{number}", FAMILIES[family])
+        label = f"{family.upper()}-{number}"
+        amended = _AMENDMENT.search(found["rest"])
+        if amended is not None:
+            doc = f"{project}-am{amended['n']}"
+            return DocId(doc, doc, f"{label} Amendment {amended['n']}", FAMILIES[family])
+        return DocId(project, project, label, FAMILIES[family])
     drafted = _DRAFT.match(name)
     if drafted is None:
         return None
@@ -70,10 +81,15 @@ def name_file(name: str, digest: str) -> DocId | None:
 
 
 _NOTICE = (
-    "t10.org/drafts.htm says only T10 members may access the working drafts, and INCITS lets guests read most "
-    "T10 documents after a sign-in and agreement; the address answers with that guest form (2026-12-19), which "
-    "is completed only from your own PRIMARYSOURCE_T10_GUEST_* variables and your agreement variable"
+    "a working draft still in development, which may change without notice; T10 lets guests read it after they "
+    "sign in and agree to the INCITS Guest Notification, and that form is completed only from your own "
+    "PRIMARYSOURCE_T10_GUEST_* variables and your agreement variable"
 )
+_MEMBERS_ONLY = (
+    "t10.org/drafts.htm says only T10 members are permitted to access this final draft (read 2026-12-27); "
+    "buy the approved standard, or save it yourself as a T10 member"
+)
+_IN_DEVELOPMENT = frozenset({("spc", 7), ("sbc", 6)})
 HOST = "www.t10.org"
 DRAFT_URL = "https://www.t10.org/cgi-bin/ac.pl?t=f&f={file}"
 GUEST_FORM = GuestForm(
@@ -96,11 +112,11 @@ GUEST_FORM = GuestForm(
 the INCITS Guest Notification. The owner supplies every value; nothing is invented."""
 SPEC = LocalPdfSpec(
     name="t10",
-    title="T10 SCSI standards (SAM, SPC, SBC)",
+    title="T10 SCSI standards (SAM, SPC, SBC, MMC)",
     terms=TERMS,
     name_file=name_file,
     instructions=(
-        "T10 SCSI Architecture Model, Primary Commands and Block Commands, from the user's own PDFs. Loop: "
+        "T10 SCSI Architecture Model, Primary, Block and Multi-Media Commands, from the user's own PDFs. Loop: "
         "t10_search('<words>') -> t10_read('<ref>'). Refs: 't10:sam-5§4.2' (a bookmarked clause of SAM-5), "
         "'t10:sam-5-r21§4.2' (a working-draft revision), '...¶3' (its 3rd sentence). t10_outline('sam-5') lists "
         "clauses as refs. Every tool refuses until the owner has set PRIMARYSOURCE_T10_ACCEPT_TERMS; the error says "
@@ -116,6 +132,7 @@ SPEC = LocalPdfSpec(
             form=GUEST_FORM,
             url=DRAFT_URL.format(file=f"{family}{number}r{rev}.pdf"),
             terms_note=_NOTICE,
+            refusal="" if (family, number) in _IN_DEVELOPMENT else _MEMBERS_ONLY,
         )
         for family, number, rev in (
             ("sam", 2, "24"),
@@ -139,7 +156,7 @@ SPEC = LocalPdfSpec(
 
 COLLECTION = Collection(
     name="t10",
-    title="T10 SCSI standards (SAM, SPC, SBC) from the owner's own PDFs",
+    title="T10 SCSI standards (SAM, SPC, SBC, MMC) from the owner's own PDFs",
     prefix="t10_",
     unit=Unit.SENTENCE,
     grammar=LocalRefs(SPEC),

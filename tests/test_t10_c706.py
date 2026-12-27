@@ -106,12 +106,29 @@ def test_t10_names_a_draft_by_revision_and_the_standard_by_project_or_incits_num
     assert t10_name("sat2r09.pdf", "") is None  # a family this collection does not cover
 
 
+@pytest.mark.parametrize(
+    ("name", "doc"),
+    [
+        ("mmc6r02g.pdf", "mmc-6-r02g"),
+        ("mmc-5.pdf", "mmc-5"),
+        ("INCITS 468-2010.pdf", "mmc-6"),
+        ("INCITS 468-2010 AM1.pdf", "mmc-6-am1"),
+        ("INCITS 468-2010-Amendment 1.pdf", "mmc-6-am1"),
+        ("INCITS+546-2021.pdf", "sam-6"),
+        ("ANSI INCITS 351-2001.pdf", "spc-2"),
+    ],
+)
+def test_t10_names_mmc_amendments_and_store_style_file_names(name: str, doc: str) -> None:
+    found = t10_name(name, "")
+    assert found is not None and found.doc == doc
+
+
 def test_c706_names_the_publishers_document_number_only() -> None:
     assert c706_name("c706.pdf", "") is not None and c706_name("C706 (1).pdf", "") is not None
     assert c706_name("c7060.pdf", "") is None and c706_name("dce.pdf", "") is None
 
 
-T10_URL = "https://www.t10.org/cgi-bin/ac.pl?t=f&f=sam5r21.pdf"
+T10_URL = "https://www.t10.org/cgi-bin/ac.pl?t=f&f=spc7r05.pdf"
 
 
 def t10_net(**routes: Callable[[], Reply]) -> Net:
@@ -128,27 +145,50 @@ def t10_net(**routes: Callable[[], Reply]) -> Net:
     return Net(base, [])
 
 
-def test_t10_lists_its_six_drafts_with_their_public_addresses(tmp_path: Path) -> None:
+def test_t10_lists_fetch_for_drafts_in_development_and_refuses_the_members_only_ones(tmp_path: Path) -> None:
+    open_to_guests = {s.key for s in T10.sources if not s.refusal}
+    assert open_to_guests == {"spc-7-r05", "sbc-6-r02"}
+    assert all("members" in s.refusal for s in T10.sources if s.refusal)
     listed: list[str] = []
     assert download.run_fetch(T10, tmp_path, None, out=listed.append) == 0
-    for name in ("sam5r21", "sam6r08", "spc5r22", "spc6r13", "sbc4r22", "sbc5r08"):
-        assert f"f={name}.pdf" in listed[0]
+    assert "f=spc7r05.pdf" in listed[0] and "f=sbc6r02.pdf" in listed[0]
+    assert "f=sam5r21.pdf" not in listed[0] and "never fetched" in listed[0]
 
 
-def test_t10_shows_the_members_notice_and_downloads_nothing_without_yes(tmp_path: Path) -> None:
+def test_a_members_only_draft_is_refused_before_any_request_even_with_yes_and_a_url(tmp_path: Path) -> None:
+    guest = Guest()
+    opener = Net({}, [])
+    with pytest.raises(LibError, match="only T10 members") as raised:
+        download.run_fetch(
+            T10,
+            tmp_path,
+            "sam-5-r21",
+            yes=True,
+            url="https://www.t10.org/cgi-bin/ac.pl?t=f&f=sam5r21.pdf",
+            opener=opener,
+            poster=guest.post,
+            pacer=pacer()[0],
+            out=lambda _t: None,
+            environ=GUEST,
+        )
+    assert "t10 import" in raised.value.as_text()
+    assert opener.calls == [] and guest.posted == []
+
+
+def test_t10_shows_the_guest_notice_and_downloads_nothing_without_yes(tmp_path: Path) -> None:
     opener, out = t10_net(), list[str]()
     with pytest.raises(LibError, match="explicit yes"):
         download.run_fetch(
             T10,
             tmp_path,
-            "sam-5-r21",
+            "spc-7-r05",
             opener=opener,
             pacer=pacer()[0],
             interactive=False,
             out=out.append,
             environ={"PRIMARYSOURCE_T10_ACCEPT_TERMS": "1"},
         )
-    assert "members" in "\n".join(out) and ("GET", T10_URL) not in opener.calls
+    assert "Guest Notification" in "\n".join(out) and ("GET", T10_URL) not in opener.calls
 
 
 def test_t10_members_only_answers_are_refused_and_a_public_pdf_is_stored_as_a_draft(tmp_path: Path) -> None:
@@ -161,7 +201,7 @@ def test_t10_members_only_answers_are_refused_and_a_public_pdf_is_stored_as_a_dr
             download.run_fetch(
                 T10,
                 tmp_path / "a",
-                "sam-5-r21",
+                "spc-7-r05",
                 yes=True,
                 opener=t10_net(**{f"HEAD {T10_URL}": refused}),
                 pacer=pacer()[0],
@@ -169,11 +209,11 @@ def test_t10_members_only_answers_are_refused_and_a_public_pdf_is_stored_as_a_dr
                 environ=env,
             )
         assert "t10 import" in raised.value.as_text()
-    assert not (tmp_path / "a" / "sam5r21.pdf").exists()
+    assert not (tmp_path / "a" / "spc7r05.pdf").exists()
     code = download.run_fetch(
         T10,
         tmp_path / "b",
-        "sam-5-r21",
+        "spc-7-r05",
         yes=True,
         opener=t10_net(),
         pacer=pacer()[0],
@@ -182,7 +222,7 @@ def test_t10_members_only_answers_are_refused_and_a_public_pdf_is_stored_as_a_dr
     )
     assert code == 0
     docs = read_record(tmp_path / "b")["documents"]
-    assert list(docs) == ["sam-5-r21"] and "draft" in docs["sam-5-r21"]["label"]
+    assert list(docs) == ["spc-7-r05"] and "draft" in docs["spc-7-r05"]["label"]
 
 
 def test_the_terms_gate_comes_before_any_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -352,12 +392,12 @@ def test_a_source_needs_hosts_to_be_fetched_at_all(tmp_path: Path) -> None:
 def test_t10_imports_the_owners_own_pdf_under_its_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from primarysource.localpdf import store
 
-    (tmp_path / "sam5r21.pdf").write_bytes(PDF)
+    (tmp_path / "spc7r05.pdf").write_bytes(PDF)
     with pytest.raises(LibError, match="PRIMARYSOURCE_T10_ACCEPT_TERMS"):
         store.import_folder(T10, tmp_path)
     monkeypatch.setenv("PRIMARYSOURCE_T10_ACCEPT_TERMS", "1")
     done, skipped = store.import_folder(T10, tmp_path)
-    assert [d.doc for d in done] == ["sam-5-r21"] and not skipped
+    assert [d.doc for d in done] == ["spc-7-r05"] and not skipped
 
 
 def test_a_redirect_to_another_allowed_path_is_checked_against_robots_too(tmp_path: Path) -> None:
@@ -535,7 +575,7 @@ def guest_fetch(home: Path, guest: Guest, env: dict[str, str], *, yes: bool = Tr
     download.run_fetch(
         T10,
         home,
-        "sam-5-r21",
+        "spc-7-r05",
         yes=yes,
         opener=guest.net(),
         poster=guest.post,
@@ -551,12 +591,12 @@ def test_the_guest_form_is_completed_from_the_owners_own_variables_and_the_pdf_i
     out = guest_fetch(tmp_path, guest, GUEST)
     assert len(guest.posted) == 1
     body = guest.posted[0].decode("ascii")
-    for expected in ("FirstN=Ada", "LastN=Invented", "Org=Example+Org", "VisitorAgree=on", "f=sam5r21.pdf", "Seq=1"):
+    for expected in ("FirstN=Ada", "LastN=Invented", "Org=Example+Org", "VisitorAgree=on", "f=spc7r05.pdf", "Seq=1"):
         assert expected in body
-    assert (tmp_path / "sam5r21.pdf").read_bytes() == PDF
+    assert (tmp_path / "spc7r05.pdf").read_bytes() == PDF
     everything = "\n".join(out) + (tmp_path / download.MANIFEST).read_text(encoding="utf-8")
     assert "Ada" not in everything and "example.invalid" not in everything  # the details are never echoed or stored
-    assert "sam-5-r21" in read_record(tmp_path)["documents"]
+    assert "spc-7-r05" in read_record(tmp_path)["documents"]
 
 
 @pytest.mark.parametrize(
@@ -572,7 +612,7 @@ def test_nothing_is_sent_without_the_owners_details_and_agreement(tmp_path: Path
     env = {k: v for k, v in GUEST.items() if k != drop}
     with pytest.raises(LibError, match=match):
         guest_fetch(tmp_path, guest, env)
-    assert guest.posted == [] and not (tmp_path / "sam5r21.pdf").exists()
+    assert guest.posted == [] and not (tmp_path / "spc7r05.pdf").exists()
 
 
 def test_the_form_is_not_submitted_without_yes(tmp_path: Path) -> None:
@@ -590,7 +630,7 @@ def test_a_page_that_is_not_the_guest_form_is_still_a_wall(tmp_path: Path) -> No
         download.run_fetch(
             T10,
             tmp_path,
-            "sam-5-r21",
+            "spc-7-r05",
             yes=True,
             opener=opener,
             poster=guest.post,
@@ -605,14 +645,14 @@ def test_a_form_that_does_not_grant_access_is_refused_after_one_post(tmp_path: P
     guest = Guest(accepts=False)
     with pytest.raises(LibError, match="not a PDF"):
         guest_fetch(tmp_path, guest, GUEST)
-    assert len(guest.posted) == 1 and not (tmp_path / "sam5r21.pdf").exists()
+    assert len(guest.posted) == 1 and not (tmp_path / "spc7r05.pdf").exists()
 
 
 def test_fetch_all_signs_in_once_reads_robots_once_and_skips_what_is_stored(tmp_path: Path) -> None:
     guest = Guest()
     net = guest.net()
-    fetchable = [s for s in T10.sources if s.url]
-    (tmp_path / "sam5r21.pdf").write_bytes(b"already here")
+    fetchable = [s for s in T10.sources if s.url and not s.refusal]
+    (tmp_path / "spc7r05.pdf").write_bytes(b"already here")
     out: list[str] = []
     code = download.run_fetch_all(
         T10, tmp_path, yes=True, opener=net, poster=guest.post, pacer=pacer()[0], out=out.append, environ=GUEST
@@ -620,7 +660,7 @@ def test_fetch_all_signs_in_once_reads_robots_once_and_skips_what_is_stored(tmp_
     assert code == 0
     assert len(guest.posted) == 1  # one sign-in serves every file
     assert sum(1 for call in net.calls if call == ("GET", "https://www.t10.org/robots.txt")) == 1
-    assert (tmp_path / "sam5r21.pdf").read_bytes() == b"already here"  # never overwritten
+    assert (tmp_path / "spc7r05.pdf").read_bytes() == b"already here"  # never overwritten
     assert out[-1] == f"{len(fetchable)} of {len(fetchable)} done"
     assert all((tmp_path / s.file_name).exists() for s in fetchable)
 

@@ -231,7 +231,12 @@ PLANS: tuple[Plan, ...] = (
     Plan("iso", OWNER, (), "import the PDFs you bought: primarysource iso import"),
     Plan("gm", OWNER, (), "import your PDFs: primarysource gm import --accept-terms"),
     Plan("can", OWNER, (), "import your PDF: primarysource can import --accept-terms"),
-    Plan("t10", OWNER, (), "import your PDFs: primarysource t10 import --accept-terms; drafts are members-only"),
+    Plan(
+        "t10",
+        OWNER,
+        (),
+        "import your PDFs: primarysource t10 import --accept-terms; final drafts are members-only",
+    ),
     Plan("c706", OWNER, (), "import your PDF: primarysource c706 import --accept-terms; fetch needs --url and --yes"),
     Plan(
         "t13", OWNER, (), "import your PDFs: primarysource t13 import --accept-terms; t13.org downloads need a login"

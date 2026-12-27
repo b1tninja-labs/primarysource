@@ -34,20 +34,73 @@ that apply. It holds no document text.
 
 | Document | Source | Terms | Mechanism that fits |
 |---|---|---|---|
-| T10 SAM-5/-6, SPC-4/-5/-6, SBC-3/-4/-5 | Approved standards: INCITS (ANSI webstore, or the INCITS store that t10.org links). Drafts: `t10.org/drafts.htm` | The drafts page marks the final working drafts for T10 members only. The standards are sold. No licence for redistribution is stated | `localpdf` (the shape of `can` and `gm`): the owner's own PDF, terms gate, never copied |
+| T10 SAM, SPC, SBC (MMC later) | INCITS standards, sold; T10 drafts | See "Getting the SCSI standards" below | `t10`: the owner's own PDF behind the terms gate, never in the repository |
 | DCE 1.1 RPC, Open Group C706 (737 pages, 1997) | `publications.opengroup.org/c706` (free PDF edition, login shown); HTML at `pubs.opengroup.org/onlinepubs/9629399/` | Notice: no reproduction without prior permission of The Open Group | `localpdf` for the owner's own PDF. Not a fetched corpus |
 
 Chapters that matter to `msrpckit`: 11 connection-oriented protocol machines, 12 PDU encodings, 14 NDR
 transfer syntax (chapter numbers inferred from the HTML file names).
+
+## Getting the SCSI standards (read 2026-12-27)
+
+Read from `t10.org` (`drafts.htm`, `pubs.htm`, `t10_access.htm`, `incits_guest.htm`) and `incits.org` through a page
+fetcher. Nothing was downloaded, submitted or accepted. The owner holds no copy: `D:\reference\t10` is empty and a
+file-name search of the reference folders, Downloads and Documents found none.
+
+| Document | Approved edition | Final draft | Draft open to guests | In development |
+|---|---|---|---|---|
+| SAM | SAM-6, INCITS 546 (`pubs.htm` says 2021, `drafts.htm` 2022) | `sam6r08.pdf` | no, members only | none listed |
+| SPC | SPC-6, INCITS 566-2025 | `spc6r13.pdf` | no, members only | SPC-7, `spc7r05.pdf` (INCITS 586), open |
+| SBC | SBC-5, INCITS 571-2025 | `sbc5r08.pdf` | no, members only | SBC-6, `sbc6r02.pdf` (INCITS 587), open |
+| MMC (later) | MMC-6, INCITS 468-2010, and amendment 1 | `mmc6r02g.pdf` | no, members only | none listed |
+
+**What T10 says.** `drafts.htm`, on each published project: "Only T10 members are permitted to access this document."
+It also says that once a draft goes to INCITS for final approval "the link is deactivated for guest access", and that
+guests then buy the standard. `incits_guest.htm`: "Guests (visitors) may access most T10 documents", after they sign
+in and agree to read the INCITS patent and antitrust documents, to be governed by INCITS procedures, and that drafts
+may change without notice. No copyright, redistribution or automated-download wording was found on the T10 pages read.
+`robots.txt` answers 404.
+
+**Three ways to get them.**
+
+1. **Buy the approved standards** (SAM-6, SPC-6, SBC-5). `incits.org` names two stores: ANSI
+   (<https://webstore.ansi.org/SDO/INCITS>) and Accuris, formerly Techstreet (<https://store.accuristech.com/incits>).
+   **Price and licence are not known**: both stores refused the fetcher with HTTP 403, and no INCITS page read states
+   them. Open them in a browser. Before paying, check that the PDF is not locked by a viewer plug-in (the importer
+   cannot read such a file) and that the licence allows a private text index.
+2. **Join T10.** Members can download the final drafts. Membership is open to organisations and individuals who sign
+   an agreement and pay yearly fees (<https://incits.org/participation/membership-info>); no amount was read.
+3. **Use the free drafts in development** for commands and data: SPC-7 r05 and SBC-6 r02. They are not the approved
+   standards and may change. There is no open SAM draft, so SAM still needs route 1 or 2.
+
+INCITS also offers draft American National Standards free during their public review; none of these was seen to be in
+one.
+
+**Handing the files over.** Save each PDF in one folder under the name below, then run the import with the terms
+accepted. The collection is `t10`; its home is `D:\reference\t10`.
+
+```
+primarysource t10 import <folder> --accept-terms
+```
+
+| File name the importer knows | Read as |
+|---|---|
+| `INCITS 546-2021.pdf` (also `INCITS+546-2021.pdf`, `ANSI INCITS ...`) | `t10:sam-6` |
+| `INCITS 566-2025.pdf`, `INCITS 571-2025.pdf` | `t10:spc-6`, `t10:sbc-5` |
+| `INCITS 468-2010.pdf`, `INCITS 468-2010 AM1.pdf` | `t10:mmc-6`, `t10:mmc-6-am1` |
+| `spc7r05.pdf`, `sbc6r02.pdf`, or any `samNrNN.pdf` form | `t10:spc-7-r05`: labelled a draft |
+
+A store's own file name that differs from these is reported as unknown: rename it. A buyer's name stamped on each page
+is **not** removed (the `iso` import removes its own; this one does not), so it stays in the local text index.
 
 ## T10 final drafts (read 2026-12-19)
 
 `drafts.htm` lists one final draft per SAM, SPC and SBC project; the project pages list every revision. Sizes are the
 byte counts `drafts.htm` prints. **Access, measured:** `https://www.t10.org/cgi-bin/ac.pl?t=f&f=<file>.pdf` answers
 HEAD and GET with an HTML "File Access Monitor" page (7,694 bytes, no PDF), which asks for a guest-access form or a
-T10 member password before it serves a file. `primarysource t10 fetch` refuses a draft until the owner supplies the form's
-values (below); it never invents a person. `robots.txt` on `www.t10.org` is HTTP 404. T10's INCITS Guest Notification (t10.org/incits_guest.htm) lets guests read most T10 documents after signing in and
-agreeing. The fetcher completes that form only from **your own** values, in the environment or `.env`:
+T10 member password before it serves a file. For the two drafts it may fetch, `primarysource t10 fetch` refuses until the
+owner supplies the form's values (below); it never invents a person. `robots.txt` on `www.t10.org` is HTTP 404. T10's INCITS Guest Notification (t10.org/incits_guest.htm) lets guests read most T10 documents after signing in and
+agreeing. The other 13 drafts are listed by
+`fetch` as never fetched, whatever the form would answer. The fetcher completes that form only from **your own** values, in the environment or `.env`:
 
 ```
 PRIMARYSOURCE_T10_ACCEPT_TERMS=1
@@ -89,7 +142,7 @@ The approved standards are sold through ANSI and the INCITS store and are never 
 `primarysource c706 fetch` and `primarysource t10 fetch` list their sources. A fetch needs the terms accepted
 (`--accept-terms` or the `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` variable), checks `robots.txt`, sends one `HEAD`, prints
 file, URL and size, and downloads nothing without `--yes` (or an interactive yes). A login, registration, paywall or
-non-PDF answer is refused and explained. The T10 sources are enabled but T10's server answers with a registration form, which the tool refuses; the C706
+non-PDF answer is refused and explained. T10 answers with its guest form, which is completed only as above; the C706
 source has no verified URL, so `--url` must be an address taken from the publisher's page. Each result is recorded in
 `sources.json` in the collection's home (URL, UTC time, size, sha256). Importing your own copy:
 `primarysource t10 import <file> --accept-terms`.
