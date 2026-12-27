@@ -380,4 +380,5 @@ def test_the_command_line(home: Path, capsys: pytest.CaptureFixture[str]) -> Non
 def test_status_names_the_variable_for_a_stale_index(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (home / "index.sqlite").write_bytes(b"not a database")
     monkeypatch.delenv(VAR)
-    assert VAR in status.check(["sdkheaders"])[0].files[0].action
+    files = status.check(["sdkheaders"])[0].files
+    assert VAR in next(f for f in files if f.path.name == "index.sqlite").action

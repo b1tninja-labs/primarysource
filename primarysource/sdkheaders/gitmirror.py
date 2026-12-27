@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib
+import inspect
 import json
 import re
 import shutil
@@ -17,6 +19,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from primarysource import settings
 from primarysource.errors import LibError
@@ -87,6 +90,10 @@ _RESERVED = frozenset({"con", "prn", "aux", "nul", *(f"{d}{n}" for d in ("com", 
 _UNSAFE = re.compile(r'[\x00-\x1f<>:"|?*\\]')
 
 
+_REPOSITORY_FOLDERS = frozenset({".git", "git~1"})
+"""A `.git` folder written from a tree would make git run what its configuration names."""
+
+
 def check_names(names: Sequence[str]) -> None:
     """Refuse a file name from a repository that could leave the mirror folder or land on another file there.
     A git tree may hold any byte but `/` and NUL; Windows reads `\\`, `:`, trailing dots and device names."""
@@ -97,12 +104,17 @@ def check_names(names: Sequence[str]) -> None:
                 part in ("", ".", "..")
                 or _UNSAFE.search(part)
                 or part[-1] in ". "
+                or part.lower() in _REPOSITORY_FOLDERS
                 or part.split(".")[0].rstrip().lower() in _RESERVED
             ):
                 raise LibError(f"the repository has a file named {name!r}", "nothing was written; not a safe path")
         if name.lower() in seen:
             raise LibError(f"two files differ only in case: {name!r}", "nothing was written")
         seen.add(name.lower())
+    for name in seen:
+        parts = name.split("/")
+        if any("/".join(parts[:end]) in seen for end in range(1, len(parts))):
+            raise LibError(f"{name!r} is inside a name that is also a file", "nothing was written")
 
 
 def plan(source: GitSource, paths: Sequence[str], commit: str = "") -> str:
@@ -129,15 +141,32 @@ def manifest_digest(files: Mapping[str, bytes]) -> str:
     return fetch.manifest_digest(dict(files))
 
 
-def default_resolver(url: str) -> Mapping[str, str]:
+_INSTALL = "mirroring needs aiogit 0.4 or newer; PyPI had only 0.2.0 on 2026-12-23, so install it from a checkout"
+
+
+def _aiogit() -> Any:
+    """aiogit, refused when it cannot bound what a fetch downloads and inflates, or keep a token to itself."""
     try:
-        from aiogit import ls_remote_or_raise  # type: ignore[import-untyped]
+        module = importlib.import_module("aiogit")
     except ImportError:
-        raise LibError(
-            "mirroring needs the aiogit package", 'install it with: pip install "primarysource[sdkheaders-webauthn]"'
-        ) from None
+        raise LibError("mirroring needs the aiogit package", _INSTALL) from None
+    needed = (
+        ("fetch_pack", "max_bytes"),
+        ("ls_remote_or_raise", "auto_resolve_token"),
+        ("NativePackStore", "max_inflated_bytes"),
+        ("ObjectExtractor", "max_inflated_bytes"),
+    )
+    for name, parameter in needed:
+        if parameter not in inspect.signature(getattr(module, name)).parameters:
+            raise LibError(f"the installed aiogit has no {name}({parameter}=)", _INSTALL)
+    return module
+
+
+def default_resolver(url: str) -> Mapping[str, str]:
+    aiogit = _aiogit()
     try:
-        refs: Mapping[str, str] = asyncio.run(ls_remote_or_raise(url))
+        # the sources are public: no GH_TOKEN or GITHUB_TOKEN of the user's goes with the request
+        refs: Mapping[str, str] = asyncio.run(aiogit.ls_remote_or_raise(url, auto_resolve_token=False))
     except Exception as exc:  # aiogit's errors carry a readable message
         raise LibError(f"could not list {url}: {exc}", "check the connection; no other route is tried") from exc
     return refs
@@ -165,19 +194,17 @@ def _read_repository(url: str, commit: str, limits: fetch.Limits) -> tuple[dict[
 
 
 async def _fetch_repository(url: str, commit: str, limits: fetch.Limits, work: Path) -> tuple[dict[str, bytes], str]:
-    try:
-        from aiogit import AiogitError, NativePackStore, ObjectExtractor, fetch_pack
-    except ImportError:
-        raise LibError(
-            "mirroring needs the aiogit package", 'install it with: pip install "primarysource[sdkheaders-webauthn]"'
-        ) from None
+    aiogit = _aiogit()
+    fetch_pack, extract = aiogit.fetch_pack, aiogit.ObjectExtractor
     git_dir = work / ".git"
-    store = NativePackStore(git_dir / "objects" / "pack")
+    # a small pack can inflate to gigabytes: bound what is inflated, not only what arrives
+    inflated = limits.total_bytes + 4 * 1024 * 1024
+    store = aiogit.NativePackStore(git_dir / "objects" / "pack", max_inflated_bytes=inflated)
     try:
         fetch.DEFAULT_THROTTLE.wait()
         first = await fetch_pack(url, [commit], depth=1, filter_spec="blob:none", max_bytes=20_000_000)
         store.save(first.pack_data)
-        extractor = ObjectExtractor(git_dir)
+        extractor = extract(git_dir, max_inflated_bytes=inflated)
         body = await extractor.extract_object(commit)
         if body is None or aiogitfetch._oid("commit", body) != commit:  # noqa: SLF001
             raise LibError(f"{url} gave a commit that is not {commit}", "the ref moved, or the mirror disagrees")
@@ -208,7 +235,7 @@ async def _fetch_repository(url: str, commit: str, limits: fetch.Limits, work: P
         fetch.DEFAULT_THROTTLE.wait()
         second = await fetch_pack(url, sorted(set(wanted.values())), max_bytes=limits.total_bytes + 20_000_000)
         store.save(second.pack_data)
-        reader = ObjectExtractor(git_dir)
+        reader = extract(git_dir, max_inflated_bytes=inflated)
         files: dict[str, bytes] = {}
         total = 0
         for name, oid in wanted.items():
@@ -219,7 +246,7 @@ async def _fetch_repository(url: str, commit: str, limits: fetch.Limits, work: P
             if len(data) > limits.member_bytes or total > limits.total_bytes:
                 raise LibError(f"{name!r}: over the byte ceiling", "name the files you want with --path")
             files[name] = data
-    except AiogitError as exc:
+    except aiogit.AiogitError as exc:
         raise LibError(f"could not read {url}: {exc}", "check the network and the address") from exc
     stamp = aiogitfetch._COMMIT_TIME.search(body)  # noqa: SLF001
     date = datetime.fromtimestamp(int(stamp[1]), UTC).isoformat() if stamp else ""

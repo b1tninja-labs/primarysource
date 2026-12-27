@@ -14,6 +14,7 @@ from dataclasses import dataclass
 MAX_DEPTH = 40
 MAX_TOKENS = 4000
 MAX_BITS = 128
+MAX_EXPANSIONS = 20_000
 
 _TOKEN = re.compile(r"\s*(0[xX][0-9a-fA-F]+\w*|\d+\w*|[A-Za-z_]\w*|<<|>>|[-+*/%&|^~(),]|\S)")
 _NUMBER = re.compile(r"(0[xX][0-9a-fA-F]+|\d+)(?:[uU]?(?:[lL]{1,2}|[iI](?:8|16|32|64))?|[lL]{1,2}[uU]?)")
@@ -51,21 +52,43 @@ def tokens(text: str) -> list[str]:
 
 def evaluate(expression: str, lookup: Lookup) -> int | None:
     """The value of `expression`, or None when it cannot be settled."""
+    budget = [MAX_EXPANSIONS]
     try:
-        items = _expand(tokens(expression), lookup, 0, frozenset())
+        items = _expand(tokens(expression), lookup, 0, frozenset(), budget)
         value = _evaluate(items, lookup, 0, frozenset())
     except (_Unknown, ValueError, OverflowError, ZeroDivisionError, RecursionError):
         return None
     # unsigned arithmetic wraps in C; rather than model each width, give no value when the result left its range
-    suffixes = [m[1].lower() for m in map(_UNSIGNED_LITERAL.fullmatch, items) if m]
-    if suffixes:
-        width = 64 if any("ll" in s or "64" in s for s in suffixes) else 32
-        if not 0 <= value < 1 << width:
-            return None
+    width = _unsigned_width(items)
+    if width and not 0 <= value < 1 << width:
+        return None
     return value
 
 
-def _expand(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str]) -> list[str]:
+def _unsigned_width(items: list[str]) -> int:
+    """32 or 64 when the expression does unsigned arithmetic of that width, else 0. Casts to types narrower than
+    32 bits are promoted to `int`, and a cast to a signed type says the author meant a signed result."""
+    casts = {
+        name
+        for before, name, after in zip(items, items[1:], items[2:], strict=False)
+        if before == "(" and after == ")" and name in _CASTS
+    }
+    if casts & _SIGNED:
+        return 0
+    widths = [_CASTS[c] for c in casts if _CASTS[c] >= 32 and c not in ("HRESULT", "NTSTATUS")]
+    for item in items:
+        suffixed = _UNSIGNED_LITERAL.fullmatch(item)
+        if suffixed:
+            suffix = suffixed[1].lower()
+            widths.append(64 if "ll" in suffix or "64" in suffix else 32)
+        elif item[:2].lower() == "0x" and (number := _NUMBER.fullmatch(item)):
+            bits = int(number[1], 16).bit_length()
+            if bits == 32 or bits == 64:
+                widths.append(bits)
+    return max(widths, default=0)
+
+
+def _expand(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str], budget: list[int]) -> list[str]:
     """Macros replaced by their text, as a preprocessor does, so that the operators around a use bind into the body:
     with `#define A 1+2`, `A*3` is 7. A name with no definition stays."""
     if depth > MAX_DEPTH:
@@ -76,6 +99,8 @@ def _expand(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str]) 
         token = items[at]
         at += 1
         macros = lookup(token) if _NAME.fullmatch(token) else ()
+        # `#define Z Z` expands to itself and no further; an enumerator of the same name then supplies the value
+        macros = tuple(m for m in macros if m.params is not None or tokens(m.body) != [token])
         called = at < len(items) and items[at] == "("
         if not macros or all(m.params is not None for m in macros) and not called:
             out.append(token)
@@ -89,13 +114,19 @@ def _expand(items: list[str], lookup: Lookup, depth: int, seen: frozenset[str]) 
             arguments, at = _arguments(items, at + 1)
         expansions: list[list[str]] = []
         for macro in macros:
+            budget[0] -= 1
+            if budget[0] < 0:
+                raise _Unknown  # macros that multiply each other, even into nothing
             body = tokens(macro.body)
             if macro.params is not None:
                 if len(macro.params) != len(arguments):
                     raise _Unknown
-                given = {p: _expand(a, lookup, depth + 1, seen) for p, a in zip(macro.params, arguments, strict=True)}
+                given = {
+                    p: _expand(a, lookup, depth + 1, seen, budget)
+                    for p, a in zip(macro.params, arguments, strict=True)
+                }
                 body = [t for item in body for t in given.get(item, [item])]
-            expansions.append(_expand(body, lookup, depth + 1, seen | {token}))
+            expansions.append(_expand(body, lookup, depth + 1, seen | {token}, budget))
         out.extend(_agreed(expansions, lookup))
         if len(out) > MAX_TOKENS:
             raise _Unknown

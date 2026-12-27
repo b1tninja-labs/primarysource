@@ -345,7 +345,8 @@ class Fetcher:
     def head(self, url: str) -> tuple[int, int | None]:
         """(status, Content-Length) of `url` from a HEAD request, paced and checked like any request."""
         self._begin(url)
-        return self._head(url)
+        with self._following():
+            return self._head(url)
 
     def get(self, url: str, max_bytes: int) -> bytes:
         """The body of `url`, or a `LibError` if it is not allowed, fails, or is larger than `max_bytes`."""

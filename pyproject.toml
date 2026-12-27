@@ -170,7 +170,8 @@ sdkheaders = []
 # (`sdkheaders-webauthn`, microsoft/webauthn read with aiogit, MIT, or the SDK's own copies). See docs/winheaders.md.
 sdkheaders-sdk = []
 sdkheaders-wdk = []
-sdkheaders-webauthn = ["aiogit>=0.2"]  # the git-protocol mirror of microsoft/webauthn (gitmirror.py)
+# the git-protocol mirror of microsoft/webauthn (gitmirror.py); 0.4 bounds what a pack inflates to
+sdkheaders-webauthn = ["aiogit>=0.4"]
 
 # ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
 # at import; the HTML ones are read with the standard library.

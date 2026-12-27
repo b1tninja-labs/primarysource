@@ -98,7 +98,8 @@ def _run(args: argparse.Namespace, home: Path) -> int:
         git = gitmirror.by_id(args.source)
         if not args.yes:
             return _out(gitmirror.plan(git, args.path, args.commit))
-        mirrored = gitmirror.mirror(git, home, paths=args.path, commit=args.commit)
+        with bulk_lock(home, "import"):  # two runs would remove each other's folders
+            mirrored = gitmirror.mirror(git, home, paths=args.path, commit=args.commit)
         moved = (
             f", was {mirrored.previous[:12]}" if mirrored.previous and mirrored.previous != mirrored.commit else ""
         )

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 MAX_STATEMENT_LINES = 3000
 MAX_COMMENT_LINES = 200
+MAX_GIVE_UPS = 4
 
 _IDENT = r"[A-Za-z_]\w*"
 _TOKEN = re.compile(rf"{_IDENT}|\d\w*|\S")
@@ -29,6 +30,13 @@ _BARE_MACRO = re.compile(r"(?:EXTERN_C_(?:START|END)|BEGIN_INTERFACE|END_INTERFA
 _CONDITIONAL = re.compile(r"\s*#\s*(?:if|ifdef|ifndef|elif|else|endif)\b")
 _HANDLE = re.compile(rf"\s*DECLARE_HANDLE\s*\(\s*({_IDENT})\s*\)")
 _AGGREGATE = re.compile(rf"\b(struct|union|enum)\b(?:\s+(?:DECLSPEC_\w+(?:\([^)]*\))?\s+)*({_IDENT}))?[^;{{()]*\{{")
+ANNOTATION = re.compile(
+    # SAL names end in `_`; a tag such as `_GADGET_NODE` or a type such as `__int64` does not match
+    r"\b(?:_[A-Z]\w*_(?!\w)|__RPC_\w+|__drv_\w+|__nullterminated\b|__field_\w+"
+    r"|__(?:in|out|inout|deref|ecount|bcount|reserved)(?:_\w*)?(?!\w)|(?:IN|OUT|OPTIONAL)\b)"
+    r"(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?"
+)
+_PRAGMA_OPERATOR = re.compile(r"__pragma\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*;?")
 _EXTERN_C = re.compile(r"\s*(?:extern\s+\"[^\"]*\"|namespace(?:\s+\w+)?)\s*\{?\s*$")
 _KEYWORDS = frozenset(
     {"struct", "union", "enum", "typedef", "const", "volatile", "extern", "static", "void", "return", "if", "else"}
@@ -154,6 +162,9 @@ def _members(body: str, line_of: list[int], offset: int, marks: frozenset[int]) 
         stripped = "\n".join(p for p in part.split("\n") if not p.lstrip().startswith("#"))
         name, _, expression = stripped.partition("=")
         names = re.findall(_IDENT, name)
+        # `Name X_DEPRECATED = 1`: an attribute macro may follow the name
+        while len(names) > 1 and names[-1].isupper() and "DEPRECAT" in names[-1]:
+            names.pop()
         if names:
             # an annotation macro may precede the name; the name is the last identifier before `=`
             position = at + max(part.find(names[-1]), 0)
@@ -166,6 +177,27 @@ def _members(body: str, line_of: list[int], offset: int, marks: frozenset[int]) 
             previous = line
         at += len(part) + 1
     return tuple(members)
+
+
+def _blank(found: re.Match[str]) -> str:
+    return re.sub(r"[^\n]", " ", found.group())
+
+
+def _is_guard(code: list[str], at: int, name: str) -> bool:
+    """Whether the `#ifndef name` on line `at` guards the whole file: the next line defines it as nothing or `1`, and
+    its `#endif` is the last thing in the file. A constant that only has a default is not a guard."""
+    live = [c.strip() for c in code[at + 1 :] if c.strip()]
+    if not live or not re.fullmatch(rf"#\s*define\s+{re.escape(name)}(?:\s+1)?", live[0]):
+        return False
+    depth = 1
+    for index, line in enumerate(live):
+        if re.match(r"#\s*if", line):
+            depth += 1
+        elif re.match(r"#\s*endif\b", line):
+            depth -= 1
+            if not depth:
+                return index == len(live) - 1
+    return False
 
 
 def _statement(
@@ -182,7 +214,8 @@ def _statement(
         if found:
             return found[1], kind, (), ()
     # blanked in place, so positions in `line_of` still hold
-    text = _DECLSPEC.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)
+    text = _DECLSPEC.sub(_blank, text)
+    text = ANNOTATION.sub(_blank, text)
     is_typedef = re.match(r"\s*typedef\b", text) is not None
     if _FORWARD.match(text):
         return None
@@ -239,6 +272,8 @@ def parse(text: str) -> tuple[Declaration, ...]:
     # for each open #if: brace depth where it opened, and the depth its first branch ended at
     branches: list[list[int | None]] = []
     guard = ""
+    seen_conditional = False
+    give_ups = 0
     depth = parens = 0
     start: int | None = None
     at = 0
@@ -253,8 +288,12 @@ def parse(text: str) -> tuple[Declaration, ...]:
             word, rest = (directive[1], directive[2].strip()) if directive else ("", "")
             if word in ("if", "ifdef", "ifndef"):
                 label = f"#{word} {' '.join(rest.split())}"
-                if word == "ifndef" and not guard and not found and not conditions:
-                    guard, label = rest, ""
+                if not seen_conditional and not found:
+                    tested = re.fullmatch(rf"!\s*defined\s*\(?\s*({_IDENT})\s*\)?", rest)
+                    name = rest if word == "ifndef" else tested[1] if word == "if" and tested else ""
+                    if name and _is_guard(code, at, name):
+                        guard, label = name, ""
+                seen_conditional = True
                 conditions.append(label)
                 branches.append([depth, None])
             elif word in ("elif", "else") and conditions:
@@ -298,6 +337,9 @@ def parse(text: str) -> tuple[Declaration, ...]:
             if _EXTERN_C.match(code[at]) or _BARE_MACRO.match(stripped):
                 at += 1
                 continue
+            if _PRAGMA_OPERATOR.fullmatch(stripped):
+                at += 1
+                continue
             if stripped == "{" and at and _EXTERN_C.match(code[at - 1]):
                 at += 1
                 continue
@@ -326,7 +368,13 @@ def parse(text: str) -> tuple[Declaration, ...]:
                 )
             start, depth, parens = None, 0, 0
         elif depth < 0 or at - start >= MAX_STATEMENT_LINES:
-            at, start, depth, parens = start, None, 0, 0  # give up on its first line and go on from the next
+            # give up on its first line and go on from the next; after a few long give-ups, go on from here, so that
+            # a hostile file is not rescanned once per line
+            if at - start >= MAX_STATEMENT_LINES:
+                give_ups += 1
+            if give_ups <= MAX_GIVE_UPS:
+                at = start
+            start, depth, parens = None, 0, 0
         at += 1
     return tuple(sorted(found, key=lambda d: (d.first, d.last)))
 
@@ -354,7 +402,7 @@ def _is_function_body(statement: list[str]) -> bool:
 def _is_macro_statement(code: list[str], first: int, at: int) -> bool:
     """A statement written as a macro call with no `;`, such as `DECLARE_HANDLE(HFOO)`."""
     head = code[first].lstrip()
-    if not head.startswith(("DECLARE_HANDLE", "DEFINE_")):
+    if not re.match(r"DECLARE_\w*HANDLE\w*|DEFINE_", head):
         return False
     following = code[at + 1].strip() if at + 1 < len(code) else ""
     return following != ";"

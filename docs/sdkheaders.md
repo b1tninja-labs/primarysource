@@ -14,8 +14,8 @@ primarysource mcp --collection sdkheaders            # sdkheaders_read, _search,
 ```
 
 Standard library only (the extra `[sdkheaders]` is empty; `mcp` serves). Home: `$PRIMARYSOURCE_SDKHEADERS_HOME`, else
-`$PRIMARYSOURCE_HOME/sdkheaders`. Importing and reading fetch nothing. `mirror` (needs `aiogit`, the extra
-`[sdkheaders-webauthn]`) and `fetch` use the network, only with `--yes`.
+`$PRIMARYSOURCE_HOME/sdkheaders`. Importing and reading fetch nothing. `mirror` (needs `aiogit` 0.4 or newer,
+the extra `[sdkheaders-webauthn]`; PyPI had only 0.2.0 on 2026-12-23, so install it from a checkout) and `fetch` use the network, only with `--yes`.
 
 ## 1. Refs and results
 

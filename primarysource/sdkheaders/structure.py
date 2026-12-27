@@ -13,14 +13,9 @@ import re
 from dataclasses import dataclass
 
 from primarysource.sdkheaders.parse import _SUFFIXES, strip_comments
+from primarysource.sdkheaders.parse import ANNOTATION as _ANNOTATION
 
 _IDENT = r"[A-Za-z_]\w*"
-_ANNOTATION = re.compile(
-    # SAL names end in `_`; a tag such as `_GADGET_NODE` or a type such as `__int64` does not match
-    r"\b(?:_[A-Z]\w*_(?!\w)|__RPC_\w+|__drv_\w+|__nullterminated\b|__field_\w+"
-    r"|__(?:in|out|inout|deref|ecount|bcount|reserved)(?:_\w*)?(?!\w)|(?:IN|OUT|OPTIONAL)\b)"
-    r"(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?"
-)
 _LINKAGE = re.compile(
     r"\b(?:WINAPI|NTAPI|APIENTRY|CALLBACK|STDMETHODCALLTYPE|__stdcall|__cdecl|__fastcall|__declspec\s*\([^)]*\)"
     r"|DECLSPEC_\w+(?:\([^)]*\))?|[A-Z][A-Z0-9]*_API|EXTERN_C|NTSYSAPI|NTSYSCALLAPI)\b"
@@ -115,7 +110,9 @@ def _return_type(text: str) -> tuple[str, tuple[str, ...]]:
     text = _STDAPI.sub(lambda m: m[1] or "HRESULT", text)
     words = text.split()
     kept = [w for w in words if not _EXPORT.fullmatch(w)]
-    if not kept or all(w in _QUALIFIERS or w in ("typedef", "extern", "static") for w in kept):
+    # what remains must still name a type: in `LIST_ENTRY *` the word shaped like a macro is the type itself
+    bare = {"const", "volatile", "struct", "union", "enum", "typedef", "extern", "static"}
+    if not any(w not in bare and re.search("[A-Za-z_]", w) for w in kept):
         return " ".join(words), ()
     return " ".join(kept), tuple(w for w in words if _EXPORT.fullmatch(w))
 
@@ -156,6 +153,28 @@ _METHOD = re.compile(
 )
 
 
+_VIRTUAL_NOTES = re.compile(rf"\bvirtual\s+(?:(?:{_ANNOTATION.pattern})\s*)+")
+
+
+def _parameters(inside: str) -> list[Field]:
+    """The parameters of a list in which preprocessor lines are markers: each side of an `#if` is its own entry,
+    under its condition."""
+    stack: list[str] = []
+    found: list[Field] = []
+    for part in _split(inside, ","):
+        for index, chunk in enumerate(re.split("(\x01.*?\x02)", part, flags=re.DOTALL)):
+            if index % 2:
+                _apply(stack, chunk[1:-1])
+                continue
+            declared = _declare(chunk)
+            if declared is not None:
+                under = tuple(c for c in stack if c)
+                found.append(
+                    Field(declared.type, declared.name, declared.array, declared.bits, declared.annotations, under)
+                )
+    return found
+
+
 def _tagged(code: list[str]) -> str:
     """The code with each preprocessor line (its continuations joined) turned into a marker, kept in place."""
     out: list[str] = []
@@ -194,10 +213,11 @@ def _walk(body: str, stack: list[str], path: str) -> list[Field]:
     found: list[Field] = []
     for part in _split(body, ";"):
         first = part.find("{")
-        if first >= 0 and part.rfind("}") > first and "(" not in _LINKAGE.sub(" ", _MARKER.sub(" ", part[:first])):
+        prefix = _ANNOTATION.sub(" ", _LINKAGE.sub(" ", _MARKER.sub(" ", part[:first]))) if first >= 0 else ""
+        if first >= 0 and part.rfind("}") > first and "(" not in prefix:
             for marker in _MARKER.findall(part[:first]):
                 _apply(stack, marker)
-            words = _LINKAGE.sub(" ", _MARKER.sub(" ", part[:first])).split()
+            words = prefix.split()
             word = next((w for w in words if w in ("struct", "union")), "struct")
             tail = part[part.rfind("}") + 1 :]
             for marker in _MARKER.findall(tail):
@@ -249,6 +269,7 @@ def _declarators(text: str) -> list[Field]:
 def _method(part: str) -> Field | None:
     """One pure virtual method of a COM interface as a `Field`: its return type, name and parameter text."""
     flat = " ".join(part.split())
+    flat = _VIRTUAL_NOTES.sub("virtual ", flat)
     macro = _STDMETHOD.search(flat)
     if macro:
         returned, name = macro["type"] or "HRESULT", macro["typed"] or macro["name"]
@@ -283,11 +304,14 @@ def describe(kind: str, name: str, lines: list[str]) -> Description:
         methods = [m for m in (_method(part) for part in _split(_body(text) or "", ";")) if m is not None]
         return Description(methods=tuple(methods), linkage=linkage, unresolved=_mentions(methods))
     if kind in ("function", "typedef"):
-        parts = _function_parts(_SUFFIXES.sub(")", text.rstrip().rstrip(";").rstrip()))
+        flat = _tagged(code).rstrip()
+        while flat.endswith(("\x02", ";")):
+            flat = (flat[: flat.rfind("\x01")] if flat.endswith("\x02") else flat[:-1]).rstrip()
+        parts = _function_parts(_SUFFIXES.sub(")", flat))
         if parts is None:
             return Description(linkage=linkage)
         before, inside = parts
-        cleaned, _ = _annotations(_LINKAGE.sub(" ", before))
+        cleaned, _ = _annotations(_LINKAGE.sub(" ", _MARKER.sub(" ", before)))
         returns = cleaned.strip()
         returns = re.sub(
             rf"\(\s*(?:{_IDENT}\s+)*\*+\s*(?:(?:const|volatile)\s+)*{re.escape(name)}\s*\)\s*$", "", returns
@@ -298,7 +322,7 @@ def describe(kind: str, name: str, lines: list[str]) -> Description:
         )
         returns, exports = _return_type(returns)
         linkage = tuple(dict.fromkeys((*linkage, *exports)))
-        params = [p for p in (_declare(part) for part in _split(inside, ",")) if p is not None]
+        params = _parameters(inside)
         return Description(returns=returns, parameters=tuple(params), linkage=linkage, unresolved=_mentions(params))
     return Description(linkage=linkage)
 

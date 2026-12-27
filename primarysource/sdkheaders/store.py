@@ -17,6 +17,7 @@ import re
 import sqlite3
 import tempfile
 import zipfile
+import zlib
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import closing
@@ -397,6 +398,7 @@ def rebuild_index(home: Path, environ: Mapping[str, str] | None = None) -> int:
     if not database.is_file():
         raise LibError("no headers are imported", action=IMPORT_COMMAND)
     with closing(sqlite3.connect(database)) as conn:
+        conn.execute(f"PRAGMA user_version = {index.SCHEMA_VERSION}")
         return index.rebuild(home / INDEX_FILE, _documents(conn), rebuild_command=REBUILD_COMMAND)
 
 
@@ -438,6 +440,9 @@ def archive_entries(archive: Path, prefix: str = "", only: Sequence[str] = ()) -
             if relative in seen:
                 raise LibError(f"{archive.name} has {relative!r} twice", "refusing an archive with repeated names")
             seen.add(relative)
+            # Python bounds what one read inflates for deflate only; a bzip2 or LZMA member can take gigabytes
+            if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise LibError(f"{archive.name}: {name!r} is not stored or deflated", "refusing the archive")
     names = [relative.rsplit("/", 1)[-1] for relative, _, _ in members]
     repeated = {n for n, count in Counter(names).items() if count > 1}
 
@@ -447,7 +452,7 @@ def archive_entries(archive: Path, prefix: str = "", only: Sequence[str] = ()) -
             try:
                 with zipfile.ZipFile(archive) as bundle, bundle.open(member) as stream:
                     data = stream.read(MAX_FILE_BYTES + 1)
-            except zipfile.BadZipFile as exc:
+            except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError) as exc:
                 raise LibError(f"{archive.name}: {member!r} is damaged", "fetch it again") from exc
             if len(data) > MAX_FILE_BYTES:
                 raise LibError(f"{archive.name}: {member!r} is over {MAX_FILE_BYTES} bytes", "refusing the archive")
@@ -539,6 +544,7 @@ def import_entries(
             with conn:
                 for statement in _SCHEMA:
                     conn.execute(statement)
+                conn.execute(f"PRAGMA user_version = {index.SCHEMA_VERSION}")  # what `status` reads
                 for table in _TABLES:
                     conn.execute(f"DELETE FROM {table} WHERE version = ?", (version,))  # noqa: S608 - fixed names
                 for entry in entries:

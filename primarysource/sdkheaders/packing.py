@@ -54,8 +54,11 @@ def _apply(state: _State, args: list[str], shown: str, line: int) -> None:
         state.current = None
         return
     verb, rest = args[0], args[1:]
-    value = next((v for v in map(_value, rest) if v), "")
-    label = next((a for a in rest if not _value(a)), "")
+    if len(rest) >= 2:  # `push, identifier, n`: the identifier may itself contain PACK
+        label, value = rest[0], _value(rest[1])
+    else:
+        value = _value(rest[0]) if rest else ""
+        label = rest[0] if rest and not value else ""
     if verb == "push":
         state.stack.append((label, state.current))
     elif verb == "pop":
