@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
+from pydantic import AliasChoices, Field
 
 from primarysource import related
 from primarysource.pdfcorpus import tools
@@ -26,6 +28,10 @@ from primarysource.scaffold import add_tools
 from primarysource.terms import require_accepted, require_served
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
+
+DocRef = Annotated[str, Field(validation_alias=AliasChoices("ref", "doc"))]
+"""The first argument of read and cite: `ref` in the tool's schema, as in every other collection, and `doc`, its
+earlier name, still accepted. The function's own parameter stays `doc`."""
 
 
 class CorpusServer:
@@ -45,7 +51,7 @@ class CorpusServer:
             return text
 
         def read(
-            doc: str, section: str | None = None, lines: str | None = None, max_tokens: int = tools.READ_TOKENS
+            doc: DocRef, section: str | None = None, lines: str | None = None, max_tokens: int = tools.READ_TOKENS
         ) -> str:
             return tools.read(self._load(), doc, section, lines, max_tokens)
 
@@ -55,7 +61,7 @@ class CorpusServer:
         def info(doc: str) -> str:
             return tools.info(self._load(), doc)
 
-        def cite(doc: str, section: str | None = None) -> str:
+        def cite(doc: DocRef, section: str | None = None) -> str:
             return tools.cite(self._load(), doc, section)
 
         search.__doc__ = _SEARCH
@@ -125,12 +131,12 @@ has them all, sections with some of them are returned and a 'relaxed:' line says
 call again with start=N for more."""
 _READ = """Read numbered lines of one section or a line range, cut at whole lines within max_tokens.
 
-doc is a doc_id or number with section='3.2.4' (ids from outline) or lines='120-160', or a ref on its own:
-'<doc_id>§3.2.4' or '<doc_id>:120-160'. A 'next:' line holds a ref; pass it back as doc to continue."""
+ref is a doc_id or number with section='3.2.4' (ids from outline) or lines='120-160', or a ref on its own:
+'<doc_id>§3.2.4' or '<doc_id>:120-160'. A 'next:' line holds a ref; pass it back as ref to continue."""
 _OUTLINE = """List a document's section tree: ids, headings and line ranges. A 'next: start=N' line means call
 again with start=N for the rest."""
 _INFO = """Document metadata: number, title, date, status, url, sha256.
 A 'warning:' line appears when the status is not 'final'."""
 _STATUS = """What this collection lists, what is imported and pinned, and each document's licence."""
 _CITE = """Citation string such as '{example}' plus the document URL.
-doc may be a ref ('<doc_id>§<section>'). Headings come verbatim from the index."""
+ref is a ref ('<doc_id>§<section>') or a doc_id with section. Headings come verbatim from the index."""

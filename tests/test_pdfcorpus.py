@@ -691,3 +691,22 @@ def test_a_collection_can_rescale_hits_by_the_question(mutable_corpus: Path) -> 
     fts.build(adjusted)
     assert _hits(tools.search(adjusted, "marmot type 2"))[0] == "doc§2"
     assert _hits(tools.search(adjusted, "marmot"))[0] == "doc§1"  # a question that does not ask is untouched
+
+
+def test_read_and_cite_take_ref_like_every_other_collection_and_still_take_doc(indexed: Corpus) -> None:
+    from primarysource.pdfcorpus.server import CorpusServer
+
+    server = CorpusServer(dataclasses.replace(SPEC, default_dir=lambda: indexed.root)).mcp
+    doc_id = indexed.documents[0].doc_id
+    ref = f"{doc_id}§{indexed.documents[0].sections[0].id}"
+
+    def call(name: str, arguments: dict[str, str]) -> str:
+        result = asyncio.run(server.call_tool(name, arguments))
+        assert not result.is_error
+        return "".join(block.text for block in result.content)
+
+    tools_by_name = {t.name: t for t in asyncio.run(server.list_tools())}
+    for name in ("read", "cite"):
+        schema = tools_by_name[name].input_schema
+        assert schema["required"] == ["ref"] and "doc" not in schema["properties"]
+        assert call(name, {"ref": ref}) == call(name, {"doc": ref})

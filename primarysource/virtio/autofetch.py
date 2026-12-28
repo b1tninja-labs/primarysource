@@ -78,6 +78,9 @@ def ensure(entries: Sequence[Entry], home: Path) -> None:
 
 
 def ensure_index(home: Path) -> None:
-    """Build the index from the imported pages when it is missing (no request)."""
-    if ENABLED and store.read_record(home)["documents"] and not (home / store.INDEX_FILE).is_file():
+    """Build the index from the imported pages when it is missing (no request). A read-only process writes nothing,
+    so there the caller's "index is missing" error stands."""
+    if not ENABLED or settings.settings("virtio").read_only:
+        return
+    if store.read_record(home)["documents"] and not (home / store.INDEX_FILE).is_file():
         store.rebuild_index(home)
