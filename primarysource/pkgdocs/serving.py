@@ -117,6 +117,9 @@ def _parser(spec: Spec, own: Mapping[str, str] | None = None) -> argparse.Argume
     imp.add_argument("--archive", help="read this downloaded archive instead of fetching (needs --tree)")
     imp.add_argument("--allow-unpinned", action="store_true", help="trust the digest of this one fetch")
     commands.add_parser("status", help="what is pinned and imported, and the licence")
+    if "index" not in (own or {}):
+        text = "rebuild the search index of every imported edition, with no network"
+        commands.add_parser("index", help=text, description=text)
     ver = commands.add_parser("versions", help="the versions: pinned, imported and offered by the source")
     ver.add_argument("prefix", nargs="?", default="")
     ver.add_argument("--limit", type=int, default=40)
@@ -186,7 +189,9 @@ def run(spec: Spec, argv: Sequence[str], library: Library | None = None, own: Ma
                     file=sys.stderr,
                 )
             return 0
-        if args.command == "status":
+        if args.command == "index":
+            text = "\n".join(lib.reindex())
+        elif args.command == "status":
             text = lib.status()
         elif args.command == "versions":
             text = lib.versions(args.prefix, args.limit)

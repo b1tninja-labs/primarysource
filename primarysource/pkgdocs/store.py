@@ -42,6 +42,11 @@ class Entry:
     meta: Mapping[str, str]
 
 
+def _import_command(edition: Path) -> str:
+    """The command that fetches the edition at `<collection>/<tree>/<commit>` again."""
+    return f"primarysource {edition.resolve().parents[1].name} import"
+
+
 class Edition:
     """One installed edition, opened for reading."""
 
@@ -58,7 +63,7 @@ class Edition:
             }
             self.aliases: dict[str, str] = {str(k): str(v) for k, v in listing["aliases"].items()}
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise LibError(f"the edition at {path} is damaged ({exc})", "", "import it again") from exc
+            raise LibError(f"the edition at {path} is damaged ({exc})", "", _import_command(path)) from exc
 
     @property
     def commit(self) -> str:
@@ -75,7 +80,9 @@ class Edition:
         try:
             return Doc.from_json(json.loads((self.path / "docs" / entry.file).read_text(encoding="utf-8")))
         except (OSError, ValueError) as exc:
-            raise LibError(f"document {doc_id!r} is unreadable ({exc})", "", "import the edition again") from exc
+            raise LibError(f"document {doc_id!r} is unreadable ({exc})", "", _import_command(self.path)) from exc
+        except LibError as exc:  # damaged: the reader of the JSON does not know which collection it belongs to
+            raise LibError(exc.message, exc.hint, _import_command(self.path)) from exc
 
     @property
     def index_path(self) -> Path:

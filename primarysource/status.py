@@ -76,6 +76,9 @@ class Probe:
     """
 
     rebuild: str
+    reindex: str = ""
+    """What rebuilds an index file that is there but stale or unreadable, when `rebuild` (which also covers a home
+    with no index) does more than that: `pkgdocs` reindexes its stored documents without fetching."""
     home: str = ""
     legacy: str | None = None
     per_file: Mapping[str, str] = field(default_factory=dict)
@@ -95,7 +98,7 @@ _PDFCORPUS_ORPHAN = (
 
 
 def _pkgdocs(name: str) -> Probe:
-    return Probe(f"primarysource {name} import")
+    return Probe(f"primarysource {name} import", reindex=f"primarysource {name} index")
 
 
 INDEXED: dict[str, Probe] = {
@@ -117,7 +120,7 @@ INDEXED: dict[str, Probe] = {
     "kconfig": _pkgdocs("kconfig"),
     "linuxhv": _pkgdocs("linuxhv"),
     "linuxdoc": _pkgdocs("linuxdoc"),
-    "qemuspecs": Probe("primarysource qemuspecs fetch"),
+    "qemuspecs": Probe("primarysource qemuspecs fetch", reindex="primarysource qemuspecs index"),
     "multiboot": _pkgdocs("multiboot"),
     "mcpspec": _pkgdocs("mcpspec"),
     "ghidrahelp": _pkgdocs("ghidrahelp"),
@@ -373,7 +376,7 @@ def _action_for(name: str, probe: Probe, relative: str, path: Path) -> str:
             return command.format(parent=_quoted(path.parent))
     if name == "itu" and (key := _itu_key(path)):
         return f"primarysource itu index {key}"
-    return probe.rebuild
+    return probe.reindex or probe.rebuild
 
 
 def _itu_blocker(key: str) -> tuple[str, str, str] | None:
