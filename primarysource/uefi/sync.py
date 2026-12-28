@@ -10,6 +10,7 @@ uefi.org/specifications grants reading only.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 import time
@@ -94,7 +95,8 @@ def read_catalog(home: Path) -> tuple[list[Edition], dict[str, object]]:
 class Gate:
     """A `Fetcher` that reads `robots.txt` first and refuses a URL it disallows for this crawler (`robots.py`). Only a
     404 means there are no rules; any other failure to read the file is raised, so nothing is fetched. A redirect is
-    checked like the address asked for."""
+    checked like the address asked for. A `Crawl-delay` is waited, or refuses the host (`Fetcher.heed_crawl_delay`).
+    """
 
     def __init__(self, fetcher: Fetcher) -> None:
         self._fetcher = fetcher
@@ -108,7 +110,7 @@ class Gate:
                 if "HTTP 404" not in exc.message:
                     raise
                 text = ""
-            self._robots = parse_robots(text)
+            self._robots = parse_robots(text, max_delay=math.inf)
         return self._robots
 
     def _allow(self, url: str) -> None:
@@ -116,10 +118,15 @@ class Gate:
         target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         if not self._rules().allows(target):
             raise LibError(f"robots.txt disallows {url}", "this collection does not fetch what robots.txt refuses")
+        self._fetcher.heed_crawl_delay(url, self._rules().crawl_delay)
+
+    def _redirect(self, url: str) -> None:
+        self._allow(url)
+        self._fetcher.pace_redirect(url)
 
     def get(self, url: str, limit: int) -> bytes:
         self._allow(url)
-        with checking_redirects(self._allow):
+        with checking_redirects(self._redirect):
             return _get(self._fetcher, url, limit)
 
 

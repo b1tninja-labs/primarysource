@@ -58,7 +58,8 @@ repository; if you redistribute it, the GPL applies.
 - The importer sends its own `primarysource-importer` User-Agent and no browser identity; it reads each host's robots.txt first (a 401, 403 or 5xx answer closes the host, 404 means no rules).
 - Before the first request to a host it reads that host's `robots.txt` (through the same pacing), and refuses any path
   the rules disallow without requesting it. A host with no `robots.txt` is open; one that cannot be reached is not
-  fetched from (RFC 9309). A `Crawl-delay` longer than the 3 second interval is honoured. The rules are read for the
+  fetched from (RFC 9309). A `Crawl-delay` longer than the 3 second interval is honoured, up to 60 seconds; a host
+  that asks for more is refused. The rules are read for the
   groups named `primarysource-importer` and `*`.
 - A 429 or 503 is retried after 30, 60 and 120 seconds; any other refusal stops that file.
 - **git.kernel.org is never used**: its `robots.txt` disallows all automated clients, so neither a cgit blob URL nor a
