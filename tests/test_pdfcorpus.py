@@ -694,6 +694,8 @@ def test_a_collection_can_rescale_hits_by_the_question(mutable_corpus: Path) -> 
 
 
 def test_read_and_cite_take_ref_like_every_other_collection_and_still_take_doc(indexed: Corpus) -> None:
+    from mcp.server.mcpserver.exceptions import ToolError
+
     from primarysource.pdfcorpus.server import CorpusServer
 
     server = CorpusServer(dataclasses.replace(SPEC, default_dir=lambda: indexed.root)).mcp
@@ -708,5 +710,9 @@ def test_read_and_cite_take_ref_like_every_other_collection_and_still_take_doc(i
     tools_by_name = {t.name: t for t in asyncio.run(server.list_tools())}
     for name in ("read", "cite"):
         schema = tools_by_name[name].input_schema
-        assert schema["required"] == ["ref"] and "doc" not in schema["properties"]
-        assert call(name, {"ref": ref}) == call(name, {"doc": ref})
+        assert next(iter(schema["properties"])) == "ref" and not schema.get("required")
+        by_ref = call(name, {"ref": ref})
+        assert call(name, {"doc": ref}) == by_ref
+        assert call(name, {"doc": ref.upper()}) == by_ref  # a loose spelling is taken under either name
+        with pytest.raises(ToolError, match="ref="):
+            asyncio.run(server.call_tool(name, {}))
