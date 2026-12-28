@@ -13,6 +13,7 @@ import re
 import xml.etree.ElementTree as ET  # noqa: S405 - only serialises a tree the hardened reader built
 from collections import Counter
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 
 from primarysource.errors import LibError
 from primarysource.model import Unit
@@ -37,7 +38,9 @@ LICENCE = Licence(
     attribution=(
         "per document: Apple Security headers (c) Apple Inc. (APSL-2.0); p11-kit (BSD-3-Clause); "
         "Debian ca-certificates (GPL-2.0-or-later); FreeBSD (BSD-2-Clause); NetBSD (BSD-2-Clause); "
-        "OpenBSD (ISC); OpenSSL (Apache-2.0)"
+        "OpenBSD (ISC, and the OpenSSL licence on SSL_CTX_load_verify_locations); OpenSSL (Apache-2.0); "
+        "openSUSE ca-certificates (GPL-2.0-or-later); Arch ca-certificates (GPL-2.0-or-later); "
+        "Fedora Quick Docs (CC-BY-SA-3.0)"
     ),
     evidence="the licence header of each file, or the repository's COPYING, LICENSE.txt or debian/copyright",
 )
@@ -50,7 +53,12 @@ _LICENCES = {
     "netbsd": "BSD-2-Clause",
     "openbsd": "ISC",
     "openssl": "Apache-2.0",
+    "opensuse": "GPL-2.0-or-later",
+    "arch": "GPL-2.0-or-later",
+    "fedora": "CC-BY-SA-3.0",
 }
+# a page whose own notice differs from its tree's: OpenBSD's copy of an OpenSSL page keeps the OpenSSL licence
+_PATH_LICENCES = {"lib/libssl/man/SSL_CTX_load_verify_locations.3": "OpenSSL"}
 
 
 def _plain(data: bytes, doc_id: str, title: str) -> Doc:
@@ -94,6 +102,14 @@ def _document(tree: str, path: str, data: bytes) -> Doc:
         return read_pod(data, stem)
     if tree == "debian" and name.endswith(".8"):
         return read_roff(data, name.removesuffix(".8"))
+    if tree == "arch":
+        return read_roff(data, "arch-update-ca-trust")
+    if tree == "fedora":
+        return _plain(data, "fedora-shared-system-certificates", "Using Shared System Certificates (Fedora)")
+    if tree == "opensuse":
+        if name.endswith(".8"):  # a man(7) page; Debian's has the same name
+            return read_roff(data, f"opensuse-{name.removesuffix('.8')}")
+        return _plain(data, "readme-opensuse", f"{path} ({tree})")
     if name.endswith((".8", ".3")):
         stem = name.rsplit(".", 1)[0]
         return read_mdoc(data, f"{tree}-{stem}")
@@ -106,7 +122,7 @@ def _build(tree: str) -> Callable[[Mapping[str, bytes], Pin], Build]:
         docs: list[Doc] = []
         for path in sorted(files):
             doc = _document(tree, path, files[path])
-            docs.append(doc.with_meta(path=path, licence=_LICENCES[tree]))
+            docs.append(doc.with_meta(path=path, licence=_PATH_LICENCES.get(path, _LICENCES[tree])))
         if not docs:
             raise LibError(f"no {tree} file was read", "the source layout may have changed")
         return Build(tuple(docs), {}, Counter())
@@ -120,7 +136,10 @@ _TITLES = {
     "debian": "Debian ca-certificates: update-ca-certificates and README.Debian",
     "freebsd": "FreeBSD: certctl(8) and the CA root store README",
     "netbsd": "NetBSD: certctl(8)",
-    "openbsd": "OpenBSD: libtls CA file loading",
+    "openbsd": "OpenBSD: CA file and directory loading in libtls, libssl and libcrypto",
+    "opensuse": "openSUSE and SUSE: update-ca-certificates and its README",
+    "arch": "Arch Linux: update-ca-trust(8)",
+    "fedora": "Fedora: using the shared system certificates (update-ca-trust)",
     "openssl": "OpenSSL: default certificate locations, trust settings and the Windows ROOT store provider",
 }
 
@@ -160,7 +179,25 @@ _PINS: dict[str, tuple[str, str, str, str | None]] = {
         sources.OPENBSD_COMMIT,
         "master-2026-12-12",
         "2026-12-12",
-        "5ce78a80ecae3571d3e1b58487631efc7c6a223f1c55ec00637fc6cc9c4fed04",
+        "4f6d8503a8a86076ba2a6751c9a030e3310fb17431e791887a3218a92c342890",
+    ),
+    "opensuse": (
+        sources.OPENSUSE_COMMIT,
+        "master-241e0ff",
+        "2026-07-27",
+        "70bd48b31c95e059f29a416f7e35b527c2a62366f2802fd72bbd2affecaaeabc",
+    ),
+    "arch": (
+        "621c416f41d7e5849bf77e0b0f9feeb5ec1f4cb6",
+        "ca-certificates-utils-20240618-1",
+        "2024-06-18",
+        "621c416f41d7e5849bf77e0b0f9feeb5ec1f4cb6c1c8c450050805a802fe3f9b",
+    ),
+    "fedora": (
+        sources.FEDORA_COMMIT,
+        "quick-docs-0e570ae",
+        "2026-06-22",
+        "72dd5c67d71575c990b468c61a15490c63d73b61c5b174e1a067ea4858f0fbbc",
     ),
     "openssl": (
         sources.OPENSSL_COMMIT,
@@ -174,11 +211,21 @@ _PINS: dict[str, tuple[str, str, str, str | None]] = {
 def _tree(name: str) -> TreeSpec:
     commit, label, date, digest = _PINS[name]
     pin = Pin(commit, label, date, digest, (Source(sources.urls(name)[0]),))
-    return TreeSpec(name=name, title=_TITLES[name], pins=(pin,), include=lambda path: True, build=_build(name))
+    return TreeSpec(
+        name=name,
+        title=_TITLES[name],
+        pins=(pin,),
+        include=lambda path: True,
+        build=_build(name),
+        fetch_tar=lambda opener, throttle: sources.fetch_tar(name, opener, throttle),
+    )
 
 
 def _include(tree: str) -> Callable[[str], bool]:
-    wanted = sources.DEBIAN_FILES if tree == "debian" else sources.FILES[tree][2]
+    if tree == "debian":
+        wanted: tuple[str, ...] = sources.DEBIAN_FILES
+    else:
+        wanted = tuple(sources.OTHER[tree]) if tree in sources.OTHER else sources.FILES[tree][2]
     return lambda path: path in wanted
 
 
@@ -186,15 +233,14 @@ SPEC = Spec(
     name="truststore",
     title="System trust stores",
     licence=LICENCE,
-    trees=tuple(
-        TreeSpec(t.name, t.title, t.pins, _include(t.name), t.build) for t in (_tree(n) for n in sources.TREES)
-    ),
+    trees=tuple(replace(t, include=_include(t.name)) for t in (_tree(n) for n in sources.TREES)),
     instructions=(
         "How trust stores work outside Windows, from the publishers' own source files, imported by the user: Apple's "
         "Security headers (SecTrustCopyAnchorCertificates in SecTrust, SecTrustSettingsCopyCertificates and the "
         "trust and deny results in SecTrustSettings), p11-kit's trust module and `trust` command, Debian's "
-        "update-ca-certificates, certctl on FreeBSD and NetBSD, OpenBSD's libtls, and OpenSSL's default locations, "
-        "trust settings and Windows store provider. Win32 and Schannel pages are in the msdocs collection. Loop: "
+        "update-ca-certificates and the openSUSE, Arch and Fedora equivalents, certctl on FreeBSD and NetBSD, "
+        "OpenBSD's libraries, and OpenSSL's default locations, trust settings and Windows store provider. Win32 and "
+        "Schannel pages are in the msdocs collection. Loop: "
         "truststore_search('<words>') -> truststore_outline('<doc>') -> truststore_read('<ref>'). Every result names "
         "the edition read. Licences differ by document. If nothing is imported the error says how."
     ),

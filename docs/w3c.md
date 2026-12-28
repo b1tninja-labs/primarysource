@@ -66,8 +66,9 @@ None forbids automated fetching, so the collection fetches. What it does about t
 no variable to set: a ref that names a catalogued document that is not imported fetches it first, the same fetch as
 `w3c sync --only <name>` (a dated ref, `w3c:name@20260825`, fetches that version), and reads the catalogue first when
 none has been fetched. `PRIMARYSOURCE_W3C_NETWORK=offline`, and any read-only process (`PRIMARYSOURCE_W3C_READONLY=1`),
-turn this off; the read then fails as before and names the sync command. A search never fetches: it covers what is
-imported, and `w3c sync` (by default every Recommendation, about 1,700 documents at one request a second) fills the
+turn this off; the read then fails as before and names the sync command. A fetch that fails says why, and only the
+fetched document is added to the index. A dated ref to a Living Standard is never fetched. A search never fetches,
+except `search --doc` naming a document that is not imported: it covers what is imported, and `w3c sync` (by default every Recommendation, about 1,700 documents at one request a second) fills the
 library in bulk. `tests/test_w3c.py::test_reading_a_catalogued_document_that_is_not_imported_fetches_it_first`,
 `::test_no_fetch_on_first_use_when_the_network_is_offline_or_the_process_is_read_only`.
 
@@ -314,3 +315,5 @@ sections only in three that W3C had republished.
   report it `failed` (no test builds one).
 - **Images and figures** are dropped by the converter, and the count is not reported.
 - **The index stores no anchor**; see above.
+
+**Windows API header.** Microsoft's `webauthn.h` (the platform API that implements these specifications on Windows) is not here; it is a header of the Windows SDK, read by `sdkheaders` (`sdkheaders:webauthn.h`). See `docs/winheaders.md`.

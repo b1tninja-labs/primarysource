@@ -325,17 +325,18 @@ def build_server(
     wanted += [n for n in (detection.served if detection else ()) if n not in wanted]
     named = frozenset(unique)
 
-    def make(name: str) -> scaffold.Served | None:
-        collection = registry.load(name)
+    def make(name: str, known: Mapping[str, Any] | None = None) -> scaffold.Served | None:
+        collection = registry.load(name, known)  # without `known` (a reload) the registry is read afresh
         # A sync-only collection declares no server: it has no MCP tools, so it is not served.
         if not collection.server:
             return None
         return scaffold.Served(collection.name, collection.title, collection_server(collection))
 
     served: list[scaffold.Served] = []
+    known = registry.targets()  # read once: `load` alone would read every distribution again for each name
     for name in wanted:
         try:
-            item = make(name)
+            item = make(name, known)
         except Exception as exc:  # noqa: BLE001 - an auto-detected collection must never stop the others
             if name in named:
                 raise

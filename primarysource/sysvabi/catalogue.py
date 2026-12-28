@@ -31,6 +31,7 @@ from primarysource.pkgdocs.readers.latex import read_latex
 from primarysource.pkgdocs.readers.rst import read_rst
 from primarysource.pkgdocs.runtime import Build, Licence, Pin, Spec, TreeSpec, matching
 from primarysource.readers.html import convert
+from primarysource.sysvabi import gabi
 
 GABI_TREE = "gabi"
 
@@ -253,6 +254,7 @@ SPEC = Spec(
             pins=(GABI_PIN,),
             include=matching(r"[A-Za-z0-9][A-Za-z0-9._-]*\.html"),
             build=build_gabi,
+            fetch_tar=lambda opener, throttle: gabi.pack(gabi.fetch_pages(opener, throttle)),
         ),
         TreeSpec(
             name="x86-64",

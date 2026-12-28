@@ -1,7 +1,8 @@
 """`robots.txt` rules as RFC 9309 reads them, for `fetch.Fetcher` and `primarysource manual`.
 
-Every group that names `ROBOTS_TOKEN` is combined into one; only when none does, every `*` group is (§2.2.1). Among
-the rules that match, the longest wins and Allow wins a tie, with `*` and a final `$` as patterns (§2.2.2, §2.2.3).
+Every group that names the caller's token (`ROBOTS_TOKEN` unless it says) is combined into one; only when none does,
+every `*` group is (§2.2.1). Among the rules that match, the longest wins and Allow wins a tie, with `*` and a final
+`$` as patterns (§2.2.2, §2.2.3).
 
 The standard library's `urllib.robotparser` is not used: it keeps the first `*` group only, takes the first rule
 that matches and reads `*` and `$` in a path as ordinary characters.
@@ -38,7 +39,8 @@ class RobotRules:
     def allows(self, target: str) -> bool:
         """Whether `target`, a path with its query, may be requested. Both sides are compared as percent-encoded
         octets, and a rule's length is its length in that form. `/robots.txt` is always allowed."""
-        wanted = _octets(target)
+        # `*` and `$` are pattern characters, so a rule writes a literal one encoded (§2.2.3): encode the path's too
+        wanted = _octets(target).replace("*", "%2A").replace("$", "%24")
         if wanted == "/robots.txt":
             return True
         best, allowed = -1, True
@@ -66,7 +68,7 @@ def _matches(pattern: str, target: str) -> bool:
     """Whether `pattern` matches `target` from its first octet. Searched piece by piece, not compiled to a regular
     expression: a host's file with many `*` must not make the match backtrack."""
     anchored = pattern.endswith("$")
-    first, *rest = (pattern[:-1] if anchored else pattern).split("*")
+    first, *rest = (pattern[:-1] if anchored else pattern).replace("$", "%24").split("*")
     if not target.startswith(first):
         return False
     at = len(first)
@@ -83,8 +85,9 @@ def _matches(pattern: str, target: str) -> bool:
     return target.find(last, at) >= 0
 
 
-def parse_robots(text: str | None) -> RobotRules:
-    """The rules that bind us. No robots.txt (`None`) leaves everything open (RFC 9309 §2.3.1.3)."""
+def parse_robots(text: str | None, *, token: str = ROBOTS_TOKEN, max_delay: float = MAX_CRAWL_DELAY) -> RobotRules:
+    """The rules that bind us. No robots.txt (`None`) leaves everything open (RFC 9309 §2.3.1.3). `token` is the
+    caller's product token, in lower case; `max_delay` is the longest `Crawl-delay` it is read as."""
     if text is None:
         return RobotRules()
     groups: list[tuple[list[str], list[tuple[bool, str]], float]] = []
@@ -92,7 +95,8 @@ def parse_robots(text: str | None) -> RobotRules:
     rules: list[tuple[bool, str]] = []
     delay = 0.0
     open_group = False
-    for raw in text.lstrip("\ufeff").splitlines():
+    # not `splitlines`, which also breaks at form feeds and U+2028 and would turn part of a comment into a rule
+    for raw in re.split(r"\r\n|\r|\n", text.lstrip("\ufeff")):
         line = raw.split("#", 1)[0].strip()
         key, _, value = line.partition(":")
         key, value = key.strip().lower(), value.strip()
@@ -112,10 +116,10 @@ def parse_robots(text: str | None) -> RobotRules:
                 delay = 0.0
             if not math.isfinite(delay) or delay < 0:
                 delay = 0.0
-            delay = min(delay, MAX_CRAWL_DELAY)
+            delay = min(delay, max_delay)
     if agents:
         groups.append((agents, rules, delay))
-    named = [g for g in groups if ROBOTS_TOKEN in g[0]]
+    named = [g for g in groups if token in g[0]]
     chosen = named or [g for g in groups if "*" in g[0]]
     if not chosen:
         return RobotRules()

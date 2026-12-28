@@ -219,7 +219,10 @@ def _cite_report(doc: LoadedReport, section: _pdf.PdfSection | None, para: int |
     url = next(
         (r.page_url for r in packaged_catalogue().reports if r.id == doc.id), "https://www.broadband-forum.org/"
     )
-    return f"Broadband Forum, {doc.designation} {doc.title}, {doc.edition}{where}. {url}"
+    return (
+        f"Broadband Forum, {doc.designation} {doc.title}, {doc.edition}{where}. (c) Broadband Forum, all rights "
+        f"reserved; any copy must carry the notices on the PDF's page 2. {url}"
+    )
 
 
 def _report_units(doc: LoadedReport, ref: Ref) -> tuple[_pdf.PdfSection | None, tuple[str, ...], str]:
@@ -424,7 +427,8 @@ def docs(filter_text: str = "", home: Path | None = None) -> str:
     for report in cat.reports:
         if needle in report.id or needle in report.title.casefold():
             state = "imported" if report.id in record["reports"] else "not imported"
-            lines.append(f"{state:<13} {report.id}  {report.designation} {report.title}, {report.issue}")
+            note = "" if report.pinned else "  (digest not pinned)"
+            lines.append(f"{state:<13} {report.id}  {report.designation} {report.title}, {report.issue}{note}")
     lines.append(f"models: {cat.model_terms.licence}, placement {cat.model_terms.placement}, commit {cat.commit[:7]}")
     shown = 0
     for model in cat.models:

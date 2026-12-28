@@ -27,7 +27,9 @@ in the same process, and goes on to the next when one fails. Nothing here downlo
 
 A collection whose own command downloads again on every run (the `import` of the pkgdocs collections) is marked
 `once` and is skipped when the collection already has data (the test `primarysource mcp --collection auto` applies).
-`--again` runs it anyway. A collection whose command skips what is installed (`fetch` of the refdocs collections)
+`--again` runs it anyway. A `once` fetch that fails or is interrupted leaves `.fetch-incomplete` in the collection's
+folder, and the next `fetch` runs it again. A partial import made by the collection's own command leaves no such file.
+A collection whose command skips what is installed (`fetch` of the refdocs collections)
 always runs.
 
 ## Exit code

@@ -211,7 +211,8 @@ def init_content(conn: sqlite3.Connection, paths: Paths, scope: str, *,
                  embed: bool = True, say=lambda m: None,
                  concurrency: int = 8) -> dict:
     """Prefetch documents and build the full indexes. scope: current (every
-    RFC not obsoleted) | all (including obsolete)."""
+    RFC not obsoleted) | all (including obsolete). A download that errored is
+    listed under "errors"; what did arrive is still indexed."""
     from . import graph
     from .index import embed as ix_embed, search as ix_search
     from .sync import downloader
@@ -226,6 +227,10 @@ def init_content(conn: sqlite3.Connection, paths: Paths, scope: str, *,
             res = downloader.fetch_docs(conn, paths.mirror, todo, [fmt],
                                         concurrency=concurrency)
             out[f"{fmt}_ok"] = sum(1 for _, _, s in res if s == "ok")
+            errors = [f"{d}.{f}: {s}" for d, f, s in res
+                      if s.startswith("error")]
+            if errors:
+                out.setdefault("errors", []).extend(errors)
     _bootstrap.step = "indexing sections"
     say("indexing sections (RFCXML for RFC 8650+, ToC-driven for older) ...")
     out["index"] = ix_search.build_chunks(conn, paths.mirror)

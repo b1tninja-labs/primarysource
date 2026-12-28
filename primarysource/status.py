@@ -6,9 +6,10 @@ search that fails. This reads each registered collection's home folder, finds it
 stamp with the version this code reads, and names the command that rebuilds what is stale or missing.
 
 Read-only, offline, and it creates nothing: a file's version is read from the first 100 bytes of the file (the
-SQLite header holds `user_version` at offset 60), never through a connection, because a connection to a WAL
-database can create its `-shm` file. A file with an unflushed `-wal` beside it whose header disagrees is reported
-as unreadable rather than guessed at.
+SQLite header holds `user_version` at offset 60), not through a connection, because a connection to a WAL
+database can create its `-shm` file. The one exception is the itu stamp in an edition index's `meta` table, read
+through an `immutable` connection, which creates nothing. A
+file with an unflushed `-wal` beside it whose header disagrees is reported as unreadable rather than guessed at.
 
 Exit code: 0 when every index found is current, 1 when any is stale *and can be rebuilt*, 2 when a check could not
 be made (a file that is not an index, an unknown collection, a pending journal). A collection with no index yet is
@@ -38,6 +39,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import sqlite3
 import struct
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -121,6 +123,7 @@ INDEXED: dict[str, Probe] = {
     "ghidrahelp": _pkgdocs("ghidrahelp"),
     "linuxsrc": Probe("primarysource linuxsrc index", serves_without_index=False),
     "qemusrc": Probe("primarysource qemusrc index", serves_without_index=False),
+    "edk2src": Probe("primarysource edk2src index", serves_without_index=False),
     "distdocs": _pkgdocs("distdocs"),
     "systemddocs": _pkgdocs("systemddocs"),
     "uapi": _pkgdocs("uapi"),
@@ -150,6 +153,11 @@ INDEXED: dict[str, Probe] = {
     "gm": Probe("primarysource gm index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "bluetooth": Probe("primarysource bluetooth index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "can": Probe("primarysource can index", terms="primarysource.can:TERMS"),
+    "t10": Probe("primarysource t10 index", terms="primarysource.t10:TERMS"),
+    "c706": Probe("primarysource c706 index", terms="primarysource.c706:TERMS"),
+    "t13": Probe("primarysource t13 index", terms="primarysource.t13:TERMS"),
+    "nvme": Probe("primarysource nvme index", terms="primarysource.nvme:TERMS"),
+    "ahci": Probe("primarysource ahci index", terms="primarysource.ahci:TERMS"),
     "dmtf": Probe("primarysource dmtf index", terms="primarysource.dmtf:TERMS"),
     "cimschema": Probe("primarysource cimschema index"),
     "sae": Probe("primarysource sae index"),
@@ -189,6 +197,9 @@ INDEXED: dict[str, Probe] = {
     "pcsc": Probe("primarysource pcsc index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "pkcs11": Probe("primarysource pkcs11 index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "globalplatform": Probe("primarysource globalplatform index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "openid": Probe("primarysource openid index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "saml": Probe("primarysource saml index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
+    "mailbcp": Probe("primarysource mailbcp index", orphans={"index.sqlite": _PDFCORPUS_ORPHAN}),
     "virtio": Probe("primarysource virtio index"),
     "elf": Probe(
         "primarysource elf index",
@@ -334,6 +345,23 @@ def _itu_key(path: Path) -> str:
     return ""
 
 
+def _itu_outdated(path: Path) -> str:
+    """Why `itu.index` would refuse this edition index although the database format is current, else ""."""
+    from primarysource.itu.index import META_KEY, SCHEMA
+
+    try:
+        conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+        try:
+            meta = json.loads(index.read_meta(conn).get(META_KEY) or "{}")
+        finally:
+            conn.close()
+    except (sqlite3.Error, ValueError):
+        meta = {}
+    if isinstance(meta, dict) and meta.get("schema") == SCHEMA:
+        return ""
+    return "built by an older itulib or primarysource (its itu stamp is not the one this code reads)"
+
+
 def _quoted(path: Path) -> str:
     text = str(path)
     return f'"{text}"' if " " in text else text
@@ -404,13 +432,17 @@ def _inspect(name: str, probe: Probe, home: Path, path: Path) -> IndexFile:
     orphan = probe.orphans.get(relative.replace(os.sep, "/"))
     if orphan is not None:
         return IndexFile(path, relative, "orphan", version, index.SCHEMA_VERSION, mtime, "", orphan)
+    key = _itu_key(path) if name == "itu" else ""
+    outdated = ""
     if version == index.SCHEMA_VERSION:
-        return IndexFile(path, relative, "current", version, index.SCHEMA_VERSION, mtime)
-    if name == "itu" and (key := _itu_key(path)) and (blocked := _itu_blocker(key)):
+        outdated = _itu_outdated(path) if key else ""
+        if not outdated:
+            return IndexFile(path, relative, "current", version, index.SCHEMA_VERSION, mtime)
+    if key and (blocked := _itu_blocker(key)):
         group, why_not, remedy = blocked
         detail = f"rebuilding it would fail: {why_not}"
         return IndexFile(path, relative, "unrebuildable", version, index.SCHEMA_VERSION, mtime, remedy, detail, group)
-    return IndexFile(path, relative, "stale", version, index.SCHEMA_VERSION, mtime, action)
+    return IndexFile(path, relative, "stale", version, index.SCHEMA_VERSION, mtime, action, outdated)
 
 
 def _one(name: str) -> CollectionStatus:

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import email.message
 import hashlib
+import io
 import json
+import urllib.request
+import urllib.response
 from pathlib import Path
 
 import pytest
@@ -174,6 +178,54 @@ def test_a_page_robots_txt_disallows_is_never_requested(tmp_path: Path) -> None:
     assert [row["path"] for row in manifest["failed"]] == ["Private/Secret.html"]
     assert "disallows" in manifest["failed"][0]["error"]
     assert "missing page Private/Secret.html" in results[0].note
+
+
+@pytest.mark.parametrize(
+    ("robots", "allowed"),
+    [
+        ("User-agent: *\nDisallow: /one/\n\nUser-agent: *\nDisallow: /specs/UEFI/\n", False),
+        (
+            "User-agent: primarysource-importer\nDisallow: /one/\n\n"
+            "User-agent: primarysource-importer\nDisallow: /specs/UEFI/\n",
+            False,
+        ),
+        ("User-agent: *\nAllow: /specs/\nDisallow: /specs/UEFI/\n", False),
+        ("User-agent: *\nDisallow: /specs/\nAllow: /specs/UEFI/\n", True),
+        ("User-agent: *\nDisallow: /specs/*/9.9/\n", False),
+    ],
+)
+def test_robots_groups_are_combined_and_the_longest_rule_wins(robots: str, allowed: bool) -> None:
+    site = Site({ROBOTS: robots.encode()})
+    gate = sync.Gate(sync._fetcher(site.transport()))
+    if allowed:
+        assert gate.get(UEFI, 1 << 20) == UEFI_INDEX.encode()
+        assert site.asked == [ROBOTS, UEFI]
+    else:
+        with pytest.raises(LibError, match="robots.txt disallows"):
+            gate.get(UEFI, 1 << 20)
+        assert site.asked == [ROBOTS]
+
+
+def test_a_redirect_to_a_path_robots_txt_disallows_is_not_requested(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def answer(_handler: object, request: urllib.request.Request) -> urllib.response.addinfourl:
+        seen.append(request.full_url)
+        headers = email.message.Message()
+        if request.full_url == UEFI:
+            headers["Location"] = "/shut/a.html"
+        robots = b"User-agent: *\nDisallow: /shut/\n"
+        reply = urllib.response.addinfourl(io.BytesIO(robots), headers, request.full_url, 200)
+        if request.full_url == UEFI:
+            reply.code = 302
+        reply.msg = "invented"  # type: ignore[attr-defined]
+        return reply
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", answer)
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    with pytest.raises(LibError, match="robots.txt disallows .*/shut/a.html"):
+        sync.Gate(sync._fetcher(None)).get(UEFI, 1 << 20)
+    assert seen == [ROBOTS, UEFI]
 
 
 def test_pages_are_kept_as_published_with_their_digests(tmp_path: Path) -> None:

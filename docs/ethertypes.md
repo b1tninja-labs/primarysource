@@ -35,7 +35,7 @@ For the IANA table alone, the XML-backed `iana` reader has exact cells; this one
 | --- | --- |
 | IEEE `eth.txt` | `https://standards-oui.ieee.org/ethertype/eth.txt`, 1,863,831 bytes, sha256 `a0e043fe...a82f3`, `text/plain; charset=UTF-8`, CRLF, `Last-Modified` the day of the fetch (the file appears to be regenerated daily, so its digest is a statement about one snapshot). `robots.txt` answers 404 (no rules). **IEEE's terms for this file were not read.** |
 | IANA text | `https://www.iana.org/assignments/ieee-802-numbers/ieee-802-numbers.txt`, 40,610 bytes, sha256 `c6019ad4...2267c`, "Last Updated 2024-11-03" on the page, `Last-Modified` 2026-10-13. `robots.txt` allows it. IANA registries are CC0 (`docs/iana.md`). |
-| Conduct | User-Agent `primarysource/<version> (+https://github.com/b1tninja-labs/primarysource; ...)`, never a browser's. `robots.txt` of each host is read before the first request to it (a 4xx means no rules; a 5xx or an unreachable host stops the fetch; a `Crawl-delay` raises the spacing). Requests are at least 5 seconds apart, robots.txt included. Conditional requests (`If-None-Match`, `If-Modified-Since`). No redirects followed, https only, only these two hosts, bodies over 8 MB refused. |
+| Conduct | User-Agent `primarysource/<version> (+https://github.com/b1tninja-labs/primarysource; ...)`, never a browser's. `robots.txt` of each host is read before the first request to it (a 401, 403, 429, 5xx or an unreachable host stops the fetch; any other 4xx means no rules; a `Crawl-delay` raises the spacing, and one over a day stops the fetch). Requests are at least 5 seconds apart, robots.txt included. Conditional requests (`If-None-Match`, `If-Modified-Since`). No redirects followed, https only, only these two hosts, bodies over 8 MB refused. |
 
 ## The terms gate on the IEEE file
 
@@ -101,6 +101,8 @@ hand on 2026-12-19, outside the repository):
 `test_a_second_run_costs_a_304_and_another_snapshot_needs_latest`,
 `test_a_body_with_a_line_that_cannot_be_placed_or_over_the_ceiling_writes_nothing`,
 `test_robots_disallow_or_an_unreachable_robots_file_stops_the_fetch_and_a_404_allows_it`,
+`test_a_refused_robots_file_closes_the_host`,
+`test_another_4xx_for_the_robots_file_means_no_rules`,
 `test_a_crawl_delay_in_robots_txt_raises_the_spacing`,
 `test_lookup_by_hex_value_names_both_sources_a_range_that_holds_it_and_cites_the_retrieval`,
 `test_lookup_by_ref_and_by_name_and_an_unlisted_value_is_an_error_with_a_hint`,

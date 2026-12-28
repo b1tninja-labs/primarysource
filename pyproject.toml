@@ -68,6 +68,8 @@ ghidrahelp = []
 linuxsrc = []
 # QEMU source files at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
 qemusrc = []
+# EDK II source headers at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.
+edk2src = []
 distdocs = []
 systemddocs = []
 uapi = []
@@ -119,6 +121,13 @@ bluetooth = ["pypdf>=5"]
 # Bosch CAN specification and SAE PDFs from the owner's own copies (primarysource/can/, sae/, on primarysource/localpdf/):
 # pypdf reads them at import only, as for iso. No new dependency.
 can = ["pypdf>=5"]
+# T10 SCSI standards and Open Group C706 from the owner's own PDFs (primarysource/t10/, c706/, on primarysource/localpdf/).
+t10 = ["pypdf>=5"]
+c706 = ["pypdf>=5"]
+# T13 ACS, NVM Express and Intel AHCI, the same way.
+t13 = ["pypdf>=5"]
+nvme = ["pypdf>=5"]
+ahci = ["pypdf>=5"]
 dmtf = ["pypdf>=5"]
 cimschema = []
 sae = ["pypdf>=5"]
@@ -157,6 +166,14 @@ itur = ["pypdf>=5"]
 msdocs = []
 # C headers of the owner's installed Windows SDK/WDK (primarysource/sdkheaders/). Standard library only.
 sdkheaders = []
+# The same collection by the source it is filled from (standard library only, so each extra only names it; the sources
+# are listed by `primarysource sdkheaders sources` and nothing is fetched without --yes): the owner's installed SDK
+# (`sdkheaders-sdk`), a WDK (`sdkheaders-wdk`, NuGet or installed) and Microsoft's WebAuthn headers
+# (`sdkheaders-webauthn`, microsoft/webauthn read with aiogit, MIT, or the SDK's own copies). See docs/winheaders.md.
+sdkheaders-sdk = []
+sdkheaders-wdk = []
+# the git-protocol mirror of microsoft/webauthn (gitmirror.py); 0.4 bounds what a pack inflates to
+sdkheaders-webauthn = ["aiogit>=0.4"]
 
 # ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
 # at import; the HTML ones are read with the standard library.
@@ -187,6 +204,13 @@ dmtfmgmt = ["pypdf>=5"]
 pcsc = ["pypdf>=5"]
 pkcs11 = ["pypdf>=5"]
 globalplatform = ["pypdf>=5"]
+# OpenID Foundation specifications (primarysource/openid/): HTML read with the standard library, so the extra names
+# the collection.
+openid = []
+# OASIS SAML (primarysource/saml/): the same pypdf fallback reader as the other fetched PDFs.
+saml = ["pypdf>=5"]
+# Guidance on domains that send no mail (primarysource/mailbcp/): the same pypdf fallback reader.
+mailbcp = ["pypdf>=5"]
 # OASIS VIRTIO and QEMU vhost-user documents (primarysource/virtio/): standard library only, so the extra names the
 # collection.
 virtio = []

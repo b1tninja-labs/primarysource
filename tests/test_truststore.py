@@ -19,7 +19,7 @@ from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.readers.cheader import read_cheader
 from primarysource.pkgdocs.readers.mdoc import read_mdoc
 from primarysource.pkgdocs.runtime import Library
-from primarysource.truststore import catalogue, sources
+from primarysource.truststore import catalogue, cli, sources
 from primarysource.truststore.cli import import_tree
 
 HEADER = b"""/*
@@ -221,6 +221,129 @@ def test_the_platform_tls_pages_are_catalogued_from_learn() -> None:
     assert len({e.id for e in msdocs.ENTRIES}) == len(msdocs.ENTRIES)
 
 
+def test_a_group_comment_an_enum_name_and_a_branch_keep_their_meaning() -> None:
+    header = b"""/*
+ * Overview words.
+ */
+
+/*!
+    @enum Widget Result Constants
+    @abstract Outcome.
+*/
+enum { kWidgetNo };
+
+/* Legacy functions only */
+#if OLD
+
+/*
+ * Copies a widget.
+ */
+#if NEW
+#define SUFFIX(x) x
+#else
+#define SUFFIX(x) x##old
+#endif
+void WidgetCopy(void);
+#endif
+"""
+    doc = read_cheader(header, "Widget")
+    assert [s.title for s in doc.sections] == ["Overview", "Widget Result Constants", "WidgetCopy"]
+    overview, _, copy = doc.sections
+    assert "Legacy functions only" not in overview.units and copy.units[0] == "Legacy functions only"
+    assert "#else" in copy.units[-1] and copy.units[-1].count("#if NEW") == 1
+
+
+def test_mdoc_keeps_bare_arguments_return_types_name_commas_and_joined_words() -> None:
+    page = b""".Dt GIZMO 3
+.Os
+.Sh NAME
+.Nm gizmo_open ,
+.Nm gizmo_close
+.Nd gizmos
+.Sh SYNOPSIS
+.In gizmo.h
+.Ft int *
+.Fo gizmo_open
+.Fa "void"
+.Fc
+.Ft void
+.Fn gizmo_close "int g"
+.Ft int
+.Fn gizmo_size "void"
+.Sh DESCRIPTION
+.Ic drop Ar
+.Pp
+See
+.Xr vis 3 Ns -encoded
+names
+.Po
+in the log
+.Pc .
+"""
+    by_title = {s.title: s.units for s in read_mdoc(page, "gizmo").sections}
+    assert by_title["NAME"] == ("gizmo_open, gizmo_close - gizmos",)
+    assert by_title["SYNOPSIS"] == (
+        "#include <gizmo.h>",
+        "int * gizmo_open(void)",
+        "void gizmo_close(int g)",
+        "int gizmo_size(void)",
+    )
+    assert by_title["DESCRIPTION"] == ("drop file ...", "See vis(3)-encoded names (in the log).")
+
+
+def test_import_help_prints_help_and_fetches_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sources, "fetch_tar", lambda *a, **k: pytest.fail("fetched"))
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["import", "--help"])
+    assert stop.value.code == 0 and "usage" in capsys.readouterr().out
+
+
+def test_single_page_trees_are_fetched_from_their_own_hosts_and_read() -> None:
+    for tree, doc_id in (("arch", "arch-update-ca-trust"), ("fedora", "fedora-shared-system-certificates")):
+        seen: list[str] = []
+        page = b'.TH "X" "8"\n.SH "NAME"\nname \\- words\n' if tree == "arch" else b"= Title\n\nOne.\n\nTwo.\n"
+        tar = sources.fetch_tar(tree, _opener({url: page for url in sources.urls(tree)}, seen), _no_wait())
+        assert seen == sources.urls(tree) and len(seen) == 1
+        with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+            (name,) = archive.getnames()
+        path = name.removeprefix("files/")
+        assert path in sources.OTHER[tree]
+        doc = catalogue._document(tree, path, page)
+        assert doc.id == doc_id and doc.sections
+        assert catalogue._include(tree)(path) and not catalogue._include(tree)("other")
+
+
+def test_an_ellipsis_keeps_its_space_and_a_comment_inside_a_branch_leaves_no_stray_guard() -> None:
+    page = b".Dt X 1\n.Os\n.Sh NAME\n.Nm x\n.Sh SYNOPSIS\n.Nm\n.Op Fl a\n.Ar file ...\n.Nm\n.Ic list\n"
+    assert dict((s.title, s.units) for s in read_mdoc(page, "x").sections)["SYNOPSIS"] == (
+        "x [-a] file ...",
+        "x list",
+    )
+    header = b"""/*
+ * Overview.
+ */
+#if NEW
+/*! @function A */
+void A(void);
+#else
+/*! @function B */
+void B(void);
+#endif
+"""
+    codes = [s.units[-1] for s in read_cheader(header, "H").sections if s.title in ("A", "B")]
+    assert codes == ["```\nvoid A(void);\n```", "```\nvoid B(void);\n```"]
+
+
+def test_a_page_with_its_own_notice_records_that_licence(tmp_path: Path) -> None:
+    files = {path: b".Dt X 3\n.Os\n.Sh NAME\n.Nm x\n" for path in sources.FILES["openbsd"][2]}
+    build = catalogue.SPEC.trees[sources.TREES.index("openbsd")].build
+    built = build(files, catalogue.SPEC.trees[sources.TREES.index("openbsd")].pins[0])
+    licences = {d.meta["path"].rsplit("/", 1)[-1]: d.meta["licence"] for d in built.docs}
+    assert licences["SSL_CTX_load_verify_locations.3"] == "OpenSSL" and licences["tls_load_file.3"] == "ISC"
+
+
 def test_the_strings_mdoc_predefines_are_expanded() -> None:
     page = rb""".Sh DESCRIPTION
 alpha \*(Le beta \*(Ge gamma \*(Gt delta \*(Lt \*(Ne \*(Am \*(Ba epsilon
@@ -228,3 +351,20 @@ alpha \*(Le beta \*(Ge gamma \*(Gt delta \*(Lt \*(Ne \*(Am \*(Ba epsilon
     doc = read_mdoc(page, "freebsd-symbols")
     assert doc.sections[0].units[-1] == "alpha ≤ beta ≥ gamma > delta < ≠ & | epsilon"
     assert doc.warnings == ()
+
+
+def test_mdoc_keeps_parameter_commas_a_lone_dot_dot_and_a_predefined_bar() -> None:
+    page = rb""".Sh SYNOPSIS
+.Ft int
+.Fo gizmo
+.Fa "int a" "int b"
+.Fc
+.Sh DESCRIPTION
+cd
+.Pa ..
+.Pp
+.Op Fl n \*(Ba Fl v
+"""
+    by_title = {s.title: s.units for s in read_mdoc(page, "freebsd-gizmo").sections}
+    assert by_title["SYNOPSIS"] == ("int gizmo(int a, int b)",)
+    assert by_title["DESCRIPTION"] == ("cd ..", "[-n | -v]")

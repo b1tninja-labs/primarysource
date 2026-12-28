@@ -21,6 +21,10 @@ from primarysource.localpdf.spec import LocalPdfSpec
 from primarysource.scaffold import add_tools
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False)
+CHANGES_GATE = ToolAnnotations(
+    read_only_hint=False, idempotent_hint=True, destructive_hint=False, open_world_hint=False
+)
+"""`accept_terms` opens the terms gate for the session, so a client must not auto-approve it as a read."""
 
 
 def _named(fn: Callable[..., Any], name: str, doc: str) -> Callable[..., Any]:
@@ -111,5 +115,5 @@ def build_server(spec: LocalPdfSpec) -> Any:
     """The `MCPServer` for `spec`."""
     built = MCPServer(f"primarysource-{spec.name}", version=__version__, instructions=spec.instructions)
     add_tools(built, tools(spec), prefix=spec.prefix, annotations=READ_ONLY)
-    add_tools(built, [accept_terms_tool(spec)], prefix=spec.prefix, annotations=READ_ONLY)
+    add_tools(built, [accept_terms_tool(spec)], prefix=spec.prefix, annotations=CHANGES_GATE)
     return built

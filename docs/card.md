@@ -23,17 +23,18 @@ as in `docs/tcg.md` §3). Home: `$PRIMARYSOURCE_CARD_HOME`, else `$PRIMARYSOURCE
 | `pcsc10` | Part 10, IFDs with secure PIN entry, 2.02.09 (2012-11) | final | pcscworkgroup.com | none |
 | `pkcs11-3.2` | PKCS #11 3.2, OASIS Standard (2026-06-03) | final | docs.oasis-open.org | none |
 | `pkcs11-3.1` | PKCS #11 3.1, OASIS Standard (2023-07-23) | superseded | docs.oasis-open.org | none |
+| `pkcs11-base-3.0`, `pkcs11-curr-3.0`, `pkcs11-hist-3.0`, `pkcs11-profiles-3.0` | PKCS #11 3.0, four OASIS Standards (2020-06-15) | superseded | docs.oasis-open.org | none |
 | `gp-card-2.3.1` | GlobalPlatform Card Specification 2.3.1, Public Release (2018-03) | final | globalplatform.org | `PRIMARYSOURCE_CARD_ACCEPT_TERMS` |
 
 - **Terms.** Only a document whose publisher's licence has to be accepted, or was not read, is gated. PC/SC's notice
   grants no licence and disclaims warranty, and the PDFs are free downloads with no click-through; OASIS's notices
   (Appendix D) allow copying with the notice kept. GlobalPlatform says use is governed by its licence agreement, which
-  was not read, so `gp-card-2.3.1` is `restricted` until the owner sets the variable (or answers the `card_accept_terms`
-  tool where the client can ask). Pins and licence lines are in `primarysource/card/data/sources.toml`.
+  was not read, so `gp-card-2.3.1` is `restricted` until the owner sets the variable (`card` has no
+  `accept_terms` tool). Pins and licence lines are in `primarysource/card/data/sources.toml`.
 - **Not here.** ISO/IEC 7816-3/-4 (2005/2006 editions) are in `iso`; USB CCID 1.1 is in `usb`; NIST SP 800-73-5 Parts
-  2 and 3 are in `nist` (-4 is withdrawn). USB/IP's protocol page (`docs.kernel.org/usb/usbip_protocol.html`) is an
-  HTML page the PDF reader here does not split; it belongs with the kernel docs collection. GlobalPlatform 2.4 sits
-  behind a download button and was not fetched. PKCS #11 3.0 was not located.
+  2 and 3 are in `nist` (-4 is withdrawn). USB/IP's protocol description is in `linuxdoc`
+  (`linuxdoc:usb/usbip_protocol`). GlobalPlatform 2.4 sits
+  behind a download button and was not fetched.
 
 ## Tests
 

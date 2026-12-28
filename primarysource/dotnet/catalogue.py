@@ -11,6 +11,7 @@ from collections import Counter
 from collections.abc import Mapping
 
 from primarysource.model import Unit
+from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.fetch import Source
 from primarysource.pkgdocs.model import Doc, Sec
 from primarysource.pkgdocs.readers.markdown import read_markdown
@@ -51,6 +52,12 @@ def build(files: Mapping[str, bytes], pin: Pin) -> Build:
     return Build(tuple(docs), {}, Counter())
 
 
+def _fetch_tar(opener: fetch.Opener | None, throttle: fetch.Throttle | None) -> bytes:
+    from primarysource.dotnet import specs  # it reads this module's pin, so it is imported late
+
+    return fetch.pack(specs.fetch_files(opener, throttle), "dotnet")
+
+
 SPEC = Spec(
     name="dotnet",
     title=".NET runtime specifications for ECMA-335",
@@ -70,6 +77,7 @@ SPEC = Spec(
             ),
             include=lambda path: path in DOCUMENTS or path == LICENCE_FILE,
             build=build,
+            fetch_tar=_fetch_tar,
         ),
     ),
     instructions=(
