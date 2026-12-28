@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -28,7 +29,7 @@ from pkgdocs_fixture import (
 
 from primarysource.errors import LibError
 from primarysource.model import Unit, span_hash
-from primarysource.pkgdocs import fetch, index, store
+from primarysource.pkgdocs import fetch, index, serving, store
 from primarysource.pkgdocs.model import Doc, Sec
 from primarysource.pkgdocs.runtime import Build, Library, Pin
 
@@ -286,7 +287,7 @@ def test_an_unreadable_stored_document_is_a_liberror_with_the_remedy(tmp_path: P
     (root / "docs" / "00001.json").write_text('{"id": "alpha"}', encoding="utf-8")
     with pytest.raises(LibError, match="damaged") as caught:
         library.read("alpha§1")
-    assert caught.value.action == "import the edition again"
+    assert caught.value.action == "primarysource demo import"
     (root / "docs" / "00001.json").unlink()
     with pytest.raises(LibError, match="unreadable"):
         library.read("alpha§1")
@@ -318,10 +319,12 @@ def test_two_imports_in_the_same_second_are_ordered_by_install_not_by_commit_nam
 
 
 def test_the_index_refuses_a_missing_file_and_a_different_schema(tmp_path: Path) -> None:
+    edition = tmp_path / "demo" / "main" / "ab12"
+    edition.mkdir(parents=True)
     with pytest.raises(LibError, match="no index at") as missing:
-        index.search(tmp_path / "gone.sqlite", "x")
-    assert missing.value.action == "import the edition again"
-    path = tmp_path / "i.sqlite"
+        index.search(edition / "gone.sqlite", "x")
+    assert missing.value.action == "primarysource demo index"
+    path = edition / "index.sqlite"
     doc = Doc("d", "D", Unit.BLOCK, (Sec("1", "S", 1, "s", ("hello world",)),))
     assert index.build(path, [doc]) == 1
     hits, relaxed = index.search(path, "hello")
@@ -330,11 +333,33 @@ def test_the_index_refuses_a_missing_file_and_a_different_schema(tmp_path: Path)
         db.execute("PRAGMA user_version = 99")
     with pytest.raises(LibError, match="schema version 99") as older:
         index.search(path, "hello")
-    assert older.value.action == "import the edition again"
+    assert older.value.action == "primarysource demo index"
     path.write_bytes(b"this is not a database" * 100)
     with pytest.raises(LibError, match="not a readable index") as broken:
         index.search(path, "hello")
-    assert broken.value.action == "import the edition again"
+    assert broken.value.action == "primarysource demo index"
+
+
+def test_the_action_for_an_older_index_is_a_command_that_fixes_it_from_the_stored_documents(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    library = installed_library(tmp_path)
+    path = tmp_path / "home" / "demo" / "main" / COMMIT / store.SEARCH
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute("PRAGMA user_version = 1")
+    with pytest.raises(LibError, match="schema version 1") as older:
+        library.search("alpha")
+    assert older.value.action == "primarysource demo index"
+    assert serving.run(library.spec, ["index"], library) == 0
+    assert "documents" in capsys.readouterr().out
+    assert "demo:" in library.search("alpha")
+
+
+def test_reindex_with_nothing_imported_names_the_import(tmp_path: Path) -> None:
+    library = Library(make_spec(manifest_for(FILES, INCLUDE)), tmp_path / "home")
+    with pytest.raises(LibError, match="nothing is imported") as caught:
+        library.reindex()
+    assert caught.value.action == "primarysource demo import"
 
 
 def test_other_commits_are_listed_by_status_and_not_hidden(tmp_path: Path) -> None:
