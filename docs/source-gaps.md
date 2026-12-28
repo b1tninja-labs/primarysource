@@ -23,13 +23,16 @@ survey did not confirm it.
 Paid standards that projects also cite (IEEE 802.3 and 802.1Q are in the GET Program, which `ieee802` already reads;
 ISO/IEC 7816-4, SAE J2012 and J2534, ISO 15031-6) need the owner's copies, not a new source.
 
-## 2. C706: a decision for the owner
+## 2. C706: resolved (2026-12-27)
 
-The text is free to read, and nothing built here would share it. But its own front matter withholds storage in a
-retrieval system, which is what a local index is. The other gated collections rest on the owner's reading of a
-publisher's terms; this one would rest on the owner deciding that the sentence allows a private index, or on
-permission from The Open Group. Until then no code fetches it. A lawful alternative that needs no index is to read
-the page in a browser and record what was checked, with its address, in `rdpkit`'s notes.
+The text is free to read, and nothing built here would share it. Its front matter withholds storage in a
+retrieval system, which is what a local index is; the other gated collections rest on the owner's reading of a
+publisher's terms, and this one does too: `primarysource/c706/` is a `localpdf` collection that downloads and
+indexes C706 from the owner's own PDF or a `--url` on the publisher's hosts, behind
+`PRIMARYSOURCE_C706_ACCEPT_TERMS` (or the general `PRIMARYSOURCE_ACCEPT_TERMS`, `docs/terms-gate.md` §2). The
+owner decides that the sentence allows a private index; the collection records the decision the same way the
+other gated collections do. The `manual` entry (`docs/manual-sources.md`) now names the collection as the better
+home for the file, with the same command. Nothing is fetched by a test or an agent.
 
 ## 3. Not missing, though some notes say so
 

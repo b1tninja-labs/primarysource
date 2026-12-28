@@ -39,7 +39,13 @@ VAR = "PRIMARYSOURCE_C706_ACCEPT_TERMS"
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("primarysource.readers.pdf.shutil.which", lambda _name: None)
-    for var in (VAR, "PRIMARYSOURCE_T10_ACCEPT_TERMS", "PRIMARYSOURCE_NETWORK", "PRIMARYSOURCE_C706_NETWORK"):
+    for var in (
+        VAR,
+        "PRIMARYSOURCE_T10_ACCEPT_TERMS",
+        "PRIMARYSOURCE_NETWORK",
+        "PRIMARYSOURCE_C706_NETWORK",
+        "PRIMARYSOURCE_ACCEPT_TERMS",
+    ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv(VAR, "1")
 

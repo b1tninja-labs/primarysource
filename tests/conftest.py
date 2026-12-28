@@ -41,6 +41,20 @@ def _refuse(host: object) -> OSError:
 
 
 @pytest.fixture(autouse=True)
+def _no_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The checkout `.env` must not answer a test's terms gate or library location.
+
+    `cli.main` calls `load_env()` at start, which merges the developer's `.env` into the real `os.environ` for the
+    whole process. A test that exercises the gate would otherwise be answered by whatever the owner has accepted in
+    their own file, and the value would leak into every later test in the session. Patching the CLI's reference to
+    `load_env` (the established pattern; `cli` imports it directly) keeps the developer's file out of the suite.
+    A test that wants the file loaded can re-patch or call `load_env` itself."""
+    from primarysource import cli
+
+    monkeypatch.setattr(cli, "load_env", lambda: ())
+
+
+@pytest.fixture(autouse=True)
 def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     real_getaddrinfo = socket.getaddrinfo
     real_connect = socket.socket.connect

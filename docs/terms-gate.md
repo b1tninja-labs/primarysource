@@ -23,8 +23,12 @@ of the publisher's terms. This package cannot check it and does not try:
 ## 2. The variable
 
 Per collection: `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` (`PRIMARYSOURCE_GM_ACCEPT_TERMS`,
-`PRIMARYSOURCE_CAN_ACCEPT_TERMS`). The general `PRIMARYSOURCE_ACCEPT_TERMS` is not read: an assertion about one
-publisher's files must not cover another's.
+`PRIMARYSOURCE_CAN_ACCEPT_TERMS`). One line stands in for all of them: the general `PRIMARYSOURCE_ACCEPT_TERMS`,
+set to a yes, answers every collection whose own variable is unset or blank — the owner's "just do it" of
+2026-12-27. The per-collection variable still rules first, so a `0` on one collection's variable vetoes the global
+for that publisher alone; a per-collection `1` overrides a declined global. The general variable is read by
+`terms.accepted` only; the refusal, the record and the elicitation all name the collection's own variable, and
+`install.json` records only the per-collection ones, so what was accepted stays checkable per publisher.
 
 The same assertion can be made for one run on the command line: `primarysource <collection> <command> ...
 --accept-terms` (`primarysource can import --accept-terms`, `primarysource elf fetch --accept-terms`). It is

@@ -137,7 +137,10 @@ SOURCES: dict[str, Source] = {
             "https://pubs.opengroup.org/onlinepubs/9629399/",
             (),
             "by-hand",
-            "its front matter withholds storage in a retrieval system without permission",
+            "its front matter withholds storage in a retrieval system without permission; the c706 collection is the "
+            "better home for it (primarysource c706 fetch c706 --url <address> --yes, then c706 import), since the "
+            "front-matter question is the owner's decision under PRIMARYSOURCE_C706_ACCEPT_TERMS",
+            collection="c706",
         ),
         Source(
             "linux_abi",

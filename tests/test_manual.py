@@ -171,6 +171,8 @@ def test_the_commands_list_and_show_without_the_network(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("PRIMARYSOURCE_MANUAL_HOME", str(home))
+    monkeypatch.delenv("PRIMARYSOURCE_ACCEPT_TERMS", raising=False)
+    monkeypatch.delenv("PRIMARYSOURCE_MANUAL_ECMA424_ACCEPT_TERMS", raising=False)
     assert cli.main(["manual", "list"]) == 0
     listed = capsys.readouterr().out
     assert "ecma424" in listed
