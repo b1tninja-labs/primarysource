@@ -17,6 +17,7 @@ import pytest
 from primarysource import cli, index, registry, status
 from primarysource.chm import library, store
 from primarysource.errors import LibError
+from primarysource.itu.index import META_KEY, SCHEMA
 from primarysource.model import Document, Section, Unit
 from primarysource.openspecs import audit, sync
 from primarysource.openspecs.site import SUPPLEMENTS
@@ -477,3 +478,27 @@ def test_the_iana_and_c2sp_indexes_are_probed(home: Path, monkeypatch: pytest.Mo
     stale = status.check([name])[0]
     assert stale.state == "stale"
     assert stale.files[0].action == f"primarysource {name} index"
+
+
+# --- itu: the database format is current but the itu stamp is not -----------------------------------------------
+
+
+@pytest.mark.parametrize("stamp", [{"schema": "0"}, {}, None])
+def test_an_itu_index_with_an_old_itu_stamp_is_stale_and_nothing_is_created(
+    itu_home: Path, stamp: dict[str, str] | None
+) -> None:
+    path = itu_home / "index" / "T.9001-1998-02.sqlite3"
+    meta = {} if stamp is None else {META_KEY: json.dumps(stamp)}
+    index.rebuild(path, [], rebuild_command="x", meta=meta)
+    before = _tree(itu_home)
+    found = status.check(["itu"])[0]
+    assert (found.state, found.files[0].state) == ("stale", "stale")
+    assert found.files[0].action == "primarysource itu index T.9001#1998-02"
+    assert "older itulib or primarysource" in found.files[0].detail
+    assert _tree(itu_home) == before
+
+
+def test_an_itu_index_with_the_current_itu_stamp_is_current(itu_home: Path) -> None:
+    path = itu_home / "index" / "T.9001-1998-02.sqlite3"
+    index.rebuild(path, [], rebuild_command="x", meta={META_KEY: json.dumps({"schema": SCHEMA})})
+    assert status.check(["itu"])[0].state == "ok"

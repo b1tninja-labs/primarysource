@@ -38,4 +38,5 @@ SPEC = CorpusSpec(
     cite_example='USB-IF CCID Rev 1.1 §6.1.1',
     provenance=provenance,
     pinned_refs=True,
+    ref_prefix="usb:",
 )

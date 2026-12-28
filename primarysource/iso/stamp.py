@@ -16,6 +16,11 @@ _STAMP = re.compile(
     r"(?:[\s-]*us[^\w\n]{0,2}ers?\b\.?)?"
     r"|\d?[O0][\W\d]{0,3}r[\W\d]{0,2}d[\W\d]{0,2}e[\W\d]{0,2}r\s+No\.?\s*:\s*WS\b(?:[^\n]*?Switzerland\b\.?|[\d\s-]*(?:IMPORTANT\b[^\n]*)?$)"
     r"|\bWS-\d{4}-\d{5,}\b"
+    # "Company" lost among a table's digits: the span from the name to the licence count is still whole
+    r"|Customer\s*:(?:(?!pany)[^\n]){0,80}?-\s*Licen[cs]e\s*:\s*\d\s*single(?:\s+u\S*)?"
+    # only the buyer's name, ending a line: after "Customer" joined to a number, or with digits inside the word
+    r"|(?:(?<=\d)Customer|(?!Customer)C[\d©]{0,3}u[\d©]{0,3}s[\d©]{0,3}t[\d©]{0,3}o[\d©]{0,3}m[\d©]{0,3}e[\d©]{0,3}r[\d©]{0,3})"
+    r"\s*:\s*[^\W\d_]{2,}[&-][^\W\d_]{2,}(?: [^\W\d_]+)?\.?[^\S\n]*$"
     r"|(?:\w*TANT\s*:\s*)?This\s+file\s+is\s+copyright\s+of\s+(?:ISO|IEC),\s*Geneva,\s*Switzerland\b\.?"
     r"|All\s+rights\s+reserved\s*-\s*This\s+file\s+is\s+subject\s+to\s+a\s+licen[cs]e\s+agreement"
     r"[^\n]*?(?:Tel\.?\s*:\s*\+[\d ]*\d\.?|$)"
@@ -36,6 +41,7 @@ _GARBLED = re.compile(
     r"Company\s*:[^\n]{0,40}?Licen[cs]e\W*\d"
     r"|Licen[cs]e\s*:\s*\d\s*single\s+u[^\w\n]{0,2}s[^\w\n]{0,2}e"
     r"|Customer\s*:\s*(?:Order\s+No|J\w{0,3}\u00a9)"
+    r"|^\W*Customer\s*:\s*\u00a9"
     r"|Order\s+No\.?\s*:\s*J?W[^\n]{0,6}\u00a9"
     r"|Compan\w{0,4}:\w*uroen"
     r"|^[^\n]{0,80}-\s*Company\s*:\s*$"

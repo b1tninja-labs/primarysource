@@ -675,3 +675,30 @@ def test_filters_select_by_price_free_ics_committee_status_and_language(tmp_path
         }
     )
     assert hit.pages == 42 and hit.published == "2020-05-01" and hit.superseded_by == ("ISO 2",)
+
+
+def _iec_root(tmp_path: Path) -> Path:
+    """An IEC webstore folder: the stubs are in `stubs`, not `catalog`. Every record is invented."""
+    root = tmp_path / "webstore"
+    (root / "stubs").mkdir(parents=True)
+    for number in ("1", "2"):
+        record = {"id": number, "reference": f"IEC 9{number}", "title": f"Invented widget {number}", "is_free": True}
+        (root / "stubs" / f"{number}.json").write_text(json.dumps(record), encoding="utf-8")
+    return root
+
+
+def test_a_root_whose_stubs_are_in_stubs_is_indexed_from_there(tmp_path: Path) -> None:
+    assert CatalogStore(_iec_root(tmp_path)).build_index() == 2
+
+
+def test_indexing_a_root_with_no_stubs_keeps_a_populated_catalogue(tmp_path: Path) -> None:
+    root = _iec_root(tmp_path)
+    store = CatalogStore(root)
+    store.build_index()
+    for stub in (root / "stubs").iterdir():
+        stub.unlink()
+    before = store.index_path.read_bytes()
+    with pytest.raises(LibError) as raised:
+        store.build_index()
+    assert "restore the stubs" in raised.value.hint
+    assert store.index_path.read_bytes() == before
