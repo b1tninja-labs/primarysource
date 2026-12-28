@@ -6,8 +6,11 @@ scripted `Opener`: a test that reaches a URL it did not script fails, so nothing
 
 from __future__ import annotations
 
+import email.message
 import io
 import json
+import urllib.request
+import urllib.response
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from http.client import HTTPMessage
@@ -717,3 +720,82 @@ def test_a_file_longer_than_the_cap_is_refused_and_nothing_is_kept(tmp_path: Pat
             out=lambda _t: None,
         )
     assert not (tmp_path / "c706.pdf").exists() and not (tmp_path / "c706.pdf.part").exists()
+
+
+ROBOTS_URL = f"https://{HOST}/robots.txt"
+
+
+def timed(robots: bytes) -> tuple[Net, Pacer, list[float]]:
+    """A scripted network answering `robots`, a pacer on a fake clock, and the time of each request it allowed."""
+    now = [1000.0]
+    at: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    opener = net({f"GET {ROBOTS_URL}": reply(200, robots, ctype="text/plain", final=ROBOTS_URL)})
+    for key, make in list(opener.routes.items()):
+
+        def answer(make: Callable[[], Reply] = make) -> Reply:
+            at.append(now[0] - 1000.0)
+            return make()
+
+        opener.routes[key] = answer
+    return opener, Pacer(1.0, clock=lambda: now[0], sleep=sleep), at
+
+
+@pytest.mark.parametrize("asked", [10, 60])
+def test_the_fetch_waits_the_crawl_delay_of_robots_txt_from_the_robots_request_on(tmp_path: Path, asked: int) -> None:
+    opener, paced, at = timed(f"User-agent: *\nCrawl-delay: {asked}\n".encode())
+    assert fetch(tmp_path, opener, pacer=paced)[0] == 0
+    assert at == [0, asked, 2 * asked]  # robots, HEAD, GET
+
+
+def test_the_fetch_refuses_a_host_that_asks_for_more_than_the_cap(tmp_path: Path) -> None:
+    opener, paced, at = timed(b"User-agent: *\nCrawl-delay: 61\n")
+    for _ in range(2):
+        with pytest.raises(LibError, match="asks for 61 seconds"):
+            fetch(tmp_path, opener, pacer=paced)
+    assert opener.calls == [("GET", ROBOTS_URL)] and at == [0]
+
+
+def test_the_fetch_reads_robots_txt_as_the_fetcher_does(tmp_path: Path) -> None:
+    """RFC 9309 §2.2.3: `*` in a path is a wildcard, which `urllib.robotparser` read as an ordinary character."""
+    opener, paced, _ = timed(b"User-agent: *\nDisallow: /*.pdf$\n")
+    with pytest.raises(LibError, match="forbids"):
+        fetch(tmp_path, opener, pacer=paced)
+    assert opener.calls == [("GET", ROBOTS_URL)]
+
+
+def test_a_redirect_inside_one_request_waits_the_crawl_delay(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    now = [1000.0]
+    at: list[tuple[str, float]] = []
+    moved = f"https://{HOST}/downloads/moved.pdf"
+
+    def answer(_handler: object, request: urllib.request.Request) -> urllib.response.addinfourl:
+        url = request.full_url
+        at.append((url, now[0] - 1000.0))
+        headers = email.message.Message()
+        status, body = 200, PDF
+        if url == ROBOTS_URL:
+            body = b"User-agent: *\nCrawl-delay: 10\n"
+        elif url == URL and request.get_method() == "HEAD":
+            status, body = 302, b""
+            headers["Location"] = moved
+        headers["Content-Type"] = "application/pdf"
+        headers["Content-Length"] = str(len(body))
+        got = urllib.response.addinfourl(io.BytesIO(body), headers, url, status)
+        got.msg = "invented"  # type: ignore[attr-defined]
+        return got
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", answer)
+    paced = Pacer(1.0, clock=lambda: now[0], sleep=sleep)
+    opener = download.urllib_opener((HOST,))
+    assert (
+        download.run_fetch(C706, tmp_path, "c706", url=URL, yes=True, opener=opener, pacer=paced, out=lambda _t: None)
+        == 0
+    )
+    assert at == [(ROBOTS_URL, 0), (URL, 10), (moved, 20), (moved, 30)]  # robots, HEAD, its redirect, GET
