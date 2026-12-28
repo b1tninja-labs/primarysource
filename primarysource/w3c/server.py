@@ -1,7 +1,8 @@
 """MCP server of the w3c collection: `primarysource mcp --collection w3c`. Imports `mcp` when this module loads.
 
-Every tool reads the stored extractions and the index only; none writes or fetches. Fetching is a command
-(`primarysource w3c fetch`, `primarysource w3c sync`), not a tool.
+`docs` reads what is stored. The other four also fetch a catalogued document that their ref names and that is not
+imported, unless the network setting is offline or the process is read-only, so they are not marked read-only. Bulk
+fetching is a command (`primarysource w3c sync`), not a tool.
 """
 
 from __future__ import annotations
@@ -20,7 +21,8 @@ _INSTRUCTIONS = (
     "2nd block); 'w3c:webauthn-3#sctn-intro' (a heading by its HTML anchor); 'w3c:webauthn-3@20260825§7.1' (a dated "
     "version). Documents are named by shortname, level included (webauthn-2, css-text-3). Every result says the "
     "document's status: check it before quoting, since a Working Draft changes and a Retired or superseded document "
-    "is no longer recommended. w3c_docs lists what is imported, w3c_outline('<doc>') a document's headings."
+    "is no longer recommended. w3c_docs lists what is imported, w3c_outline('<doc>') a document's headings. "
+    "A ref naming a listed document that is not imported fetches it from W3C first."
 )
 
 
@@ -63,7 +65,15 @@ def docs(status: str | None = None, catalogue: bool = False, start: int = 0, lim
 server = MCPServer("primarysource-w3c", version=__version__, instructions=_INSTRUCTIONS)
 add_tools(
     server,
-    (read, search, outline, cite, docs),
+    (read, search, outline, cite),
+    prefix="w3c_",
+    annotations=ToolAnnotations(
+        read_only_hint=False, idempotent_hint=True, destructive_hint=False, open_world_hint=True
+    ),
+)
+add_tools(
+    server,
+    (docs,),
     prefix="w3c_",
     annotations=ToolAnnotations(
         read_only_hint=True, idempotent_hint=True, destructive_hint=False, open_world_hint=False

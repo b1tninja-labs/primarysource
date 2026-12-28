@@ -447,10 +447,46 @@ def test_no_fetch_on_first_use_when_the_network_is_offline_or_the_process_is_rea
     monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
     for variable in ("PRIMARYSOURCE_W3C_NETWORK", "PRIMARYSOURCE_W3C_READONLY"):
         monkeypatch.setenv(variable, "offline" if variable.endswith("NETWORK") else "1")
-        with pytest.raises(LibError, match="no W3C documents are imported"):
+        with pytest.raises(LibError, match="no W3C documents are imported") as raised:
             library.read("w3c:widgets-2§abstract", home=tmp_path)
+        assert "it was not fetched: " in raised.value.hint and variable in raised.value.hint
         monkeypatch.delenv(variable)
     assert web.requests == [] and not (tmp_path / store.CATALOGUE_FILE).exists()
+
+
+def test_a_first_use_fetch_adds_only_that_document_to_the_index(
+    home: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
+    record = store.read_record(home)
+    del record["documents"]["gadgets"]
+    store.write_record(home, record)
+    store.rebuild_index(home)
+    monkeypatch.setattr(store, "rebuild_index", lambda *a, **k: pytest.fail("the whole index was rebuilt"))
+    found = library.search("gadgets", doc="gadgets", home=home)
+    assert "w3c:gadgets\u00a7" in found and "[working-draft]" in found, "the fetch is seen by the same search"
+    assert "w3c:widgets-2\u00a7" in library.search("sprocket", home=home), "the others are still indexed"
+
+
+def test_a_first_use_fetch_that_fails_says_why(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
+    del web.pages[DATED]
+    with pytest.raises(LibError, match="could not be fetched: .*HTTP 404") as raised:
+        library.read("w3c:widgets-2\u00a71", home=tmp_path)
+    assert "--only widgets-2" in raised.value.action
+
+
+def test_a_dated_ref_to_a_living_standard_is_never_fetched(
+    tmp_path: Path, web: fx.FakeW3C, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(importer, "new_fetcher", lambda *a, **k: _fetcher(web))
+    importer.refresh_catalogue(tmp_path, _fetcher(web))
+    asked = len(web.requests)
+    with pytest.raises(LibError):
+        library.read("w3c:dom@19990101\u00a71", home=tmp_path)
+    assert len(web.requests) == asked and not store.read_record(tmp_path)["documents"]
 
 
 def test_an_empty_home_is_an_error_naming_the_command(tmp_path: Path) -> None:
