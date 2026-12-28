@@ -1,7 +1,9 @@
 # PC/SC Workgroup specifications: documents the `pcsc` collection fetches, from pcscworkgroup.com only.
 # Behind the terms gate (PRIMARYSOURCE_PCSC_ACCEPT_TERMS). `sha256` is recorded by the first fetch in pins.json;
 # the file names carry the version. No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 
 [[source]]
 doc_id = "pcsc-part1"

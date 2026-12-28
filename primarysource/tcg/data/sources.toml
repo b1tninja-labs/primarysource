@@ -3,7 +3,9 @@
 # says yes), and each is pinned by sha256 (computed from the file as downloaded 2026-12-15). `tables = true` keeps the
 # pdftotext -raw text so a table can be read from it. See primarysource/elf/data/sources.toml for the field meanings.
 # No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 
 [[source]]
 doc_id = "tpm2-r138-part1"

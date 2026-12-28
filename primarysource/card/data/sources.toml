@@ -2,7 +2,9 @@
 # Each is pinned by sha256 (computed from the file as downloaded 2026-12-16); `fetch` refuses any other bytes.
 # `restricted = true` puts a document behind the terms gate: a fetch is refused until PRIMARYSOURCE_CARD_ACCEPT_TERMS
 # says yes. See primarysource/elf/data/sources.toml for the field meanings. No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 
 [[source]]
 doc_id = "pcsc1"

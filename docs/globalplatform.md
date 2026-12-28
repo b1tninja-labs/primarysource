@@ -21,6 +21,9 @@ GlobalPlatform's specs library says downloads are governed by the GlobalPlatform
 
 **Gate.** The source is `restricted = true`: `globalplatform fetch` requests nothing until the owner sets `PRIMARYSOURCE_GLOBALPLATFORM_ACCEPT_TERMS=1`. The variable is the owner's to set; nothing here sets it.
 
+The list sets `robots = true`, so `globalplatform fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## 2. Refs
 
 `globalplatform:<doc_id>§<section>`, a table `<doc_id>§table-<n>` (the raw-mode text of its page) or a line range
