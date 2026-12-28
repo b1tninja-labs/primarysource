@@ -21,6 +21,9 @@ Each specification carries `Copyright OASIS Open` and says it is distributed und
 
 **No gate.** `pkcs11 fetch` needs no variable. Every file is pinned by sha256 in `sources.toml`; the v3.2 OASIS page marks the `.docx` as authoritative and this collection fetches the PDF of the same stage.
 
+The list sets `robots = true`, so `pkcs11 fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## 2. Refs
 
 `pkcs11:<doc_id>§<section>`, a table `<doc_id>§table-<n>` (the raw-mode text of its page) or a line range

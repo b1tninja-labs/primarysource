@@ -1,6 +1,8 @@
 # GlobalPlatform specifications: documents the `globalplatform` collection fetches, from globalplatform.org only.
 # Behind the terms gate (PRIMARYSOURCE_GLOBALPLATFORM_ACCEPT_TERMS). No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 
 [[source]]
 doc_id = "gp-card-2.3.1"

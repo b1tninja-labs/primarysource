@@ -2,6 +2,8 @@
 # Each Recommendation is the version in force on ITU's listing page (https://www.itu.int/rec/R-REC-<number>/en) as
 # read 2026-12-13; a newer version gets a new address, so update the entry when ITU replaces one. No sha256 is
 # recorded here: `fetch` pins the digest of the first copy it receives. No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
+robots = true
 hosts = []
 
 [[source]]

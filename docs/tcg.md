@@ -38,6 +38,9 @@ distributed with those licence terms; single copies may be downloaded, and **dow
   (`/resource/tcg-ek-credential-profile-for-tpm-family-2-0/` is a 404); TCG's own PTP page links its documents under
   `/resources/documents/http-trustedcomputinggroup-org-wp-content-uploads-tcg-ek-credential-profile`.
 
+The list sets `robots = true`, so `tcg fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## 2. What is imported (retrieved 2026-12-15 UTC)
 
 Revision matters: `w3c:webauthn-3` cites 01.38 and its section numbers (Part 2 §10.12.8 TPMS_ATTEST, §11.3.4 TPMT_SIGNATURE,

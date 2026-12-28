@@ -14,6 +14,9 @@ primarysource mcp --collection card         # card_search, card_read, card_outli
 The extra `[card]` is `pypdf` (a fallback reader); `pdftotext` is needed for table text (`card_read('<doc>§table-<n>')`,
 as in `docs/tcg.md` §3). Home: `$PRIMARYSOURCE_CARD_HOME`, else `$PRIMARYSOURCE_HOME/card`.
 
+The list sets `robots = true`, so `card fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## Documents
 
 | doc_id | what | status | host | gate |

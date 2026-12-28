@@ -19,6 +19,7 @@ from primarysource.unicode.spec import SPEC
 from primarysource.unicode.terms import TERMS
 
 URL = "https://www.unicode.org/reports/tr46/"
+ROBOTS = "https://www.unicode.org/robots.txt"
 PAGE = (
     "<html><head><title>UTS #46: Invented Processing</title></head><body>"
     "<h1>Unicode Technical Standard #46</h1><p>Revision 0, invented.</p>"
@@ -59,9 +60,9 @@ def transport(monkeypatch: pytest.MonkeyPatch) -> _Transport:
     fake = _Transport({URL: PAGE.encode()})
     asked: list[float] = []
 
-    def new_fetcher(hosts, collection, transport=None, interval=1.0):  # type: ignore[no-untyped-def]
+    def new_fetcher(hosts, collection, transport=None, interval=1.0, robots=False):  # type: ignore[no-untyped-def]
         asked.append(interval)
-        return Fetcher(hosts, fake, min_interval=0, collection=collection)
+        return Fetcher(hosts, fake, min_interval=0, collection=collection, robots=robots)
 
     monkeypatch.setattr(refdocs, "new_fetcher", new_fetcher)
     fake.asked = asked  # type: ignore[attr-defined]
@@ -108,7 +109,7 @@ def test_a_fetch_is_one_request_at_the_crawl_delay_and_is_pinned_acknowledged_an
 ) -> None:
     _accept(monkeypatch)
     assert cli.main(["fetch"]) == 0
-    assert transport.calls == [URL]
+    assert transport.calls == [ROBOTS, URL]
     assert transport.asked == [5.0]  # type: ignore[attr-defined]
     assert "imported" in capsys.readouterr().out
     pins = json.loads((home / "pins.json").read_text(encoding="utf-8"))
@@ -131,7 +132,7 @@ def test_what_is_imported_is_not_fetched_again_and_a_changed_page_is_refused_unt
 ) -> None:
     _accept(monkeypatch)
     assert cli.main(["fetch"]) == 0
-    assert cli.main(["fetch"]) == 0 and transport.calls == [URL]  # unchanged: no second request
+    assert cli.main(["fetch"]) == 0 and transport.calls == [ROBOTS, URL]  # unchanged: no second request
     transport.served[URL] = OTHER.encode()
     assert cli.main(["fetch", "--force"]) == 1
     assert "changed" in capsys.readouterr().out
@@ -280,8 +281,8 @@ def test_a_run_cut_off_while_the_acknowledgement_is_written_is_fetched_again_not
     monkeypatch.setattr(
         refdocs,
         "new_fetcher",
-        lambda hosts, collection, transport=None, interval=1.0: Fetcher(
-            hosts, _Transport({URL: PAGE.encode()}), min_interval=0
+        lambda hosts, collection, transport=None, interval=1.0, robots=False: Fetcher(
+            hosts, _Transport({URL: PAGE.encode()}), min_interval=0, robots=robots
         ),
     )
     capsys.readouterr()
@@ -373,3 +374,13 @@ def test_the_status_report_names_the_owners_decision_while_the_variable_is_unset
     assert f"{TERMS.variable}=1" in refused and refused.endswith("Then: primarysource unicode index")
     monkeypatch.setenv(TERMS.variable, "1")
     assert status.check(["unicode"])[0].files[0].action == "primarysource unicode index"
+
+
+def test_fetch_asks_robots_txt_first_and_does_not_request_a_disallowed_page(
+    home: Path, transport: _Transport, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _accept(monkeypatch)
+    transport.served[ROBOTS] = b"User-agent: *\nDisallow: /\n"
+    assert cli.main(["fetch"]) == 1
+    assert "robots.txt disallows" in capsys.readouterr().out
+    assert transport.calls == [ROBOTS]

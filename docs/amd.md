@@ -25,6 +25,9 @@ could not be read on 2026-12-19. Nothing there says local indexing is allowed, s
 set `PRIMARYSOURCE_AMD_ACCEPT_TERMS=1` or pass `--accept-terms`, which is the owner's assertion that they have read the
 notice. There is no fetch on first use, because the download is large.
 
+The list sets `robots = true`, so `amd fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## Documents (fetched 2026-12-19)
 
 | doc_id | what | sections |
