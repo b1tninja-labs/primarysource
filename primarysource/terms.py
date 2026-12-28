@@ -7,7 +7,9 @@ something this package can check. The gate makes the owner say so, once, in a pl
 - the environment variable `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` (`1`, `true` or `yes`, in any case) asserts that the
   owner has read the publisher's terms for the files in that collection's home and accepts them. Unset, blank,
   `0`, `false`, `no` and `off` mean not accepted; any other value is an error naming the variable, as
-  `settings.py` does for the network variable, never a silent "no";
+  `settings.py` does for the network variable, never a silent "no". One line answers every collection: the global
+  `PRIMARYSOURCE_ACCEPT_TERMS` stands in for any collection whose own variable is unset or blank (a `0` on a
+  collection's own variable still vetoes the global for that publisher);
 - without it `import` and every read command refuse, with a `LibError` naming the variable, the home folder and,
   only when the collection gave one that was verified, the publisher's terms URL;
 - with it, an import records the acknowledgement in the collection's `install.json`
@@ -36,6 +38,31 @@ _GRANTED: set[str] = set()
 until the process ends and is never written anywhere."""
 ACCEPT = ("1", "true", "yes")
 DECLINE = ("0", "false", "no", "off")
+
+GLOBAL_VARIABLE = "PRIMARYSOURCE_ACCEPT_TERMS"
+"""The one variable that stands for every collection's gate. Set to a yes it answers the owner's "just do it" once:
+every `PRIMARYSOURCE_<NAME>_ACCEPT_TERMS` reads as accepted without its own line, and a per-collection line still
+rules, so a `0` there vetoes the global for that one publisher. Unset or blank, the global is ignored and only the
+per-collection variables count."""
+
+
+def _value(env: Mapping[str, str], name: str) -> str:
+    return (env.get(name) or "").strip()
+
+
+def _check(value: str, variable: str) -> bool | None:
+    """True for a yes, False for a no, None for an unrecognised value (an error, never a silent no)."""
+    if not value:
+        return None
+    lowered = value.lower()
+    if lowered in DECLINE:
+        return False
+    if lowered in ACCEPT:
+        return True
+    raise LibError(
+        f"{variable}={value!r} is not a yes or a no",
+        f"set {variable} to 1 (you have read the publisher's terms and accept them), or leave it unset",
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,19 +110,19 @@ def grant_collection(collection: str) -> None:
 
 def accepted(terms: Terms, environ: Mapping[str, str] | None = None) -> bool:
     """True when the owner's variable says yes, or the owner accepted in this process (`grant`). A value that is
-    neither a yes nor a no is a `LibError`."""
+    neither a yes nor a no is a `LibError`.
+
+    The per-collection variable rules first, including a no, which vetoes. When it is unset or blank, the global
+    `PRIMARYSOURCE_ACCEPT_TERMS` stands in for it, so one yes in the `.env` answers every gate; the global's own
+    unrecognised value is an error too."""
     env = os.environ if environ is None else environ
-    value = (env.get(terms.variable) or "").strip()
     if terms.variable in _GRANTED:
         return True
-    if not value or value.lower() in DECLINE:
-        return False
-    if value.lower() in ACCEPT:
-        return True
-    raise LibError(
-        f"{terms.variable}={value!r} is not a yes or a no",
-        f"set {terms.variable} to 1 (you have read {terms.publisher}'s terms and accept them), or leave it unset",
-    )
+    verdict = _check(_value(env, terms.variable), terms.variable)
+    if verdict is not None:
+        return verdict
+    verdict = _check(_value(env, GLOBAL_VARIABLE), GLOBAL_VARIABLE)
+    return verdict if verdict is not None else False
 
 
 def refusal(terms: Terms, home: Path, what: str) -> TermsRefused:
@@ -174,8 +201,8 @@ async def ask(ctx: Any, terms: Terms) -> bool:
     or an error all answer False, so the variable stays the way to accept and nothing breaks without a prompt."""
     from pydantic import BaseModel, Field
 
-    if (os.environ.get(terms.variable) or "").strip().lower() in DECLINE:
-        return False
+    if accepted(terms):
+        return True  # already accepted, by the variable or the global: nothing to ask
 
     class Accept(BaseModel):
         accept: bool = Field(

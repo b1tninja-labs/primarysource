@@ -39,8 +39,23 @@ def test_an_unrecognised_value_is_an_error_naming_the_variable_not_a_silent_no()
     assert "set PRIMARYSOURCE_WIDGETS_ACCEPT_TERMS to 1" in raised.value.hint
 
 
-def test_the_variable_is_per_collection_and_the_general_one_does_not_count() -> None:
-    assert terms.accepted(T, {"PRIMARYSOURCE_ACCEPT_TERMS": "1", "PRIMARYSOURCE_OTHER_ACCEPT_TERMS": "1"}) is False
+def test_the_global_variable_stands_in_for_every_collection() -> None:
+    assert terms.accepted(T, {"PRIMARYSOURCE_ACCEPT_TERMS": "1"}) is True
+    other = Terms("gadgets", "Gadget Guild")
+    assert terms.accepted(other, {"PRIMARYSOURCE_ACCEPT_TERMS": "yes"}) is True
+
+
+def test_a_per_collection_no_vetoes_the_global_and_a_per_collection_yes_overrides_it() -> None:
+    both = {terms.GLOBAL_VARIABLE: "1"}
+    assert terms.accepted(T, {**both, T.variable: "0"}) is False
+    assert terms.accepted(T, {**both, T.variable: "1"}) is True
+    assert terms.accepted(T, dict(both)) is True
+
+
+def test_the_global_variable_may_be_declined_and_an_unrecognised_value_is_an_error() -> None:
+    assert terms.accepted(T, {terms.GLOBAL_VARIABLE: "0"}) is False
+    with pytest.raises(LibError, match="PRIMARYSOURCE_ACCEPT_TERMS='maybe' is not a yes or a no"):
+        terms.accepted(T, {terms.GLOBAL_VARIABLE: "maybe"})
 
 
 def test_the_refusal_names_the_variable_and_the_home_and_a_url_only_when_one_is_given() -> None:
@@ -242,6 +257,7 @@ def test_a_collections_command_line_takes_the_flag_before_its_own_arguments(monk
 
     seen: list[list[str]] = []
     monkeypatch.setattr(terms, "_GRANTED", set())
+    monkeypatch.delenv(terms.GLOBAL_VARIABLE, raising=False)
 
     def entry(argv: list[str]) -> int:
         seen.append(argv)
@@ -308,6 +324,7 @@ def test_the_command_line_refuses_a_gated_download_before_any_request(
     monkeypatch.setattr(cli, "load_env", lambda: None)
     monkeypatch.setattr(sync, "fetch_catalog", requested)
     monkeypatch.delenv("PRIMARYSOURCE_UEFI_ACCEPT_TERMS", raising=False)
+    monkeypatch.delenv(terms.GLOBAL_VARIABLE, raising=False)  # the .env global must not answer the gate here
     assert cli.main(["uefi", "fetch"]) == 2
     assert "PRIMARYSOURCE_UEFI_ACCEPT_TERMS" in capsys.readouterr().err
 

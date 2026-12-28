@@ -55,7 +55,7 @@ until its terms have been read and found to allow a script.
 | `upnp_arch` | by-hand | terms of use bar a robot or automatic device; the legal notice prohibits copying |
 | `pcsc` | by-hand | the legal page withholds reproduction without written consent |
 | `sec` | by-hand | no licence text on the site; terms inside the PDFs unread |
-| `c706` | by-hand | the front matter withholds storage in a retrieval system without permission |
+| `c706` | by-hand | the front matter withholds storage in a retrieval system without permission; the `c706` collection is the better home for it (`primarysource c706 fetch c706 --url <address> --yes`, then `primarysource c706 import`), since the front-matter question is the owner's decision under `PRIMARYSOURCE_C706_ACCEPT_TERMS` |
 | `linux_abi` | by-hand | no licence file; GitLab's robots.txt disallows raw file paths |
 
 None has a collection that reads it yet; the report says so. Adding a source is a `Source` entry in
