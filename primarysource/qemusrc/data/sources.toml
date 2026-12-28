@@ -296,3 +296,10 @@ about = "fw_cfg device interface"
 blob = "20e2c7190e7cab3871cf12dac46ec42b27f49604"
 sha256 = "e78a4fb7adba81acac09dc9df73021fe0769d7b02397bbcdd85976025a653ad0"
 licence = "unverified: no SPDX tag and no licence wording in the file head"
+
+[[file]]
+path = "include/standard-headers/linux/qemu_fw_cfg.h"
+about = "the fw_cfg selector keys and DMA structures shared with the guest"
+blob = "cb93f6678dbd10f04117fbab880238a873e833ff"
+sha256 = "dfa388bc97a9d04b3debfbd491674092a09c67eb35d21a93f4bae36e2fbf7e66"
+licence = "BSD-3-Clause"

@@ -239,6 +239,7 @@ REQUESTED = (
     "contrib/vhost-user-input/main.c",
     "hw/nvram/fw_cfg.c",
     "include/hw/nvram/fw_cfg.h",
+    "include/standard-headers/linux/qemu_fw_cfg.h",
 )
 
 
@@ -247,7 +248,7 @@ def test_the_manifest_pins_the_requested_paths_at_the_v11_2_0_commit_with_digest
     assert manifest.commit == RELEASE_COMMIT and manifest.refspec == "v11.2.0" and manifest.repo == "qemu"
     assert manifest.default_repo.url == "https://github.com/qemu/qemu.git"
     paths = [f.path for f in manifest.files]
-    assert len(paths) == len(set(paths)) == 39
+    assert len(paths) == len(set(paths)) == 40
     assert set(REQUESTED) <= set(paths)
     for entry in manifest.files:
         assert len(entry.sha256) == 64 and len(entry.blob) == 40 and entry.licence, entry.path
