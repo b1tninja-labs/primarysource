@@ -260,6 +260,11 @@ PLANS: tuple[Plan, ...] = (
     Plan(
         "cdrom", OWNER, (), "put the El Torito and P128x PDFs and their text in its sources folder, then cdrom import"
     ),
-    Plan("sdkheaders", OWNER, (), "import your SDK headers: primarysource sdkheaders import <Include folder>"),
+    Plan(
+        "sdkheaders",
+        OWNER,
+        (),
+        "import your SDK headers: primarysource sdkheaders import <Include folder> --accept-terms",
+    ),
     Plan("oid", OWNER, (), "derived from the itu collection's X.660"),
 )
