@@ -122,15 +122,39 @@ def load_version(home: Path, shortname: str, date: str, meta: dict[str, Any]) ->
         ) from exc
 
 
+def _document(home: Path, shortname: str, entry: dict[str, Any]) -> Document | None:
+    """The newest imported version of one record entry, or None when it holds none."""
+    date = newest(entry)
+    if not date:
+        return None
+    version = load_version(home, shortname, date, entry["versions"][date])
+    sections = tuple(Section(p.id, p.title, p.blocks, p.depth, p.anchor) for p in version.parts)
+    return Document(shortname, version.title or shortname, Unit.BLOCK, sections)
+
+
 def documents(home: Path) -> Iterator[Document]:
     """The newest imported version of every document, as core `Document`s keyed by shortname."""
     for shortname, entry in sorted(read_record(home)["documents"].items()):
-        date = newest(entry)
-        if not date:
-            continue
-        version = load_version(home, shortname, date, entry["versions"][date])
-        sections = tuple(Section(p.id, p.title, p.blocks, p.depth, p.anchor) for p in version.parts)
-        yield Document(shortname, version.title or shortname, Unit.BLOCK, sections)
+        document = _document(home, shortname, entry)
+        if document is not None:
+            yield document
+
+
+def index_one(home: Path, shortname: str) -> None:
+    """Put one imported document into the index, leaving the others as they are: a rebuild reads every document, which
+    took over six minutes for the whole of W3C. A home without an index is rebuilt."""
+    path = home / INDEX_FILE
+    if not path.is_file():
+        rebuild_index(home)
+        return
+    document = _document(home, shortname, read_record(home)["documents"].get(shortname, {"versions": {}}))
+    if document is None:
+        return
+    conn = index.open_write(path, rebuild_command=REBUILD)
+    try:
+        index.index_document(conn, document)
+    finally:
+        conn.close()
 
 
 def rebuild_index(home: Path) -> int:
