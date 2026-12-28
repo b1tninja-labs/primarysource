@@ -487,6 +487,19 @@ class Library:
             skipped_files,
         )
 
+    def reindex(self) -> list[str]:
+        """Rebuild each imported edition's index from its stored documents, with no request; one line per edition."""
+        lines: list[str] = []
+        for tree in self.spec.trees:
+            for edition in store.installed(self.base(tree.name)):
+                docs = [edition.load(doc_id) for doc_id in edition.entries]
+                sections = index.build(edition.index_path, docs)
+                name = edition.label or edition.commit[:12]
+                lines.append(f"{name} {edition.commit[:12]}: {len(docs)} documents, {sections} sections")
+        if not lines:
+            raise LibError(f"nothing is imported (nothing under {self.base('')})", "", self._import())
+        return lines
+
     # -- ref resolution --------------------------------------------------------------------------------------
 
     def _parse(self, text: str) -> tuple[Ref, str | None]:

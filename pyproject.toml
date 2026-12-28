@@ -85,6 +85,8 @@ supplychain = []
 openssh = []
 # Secure Boot support material (primarysource/secureboot/): pinned git trees, standard library only.
 secureboot = []
+# libyal format documentation (primarysource/libyal/): pinned git trees of GFDL-1.3-or-later documents, standard library only.
+libyal = []
 truststore = []
 plan9 = []
 # The .NET runtime's ECMA-335 additions and Portable PDB (primarysource/dotnet/): standard library only.
@@ -164,6 +166,14 @@ itur = ["pypdf>=5"]
 msdocs = []
 # C headers of the owner's installed Windows SDK/WDK (primarysource/sdkheaders/). Standard library only.
 sdkheaders = []
+# The same collection by the source it is filled from (standard library only, so each extra only names it; the sources
+# are listed by `primarysource sdkheaders sources` and nothing is fetched without --yes): the owner's installed SDK
+# (`sdkheaders-sdk`), a WDK (`sdkheaders-wdk`, NuGet or installed) and Microsoft's WebAuthn headers
+# (`sdkheaders-webauthn`, microsoft/webauthn read with aiogit, MIT, or the SDK's own copies). See docs/winheaders.md.
+sdkheaders-sdk = []
+sdkheaders-wdk = []
+# the git-protocol mirror of microsoft/webauthn (gitmirror.py); 0.4 bounds what a pack inflates to
+sdkheaders-webauthn = ["aiogit>=0.4"]
 
 # ELF / psABI and DWARF reference documents fetched from their publishers (primarysource/elf/, dwarf/): pypdf reads the PDFs
 # at import; the HTML ones are read with the standard library.

@@ -193,3 +193,7 @@ gone from the listing, entries whose address, stage, date or title changed, and 
 changed because of the new entries (a newer Proposed Standard makes an imported one `superseded by ...`). Exit status 0
 means nothing differs, 1 that something does. `--update` also writes the new catalogue; `fido fetch` then imports what
 is wanted. The comparison is `importer.compare`, a pure function.
+
+## Windows API header
+
+Microsoft's `webauthn.h` and the plugin-authenticator headers (`webauthnplugin.h`, `pluginauthenticator.h`) are headers of the Windows SDK, read by the `sdkheaders` collection, not served here. `docs/winheaders.md` has the placement decision and the terms.

@@ -21,6 +21,9 @@ The Workgroup's download page (`pcscworkgroup.com/specifications/download/`) lis
 
 **Gate.** Every source is `restricted = true`: `pcsc fetch` requests nothing until the owner sets `PRIMARYSOURCE_PCSC_ACCEPT_TERMS=1` (`docs/terms-gate.md` says what such a variable is: the owner's assertion). The variable is the owner's to set; nothing here sets it.
 
+The list sets `robots = true`, so `pcsc fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## 2. Refs
 
 `pcsc:<doc_id>§<section>`, a table `<doc_id>§table-<n>` (the raw-mode text of its page) or a line range

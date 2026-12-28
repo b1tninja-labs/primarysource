@@ -115,9 +115,11 @@ def import_report(
             raise LibError(f"{file} is larger than {MAX_PDF} bytes", "")
     else:
         fetcher = fetcher or new_fetcher(transport)
-        data = fetcher.get(report.source_url, MAX_PDF)
+        data = fetcher.get(report.source_url, MAX_PDF if report.pinned else min(MAX_PDF, report.size))
         requests = fetcher.requests
-    verify(data, report.sha256, report.designation)
+    if report.pinned:
+        verify(data, report.sha256, report.designation)
+    digest = report.sha256 or sha256(data)
     if not data.startswith(b"%PDF-"):
         raise LibError(f"{report.designation}: not a PDF", "the pinned file is a PDF; nothing was written")
     folder = home / "reports"
@@ -131,12 +133,12 @@ def import_report(
         raise
     os.replace(part, folder / f"{report.id}.pdf")
     extraction.update(
-        {"title": report.title, "designation": report.designation, "edition": report.issue, "sha256": report.sha256}
+        {"title": report.title, "designation": report.designation, "edition": report.issue, "sha256": digest}
     )
     atomic_write(folder / f"{report.id}.json", (json.dumps(extraction, ensure_ascii=False) + "\n").encode("utf-8"))
     record = read_record(home)
     record["reports"][report.id] = {
-        "sha256": report.sha256,
+        "sha256": digest,
         "extractor": extraction["extractor"],
         "imported": datetime.now(UTC).isoformat(timespec="seconds"),
     }

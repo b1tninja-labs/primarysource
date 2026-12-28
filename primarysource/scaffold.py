@@ -86,14 +86,16 @@ def accept_loose[F: Callable[..., Any]](fn: F) -> F:
             return fn(*args, **kwargs)
         except LibError as exc:
             refused = exc
-        text = args[0] if args else kwargs.get(parameter)
+        # a read or cite that still takes `doc`, the older name of its `ref`, may have been given that one
+        given = "doc" if not args and not kwargs.get(parameter) and kwargs.get("doc") else parameter
+        text = args[0] if args else kwargs.get(given)
         if not isinstance(text, str):
             raise refused
 
         def attempt(candidate: str) -> Any:
             if args:
                 return fn(candidate, *args[1:], **kwargs)
-            return fn(**{**kwargs, parameter: candidate})
+            return fn(**{**kwargs, given: candidate})
 
         loose = loose_spelling(text)
         if loose != text:

@@ -31,6 +31,7 @@ STAMP = (CUSTOMER, ORDER, RIGHTS)
         "Licensed to Ada Example (a@example.org)",
         "ISO Store Order: OP-1 license #1/ Downloaded: 2000-01-01",
         "0Customer:0Ada EXAMPLE - 0Com0pany: None - Licence: 1 single us©er.",
+        "Customer:©XY1Z2 Ada/Example-None:Licen-ce: 1 single user. a",
     ],
 )
 def test_a_stamp_line_is_removed(line: str) -> None:
@@ -39,6 +40,19 @@ def test_a_stamp_line_is_removed(line: str) -> None:
 
 def test_text_joined_to_a_stamp_is_kept() -> None:
     assert unstamp(f"A widget shall turn. {CUSTOMER} It shall stop.") == "A widget shall turn. It shall stop."
+
+
+@pytest.mark.parametrize(
+    "stamp",
+    [
+        "Customer:Ada&Example.",
+        "Customer: Ada-Example.",
+        "C1u2stomer: Ada-Ex Ample.",
+        "Customer: Ada ExA1m2ple-3No4ne - Licence: 1 single u5s6er.",
+    ],
+)
+def test_a_stamp_joined_to_a_number_is_cut(stamp: str) -> None:
+    assert unstamp(f"A widget shall turn 9{stamp}\nIt shall stop.") == "A widget shall turn 9\nIt shall stop."
 
 
 @pytest.mark.parametrize(

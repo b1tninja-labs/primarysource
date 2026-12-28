@@ -361,13 +361,13 @@ def test_a_missing_import_says_what_to_run(tmp_path: Path, monkeypatch: pytest.M
     assert "primarysource sdkheaders import" in raised.value.as_text()
 
 
-def test_the_collection_is_registered_and_serves_the_five_prefixed_tools(home: Path) -> None:
+def test_the_collection_is_registered_and_serves_the_six_prefixed_tools(home: Path) -> None:
     pytest.importorskip("mcp")
     assert registry.load("sdkheaders") is COLLECTION
     from primarysource.sdkheaders.server import server
 
     names = sorted(tool.name for tool in asyncio.run(server.list_tools()))
-    assert names == [f"sdkheaders_{n}" for n in ("cite", "docs", "outline", "read", "search")]
+    assert names == [f"sdkheaders_{n}" for n in ("cite", "docs", "outline", "read", "search", "xref")]
 
 
 def test_the_command_line(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -380,4 +380,5 @@ def test_the_command_line(home: Path, capsys: pytest.CaptureFixture[str]) -> Non
 def test_status_names_the_variable_for_a_stale_index(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (home / "index.sqlite").write_bytes(b"not a database")
     monkeypatch.delenv(VAR)
-    assert VAR in status.check(["sdkheaders"])[0].files[0].action
+    files = status.check(["sdkheaders"])[0].files
+    assert VAR in next(f for f in files if f.path.name == "index.sqlite").action

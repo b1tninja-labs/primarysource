@@ -52,6 +52,9 @@ replaces good text already imported. The record with the terms acknowledgement i
 document with no recorded acknowledgement is fetched again rather than called unchanged, so an interrupted run
 cannot leave an index that every read refuses.
 
+The list sets `robots = true`, so `unicode fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## 3. Refs and tools
 
 `unicode:tr46§4.1` is a heading by its number (a numbered heading `4.1 Validity Criteria` is section `4.1`); an

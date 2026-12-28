@@ -577,3 +577,140 @@ def test_a_redirect_hop_is_paced_and_counted_and_a_refused_one_says_where_it_cam
     assert fetcher.requests == len(seen) == 4 and now[0] == 15
     with pytest.raises(LibError, match=f"{HOST}/out redirects to https://elsewhere.example.net/x: refusing"):
         fetcher.get(f"https://{HOST}/out", 100)
+
+
+class _Time:
+    """A fake clock that only `sleep` moves, and the address and time of every request."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+        self.asked: list[tuple[str, float]] = []
+
+    def clock(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def _paced(robots: dict[str, str], *, reads_robots: bool = True) -> tuple[Fetcher, _Time]:
+    """A `Fetcher` of `HOST` and every host of `robots`, each answering that robots.txt, on a fake clock."""
+    time = _Time()
+
+    def transport(url: str, limit: int) -> bytes:
+        time.asked.append((url, time.now - 1000.0))
+        return robots[url.split("/")[2]].encode() if url.endswith("/robots.txt") else b"ok"
+
+    fetcher = Fetcher(
+        [HOST, *robots],
+        transport,
+        robots=reads_robots,
+        environ=ONLINE,
+        min_interval=1.0,
+        clock=time.clock,
+        sleep=time.sleep,
+    )
+    return fetcher, time
+
+
+def _times(time: _Time) -> list[float]:
+    return [at for _, at in time.asked]
+
+
+def test_requests_to_a_host_are_spaced_by_its_crawl_delay_from_the_robots_request_on() -> None:
+    fetcher, time = _paced({HOST: "User-agent: *\nCrawl-delay: 10\n"})
+    fetcher.get(f"https://{HOST}/a", 100)
+    fetcher.get(f"https://{HOST}/b", 100)
+    assert _times(time) == [0, 10, 20]
+
+
+def test_a_crawl_delay_slows_only_the_host_that_states_it() -> None:
+    other = "cdn.example.org"
+    fetcher, time = _paced({HOST: "User-agent: *\nCrawl-delay: 10\n", other: ""})
+    for url in (f"https://{HOST}/a", f"https://{other}/b", f"https://{other}/c", f"https://{HOST}/d"):
+        fetcher.get(url, 100)
+    # robots, a; robots, b, c at the ordinary interval; d once the first host's ten seconds are up
+    assert _times(time) == [0, 10, 11, 12, 13, 20]
+
+
+def test_a_fetcher_that_reads_no_robots_file_keeps_its_interval() -> None:
+    fetcher, time = _paced({HOST: "User-agent: *\nCrawl-delay: 10\n"}, reads_robots=False)
+    fetcher.get(f"https://{HOST}/a", 100)
+    fetcher.get(f"https://{HOST}/b", 100)
+    assert _times(time) == [0, 1]
+
+
+def test_the_longest_crawl_delay_that_is_waited_is_the_cap_itself() -> None:
+    fetcher, time = _paced({HOST: "User-agent: *\nCrawl-delay: 60\n"})
+    fetcher.get(f"https://{HOST}/a", 100)
+    assert _times(time) == [0, 60]
+
+
+@pytest.mark.parametrize("asked", ["61", "86400", "1e308", "1e999", "9" * 400])
+def test_a_crawl_delay_over_the_cap_refuses_the_host_and_sleeps_for_none_of_it(asked: str) -> None:
+    fetcher, time = _paced({HOST: f"User-agent: *\nCrawl-delay: {asked}\n"})
+    for _ in range(2):
+        with pytest.raises(LibError, match=r"asks for \S+ seconds between requests, more than the 60"):
+            fetcher.get(f"https://{HOST}/a", 100)
+    assert time.asked == [(f"https://{HOST}/robots.txt", 0)] and time.now == 1000.0
+
+
+@pytest.mark.parametrize("asked", ["", "soon", "10s", "1,5", "nan", "inf", "-30", "-1e999"])
+def test_a_crawl_delay_that_is_no_number_of_seconds_is_ignored(asked: str) -> None:
+    fetcher, time = _paced({HOST: f"User-agent: *\nCrawl-delay: {asked}\n"})
+    fetcher.get(f"https://{HOST}/a", 100)
+    assert _times(time) == [0, 1]
+
+
+@pytest.mark.parametrize(
+    ("robots", "delay"),
+    [
+        # our own group decides, not `*`
+        ("User-agent: *\nCrawl-delay: 30\n\nUser-agent: primarysource-importer\nCrawl-delay: 5\nDisallow: /x\n", 5),
+        ("User-agent: *\nCrawl-delay: 30\n\nUser-agent: primarysource-importer\nDisallow: /x\n", 1),
+        # no group names us: `*`, not another agent's
+        ("User-agent: otherbot\nCrawl-delay: 30\nDisallow: /x\n\nUser-agent: *\nCrawl-delay: 7\n", 7),
+        # several of our groups, or several lines in one: the longest
+        ("User-agent: *\nCrawl-delay: 9\nDisallow: /x\n\nUser-agent: *\nCrawl-delay: 4\n", 9),
+        ("User-agent: *\nCrawl-delay: 9\nCrawl-delay: 4\n", 9),
+        # a delay written for the agents above it is not handed to those named below it
+        ("User-agent: slowbot\nCrawl-delay: 30\nUser-agent: *\nDisallow: /x\n", 1),
+        ("Crawl-delay: 30\nUser-agent: *\nDisallow: /x\n", 1),
+    ],
+)
+def test_the_crawl_delay_waited_is_the_one_for_our_groups(robots: str, delay: float) -> None:
+    fetcher, time = _paced({HOST: robots})
+    fetcher.get(f"https://{HOST}/a", 100)
+    assert _times(time) == [0, delay]
+
+
+@pytest.mark.parametrize("between", ["Crawl-delay: 5", "Sitemap: https://files.example.org/map.xml"])
+def test_a_record_the_rfc_does_not_define_does_not_end_a_group(between: str) -> None:
+    """RFC 9309 §2.2.4: the two `User-agent` lines head one group."""
+    robots = f"User-agent: primarysource-importer\n{between}\nUser-agent: otherbot\nDisallow: /shut/\n"
+    assert not _asked(robots, "/shut/a")
+
+
+@pytest.mark.parametrize("status", [301, 302])
+def test_a_redirect_on_a_host_waits_its_crawl_delay(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+    time = _Time()
+    seen = _web(
+        monkeypatch,
+        {
+            f"https://{HOST}/robots.txt": (200, "User-agent: *\nCrawl-delay: 10\n"),
+            f"https://{HOST}/a": (status, "/b"),
+            f"https://{HOST}/b": (200, "ok"),
+            f"https://{HOST}/c": (200, "ok"),
+        },
+    )
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        time.sleep(seconds)
+
+    fetcher = Fetcher([HOST], robots=True, min_interval=0, environ=ONLINE, clock=time.clock, sleep=sleep)
+    fetcher.get(f"https://{HOST}/a", 100)
+    assert len(seen) == 3 and slept == [10, 10]
+    fetcher.get(f"https://{HOST}/c", 100)
+    assert slept == [10, 10, 10]  # counted from the redirected request

@@ -27,6 +27,9 @@ primarysource mcp --collection itur
 
 `primarysource itur fetch` downloads the nine PDFs itself (about 20 MB, `www.itu.int` only, one request a second) and indexes them; `--file DOC_ID=PATH` imports a copy you already hold. Because ITU's terms withhold redistribution, the collection is behind the terms gate: **set `PRIMARYSOURCE_ITUR_ACCEPT_TERMS=1`** (`true` or `yes` also work) to say you have read ITU's terms and accept them. Without it `fetch`, `index` and every read refuse, naming the variable and the terms page, and nothing is downloaded or written; any value that is not a yes or a no is an error. A fetch records the acknowledgement in `install.json`, and a corpus without it is not served. The variable is your assertion: nothing in this package sets it or checks it. `PRIMARYSOURCE_ITUR_NETWORK=offline` (or `PRIMARYSOURCE_NETWORK=offline`) and `PRIMARYSOURCE_READONLY=1` refuse the download; a read answers from what is stored (variable permitting), and with nothing stored its error says `action: primarysource itur fetch`. `docs/terms-gate.md` describes the gate.
 
+The list sets `robots = true`, so `itur fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## Terms
 
 ITU's [terms of use](https://www.itu.int/en/about/Pages/terms-of-use.aspx) allow download and copy for personal, educational or non-commercial purposes with attribution, and withhold reproduction, distribution and derivative works. Notices inside the documents were not read. No text is in this repository or an image.
