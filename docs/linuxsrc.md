@@ -43,7 +43,7 @@ A tag or branch is resolved to a **commit** when a file is fetched, and the comm
 
 ## What is fetched
 
-- **Fifty-six paths are pre-pinned** in `primarysource/linuxsrc/data/sources.toml`, at the commit of `v6.6`
+- **Sixty-two paths are pre-pinned** in `primarysource/linuxsrc/data/sources.toml`, at the commit of `v6.6`
   (`ffc253263a13...`, the commit `linuxdoc` pins): `include/uapi/linux/{screen_info,virtio_gpu,virtio_input,input-event-codes}.h`,
   `include/drm/drm_edid.h`, `drivers/gpu/drm/drm_edid.c`, `drivers/video/fbdev/{efifb,simplefb,hyperv_fb}.c`,
   `drivers/gpu/drm/hyperv/hyperv_drm_proto.c`, `drivers/hid/hid-hyperv.c`, `drivers/input/serio/{hyperv-keyboard,i8042}.c`,
@@ -55,7 +55,8 @@ A tag or branch is resolved to a **commit** when a file is fetched, and the comm
   For the PC platform: `include/uapi/linux/pci_regs.h`,
   `arch/x86/include/asm/{pci_x86,mpspec_def,desc_defs,segment,bios_ebda}.h`, `arch/x86/pci/{irq,direct,mmconfig-shared}.c`,
   `arch/x86/kernel/{mpparse,ebda}.c`, `arch/x86/boot/pm.c`, `arch/x86/include/asm/e820/types.h`, `include/acpi/{actbl,actbl2}.h`, `include/linux/dmi.h`,
-  `drivers/firmware/dmi_scan.c`. `actbl.h` includes `actbl1.h` and `actbl3.h`, which are not in the catalogue.
+  `drivers/firmware/dmi_scan.c`; and for the VMBus transport, in `drivers/hv/`,
+  `{channel,channel_mgmt,connection,ring_buffer,vmbus_drv}.c` and `hyperv_vmbus.h`. `actbl.h` includes `actbl1.h` and `actbl3.h`, which are not in the catalogue.
 - A ref naming one of them **at a tag** imports it on first use (a tag does not move), as `linuxdoc` does for a tag,
   when the network setting allows.
 - Every other path, and any branch or commit, is fetched **only** by a person running
@@ -86,7 +87,7 @@ copy into `sources.toml`. Other paths are cited by the blob id, file digest and 
 ## Commands
 
 ```
-primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 56 at v6.6
+primarysource linuxsrc fetch [PATH[@REFSPEC] ...] [--force]   no PATH: the 62 at v6.6
 primarysource linuxsrc index                       cut the imported files into sections again, rebuild the index (no network)
 primarysource linuxsrc list [PREFIX] [--toml]      the catalogue, what is imported, or the digests to pin
 primarysource linuxsrc versions                    imported editions: repo, refspecs -> commit, files, how it was read

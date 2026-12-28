@@ -1,4 +1,4 @@
-# linuxsrc: what the collection pre-pins. Fifty-six files of the Linux kernel at the commit of the tag v6.6 (the commit
+# linuxsrc: what the collection pre-pins. Sixty-two files of the Linux kernel at the commit of the tag v6.6 (the commit
 # linuxdoc pins: primarysource.linuxdoc.catalogue.COMMIT). Any other path is fetched only when a human runs
 # `primarysource linuxsrc fetch <path>[@<refspec>]` naming it; nothing is crawled and no search fetches.
 #
@@ -413,4 +413,46 @@ path = "drivers/firmware/dmi_scan.c"
 about = "finding and decoding the SMBIOS and DMI tables"
 blob = "015c95a825d315e02b586ece662d8c43cd484428"
 sha256 = "774707de150579d85cd1c572c077461da64914758710603354086a4d3dc47fe6"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/hv/channel.c"
+about = "VMBus channels: open, close, GPADL set-up and sending packets"
+blob = "56f7e06c673e4236ba8d1e01957723a800af63a0"
+sha256 = "228ecf700a5d1b69dc3d6dcae497e03a221246f678db753d21f967825effd3ae"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/hv/channel_mgmt.c"
+about = "VMBus channel offers, rescinds and the messages that manage channels"
+blob = "2f4d09ce027a3f6b07132da55c6b31cdbbfaf25b"
+sha256 = "44c9d68fc734abe6aeddbb24a76faa7d0bfc701820d501ba33d56ff3f5927bcf"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/hv/connection.c"
+about = "connecting to VMBus: version negotiation and event signalling"
+blob = "3cabeeabb1cacf0627b02110d6f4fc17abc7e4a0"
+sha256 = "21725617fd253132e321520e7b71ca69701d4a76a9c63bfe108b6df409699b57"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/hv/ring_buffer.c"
+about = "the VMBus ring buffer: writing and reading packets"
+blob = "3c9b02471760a33d340c1f50914ab305e5bec0eb"
+sha256 = "7fbca2fcb83ad221d79b905309d59f1b05afca60ad34d17f5e727cf5cc79aab9"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/hv/vmbus_drv.c"
+about = "the VMBus bus driver: interrupts, message dispatch and device registration"
+blob = "edbb38f6956b94514bcf93188df1bc0a6185f25f"
+sha256 = "dcca157f6e12ea05fc48b398d57648281509b2c670243c4ba45eab9606752ab1"
+licence = "GPL-2.0-only"
+
+[[file]]
+path = "drivers/hv/hyperv_vmbus.h"
+about = "VMBus internal structures and declarations"
+blob = "f6b1e710f805511229258bea51a722a0dcb898f6"
+sha256 = "d0b7e5c9752002a32f38b5a9df2c2ab17482ec64bebc35f8b4251d0a32315c55"
 licence = "GPL-2.0-only"

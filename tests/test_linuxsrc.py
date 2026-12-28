@@ -294,10 +294,17 @@ CATALOGUE = (
     "include/acpi/actbl2.h",
     "include/linux/dmi.h",
     "drivers/firmware/dmi_scan.c",
+    # VMBus transport
+    "drivers/hv/channel.c",
+    "drivers/hv/channel_mgmt.c",
+    "drivers/hv/connection.c",
+    "drivers/hv/ring_buffer.c",
+    "drivers/hv/vmbus_drv.c",
+    "drivers/hv/hyperv_vmbus.h",
 )
 
 
-def test_the_manifest_pins_exactly_the_fifty_six_approved_paths_at_the_linuxdoc_commit() -> None:
+def test_the_manifest_pins_exactly_the_sixty_two_approved_paths_at_the_linuxdoc_commit() -> None:
     manifest = load()
     assert tuple(f.path for f in manifest.files) == CATALOGUE
     assert manifest.commit == LINUXDOC_COMMIT and manifest.refspec == "v6.6" and manifest.repo == "torvalds"

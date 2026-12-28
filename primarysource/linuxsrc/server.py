@@ -18,10 +18,11 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, destructi
 
 INSTRUCTIONS = (
     "Source files of the Linux kernel (the GitHub mirror, over git), cited by repository, refspec and path. "
-    "Fifty-six files are "
+    "Sixty-two files are "
     "catalogued (the Hyper-V video, input and HID drivers, the EFI and simple framebuffers, EDID, i8042, atkbd and "
     "the screen_info, virtio-gpu, virtio-input and input-event-codes uapi headers, the x86 boot protocol, sysfb and "
-    "vesafb, the virtio-gpu and virtio-input drivers and the VMBus header; and the PC platform: pci_regs.h, x86 PCI "
+    "vesafb, the virtio-gpu and virtio-input drivers and the VMBus header and transport; "
+    "and the PC platform: pci_regs.h, x86 PCI "
     "configuration access, ECAM and $PIR routing, MP tables, segment and gate descriptors, the switch to protected "
     "mode, the EBDA, E820, the ACPI headers actbl.h and actbl2.h, and SMBIOS/DMI); any other file is fetched by a "
     "person with `primarysource linuxsrc fetch`. Loop: linuxsrc_files() -> linuxsrc_outline('<path>') -> "
