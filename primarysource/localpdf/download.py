@@ -31,7 +31,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.robotparser
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -41,11 +40,12 @@ from typing import IO, Any
 
 from primarysource import terms
 from primarysource.errors import LibError
-from primarysource.fetch import MIN_INTERVAL, TIMEOUT, USER_AGENT, _Guard, check_url
+from primarysource.fetch import MIN_INTERVAL, TIMEOUT, USER_AGENT, _Guard, check_url, checking_redirects
 from primarysource.fsutil import atomic_write, bulk_lock
 from primarysource.localpdf import store
 from primarysource.localpdf.sources import GuestForm, Source
 from primarysource.localpdf.spec import LocalPdfSpec
+from primarysource.robots import RobotRules, parse_robots
 from primarysource.settings import require_network
 
 MANIFEST = "sources.json"
@@ -163,8 +163,10 @@ class Pacer:
         self._interval, self._clock, self._sleep = interval, clock, sleep
         self._last: float | None = None
         self.requests = 0
-        self.robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
-        """The parsed robots.txt of each host already read in this run (None: the host has none)."""
+        self.robots: dict[str, RobotRules] = {}
+        """The robots.txt rules of each host already read in this run."""
+        self.rejected_forms: set[str] = set()
+        """The guest forms that were posted in this run and did not grant access: not posted again."""
 
     def wait(self) -> None:
         if self._last is not None:
@@ -193,6 +195,11 @@ def resolve(spec: LocalPdfSpec, key: str, url: str | None) -> tuple[Source, str]
             f"{found.label} is not fetched: {found.refusal}",
             f"import your own copy: primarysource {spec.name} import <file> --accept-terms",
         )
+    if url and found.url and url != found.url:
+        raise LibError(
+            f"{found.label}: it has its own verified address, so --url is not accepted for it",
+            f"leave out --url; a file from another address is imported: primarysource {spec.name} import <file>",
+        )
     chosen = url or found.url
     if chosen is None:
         raise LibError(
@@ -211,22 +218,21 @@ def _robots_allows(opener: Opener, pacer: Pacer, url: str) -> None:
     robots = f"{parts.scheme}://{parts.netloc}/robots.txt"
     if parts.netloc not in pacer.robots:
         pacer.wait()
-        reply = opener("GET", robots)
+        with checking_redirects(None):  # robots.txt itself is always allowed, wherever it has moved to
+            reply = opener("GET", robots)
         with reply.body:
             if reply.status in (404, 410):
-                pacer.robots[parts.netloc] = None
+                pacer.robots[parts.netloc] = parse_robots(None)
                 return
             if reply.status != 200:
                 raise LibError(
                     f"{robots}: HTTP {reply.status}",
                     "robots.txt could not be read, so nothing is fetched from this host",
                 )
-            lines = reply.body.read(512 * 1024).decode("utf-8", "replace").splitlines()
-        parsed = urllib.robotparser.RobotFileParser()
-        parsed.parse(lines)
-        pacer.robots[parts.netloc] = parsed
-    rules = pacer.robots[parts.netloc]
-    if rules is not None and not rules.can_fetch(USER_AGENT, url):
+            text = reply.body.read(512 * 1024).decode("utf-8", "replace")
+        pacer.robots[parts.netloc] = parse_robots(text)
+    target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    if not pacer.robots[parts.netloc].allows(target):
         raise LibError(f"{robots} forbids fetching {url}", "this tool obeys robots.txt; get the file in a browser")
 
 
@@ -257,6 +263,11 @@ class GuestSignIn:
             text = page.body.read(65536).decode("utf-8", "replace")
         if form.marker not in text:
             return False
+        if form.action in pacer.rejected_forms:
+            raise LibError(
+                f"{form.action} did not grant access earlier in this run, so your details were not sent again",
+                "get the file in a browser, then import it",
+            )
         missing = [var for _f, var, needed in form.personal if needed and not self._value(var)]
         if missing:
             raise LibError(
@@ -312,6 +323,8 @@ def preflight(
         pacer.wait()
         reply = opener("HEAD", url)
         reply.body.close()
+        if reply.headers.get("content-type", "").lower().startswith("text/html") and source.form is not None:
+            pacer.rejected_forms.add(source.form.action)
     final = urllib.parse.urlsplit(reply.final_url)
     check_url(reply.final_url, source.hosts)
     if reply.status in (401, 402, 403, 407):
@@ -523,6 +536,25 @@ def _fetch_locked(
         if source.form is not None
         else None
     )
+    with checking_redirects(lambda target: _robots_allows(opener, pacer, target)):
+        return _ask_and_store(spec, home, source, chosen, yes, opener, pacer, guest, interactive, ask, out, environ)
+
+
+def _ask_and_store(
+    spec: LocalPdfSpec,
+    home: Path,
+    source: Source,
+    chosen: str,
+    yes: bool,
+    opener: Opener,
+    pacer: Pacer,
+    guest: GuestSignIn | None,
+    interactive: bool | None,
+    ask: Callable[[str], str],
+    out: Callable[[str], None],
+    environ: Mapping[str, str] | None,
+) -> int:
+    dest = home / source.file_name
     pre = preflight(spec.name, source, chosen, opener, pacer, guest, out)
     out(describe(source, chosen, pre))
     if not yes:
@@ -573,8 +605,14 @@ def run_fetch_all(
     pacer = pacer or Pacer()
     problems: list[str] = []
     for source in wanted:
-        if (home / source.file_name).exists():
-            out(f"{source.key}: {source.file_name} is already in {home}; skipped")
+        dest = home / source.file_name
+        if dest.exists():
+            try:
+                _import_if_fetched(spec, home, dest, out, environ)
+                out(f"{source.key}: {source.file_name} is already in {home}; skipped")
+            except LibError as exc:
+                problems.append(source.key)
+                out(f"{source.key}: {exc.as_text()}")
             continue
         try:
             run_fetch(
@@ -597,6 +635,21 @@ def run_fetch_all(
         + (f"; not done: {', '.join(problems)}" if problems else "")
     )
     return 1 if problems else 0
+
+
+def _import_if_fetched(
+    spec: LocalPdfSpec, home: Path, dest: Path, out: Callable[[str], None], environ: Mapping[str, str] | None
+) -> None:
+    """Import a file an earlier fetch stored but could not import. A file the owner put there is left alone."""
+    fetched = _manifest(home).get("files", {}).get(dest.name)
+    if fetched is None:
+        return
+    documents = store.read_record(home)["documents"].values()
+    if any(entry.get("sha256") == fetched.get("sha256") for entry in documents):
+        return
+    with _locked(home):
+        done = store.import_file(spec, home, dest, environ=environ)
+    out(f"imported {spec.name}:{done.doc} ({done.label}): {done.sections} sections from {done.pages} pages")
 
 
 class _locked:

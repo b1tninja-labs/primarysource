@@ -99,6 +99,8 @@ def make_main(spec: LocalPdfSpec) -> Callable[[Sequence[str]], int]:
                 return _import(spec, args, home)
             if args.command == "fetch":
                 if args.all:
+                    if args.key or args.url:
+                        raise LibError("--all takes no key and no --url", "name one source, or give --all alone")
                     return download.run_fetch_all(spec, home, yes=args.yes)
                 return download.run_fetch(spec, home, args.key, url=args.url, yes=args.yes)
             if args.command == "index":

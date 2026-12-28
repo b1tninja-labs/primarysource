@@ -245,7 +245,7 @@ PLANS: tuple[Plan, ...] = (
         "nvme",
         OWNER,
         (),
-        "import your PDFs: primarysource nvme import --accept-terms; fetch the archived revisions with --yes",
+        "import your PDFs: primarysource nvme import --accept-terms; fetch nvme-base-2.4 and others with --yes",
     ),
     Plan("ahci", OWNER, (), "import your PDF: primarysource ahci import --accept-terms; fetch ahci-1.3.1 with --yes"),
     Plan("sae", OWNER, (), "import your PDFs: primarysource sae import --accept-terms"),
