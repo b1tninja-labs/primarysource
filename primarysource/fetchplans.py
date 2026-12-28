@@ -197,6 +197,13 @@ PLANS: tuple[Plan, ...] = (
         (("fetch",),),
         "31 headers, 1.4 MB, over git from EDK II on GitHub (no web page); held until the owner runs it",
     ),
+    Plan(
+        "libyal",
+        HOLD,
+        (("import",),),
+        "GFDL-1.3+; 13 trees, about 1 MB; held until the owner approves the download list in docs/libyal.md",
+        once=True,
+    ),
     Plan("itu", HOLD, (("sync", "--all"),), "ITU website terms: personal, non-commercial use; 29 editions"),
     Plan("usb", HOLD, (("fetch",),), "licence to evaluate, not to redistribute; 102 documents"),
     Plan("bluetooth", HOLD, (("fetch",),), "evaluation licence; about 874 MB and 85 minutes"),
