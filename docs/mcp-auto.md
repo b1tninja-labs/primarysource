@@ -96,3 +96,64 @@ loudly. This was not pinned by a test; `tests/test_autoserve.py` now has one tha
   and ref spelling.
 - The `§` and `¶` characters print as `?` on a Windows console that is not UTF-8; the bytes on the wire are correct
   UTF-8. Set `PYTHONIOENCODING=utf-8` as above.
+
+## A small tool list: `--generic`
+
+`auto` lists five tools for every collection. With all the data in `D:/reference` that was 604 tools, 368 KB of
+`tools/list` (about 90k tokens) and 91 KB of instructions, of which Claude Code keeps the first 4096 characters.
+`--generic` is opt-in and serves a fixed list instead; without it nothing changes.
+
+```json
+"args": ["-m", "primarysource.cli", "mcp", "--collection", "auto", "--generic", "--read-only"]
+```
+
+| Tool | What it does |
+|---|---|
+| `collections(query=None)` | the served collections; with `query`, those matching, with a ref example and status |
+| `search(query, collection=None, limit, start)` | one collection, or all of them, hits interleaved |
+| `read(ref)`, `outline(ref)`, `cite(ref)` | the collection comes from `<collection>:` in the ref, or `collection=` |
+| `docs(collection)`, `info(collection, doc)` | a collection's documents (`status` where it has no `docs`) |
+| `describe(collection, tool=None)`, `call(collection, tool, arguments)` | every other operation |
+
+Measured on 2026-12-27 on the same data, with `--read-only`: 13 tools, 6.6 KB of `tools/list`, 1.6 KB of
+instructions. The four beyond the nine above are `ahci_`, `can_`, `nvme_` and `sae_accept_terms`.
+
+**Why `describe` and `call`, not one tool per operation.** The operations that are not search, read, outline, cite,
+docs or info (registry lookups, `grep`, `compare`, `status`, `skipped`, `zim_*`, `arm_data_info`, ...) are 136
+tools and 79 KB of `tools/list`. The pair costs under 1 KB, and the model reads a schema when it needs one.
+
+**What stays a tool of its own.** `call` and the shared tools are annotated read-only, so they reach a collection
+tool only when that tool is annotated read-only, or its collection is read-only and so cannot fetch or write. A tool
+that accepts terms is never reached through them. Without `--read-only` the five `msdocs_` tools, which fetch on
+first use, are listed under their own names with their own annotations, and `search` without `collection` says it
+skipped `msdocs`.
+
+**Refs.** Every ref a result gives starts with its collection (`nist:sp800-53r5§3.2`), and `read` takes it as it
+is. A bare `RFC9110`, `X.690`, `CVE-...` or `draft-...` ref is also understood.
+
+**Search across collections.** Each collection's own search runs on its own thread for up to three hits. The list
+takes each collection's best hit first, then each one's second; within a round, hits that hold more of the query's
+rarer words, from collections the query is about, come first. Scores of different indexes are not compared. After 20
+seconds the answer is given with what there is: a collection that failed, was refused or had not finished is named
+with the reason. A search left running goes on in the background, so the data is loaded for the next call, and that
+collection is skipped until it ends. Naming a collection has no deadline.
+
+The twelve collections the query is most about are searched first, six at a time.
+
+**Results on that data** (2026-12-27, 17 questions, none naming a collection): the expected collection was first in
+13 and within the first four in all 17. Calls took 11 to 26 seconds, and most reached 84 to 86 search tools.
+
+**Limits.**
+
+- How much is covered depends on the machine. With other work loading every core, the first searches after a start
+  reached as few as 7 to 40 collections and the expected one was sometimes missing. The `skipped` lines say which:
+  name the collection, or ask again.
+- `zim` and `bbf` are often not finished in time; search them by name.
+- A ranking by words is not a ranking by meaning: a short common query ("HTTP 404 status") can put another
+  collection's passage first.
+- `cve` has no `cite` tool.
+- `cavp` and `oid` have no keyword search; use `describe` and `call`.
+- There is no `primarysource_reload`: new data needs a restart.
+- `--bare-names` and `--only-tools` are refused with `--generic`.
+- Refs in the text of a passage, or in an outline's lines, are as the collection writes them; only hit lines and
+  `next:` are rewritten.
