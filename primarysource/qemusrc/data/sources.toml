@@ -282,3 +282,17 @@ about = "vhost-user-input backend program"
 blob = "f3362d41ac45d6f13422cf799e77df4a829b17b4"
 sha256 = "cf8bd99bcc22036954dc3a194212fda1e2a084736f92c35fe0205e53c383ffc5"
 licence = "GPL-2.0-or-later (header wording, no SPDX tag)"
+
+[[file]]
+path = "hw/nvram/fw_cfg.c"
+about = "fw_cfg: the device that passes configuration from QEMU to guest firmware"
+blob = "b057d870c004110fdfbe4b34da55719acbf69c7a"
+sha256 = "d22718b1c56d4697130febe5d39e0f8b5748e94e21f4126ab8e70f8274dbf720"
+licence = "MIT (header wording, no SPDX tag)"
+
+[[file]]
+path = "include/hw/nvram/fw_cfg.h"
+about = "fw_cfg device interface"
+blob = "20e2c7190e7cab3871cf12dac46ec42b27f49604"
+sha256 = "e78a4fb7adba81acac09dc9df73021fe0769d7b02397bbcdd85976025a653ad0"
+licence = "unverified: no SPDX tag and no licence wording in the file head"

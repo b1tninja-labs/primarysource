@@ -244,3 +244,9 @@ def test_a_caption_that_ends_in_a_number_is_kept_when_nothing_repeats_it() -> No
     layout = "\fTable 5. Registers 0-7\nName\nTable 6. Port 80\nName\n\fTable 5. Registers 0-7\nName\n"
     found = tables.find_tables(layout, layout)
     assert [(t.number, t.page) for t in found] == [("5", 1), ("6", 1), ("5", 2)]
+
+
+def test_a_dashed_caption_wins_over_prose_and_index_lines_for_the_same_table() -> None:
+    layout = "Table 7 Widget Types\n\fTable 7 is where widgets are listed\nTable 7 \u2014 Definition of Widgets\n"
+    (region,) = tables.find_tables(layout, layout)
+    assert (region.number, region.title, region.page) == ("7", "Definition of Widgets", 2)

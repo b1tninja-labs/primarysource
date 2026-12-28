@@ -28,8 +28,10 @@ def test_systemddocs_ids_a_page_by_name_and_its_manual_section_and_keeps_only_li
     assert built.docs[0].meta["path"] == "man/ukify.xml"
 
 
-def test_systemddocs_lists_seventeen_pages_and_records_an_lgpl_layer_licence() -> None:
-    assert len(systemddocs.PAGES) == 17 and len(set(systemddocs.PAGES)) == 17
+def test_systemddocs_lists_the_boot_and_the_service_pages_and_records_an_lgpl_layer_licence() -> None:
+    assert len(systemddocs.PAGES) == 25 and len(set(systemddocs.PAGES)) == 25
+    # what a service's confinement is read from
+    assert {"systemd.exec", "systemd.service", "systemd.unit", "systemd.resource-control"} <= set(systemddocs.PAGES)
     licence = systemddocs.SPEC.licence
     assert licence.spdx == "LGPL-2.1-or-later" and licence.redistribute == "layer"
     assert "LICENSE.LGPL2.1" in licence.evidence

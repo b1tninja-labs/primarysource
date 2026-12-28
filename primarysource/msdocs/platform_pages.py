@@ -1,5 +1,5 @@
 """The Win32 reference pages of the platform TLS families, by header: certificate stores and chains (`certstore`),
-CNG (`cng`) and SSPI/Schannel (`schannel`). The addresses answered on 2026-12-12 (`docs/platform-tls.md`).
+CNG (`cng`) and SSPI/Schannel (`schannel`). The addresses answered on 2026-12-12 (`docs/msdocs.md` §7).
 """
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ API: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
             "CERT_TRUST_STATUS",
         ),
     ),
+    ("certstore", "certenroll", "ne", ("CERTENROLL_PROPERTYID",)),
     (
         "cng",
         "ncrypt",
@@ -293,11 +294,6 @@ TRUST_PAGES: tuple[tuple[str, str, str], ...] = (
         "windows-hardware/drivers/install/local-machine-and-current-user-certificate-stores",
     ),
     (
-        "trusted-root-program-requirements",
-        "Program Requirements - Microsoft Trusted Root Program",
-        "security/trusted-root/program-requirements",
-    ),
-    (
         "trusted-root-release-notes",
         "Release notes - Microsoft Trusted Root Certificate Program",
         "security/trusted-root/release-notes",
@@ -306,5 +302,40 @@ TRUST_PAGES: tuple[tuple[str, str, str], ...] = (
         "manage-connections-windows-components",
         "Manage connections from Windows operating system components to Microsoft services",
         "windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services",
+    ),
+    (
+        "policy-csp-admx-icm",
+        "ADMX_ICM Policy CSP",
+        "windows/client-management/mdm/policy-csp-admx-icm",
+    ),
+    (
+        "troubleshoot-kb931125",
+        "SSL/TLS communication problems after you install KB 931125",
+        "troubleshoot/windows-server/windows-security/ssltls-communication-problems-after-install-kb931125",
+    ),
+    (
+        "troubleshoot-secured-website-validation",
+        "Secured website certificate validation fails",
+        "troubleshoot/windows-server/certificates-and-public-key-infrastructure-pki/secured-website-certificate-validation-fails",
+    ),
+    (
+        "troubleshoot-imds-certificates",
+        "Certificate issues with the Instance Metadata Service",
+        "troubleshoot/azure/virtual-machines/windows/windows-vm-imds-certissues",
+    ),
+    (
+        "logical-and-physical-stores",
+        "Logical and Physical Stores",
+        "windows/win32/seccrypto/logical-and-physical-stores",
+    ),
+    (
+        "trusted-root-release-2020-02",
+        "February 2020 Deployment Notice - Microsoft Trusted Root Program",
+        "security/trusted-root/2020/feb2020",
+    ),
+    (
+        "trusted-root-release-2025-08",
+        "August 2025 Deployment Notice - Microsoft Trusted Root Program",
+        "security/trusted-root/2025/august-2025",
     ),
 )

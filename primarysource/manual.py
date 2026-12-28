@@ -282,6 +282,7 @@ def fetch_source(
     robots: Callable[[str], str | None] | None = None,
     home: Path | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
     urls: Sequence[str] = (),
 ) -> list[str]:
     """Fetch every file of a `fetch` source, politely. Returns report lines. Refuses a `by-hand` source with no
@@ -323,11 +324,13 @@ def fetch_source(
     fetchers: dict[str, fetch.Fetcher] = {}
     for item, host, _file_name, target in plan:
         if host not in rules:
-            probe = fetch.Fetcher(hosts, transport, sleep=sleep, environ=environ)
+            probe = fetch.Fetcher(hosts, transport, clock=clock, sleep=sleep, environ=environ)
             text = robots(item.url) if robots is not None else read_robots(probe, item.url)
             rules[host] = parse_robots(text)
             interval = max(fetch.MIN_INTERVAL, rules[host].crawl_delay)
-            fetchers[host] = fetch.Fetcher(hosts, transport, sleep=sleep, min_interval=interval, environ=environ)
+            fetchers[host] = fetch.Fetcher(
+                hosts, transport, clock=clock, sleep=sleep, min_interval=interval, environ=environ
+            )
             if robots is None:
                 sleep(interval)
         if not rules[host].allows(target):

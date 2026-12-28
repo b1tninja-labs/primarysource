@@ -8,6 +8,7 @@ or by a unique beginning of it.
 
 from __future__ import annotations
 
+import difflib
 from pathlib import Path
 from typing import Any
 
@@ -71,9 +72,11 @@ def _find(topics: tuple[Topic, ...], section: str, doc: str) -> int:
         if len(found) > 1:
             names = ", ".join(topics[i].id for i in found[:6])
             raise LibError(f"msdocs:{doc}§{section} matches several sections ({names})", "name one in full")
+    near = difflib.get_close_matches(want, [t.id for t in topics], n=3, cutoff=0.5)
     raise LibError(
         f"msdocs:{doc} has no section {section!r}",
         f"msdocs_outline('{doc}') lists the sections, msdocs_search finds them",
+        f"closest: {', '.join(near)}" if near else "",
     )
 
 
@@ -116,13 +119,32 @@ def _cite_text(doc: str, entry: dict[str, Any], topic: Topic | None, para: int |
     return f"{out} [msdocs:{doc}, {entry.get('canonical') or entry['url']}, sha256:{str(entry['sha256'])[:16]}]"
 
 
-def _warning(doc: str, entry: dict[str, Any]) -> str:
+def _warning(doc: str, entry: dict[str, Any], sections: frozenset[str] | None = None) -> str:
+    """The warning for a document. `sections` are the ids a read or cite returns; the disagreements recorded for other
+    sections of the page are left out, so a warning is never about text the reader did not get. None: all of them."""
     said = []
     if entry["status"] == "historical":
         said.append(f"msdocs:{doc} is historical: {entry.get('note', '')}".rstrip(": "))
-    if doc in catalogue.DISAGREES:
-        said.append(f"msdocs:{doc} disagrees with files: {catalogue.DISAGREES[doc]}")
+    found = catalogue.DISAGREES.get(doc)
+    if isinstance(found, dict):
+        found = "; ".join(f"{k}: {v}" for k, v in found.items() if sections is None or k in sections) or None
+    if found:
+        said.append(f"msdocs:{doc} disagrees with files: {found}")
     return "; ".join(said)
+
+
+def _span_ids(home: Path, doc: str, topic: Topic | None) -> frozenset[str] | None:
+    """The ids of the sections a ref returns: the topic and those nested under it; None for a whole document."""
+    if topic is None:
+        return None
+    topics = store.load_topics(home, doc)
+    start = next(i for i, t in enumerate(topics) if t.id == topic.id)
+    ids = [topic.id]
+    for later in topics[start + 1 :]:
+        if later.depth <= topic.depth:
+            break
+        ids.append(later.id)
+    return frozenset(ids)
 
 
 def read(ref_text: str, max_tokens: int = 2000, home: Path | None = None) -> str:
@@ -139,7 +161,7 @@ def read(ref_text: str, max_tokens: int = 2000, home: Path | None = None) -> str
         "unit": UNIT,
         "span": span_hash(body),
         "next": cursor.read_next(scope, chosen),
-        "warning": _warning(doc, entry),
+        "warning": _warning(doc, entry, _span_ids(home, doc, topic)),
     }
     return render(body, footer)
 
@@ -194,7 +216,7 @@ def cite(ref_text: str, home: Path | None = None) -> str:
         "cite": _cite_text(doc, entry, topic, para),
         "unit": UNIT,
         "span": span_hash("\n\n".join(units)),
-        "warning": _warning(doc, entry),
+        "warning": _warning(doc, entry, _span_ids(home or default_home(), doc, topic)),
     }
     return render(label, footer)
 

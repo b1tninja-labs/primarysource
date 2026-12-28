@@ -635,12 +635,12 @@ urls = ["https://cdn.trustedcomputinggroup.org/production/TCG_PC_Client_PFP_r1p0
 sha256 = "af1dbe8b2ad4d5bf412fb360866dedf0fcbd6fff51460bf4c817e739563c5864"
 
 [[source]]
-doc_id = "efi-protocol-1.22"
-number = "TCG EFI Protocol 1.22"
-title = "TCG EFI Protocol Specification (EFI_TCG2_PROTOCOL)"
-version = "Version 1.22 (from the file name; the first page is dated 27 January 2014)"
+doc_id = "efi-protocol-tpm1.2"
+number = "TCG EFI Protocol 1.22 (TPM 1.2)"
+title = "TCG EFI Protocol Specification (EFI_TCG_PROTOCOL, for TPM Family 1.1 or 1.2)"
+version = "Specification Version 1.22 Revision 5"
 date = "2014-01"
-status = "final"
+status = "superseded"
 format = "pdf"
 tables = true
 restricted = true
@@ -648,15 +648,15 @@ publisher = "Trusted Computing Group"
 licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
 urls = ["https://cdn.trustedcomputinggroup.org/production/TCG_EFI_Protocol_1_22_Final_v05_877a5376b3.pdf"]
 sha256 = "e49f226f8e4efb86be288323df2f175b4181a98e3c9073d6a3ace24a68ffde4d"
-note = "EFI_TCG2_PROTOCOL; uefi has only the CC measurement protocol"
+note = "the TPM 1.2 protocol, not EFI_TCG2_PROTOCOL: for TPM 2.0 read efi-protocol-2.0"
 
 [[source]]
-doc_id = "efi-protocol-1.13"
-number = "TCG EFI Protocol 1.13"
-title = "TCG EFI Protocol Specification"
-version = "Revision 1.13 (2016-03-30, from the file name)"
+doc_id = "efi-protocol-2.0"
+number = "TCG EFI Protocol Family 2.0 Rev 00.13"
+title = "TCG EFI Protocol Specification (EFI_TCG2_PROTOCOL)"
+version = "Family 2.0, Level 00 Revision 00.13"
 date = "2016-03"
-status = "superseded"
+status = "final"
 format = "pdf"
 tables = true
 restricted = true
@@ -664,6 +664,7 @@ publisher = "Trusted Computing Group"
 licence = "TCG Legal Notices (trustedcomputinggroup.org/legals/legal-notices, last updated 2026-09-03, read 2026-12-15): a single copy may be downloaded; copying or distribution to others needs TCG's written permission except for examining or implementing TCG specifications, or developing, testing or promoting IT standards, when the terms travel with it; downloading accepts the terms"
 urls = ["https://cdn.trustedcomputinggroup.org/production/EFI_Protocol_Specification_rev13_160330final_791550543b.pdf"]
 sha256 = "40a2568e99bc110c10c551ab921be8aaeb784da017b045090f0e5630d3f9ddc3"
+note = "EFI_TCG2_PROTOCOL; uefi has only the CC measurement protocol; read its errata (efi-protocol-errata-0.5) with it"
 
 [[source]]
 doc_id = "efi-protocol-errata-0.5"

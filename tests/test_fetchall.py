@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -39,6 +40,18 @@ TABLE = {
 }
 
 
+_MARKS: list[Path] = []
+
+
+@pytest.fixture(autouse=True)
+def _marks(tmp_path: Path) -> None:
+    _MARKS[:] = [tmp_path]
+
+
+def _mark(name: str) -> Path:
+    return _MARKS[0] / name / fetchall.INCOMPLETE
+
+
 @pytest.fixture(autouse=True)
 def _table(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fetchall, "plans", lambda: TABLE)
@@ -50,7 +63,10 @@ def _table(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _main(args: list[str], calls: list[tuple[str, list[str]]], **kwargs: Any) -> int:
     return fetchall.main(
-        args, entry=_entries(calls, kwargs.get("fail")), has_data=kwargs.get("has_data", lambda _: False)
+        args,
+        entry=_entries(calls, kwargs.get("fail")),
+        has_data=kwargs.get("has_data", lambda _: False),
+        marker=_mark,
     )
 
 
@@ -85,6 +101,40 @@ def test_a_collection_that_downloads_anew_each_run_is_skipped_when_it_has_data()
     assert [c[0] for c in calls] == ["beta", "beta"]  # alpha is `once`; beta is idempotent and always runs
     calls.clear()
     assert _main(["alpha", "--again"], calls, has_data=lambda _: True) == 0 and calls == [("alpha", ["import"])]
+
+
+def test_a_fetch_that_did_not_finish_runs_again_though_there_is_data() -> None:
+    calls: list[tuple[str, list[str]]] = []
+    assert _main(["alpha"], calls, fail={"alpha": 1}) == 1 and _mark("alpha").exists()
+    assert _main(["alpha"], calls, has_data=lambda _: True) == 0 and len(calls) == 2
+    assert not _mark("alpha").exists()
+    assert _main(["alpha"], calls, has_data=lambda _: True) == 0 and len(calls) == 2
+
+
+def test_ctrl_c_in_a_typer_command_stops_the_run() -> None:
+    calls: list[tuple[str, list[str]]] = []
+
+    def entry(name: str) -> Callable[[list[str]], Any]:
+        def run(argv: list[str]) -> Any:
+            calls.append((name, argv))
+            raise SystemExit(130)
+
+        return run
+
+    with pytest.raises(KeyboardInterrupt):
+        fetchall.main(["beta", "zeta"], entry=entry, marker=_mark)
+    assert [c[0] for c in calls] == ["beta"]
+
+
+def test_the_terms_variable_is_read_and_a_bad_one_fails_that_collection_only(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[tuple[str, list[str]]] = []
+    monkeypatch.setenv("PRIMARYSOURCE_ZETA_ACCEPT_TERMS", "1")
+    assert _main(["zeta"], calls) == 0 and "left out" not in capsys.readouterr().out
+    monkeypatch.setenv("PRIMARYSOURCE_GAMMA_ACCEPT_TERMS", "maybe")
+    assert _main(["gamma", "beta"], calls) == 1
+    assert [c[0] for c in calls][-2:] == ["beta", "beta"]
 
 
 def test_a_failure_is_an_outcome_and_the_next_collection_still_runs(capsys: pytest.CaptureFixture[str]) -> None:
@@ -124,7 +174,7 @@ def test_the_shipped_table_names_registered_collections_once_each_with_a_known_k
 
     names = [p.name for p in PLANS]
     assert len(names) == len(set(names))
-    assert set(names) <= {*registry.BUILTIN}
+    assert set(names) == {*registry.BUILTIN}
     assert {p.kind for p in PLANS} <= {OPEN, GATED, HOLD, OWNER}
     for plan in PLANS:
         assert (plan.kind == OWNER) == (not plan.steps), plan.name

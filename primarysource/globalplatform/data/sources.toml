@@ -11,6 +11,8 @@ date = "2018-03"
 status = "final"
 format = "pdf"
 tables = true
+# The PDF sets the mark its table legends call "Support required" in Wingdings at 0xFC, which extracts as U+F0FC.
+glyphs = { "\uf0fc" = "\u2714" }
 restricted = true
 publisher = "GlobalPlatform, Inc."
 licence = "GlobalPlatform specs library (read 2026-12-16): downloads are governed by the GlobalPlatform License Agreement (globalplatform.org/wp-content/uploads/2018/12/GP-Specification-License-Agreement.pdf, not read); the library page says the specifications may be disseminated without restriction but that use is subject to that agreement: behind the terms gate"

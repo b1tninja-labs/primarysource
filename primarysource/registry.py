@@ -62,11 +62,17 @@ BUILTIN: dict[str, str] = {
     "ghidrahelp": "primarysource.ghidrahelp:COLLECTION",
     "linuxsrc": "primarysource.linuxsrc:COLLECTION [linuxsrc]",
     "qemusrc": "primarysource.qemusrc:COLLECTION [qemusrc]",
+    "edk2src": "primarysource.edk2src:COLLECTION [edk2src]",
     "iso": "primarysource.iso:ISO [iso]",
     "iec": "primarysource.iec:IEC",
     "gm": "primarysource.gm:COLLECTION [gm]",
     "bluetooth": "primarysource.bluetooth:COLLECTION [bluetooth]",
     "can": "primarysource.can:CAN [can]",
+    "t10": "primarysource.t10:COLLECTION [t10]",
+    "c706": "primarysource.c706:COLLECTION [c706]",
+    "t13": "primarysource.t13:COLLECTION [t13]",
+    "nvme": "primarysource.nvme:COLLECTION [nvme]",
+    "ahci": "primarysource.ahci:COLLECTION [ahci]",
     "sae": "primarysource.sae:SAE [sae]",
     "uefi": "primarysource.uefi:UEFI",
     "tianocore": "primarysource.tianocore:COLLECTION",
@@ -108,6 +114,9 @@ BUILTIN: dict[str, str] = {
     "pcsc": "primarysource.pcsc:COLLECTION [pcsc]",
     "pkcs11": "primarysource.pkcs11:COLLECTION [pkcs11]",
     "globalplatform": "primarysource.globalplatform:COLLECTION [globalplatform]",
+    "openid": "primarysource.openid:COLLECTION [openid]",
+    "saml": "primarysource.saml:COLLECTION [saml]",
+    "mailbcp": "primarysource.mailbcp:COLLECTION [mailbcp]",
     "man": "primarysource.man:COLLECTION",
     "info": "primarysource.info:COLLECTION",
     "virtio": "primarysource.virtio:COLLECTION",
@@ -191,6 +200,13 @@ def _targets() -> dict[str, _Target]:
             f'pip install "primarysource[{extra or name},mcp]"',
         )
     return found
+
+
+def targets() -> Mapping[str, _Target]:
+    """Every registered collection, for passing to `load` when several are loaded at once. Each call reads the
+    entry points of every installed distribution (about 0.1 s where there are a few hundred), so a loop that
+    loads collections calls this once, not `load(name)` alone once per name."""
+    return _targets()
 
 
 def available() -> tuple[str, ...]:

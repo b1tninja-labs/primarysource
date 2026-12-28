@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+from importlib.metadata import entry_points
 from pathlib import Path
 
 import pytest
 from iana_fixture import install
 
-from primarysource import autoserve, cli
+from primarysource import autoserve, cli, registry
 from primarysource.errors import LibError
 
 
@@ -47,6 +48,23 @@ def test_auto_serves_what_has_data_and_adds_the_collections_tool(home: Path, mon
     assert not any(t.startswith("usbids_") for t in tools)
     text = str(asyncio.run(server.call_tool("primarysource_collections", {})))
     assert "served (1): iana" in text and "usbids: no data in" in text
+
+
+def test_building_reads_the_entry_points_a_few_times_not_once_per_collection(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    install(home)
+    real = entry_points
+    reads: list[str] = []
+
+    def counted(*, group: str) -> object:
+        reads.append(group)
+        return real(group=group)
+
+    monkeypatch.setattr(registry, "entry_points", counted)
+    cli.build_server(["iana", "auto"])
+    assert len(registry.available()) > 50 and len(reads) <= 4
 
 
 def test_a_named_collection_is_served_without_data_beside_auto(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
