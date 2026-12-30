@@ -10,6 +10,8 @@ reset and set management key) were also named by the owner on 2026-12-23 and hav
 here are ours, from the addresses. `sync` reports a page that does not open.
 Five more SDK pages, four PIV APDUs and the U2F command list, were approved by the owner on 2026-12-25, to settle
 gaps a client of this library recorded.
+Twenty-six more pages were approved by the owner on 2026-12-29: the YubiHSM Auth commands, more OTP and U2F pages, the
+OATH URI format, two SDK API reference classes and the ykneo-openpgp PIN retries page.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ DOC_ID = re.compile(DOC)
 HOSTS = ("developers.yubico.com", "docs.yubico.com", "raw.githubusercontent.com")
 DEV = "https://developers.yubico.com/"
 SDK = "https://docs.yubico.com/yesdk/users-manual/"
+API = "https://docs.yubico.com/yesdk/yubikey-api/"
 KINDS = ("specification", "reference", "sdk-manual", "source")
 
 
@@ -130,6 +133,154 @@ PAGES: tuple[Page, ...] = (
         SDK + "application-otp/commands-configure-slot.html",
         "sdk-manual",
         "otp",
+    ),
+    Page(
+        "hsmauth-commands",
+        "YubiHSM Auth commands and APDUs",
+        SDK + "application-yubihsm-auth/commands/yubihsm-auth-commands.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "hsmauth-add-credential",
+        "YubiHSM Auth add credential",
+        SDK + "application-yubihsm-auth/commands/add-credential.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "hsmauth-delete-credential",
+        "YubiHSM Auth delete credential",
+        SDK + "application-yubihsm-auth/commands/delete-credential.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "hsmauth-list-credentials",
+        "YubiHSM Auth list credentials",
+        SDK + "application-yubihsm-auth/commands/list-credentials.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "hsmauth-change-mgmt-key",
+        "YubiHSM Auth change management key",
+        SDK + "application-yubihsm-auth/commands/change-management-key.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "hsmauth-mgmt-key-retries",
+        "YubiHSM Auth get management key retries",
+        SDK + "application-yubihsm-auth/commands/get-management-key-retries.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "hsmauth-version",
+        "YubiHSM Auth get application version",
+        SDK + "application-yubihsm-auth/commands/get-application-version.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "hsmauth-reset",
+        "YubiHSM Auth reset application",
+        SDK + "application-yubihsm-auth/commands/reset-application.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "hsmauth-session-keys",
+        "YubiHSM Auth get AES-128 session keys",
+        SDK + "application-yubihsm-auth/commands/get-aes128-session-keys.html",
+        "sdk-manual",
+        "hsmauth",
+    ),
+    Page(
+        "otp-delete-slot",
+        "OTP delete a slot configuration",
+        SDK + "application-otp/how-to-delete-a-slot-configuration.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page(
+        "otp-access-codes",
+        "OTP slot access codes",
+        SDK + "application-otp/how-to-slot-access-codes.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page("otp-swap-slots", "OTP swap slots", SDK + "application-otp/commands-swap-slots.html", "sdk-manual", "otp"),
+    Page(
+        "otp-update-slot", "OTP update slot", SDK + "application-otp/commands-update-slot.html", "sdk-manual", "otp"
+    ),
+    Page(
+        "otp-program-ndef",
+        "OTP program NDEF",
+        SDK + "application-otp/commands-program-ndef.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page("otp-ndef", "OTP NDEF", SDK + "application-otp/ndef.html", "sdk-manual", "otp"),
+    Page("otp-read-ndef", "OTP read NDEF", SDK + "application-otp/commands-read-ndef.html", "sdk-manual", "otp"),
+    Page(
+        "otp-scan-code-map",
+        "OTP update scan code map",
+        SDK + "application-otp/commands-update-scan-code-map.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page(
+        "otp-static-password",
+        "OTP static password",
+        SDK + "application-otp/static-password.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page(
+        "otp-challenge-response",
+        "OTP challenge-response",
+        SDK + "application-otp/commands-challenge-response.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page(
+        "u2f-set-legacy-config",
+        "Set legacy device config APDU",
+        SDK + "application-u2f/apdu/set-legacy-device-config.html",
+        "sdk-manual",
+        "management",
+    ),
+    Page("u2f-set-pin", "U2F set PIN APDU", SDK + "application-u2f/apdu/set-pin.html", "sdk-manual", "u2f"),
+    Page("u2f-fips-mode", "U2F FIPS mode", SDK + "application-u2f/fips-mode.html", "sdk-manual", "u2f"),
+    Page(
+        "oath-uri-format",
+        "OATH URI string format",
+        SDK + "application-oath/uri-string-format.html",
+        "sdk-manual",
+        "oath",
+    ),
+    Page(
+        "otp-api-delete-slot",
+        "DeleteSlotCommand class (SDK API reference)",
+        API + "Yubico.YubiKey.Otp.Commands.DeleteSlotCommand.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page(
+        "otp-api-slot-configure-base",
+        "SlotConfigureBase class (SDK API reference)",
+        API + "Yubico.YubiKey.Otp.Commands.SlotConfigureBase.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page(
+        "openpgp-pin-retries",
+        "OpenPGP PIN retries (ykneo-openpgp)",
+        DEV + "ykneo-openpgp/PinRetries.html",
+        "reference",
+        "openpgp",
     ),
     Page(
         "ykdef",
