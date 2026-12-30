@@ -91,6 +91,15 @@ def test_the_pages_approved_on_2026_12_29_are_catalogued(monkeypatch: pytest.Mon
     assert sum(1 for page in catalogue.PAGES if page.id.startswith("hsmauth-")) == 9
 
 
+def test_the_secure_channel_and_api_reference_pages_are_catalogued(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()
+    kinds = {page.url: page.kind for page in catalogue.PAGES}
+    modules = ["securitydomain", "core/smartcard/scp", "management", "yubiotp"]
+    assert [kinds.get(f"{catalogue.PYAPI}{name}/index.html") for name in modules] == ["sdk-manual"] * len(modules)
+    assert kinds.get(catalogue.MANUAL + "yk5-apps-scp.html") == "reference"
+    assert not [url for url in kinds if "/_modules/" in url]
+
+
 def test_sync_keeps_the_bytes_and_records_their_digest(tmp_path: Path) -> None:
     results = sync.sync_pages(tmp_path, ["invented", "def"], transport=Site())
     assert [r.id for r in results] == ["invented", "def"]

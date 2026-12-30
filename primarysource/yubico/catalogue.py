@@ -12,6 +12,8 @@ Five more SDK pages, four PIV APDUs and the U2F command list, were approved by t
 gaps a client of this library recorded.
 Twenty-six more pages were approved by the owner on 2026-12-29: the YubiHSM Auth commands, more OTP and U2F pages, the
 OATH URI format, two SDK API reference classes and the ykneo-openpgp PIN retries page.
+Seven more, for gaps the owner asked to have worked on: the two secure channel guides, four yk-manager API reference
+modules (generated from docstrings; their `_modules` source views are not read) and the ykpersonalize manual.
 """
 
 from __future__ import annotations
@@ -28,6 +30,8 @@ HOSTS = ("developers.yubico.com", "docs.yubico.com", "raw.githubusercontent.com"
 DEV = "https://developers.yubico.com/"
 SDK = "https://docs.yubico.com/yesdk/users-manual/"
 API = "https://docs.yubico.com/yesdk/yubikey-api/"
+PYAPI = DEV + "yubikey-manager/API_Documentation/autoapi/yubikit/"
+MANUAL = "https://docs.yubico.com/hardware/yubikey/yk-tech-manual/"
 KINDS = ("specification", "reference", "sdk-manual", "source")
 
 
@@ -281,6 +285,55 @@ PAGES: tuple[Page, ...] = (
         DEV + "ykneo-openpgp/PinRetries.html",
         "reference",
         "openpgp",
+    ),
+    Page(
+        "scp-specifics",
+        "Secure Channel Protocol (SCP03 and SCP11) Specifics (YubiKey Technical Manual)",
+        MANUAL + "yk5-apps-scp.html",
+        "reference",
+        "securitydomain",
+    ),
+    Page(
+        "scp-sdk",
+        "Secure Channel Protocol (SCP03, SCP11)",
+        SDK + "sdk-programming-guide/secure-channel-protocol.html",
+        "sdk-manual",
+        "securitydomain",
+    ),
+    Page(
+        "yubikit-securitydomain",
+        "yubikit.securitydomain (yk-manager API reference)",
+        PYAPI + "securitydomain/index.html",
+        "sdk-manual",
+        "securitydomain",
+    ),
+    Page(
+        "yubikit-scp",
+        "yubikit.core.smartcard.scp (yk-manager API reference)",
+        PYAPI + "core/smartcard/scp/index.html",
+        "sdk-manual",
+        "securitydomain",
+    ),
+    Page(
+        "yubikit-management",
+        "yubikit.management (yk-manager API reference)",
+        PYAPI + "management/index.html",
+        "sdk-manual",
+        "management",
+    ),
+    Page(
+        "yubikit-yubiotp",
+        "yubikit.yubiotp (yk-manager API reference)",
+        PYAPI + "yubiotp/index.html",
+        "sdk-manual",
+        "otp",
+    ),
+    Page(
+        "ykpersonalize-manual",
+        "ykpersonalize(1) manual page",
+        DEV + "yubikey-personalization/Manuals/ykpersonalize.1.html",
+        "reference",
+        "otp",
     ),
     Page(
         "ykdef",
