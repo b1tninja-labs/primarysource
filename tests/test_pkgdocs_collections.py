@@ -26,6 +26,7 @@ from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
+from primarysource.rtlsdr import catalogue as rtlsdr
 from primarysource.sigmf import catalogue as sigmf
 from primarysource.systemddocs import catalogue as systemddocs
 from primarysource.uapi import catalogue as uapi
@@ -42,6 +43,7 @@ SPECS = [
     m17.SPEC,
     hackrf.SPEC,
     sigmf.SPEC,
+    rtlsdr.SPEC,
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
@@ -96,6 +98,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "m17",
         "hackrf",
         "sigmf",
+        "rtlsdr",
         "dtspec",
         "mcpspec",
         "ghidrahelp",

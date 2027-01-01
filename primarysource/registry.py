@@ -55,6 +55,7 @@ BUILTIN: dict[str, str] = {
     "m17": "primarysource.m17:COLLECTION",
     "hackrf": "primarysource.hackrf:COLLECTION",
     "sigmf": "primarysource.sigmf:COLLECTION",
+    "rtlsdr": "primarysource.rtlsdr:COLLECTION",
     "kconfig": "primarysource.kconfig:COLLECTION",
     "linuxhv": "primarysource.linuxhv:COLLECTION",
     "linuxdoc": "primarysource.linuxdoc:COLLECTION",

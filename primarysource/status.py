@@ -119,6 +119,7 @@ INDEXED: dict[str, Probe] = {
     "m17": _pkgdocs("m17"),
     "hackrf": _pkgdocs("hackrf"),
     "sigmf": _pkgdocs("sigmf"),
+    "rtlsdr": _pkgdocs("rtlsdr"),
     "kconfig": _pkgdocs("kconfig"),
     "linuxhv": _pkgdocs("linuxhv"),
     "linuxdoc": _pkgdocs("linuxdoc"),
