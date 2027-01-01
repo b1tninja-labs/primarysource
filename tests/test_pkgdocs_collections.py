@@ -32,6 +32,7 @@ from primarysource.rtlsdr import catalogue as rtlsdr
 from primarysource.sigmf import catalogue as sigmf
 from primarysource.systemddocs import catalogue as systemddocs
 from primarysource.uapi import catalogue as uapi
+from primarysource.uhd import catalogue as uhd
 
 SPECS = [
     git.SPEC,
@@ -48,6 +49,7 @@ SPECS = [
     rtlsdr.SPEC,
     gnuradio.SPEC,
     bladerf.SPEC,
+    uhd.SPEC,
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
@@ -105,6 +107,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "rtlsdr",
         "gnuradio",
         "bladerf",
+        "uhd",
         "dtspec",
         "mcpspec",
         "ghidrahelp",
