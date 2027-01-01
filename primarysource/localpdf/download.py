@@ -5,17 +5,19 @@ What it does, in this order, and where it stops:
 1. the collection's terms gate (`terms.require_accepted`): without the owner's assertion nothing touches the network;
 2. the document must have a `Source` with no `refusal`, and a URL on that source's `hosts` (`--url` for a source the
    collection could not name a verified URL for); anything else is refused with the reason;
-3. `robots.txt` of the host is read and obeyed, then one `HEAD` request reports the size and type. A login, a
-   registration form, a paywall, a CAPTCHA or a members-only page is recognised by its status, its redirect, or by
-   serving a page where a PDF was promised, and is refused with an explanation, never worked around;
+3. `robots.txt` of the host is read and obeyed (`robots.py`), then one `HEAD` request reports the size and type. A
+   login, a registration form, a paywall, a CAPTCHA or a members-only page is recognised by its status, its redirect,
+   or by serving a page where a PDF was promised, and is refused with an explanation, never worked around;
 4. the file name, the URL and the size are printed, and **nothing is downloaded** until `--yes` is on the command
    line or the owner answers yes at an interactive prompt (a non-interactive run without `--yes` stops here);
 5. the body is streamed to `<name>.part`, must start `%PDF-` and match the size the `HEAD` reported, and is moved
    into the home; `sources.json` in the home records the URL, the UTC time, the size and the sha256;
 6. the file is imported (`store.import_file`).
 
-One process, one request at a time, at most one request per second to the host (`MIN_INTERVAL`). The network
-settings (`PRIMARYSOURCE_NETWORK`, `PRIMARYSOURCE_<NAME>_NETWORK`) apply as everywhere else.
+One process, one request at a time, at most one request per second to the host (`MIN_INTERVAL`). Requests to a host
+are also spaced by the `Crawl-delay` of its `robots.txt`, redirects included, and one that asks for more than
+`MAX_CRAWL_DELAY` seconds is refused, as `fetch.Fetcher` does. The network settings (`PRIMARYSOURCE_NETWORK`,
+`PRIMARYSOURCE_<NAME>_NETWORK`) apply as everywhere else.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import hashlib
 import http.client
 import http.cookiejar
 import json
+import math
 import os
 import re
 import sys
@@ -31,7 +34,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.robotparser
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -41,11 +43,12 @@ from typing import IO, Any
 
 from primarysource import terms
 from primarysource.errors import LibError
-from primarysource.fetch import MIN_INTERVAL, TIMEOUT, USER_AGENT, _Guard, check_url
+from primarysource.fetch import MIN_INTERVAL, TIMEOUT, USER_AGENT, Fetcher, _Guard, check_url, checking_redirects
 from primarysource.fsutil import atomic_write, bulk_lock
 from primarysource.localpdf import store
 from primarysource.localpdf.sources import GuestForm, Source
 from primarysource.localpdf.spec import LocalPdfSpec
+from primarysource.robots import RobotRules, parse_robots
 from primarysource.settings import require_network
 
 MANIFEST = "sources.json"
@@ -152,7 +155,8 @@ class Preflight:
 
 
 class Pacer:
-    """At most one request per `interval` seconds, whichever kind it is."""
+    """The pace of a `fetch.Fetcher`, for this module's own requests: at most one per `interval` seconds, whichever
+    kind it is, and a host's `Crawl-delay` between those to it."""
 
     def __init__(
         self,
@@ -160,19 +164,24 @@ class Pacer:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self._interval, self._clock, self._sleep = interval, clock, sleep
-        self._last: float | None = None
-        self.requests = 0
-        self.robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
-        """The parsed robots.txt of each host already read in this run (None: the host has none)."""
+        self._fetcher = Fetcher((), min_interval=interval, clock=clock, sleep=sleep)
+        self.robots: dict[str, RobotRules] = {}
+        """The parsed robots.txt of each host already read in this run (empty rules: the host has none)."""
 
-    def wait(self) -> None:
-        if self._last is not None:
-            gap = self._last + self._interval - self._clock()
-            if gap > 0:
-                self._sleep(gap)
-        self._last = self._clock()
-        self.requests += 1
+    @property
+    def requests(self) -> int:
+        return self._fetcher.requests
+
+    def wait(self, url: str) -> None:
+        self._fetcher.pace(url)
+
+    def pace_redirect(self, url: str) -> None:
+        self._fetcher.pace_redirect(url)
+
+    def heed_crawl_delay(self, url: str, seconds: float) -> None:
+        self._fetcher.heed_crawl_delay(
+            url, seconds, "nothing was requested; get the file in a browser and import your own copy"
+        )
 
 
 def _wall(name: str, source: Source, why: str) -> LibError:
@@ -208,26 +217,27 @@ def resolve(spec: LocalPdfSpec, key: str, url: str | None) -> tuple[Source, str]
 
 def _robots_allows(opener: Opener, pacer: Pacer, url: str) -> None:
     parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
     robots = f"{parts.scheme}://{parts.netloc}/robots.txt"
-    if parts.netloc not in pacer.robots:
-        pacer.wait()
+    rules = pacer.robots.get(host)
+    if rules is None:
+        pacer.wait(robots)
         reply = opener("GET", robots)
         with reply.body:
             if reply.status in (404, 410):
-                pacer.robots[parts.netloc] = None
-                return
-            if reply.status != 200:
+                rules = RobotRules()
+            elif reply.status == 200:
+                text = reply.body.read(512 * 1024).decode("utf-8", "replace")
+                rules = parse_robots(text, max_delay=math.inf)
+            else:
                 raise LibError(
                     f"{robots}: HTTP {reply.status}",
                     "robots.txt could not be read, so nothing is fetched from this host",
                 )
-            lines = reply.body.read(512 * 1024).decode("utf-8", "replace").splitlines()
-        parsed = urllib.robotparser.RobotFileParser()
-        parsed.parse(lines)
-        pacer.robots[parts.netloc] = parsed
-    rules = pacer.robots[parts.netloc]
-    if rules is not None and not rules.can_fetch(USER_AGENT, url):
+        pacer.robots[host] = rules
+    if not rules.allows((parts.path or "/") + (f"?{parts.query}" if parts.query else "")):
         raise LibError(f"{robots} forbids fetching {url}", "this tool obeys robots.txt; get the file in a browser")
+    pacer.heed_crawl_delay(url, rules.crawl_delay)
 
 
 class GuestSignIn:
@@ -251,7 +261,7 @@ class GuestSignIn:
         form = self._form
         if self.sent:
             return False
-        pacer.wait()
+        pacer.wait(url)
         page = opener("GET", url)
         with page.body:
             text = page.body.read(65536).decode("utf-8", "replace")
@@ -278,7 +288,7 @@ class GuestSignIn:
         fields = [(k, v.replace("{file}", self._file)) for k, v in form.fixed]
         fields += [(field, self._value(var)) for field, var, _n in form.personal if self._value(var)]
         fields.append((form.agree_field, "on"))
-        pacer.wait()
+        pacer.wait(form.action)
         reply = self._poster(form.action, urllib.parse.urlencode(fields).encode("ascii"))
         reply.body.close()
         if reply.status >= 400:
@@ -300,7 +310,7 @@ def preflight(
 ) -> Preflight:
     """Read robots.txt, then `HEAD` the URL. Refuse a wall; report the size and type of a PDF."""
     _robots_allows(opener, pacer, url)
-    pacer.wait()
+    pacer.wait(url)
     reply = opener("HEAD", url)
     reply.body.close()
     if (
@@ -309,7 +319,7 @@ def preflight(
         and reply.headers.get("content-type", "").lower().startswith("text/html")
         and guest.sign_in(opener, pacer, url, out)
     ):
-        pacer.wait()
+        pacer.wait(url)
         reply = opener("HEAD", url)
         reply.body.close()
     final = urllib.parse.urlsplit(reply.final_url)
@@ -326,7 +336,7 @@ def preflight(
     length = reply.headers.get("content-length", "").strip()
     if not length.isdigit():
         # Some servers leave the size out of a HEAD answer: ask for the headers of a GET and read no body.
-        pacer.wait()
+        pacer.wait(reply.final_url)
         probe = opener("GET", reply.final_url)
         probe.body.close()
         check_url(probe.final_url, source.hosts)
@@ -365,7 +375,7 @@ def _download(opener: Opener, pacer: Pacer, url: str, pre: Preflight, dest: Path
     part = dest.with_name(dest.name + ".part")
     digest = hashlib.sha256()
     size = 0
-    pacer.wait()
+    pacer.wait(url)
     reply = opener("GET", url)
     try:
         if reply.status != 200:
@@ -480,7 +490,8 @@ def run_fetch(
     if opener is None:
         opener, real_poster = urllib_session(source.hosts)
         poster = poster or real_poster
-    with _locked(home):
+    pacer = pacer or Pacer()
+    with _locked(home), checking_redirects(pacer.pace_redirect):
         return _fetch_locked(
             spec,
             home,
@@ -489,7 +500,7 @@ def run_fetch(
             yes,
             opener,
             poster or _no_post,
-            pacer or Pacer(),
+            pacer,
             interactive,
             ask,
             out,

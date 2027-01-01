@@ -62,9 +62,10 @@ ten-page gABI, of the `url sha256` lines of its pages.
 hosts the list names; one request per `interval` seconds (default and floor 1); a byte ceiling; sha256 checked against
 the list and pinned in `pins.json`; a `drop/` inbox for files saved by hand (single-file sources; the file is removed once imported); a bot-check page
 is reported as such, never retried; `verify` rechecks every imported text and stored PDF against its pin. Not done: conditional
-requests and `robots.txt` (the shared `primarysource.fetch.Fetcher` has neither yet). The `dwarf` list sets
-`interval = 60`, the `Crawl-Delay` of sourceware.org, and the pace is per list, so a full `dwarf fetch` takes about
-nine minutes.
+requests (the shared `primarysource.fetch.Fetcher` has none). The `Fetcher` reads `robots.txt`, and waits its
+`Crawl-delay`, only for a list that sets `robots = true`; the `elf` and `dwarf` lists do not, so these two fetches read
+none. The `dwarf` list sets `interval = 60`, the `Crawl-Delay` of sourceware.org, and the pace is per list, so a full
+`dwarf fetch` takes about nine minutes.
 
 `robots.txt` as read 2026-12-12 disallows some listed addresses: github.com has
 `Disallow: /*/*/download/*` (the Arm and RISC-V release files) and gitlab.com has `Disallow: /*/raw` and
