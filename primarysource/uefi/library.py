@@ -138,6 +138,8 @@ def cite(ref_text: str, home: Path | None = None) -> str:
     ref = parse_ref(ref_text)
     loaded = _load(home, ref.doc or "")
     document, section, units, first = _select(loaded, ref, ref_text)
+    if not units:
+        raise LibError(f"{ref_text}: that section has no text of its own", _children(document, section))
     if first is not None:
         if first > len(units):
             raise LibError(f"{ref_text}: the section has {len(units)} blocks", f"use ¶1 to ¶{len(units)}")

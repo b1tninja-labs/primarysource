@@ -34,6 +34,12 @@ def test_duplicate_section_ids_are_reported_and_the_first_wins() -> None:
     assert found is not None and found.title == "Terms"
 
 
+def test_span_hash_refuses_empty_text_and_names_the_remedy() -> None:
+    with pytest.raises(LibError, match="no text of its own") as raised:
+        span_hash("")
+    assert "subsections" in raised.value.hint
+
+
 def test_span_hash_is_stable_and_changes_with_the_text() -> None:
     assert span_hash("abc") == "sha256:ba7816bf8f01cfea"
     assert span_hash("abc") != span_hash("abd")

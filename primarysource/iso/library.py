@@ -373,6 +373,8 @@ def cite(ref_text: str, home: Path | None = None) -> str:
     """The citation string for a ref, with the span hash of the exact text cited."""
     ref = parse_ref(ref_text)
     doc, section, units, warning = _select(ref, home)
+    if not units:
+        raise LibError(f"{ref_text}: that clause has no text of its own", "read its subsections, see iso_outline")
     if ref.para is not None:
         if ref.para > len(units):
             raise LibError(f"{ref_text}: the span has {len(units)} sentences", f"use ¶1 to ¶{len(units)}")

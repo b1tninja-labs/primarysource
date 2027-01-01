@@ -12,6 +12,8 @@ import hashlib
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from .errors import LibError
+
 
 class Unit(StrEnum):
     """What `¶n` counts within a section."""
@@ -66,5 +68,13 @@ class Document:
 
 
 def span_hash(text: str) -> str:
-    """`sha256:<16 hex>` of the exact text cited, so a citation can be checked against a later extraction."""
+    """`sha256:<16 hex>` of the exact text cited, so a citation can be checked against a later extraction.
+
+    Empty text is refused, as `read` refuses a section with no text of its own: the digest of nothing is the same for
+    every such section, so it would vouch for a span that says nothing and could never show drift."""
+    if not text:
+        raise LibError(
+            "that section has no text of its own, so there is nothing to cite",
+            "cite one of its subsections: the collection's outline tool lists them",
+        )
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
