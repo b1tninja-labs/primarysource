@@ -722,6 +722,72 @@ def test_a_file_longer_than_the_cap_is_refused_and_nothing_is_kept(tmp_path: Pat
     assert not (tmp_path / "c706.pdf").exists() and not (tmp_path / "c706.pdf.part").exists()
 
 
+@pytest.mark.parametrize("extra", [["c706"], ["--url", URL]])
+def test_fetch_all_takes_no_key_and_no_url(extra: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    from primarysource.c706.cli import main
+
+    assert main(["fetch", "--all", "--yes", *extra]) == 1
+    assert "--all takes no key" in capsys.readouterr().err
+
+
+def test_a_redirect_is_checked_against_robots_before_it_is_requested(tmp_path: Path) -> None:
+    rules = reply(200, b"User-agent: *\nDisallow: /private/\n", "text/plain", f"https://{HOST}/robots.txt")
+    target = f"https://{HOST}/private/invented.pdf"
+
+    def redirected() -> Reply:
+        request = urllib.request.Request(URL, method="HEAD")  # noqa: S310
+        download._KeepMethod((HOST,)).redirect_request(request, io.BytesIO(), 302, "Found", HTTPMessage(), target)
+        raise AssertionError("the redirect was followed")
+
+    opener = net({f"GET https://{HOST}/robots.txt": rules, f"HEAD {URL}": redirected})
+    with pytest.raises(LibError, match="forbids"):
+        fetch(tmp_path, opener)
+
+
+def test_fetch_all_retries_the_import_of_a_fetched_file_and_keeps_reporting_the_failure(tmp_path: Path) -> None:
+    broken = b"%PDF-1.7 truncated"
+    opener = net(pdf=broken)
+    with pytest.raises(LibError):
+        fetch(tmp_path, opener)
+    assert (tmp_path / "c706.pdf").exists()
+    spec = replace(C706, sources=(replace(C706.sources[0], url=URL),))
+    out: list[str] = []
+    code = download.run_fetch_all(spec, tmp_path, yes=True, opener=Net({}, []), pacer=pacer()[0], out=out.append)
+    assert code == 1 and "not done: c706" in out[-1]
+
+
+def test_a_url_cannot_replace_a_sources_own_address(tmp_path: Path) -> None:
+    opener = Net({}, [])
+    with pytest.raises(LibError, match="its own verified address"):
+        download.run_fetch(
+            T10,
+            tmp_path,
+            "spc-7-r05",
+            url="https://www.t10.org/cgi-bin/ac.pl?t=f&f=sam5r21.pdf",
+            yes=True,
+            opener=opener,
+            environ={"PRIMARYSOURCE_T10_ACCEPT_TERMS": "1"},
+        )
+    assert opener.calls == []
+
+
+def test_a_rejected_guest_form_is_posted_only_once_in_a_run(tmp_path: Path) -> None:
+    guest = Guest(accepts=False)
+    out: list[str] = []
+    code = download.run_fetch_all(
+        T10,
+        tmp_path,
+        yes=True,
+        opener=guest.net(),
+        poster=guest.post,
+        pacer=pacer()[0],
+        out=out.append,
+        environ=GUEST,
+    )
+    assert code == 1 and len(guest.posted) == 1
+    assert "not sent again" in "\n".join(out)
+
+
 ROBOTS_URL = f"https://{HOST}/robots.txt"
 
 

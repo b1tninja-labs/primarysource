@@ -2,7 +2,7 @@
 
 A local-only volume on `primarysource.localpdf`, behind the terms-acknowledgement gate. nvmexpress.org links the
 ratified 2.4 (current), 2.0, 1.4 and 1.4c base specifications as PDFs under nvmexpress.org/wp-content/uploads/. A
-later revision is imported from the owner's copy or fetched with `--url`. `primarysource nvme fetch <key> --yes` asks
+later revision is imported from the owner's copy. `primarysource nvme fetch <key> --yes` asks
 first and downloads only when the answer is a PDF. No NVMe text is in this repository.
 """
 

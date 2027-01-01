@@ -1,6 +1,6 @@
 # The terms-acknowledgement gate
 
-Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802`, `sdkheaders` and `unicode` collections (`unicode`
+Recorded 2026-11-15. The gate is used by the `gm`, `can`, `sae`, `ieee802`, `sdkheaders`, `unicode`, `t10`, `c706`, `t13`, `nvme` and `ahci` collections (`unicode`
 through `CorpusSpec.terms`, which gates its import, every read and the index rebuild; `docs/unicode.md`), and the variable
 also gates `elf`, `dwarf`, `msos` and `msdocs` fetches (`msdocs` only for the Authenticode document, whose licence asks
 for permission) (those collections' docs), `dmtf`'s import, `datasets`' terms and the unlicensed trees of `sysvabi`
@@ -112,7 +112,7 @@ they allow, and no code exists. If an `autosar` collection is built it would use
 ## 6. Optional elicitation (2026-12-15)
 
 The variable stays the way to accept, and it needs no prompt. Where the MCP client supports elicitation, the servers built by `localpdf.server.build_server`
-(`can`, `sae`, `dmtf`) also serve `<prefix>accept_terms` (`can_accept_terms`): it asks the owner once, through the
+(`can`, `sae`, `dmtf`, `t10`, `c706`, `t13`, `nvme`, `ahci`) also serve `<prefix>accept_terms` (`can_accept_terms`): it asks the owner once, through the
 client, whether they accept the publisher's terms, and a yes (`terms.ask`) accepts them for the rest of that server process
 (`terms.grant`). It is never written to `install.json`, the environment or a file, and a no, a cancel, a client without
 elicitation or any error answers "not accepted" and leaves the refusal as it was. So it is optional twice over: nothing needs
