@@ -18,10 +18,12 @@ from primarysource.pkgdocs.readers._common import Builder, decode
 
 _COMMENT = re.compile(r"^/\*(.*?)\*/", re.DOTALL | re.MULTILINE)
 _TAG = re.compile(r"@(header|function|typedef|enum|constant|const|struct|define)\s+([\w:]+)")
+_FN = re.compile(r"[\\@]fn\b.*?([A-Za-z_]\w*)\s*\(")
 _LICENCE = re.compile(r"LICENSE_HEADER|Public Source License|Copyright \(c\)")
 _DEFINE = re.compile(r"^#define\s+(k\w+)", re.MULTILINE)
 _TYPE = re.compile(r"^typedef\s.*?\b(\w+)\s*(?:\)\s*)?[{;]", re.MULTILINE)
-_CALL = re.compile(r"\b([A-Z]\w+|sec_\w+)\s*\(")
+_CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
+_SKIP_CALL = frozenset({"if", "for", "while", "switch", "return", "sizeof", "typeof", "alignof", "static_assert"})
 _NOISE = re.compile(r"^(#\s*include\b.*|__BEGIN_DECLS|__END_DECLS|CF_\w+)$")
 _GUARD = re.compile(r"^#\s*(if|ifdef|ifndef|endif|else|elif)\b")
 _BRANCH = re.compile(r"^#\s*(else|elif)\b", re.MULTILINE)
@@ -76,11 +78,17 @@ def _title(comment: str, code: str) -> str:
         return " ".join(named[1].split()).removesuffix("*/").strip()  # `@enum Policy Value Constants`
     if tag:
         return tag[2]
+    fn = _FN.search(comment)
+    if fn:
+        return fn[1]
     for pattern in (_TYPE, _DEFINE, _CALL):
         # a call is looked for in declarations only, never in a macro's own definition
-        found = pattern.search(re.sub(r"(?m)^#.*$", "", code) if pattern is _CALL else code)
-        if found:
-            return found[1]
+        haystack = re.sub(r"(?m)^#.*$", "", code) if pattern is _CALL else code
+        for found in pattern.finditer(haystack):
+            name = found[1]
+            if pattern is _CALL and name in _SKIP_CALL:
+                continue
+            return name
     return "Declarations"
 
 
