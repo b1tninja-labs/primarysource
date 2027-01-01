@@ -304,7 +304,8 @@ class Fetcher:
                 self._sleep(wait)
         self._last = self._asked[host] = self._clock()
 
-    def _pace(self, url: str) -> None:
+    def pace(self, url: str) -> None:
+        """Wait until `url` may be requested, and count the request."""
         self._wait(urllib.parse.urlsplit(url).hostname or "", self._interval)
         self.requests += 1
 
@@ -315,7 +316,12 @@ class Fetcher:
         if self._delays.get(host):
             self._wait(host, 0.0)
 
-    def heed_crawl_delay(self, url: str, seconds: float) -> None:
+    def heed_crawl_delay(
+        self,
+        url: str,
+        seconds: float,
+        remedy: str = "the file was not requested; save it from a browser and import it with --file",
+    ) -> None:
         """Space the requests to the host of `url` by `seconds`, the `Crawl-delay` of its `robots.txt` (not a record
         of RFC 9309; see `robots.py`). One over `MAX_CRAWL_DELAY` is refused, not shortened: asking sooner than the
         host said would ignore it, and waiting it out would let a robots.txt park the caller."""
@@ -324,7 +330,7 @@ class Fetcher:
             raise LibError(
                 f"{host}'s robots.txt asks for {seconds:g} seconds between requests, more than the "
                 f"{MAX_CRAWL_DELAY:g} this importer waits",
-                "the file was not requested; save it from a browser and import it with --file",
+                remedy,
             )
         self._delays[host] = seconds
 
@@ -341,9 +347,10 @@ class Fetcher:
         rules = self._rules.get(host)
         if rules is None:
             robots_url = f"https://{host}/robots.txt"
-            self._pace(robots_url)
+            self.pace(robots_url)
             try:
-                with checking_redirects(None):  # robots.txt itself is always allowed, wherever it has moved to
+                # robots.txt itself is always allowed, wherever it has moved to; a host it moves to is still paced
+                with checking_redirects(self.pace_redirect):
                     body = self._transport(robots_url, ROBOTS_MAX)
             except LibError as exc:
                 status = re.search(r"HTTP (\d{3})", exc.message)
@@ -384,7 +391,7 @@ class Fetcher:
         require_network(url, self._collection, self._legacy_app, self._environ)
         if self._robots:
             self._check_robots(url)
-        self._pace(url)
+        self.pace(url)
 
     def head(self, url: str) -> tuple[int, int | None]:
         """(status, Content-Length) of `url` from a HEAD request, paced and checked like any request."""

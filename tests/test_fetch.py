@@ -714,3 +714,28 @@ def test_a_redirect_on_a_host_waits_its_crawl_delay(monkeypatch: pytest.MonkeyPa
     assert len(seen) == 3 and slept == [10, 10]
     fetcher.get(f"https://{HOST}/c", 100)
     assert slept == [10, 10, 10]  # counted from the redirected request
+
+
+def test_a_robots_file_moved_to_a_host_with_a_crawl_delay_waits_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    time = _Time()
+    other = "cdn.example.org"
+    _web(
+        monkeypatch,
+        {
+            f"https://{HOST}/robots.txt": (200, "User-agent: *\nCrawl-delay: 10\n"),
+            f"https://{HOST}/a": (200, "ok"),
+            f"https://{other}/robots.txt": (301, f"https://{HOST}/moved-robots.txt"),
+            f"https://{HOST}/moved-robots.txt": (200, ""),
+            f"https://{other}/b": (200, "ok"),
+        },
+    )
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        time.sleep(seconds)
+
+    fetcher = Fetcher([HOST, other], robots=True, min_interval=0, environ=ONLINE, clock=time.clock, sleep=sleep)
+    fetcher.get(f"https://{HOST}/a", 100)
+    fetcher.get(f"https://{other}/b", 100)
+    assert slept == [10, 10]  # before /a, and before the first host is asked again for the other's robots.txt

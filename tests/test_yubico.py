@@ -81,6 +81,25 @@ def test_the_sdk_guide_pages_the_owner_named_are_catalogued_as_sdk_manual(monkey
     assert [kinds.get(catalogue.SDK + path) for path in named] == ["sdk-manual"] * len(named)
 
 
+def test_the_pages_approved_on_2026_12_29_are_catalogued(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()
+    urls = {page.url for page in catalogue.PAGES}
+    hsm = catalogue.SDK + "application-yubihsm-auth/commands/"
+    assert {hsm + "yubihsm-auth-commands.html", hsm + "add-credential.html"} <= urls
+    assert catalogue.API + "Yubico.YubiKey.Otp.Commands.DeleteSlotCommand.html" in urls
+    assert catalogue.DEV + "ykneo-openpgp/PinRetries.html" in urls
+    assert sum(1 for page in catalogue.PAGES if page.id.startswith("hsmauth-")) == 9
+
+
+def test_the_secure_channel_and_api_reference_pages_are_catalogued(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()
+    kinds = {page.url: page.kind for page in catalogue.PAGES}
+    modules = ["securitydomain", "core/smartcard/scp", "management", "yubiotp"]
+    assert [kinds.get(f"{catalogue.PYAPI}{name}/index.html") for name in modules] == ["sdk-manual"] * len(modules)
+    assert kinds.get(catalogue.MANUAL + "yk5-apps-scp.html") == "reference"
+    assert not [url for url in kinds if "/_modules/" in url]
+
+
 def test_sync_keeps_the_bytes_and_records_their_digest(tmp_path: Path) -> None:
     results = sync.sync_pages(tmp_path, ["invented", "def"], transport=Site())
     assert [r.id for r in results] == ["invented", "def"]
