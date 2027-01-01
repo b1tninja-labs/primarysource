@@ -47,9 +47,11 @@ from .sources import IN_FORCE, SUPERSEDED, Amendment, Edition
 # This collection's layout on the core schema; the core's own version is its PRAGMA user_version. It is also the
 # version of the clause parser. "7" was the first with annex letters past I, unbookmarked annex clauses and kept
 # short headings; "8" adds the loose title matcher (`text._locate`) for policy-admitted editions and the
-# page-by-page `structure` marker, so an index built by "7" has other clause sets or no marker and is refused
-# until rebuilt. Hand-registered editions split strictly and come out the same.
-SCHEMA = "8"
+# page-by-page `structure` marker; "9" keeps syntax-table rows (nesting and descriptors) instead of flattening
+# them; "10" stops a table scan that stalled on a `} else {` row, so later tables such as H.264 7.3.3 keep
+# their rows; "11" keeps a wrapped signature whose `{` is on the line after `C Descriptor`. An index built by
+# "8", "9" or "10" is refused until rebuilt. Hand-registered editions split strictly and come out the same.
+SCHEMA = "11"
 META_KEY = "edition"
 CANDIDATES = 150
 DEMOTION = 0.6  # score multiplier for clauses that are rarely the answer; flat optimum between 0.4 and 0.8

@@ -59,8 +59,11 @@ def tidy(text: str) -> str:
 def pages(path: object) -> list[str]:
     from pypdf import PdfReader
 
+    from . import syntax
+
     reader = PdfReader(str(path))
-    return strip_running_lines([page.extract_text() or "" for page in reader.pages])
+    extracted = strip_running_lines([page.extract_text() or "" for page in reader.pages])
+    return syntax.rewrite_pages(path, extracted)
 
 
 def strip_running_lines(page_texts: list[str]) -> list[str]:
@@ -400,9 +403,12 @@ def clauses(
     # which is a heading-shaped fragment that runs on into the next section and gets indexed as if it were
     # the rule itself.
     kept = [line for line in raw.splitlines() if not LEADER.search(line)]
-    flat = tidy("\n".join(kept))
+    structured = "\n".join(kept)
+    flat = tidy(structured)
+    from . import syntax
+
     if listed:
-        return _clauses_from_headings(flat, listed, loose)
+        return syntax.restore(_clauses_from_headings(flat, listed, loose), structured)
     marks = [
         (match.group(1), match.start(), match.end())
         for match in CLAUSE_NUMBER.finditer(flat)
@@ -417,7 +423,7 @@ def clauses(
         if len(body) < 20 or HISTORY_ROW.match(body):
             continue
         found.append(Clause(number=number, title=first_sentence(body), body=body))
-    return tuple(found)
+    return syntax.restore(tuple(found), structured)
 
 
 def unnumbered(pages: list[str]) -> tuple[Clause, ...]:

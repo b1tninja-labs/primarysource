@@ -205,8 +205,10 @@ def _build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, page: str, listed: l
 def test_the_index_schema_was_bumped_for_the_new_clause_parser() -> None:
     """An index built before annex letters past I, unbookmarked annexes and kept short headings has other clause
     counts. The schema is part of the index's meta, and an index with another one is refused until rebuilt. "8" is
-    the first that also carries the loose title matcher for admitted editions and the page-by-page marker."""
-    assert index.SCHEMA == "8"
+    the first that also carries the loose title matcher for admitted editions and the page-by-page marker. "9"
+    keeps syntax-table rows; "10" finishes the table scan after a nested header; "11" keeps a wrapped
+    signature whose `{` is on the line after `C Descriptor`."""
+    assert index.SCHEMA == "11"
 
 
 def test_a_clause_containing_an_annex_heading_carries_a_warning(

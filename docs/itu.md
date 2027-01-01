@@ -93,3 +93,15 @@ added 41 clauses in 7 of 32 PDFs and nothing elsewhere, is recorded beside the c
 documents gain clauses (X.530 +5, X.660 +1, X.680 +1, X.692 +1) and so does X.690 (2008-11) +2, so `index.SCHEMA` is
 bumped and existing indexes are rebuilt on next use. Figures are not extracted by the PDF reader, so a clause that is
 mostly a figure (X.224 13.3.1) reads as its lead-in sentence only.
+
+## Syntax tables
+
+Codec recommendations (H.264, and T.832 as the same table style) print a syntax structure as rows: the
+statement, then a descriptor such as `u(8)` or a clause reference. `pypdf` often emits one line per row, but
+`tidy` collapsed every newline, so the index stored the table as one line and nesting had to be guessed.
+`pdftotext -layout` keeps indent and can pair a descriptor with the wrong row.
+
+`primarysource.itu.syntax` rebuilds each table from glyph positions (`visitor_text`): fragments that share a
+y are one row, the descriptor stays on that row, and indent follows the syntax column's x. `clauses` still
+flattens for heading search, then `syntax.restore` puts the rows back. `index.SCHEMA` is 11 so an older index
+is rebuilt.
