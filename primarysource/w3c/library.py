@@ -14,6 +14,7 @@ import difflib
 import functools
 import math
 import re
+import sqlite3
 from datetime import date as _date
 from pathlib import Path
 from typing import Any
@@ -155,33 +156,52 @@ def _not_imported(name: str, home: Path, documents: dict[str, Any]) -> LibError:
     return LibError(f"w3c:{name} is not a W3C shortname I know ({have})", hint)
 
 
-def _first_use(name: str, pinned: str | None, home: Path) -> None:
+def _first_use(name: str, pinned: str | None, home: Path) -> str:
     """Fetch the document `name` (or its dated version) when the network setting allows, so that naming a catalogued
-    document is enough to read it: the same fetch `w3c sync --only` makes, with the catalogue read first when there is
-    none. A document the catalogue does not list, a series and a document that is not fetched are left to the errors
-    that explain them, and so is a refused or failed fetch: the read then fails as it did, naming the sync command."""
+    document is enough to read it: what `w3c sync --only` fetches, with the catalogue read first when there is none,
+    and only that document added to the index. A document the catalogue does not list, a series, a document that is
+    not fetched and a dated version of a Living Standard (only today's text exists) are left to the errors that
+    explain them. A fetch that fails says why. Returns why fetching is turned off, or "" when it is not."""
     from primarysource.w3c import importer  # imported late: only a first use needs the fetcher
 
     try:
         settings("w3c").require_network(f"w3c:{name}")
-    except NetworkDisabled:
-        return
-    path = home / store.CATALOGUE_FILE
-    if not path.is_file():
-        try:
+    except NetworkDisabled as exc:
+        return exc.message
+    retry = f"{store.SYNC} --only {name}" + (f" --version {pinned}" if pinned else "")
+    try:
+        if not (home / store.CATALOGUE_FILE).is_file():
             with bulk_lock(home, "import"):
                 importer.refresh_catalogue(home, importer.new_fetcher())
-        except LibError:
-            return
-    known = _catalogue(home)
-    entry = known.get(name) or next((e for n, e in known.items() if n.casefold() == name.casefold()), None)
-    if entry is None or entry.shortname in cat.NOT_FETCHED:
-        return
-    try:
+        known = _catalogue(home)
+        entry = known.get(name) or next((e for n, e in known.items() if n.casefold() == name.casefold()), None)
+        if entry is None or entry.shortname in cat.NOT_FETCHED or (pinned and entry.shortname in importer.LIVING):
+            return ""
+        retry = f"{store.SYNC} --only {entry.shortname}" + (f" --version {pinned}" if pinned else "")
         with bulk_lock(home, "import"):
-            importer.sync(home, importer.new_fetcher(), [entry], version=pinned, living=importer.new_living_fetcher())
-    except LibError:
-        return
+            outcome = importer.fetch_version(
+                home,
+                importer.new_fetcher(),
+                entry.shortname,
+                pinned or entry.latest,
+                living=importer.new_living_fetcher(),
+            )
+            if outcome.status == "imported":
+                try:
+                    store.index_one(home, entry.shortname)
+                except (LibError, OSError, sqlite3.Error) as exc:
+                    raise LibError(
+                        f"w3c:{entry.shortname} was fetched but could not be indexed for search: {exc}",
+                        "it can be read by its ref now",
+                        f"run: {store.REBUILD}",
+                    ) from exc
+    except LibError as exc:
+        if "could not be indexed" in exc.message:
+            raise
+        raise LibError(f"w3c:{name} could not be fetched: {exc.message}", exc.hint, f"run: {retry}") from exc
+    except (OSError, sqlite3.Error) as exc:
+        raise LibError(f"w3c:{name} could not be fetched: {exc}", "", f"run: {retry}") from exc
+    return ""
 
 
 def _resolve(token: str, home: Path) -> tuple[store.Version, bool]:
@@ -189,16 +209,24 @@ def _resolve(token: str, home: Path) -> tuple[store.Version, bool]:
     name, pinned = split_doc(token.removeprefix("w3c:"))
     documents = store.read_record(home)["documents"]
     held = documents.get(name)
+    failed = off = ""
     if held is None or (pinned and pinned not in held["versions"]):
-        _first_use(name, pinned, home)
+        try:
+            off = _first_use(name, pinned, home)
+        except LibError as exc:
+            if held is None:
+                raise
+            # The dates already held are still worth naming; the cause follows the prefix `_first_use` adds.
+            failed = f"; fetching it failed: {exc.message.partition('could not be fetched: ')[2] or exc.message}"
         documents = store.read_record(home)["documents"]
-    if not documents:
-        raise _nothing(home)
-    if name not in documents:
-        folded = [n for n in documents if n.casefold() == name.casefold()]
-        if len(folded) != 1:
-            raise _not_imported(name, home, documents)
+    folded = [n for n in documents if n.casefold() == name.casefold()]
+    if name not in documents and len(folded) == 1:
         name = folded[0]
+    if name not in documents:
+        error = _not_imported(name, home, documents) if documents else _nothing(home)
+        if off:
+            error = LibError(error.message, f"{error.hint}; it was not fetched: {off}", error.action)
+        raise error
     versions = documents[name]["versions"]
     date = pinned or store.newest(documents[name])
     held = versions[store.newest(documents[name])]
@@ -210,7 +238,7 @@ def _resolve(token: str, home: Path) -> tuple[store.Version, bool]:
         )
     if date not in versions:
         raise LibError(
-            f"w3c:{name}@{date} is not imported (imported: {', '.join(sorted(versions))})",
+            f"w3c:{name}@{date} is not imported (imported: {', '.join(sorted(versions))}){failed}",
             "read it without a date, or pick one of those",
             f"run: {store.SYNC} --only {name} --version {date}",
         )
@@ -377,10 +405,11 @@ def search(
     imported version of each document is searched. `status` keeps one status (`recommendation`, `working-draft`)."""
     home = home or default_home()
     _check_status(status)
+    cursor.window((), 0, limit)  # a bad limit is refused before anything is fetched
+    wanted = _resolve(doc, home)[0].shortname if doc else None  # may fetch, so the record is read after it
     record = store.read_record(home)["documents"]
     if not record:
         raise _nothing(home)
-    wanted = _resolve(doc, home)[0].shortname if doc else None
 
     def state(shortname: str) -> str:
         entry = record.get(shortname)

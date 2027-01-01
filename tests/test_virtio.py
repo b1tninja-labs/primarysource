@@ -420,6 +420,21 @@ def test_search_without_an_index_or_a_corpus_names_the_command(home: Path, tmp_p
     assert "fetch" in empty.value.action
 
 
+def test_a_read_only_search_does_not_rebuild_a_missing_index(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (home / store.INDEX_FILE).unlink()
+    monkeypatch.setattr(autofetch, "ENABLED", True)
+    monkeypatch.setenv("PRIMARYSOURCE_READONLY", "1")
+    before = sorted(p.relative_to(home) for p in home.rglob("*"))
+    with pytest.raises(LibError, match="index is missing") as err:
+        library.search("quokka", home=home)
+    assert err.value.action == store.REBUILD
+    assert sorted(p.relative_to(home) for p in home.rglob("*")) == before
+    monkeypatch.delenv("PRIMARYSOURCE_READONLY")
+    monkeypatch.setenv("PRIMARYSOURCE_VIRTIO_NETWORK", "offline")
+    autofetch.ensure_index(home)  # offline is not read-only: building from stored pages asks for nothing
+    assert (home / store.INDEX_FILE).is_file()
+
+
 def test_info_lists_the_catalogue_and_describes_one_document(home: Path, tmp_path: Path) -> None:
     listing = library.info(home=home)
     assert "virtio-1.4" in listing and "(what `virtio` means)" in listing

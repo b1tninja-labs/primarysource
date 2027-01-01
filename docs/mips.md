@@ -61,6 +61,9 @@ II-A: The MIPS32 Instruction Set Manual", "Document Number: MD00086", "Revision 
 "Public". That is MD00086 revision 6.06 as claimed. It is a release 6 manual: it describes the R6 encodings beside
 the pre-release-6 ones on a page, and has no `LWL`/`LWR` heading of their own that the splitter could use.
 
+The list sets `robots = true`, so `mips fetch` reads each host's `robots.txt` first and refuses an address it
+disallows to `primarysource-importer`, or any address on a host whose file cannot be read.
+
 ## Splitter
 
 `primarysource/x86docs/mips.py` (`splitter = "mips"`) cuts an instruction-set volume: the shared splitter finds the

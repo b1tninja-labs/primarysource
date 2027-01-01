@@ -3,6 +3,8 @@
 - https only, to named hosts, no credentials, the default port; a redirect is followed only to a URL that passes
   the same check, and, where `robots.txt` is read, only to a path it allows (`checking_redirects`);
 - one request per `min_interval` seconds (one per second by default) per `Fetcher`;
+- where `robots.txt` is read, requests to one host are also spaced by its `Crawl-delay`, and a host that asks for
+  more than `MAX_CRAWL_DELAY` seconds is refused;
 - a byte ceiling on every body; the pinned sha256 is checked (`verify`) before the bytes are parsed or written;
 - the collection's network settings (`primarysource.settings`) are honoured: offline or read-only refuses before a
   request is made;
@@ -22,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import http.client
+import math
 import re
 import time
 import urllib.error
@@ -37,7 +40,7 @@ from typing import IO, Any, Protocol
 
 from primarysource.errors import LibError
 from primarysource.fsutil import CHUNK, Lock, replace, sha256, sha256_file, write_lock
-from primarysource.robots import ROBOTS_TOKEN, RobotRules, parse_robots
+from primarysource.robots import MAX_CRAWL_DELAY, ROBOTS_TOKEN, RobotRules, parse_robots
 from primarysource.settings import require_network
 
 __all__ = [
@@ -161,6 +164,31 @@ def urllib_transport(hosts: Sequence[str], headers: Mapping[str, str] | None = N
     return fetch
 
 
+HeadTransport = Callable[[str], tuple[int, int | None]]
+"""URL in, (HTTP status, Content-Length or None) out, from a HEAD request; a non-2xx status is returned."""
+
+
+def urllib_head_transport(hosts: Sequence[str]) -> HeadTransport:
+    """The real HEAD transport: urllib over https, redirects checked, no body read."""
+    opener = urllib.request.build_opener(_Guard(hosts))
+
+    def head(url: str) -> tuple[int, int | None]:
+        check_url(url, hosts)
+        request = urllib.request.Request(  # noqa: S310 - checked above
+            url, method="HEAD", headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
+        )
+        try:
+            with opener.open(request, timeout=TIMEOUT) as response:
+                announced = response.headers.get("Content-Length")
+                return getattr(response, "status", 200), int(announced) if announced and announced.isdigit() else None
+        except urllib.error.HTTPError as exc:
+            return exc.code, None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise LibError(f"{url}: {exc}", "check the network") from exc
+
+    return head
+
+
 class BodyResponse:
     """A `Response` over a urllib-like reply: its status, a header mapping (or None) and a body with `read`."""
 
@@ -239,7 +267,9 @@ class Fetcher:
         check: Callable[[str], None] | None = None,
         robots: bool = False,
         robots_open: Sequence[str] = (),
+        head: HeadTransport | None = None,
     ) -> None:
+        self._head = head or urllib_head_transport(hosts)
         self._robots = robots
         self._robots_open = frozenset(robots_open)
         self._rules: dict[str, RobotRules] = {}
@@ -254,18 +284,55 @@ class Fetcher:
         self._legacy_app = legacy_app
         self._environ = environ
         self._last: float | None = None
+        self._asked: dict[str, float] = {}  # when each host was last asked
+        self._delays: dict[str, float] = {}  # the `Crawl-delay` of each host that states one
         self.requests = 0
 
-    def _pace(self) -> None:
-        if self._last is not None:
-            wait = self._last + self._interval - self._clock()
+    def _wait(self, host: str, interval: float) -> None:
+        """Sleep until `interval` has passed since any request and the host's `Crawl-delay` since one to it, then
+        note that the host is being asked now."""
+        ready = [] if self._last is None else [self._last + interval]
+        if host in self._asked:
+            ready.append(self._asked[host] + self._delays.get(host, 0.0))
+        if ready:
+            wait = max(ready) - self._clock()
             if wait > 0:
                 self._sleep(wait)
-        self._last = self._clock()
+        self._last = self._asked[host] = self._clock()
+
+    def pace(self, url: str) -> None:
+        """Wait until `url` may be requested, and count the request."""
+        self._wait(urllib.parse.urlsplit(url).hostname or "", self._interval)
         self.requests += 1
 
+    def pace_redirect(self, url: str) -> None:
+        """Wait before a redirect to `url` is followed, if its host states a `Crawl-delay`; a redirect to a host that
+        states none is followed at once, as ever."""
+        host = urllib.parse.urlsplit(url).hostname or ""
+        if self._delays.get(host):
+            self._wait(host, 0.0)
+
+    def heed_crawl_delay(
+        self,
+        url: str,
+        seconds: float,
+        remedy: str = "the file was not requested; save it from a browser and import it with --file",
+    ) -> None:
+        """Space the requests to the host of `url` by `seconds`, the `Crawl-delay` of its `robots.txt` (not a record
+        of RFC 9309; see `robots.py`). One over `MAX_CRAWL_DELAY` is refused, not shortened: asking sooner than the
+        host said would ignore it, and waiting it out would let a robots.txt park the caller."""
+        host = urllib.parse.urlsplit(url).hostname or ""
+        if seconds > MAX_CRAWL_DELAY:
+            raise LibError(
+                f"{host}'s robots.txt asks for {seconds:g} seconds between requests, more than the "
+                f"{MAX_CRAWL_DELAY:g} this importer waits",
+                remedy,
+            )
+        self._delays[host] = seconds
+
     def _check_robots(self, url: str) -> None:
-        """Refuse `url` if its host's `robots.txt` disallows it to this importer (RFC 9309, `robots.py`). The file is
+        """Refuse `url` if its host's `robots.txt` disallows it to this importer (RFC 9309, `robots.py`), and take up
+        its `Crawl-delay` (`heed_crawl_delay`). The file is
         asked for once per host, paced like any request. A 4xx answer other than 429 means no rules; any other failure
         to read it means the host is treated as closed, as the RFC says. 401 and 403 are also treated as closed,
         stricter than the RFC: a host that refuses the robots.txt request is refusing automated clients. A host named
@@ -276,9 +343,10 @@ class Fetcher:
         rules = self._rules.get(host)
         if rules is None:
             robots_url = f"https://{host}/robots.txt"
-            self._pace()
+            self.pace(robots_url)
             try:
-                with checking_redirects(None):  # robots.txt itself is always allowed, wherever it has moved to
+                # robots.txt itself is always allowed, wherever it has moved to; a host it moves to is still paced
+                with checking_redirects(self.pace_redirect):
                     body = self._transport(robots_url, ROBOTS_MAX)
             except LibError as exc:
                 status = re.search(r"HTTP (\d{3})", exc.message)
@@ -293,7 +361,7 @@ class Fetcher:
                     ) from exc
                 rules = RobotRules()
             else:
-                rules = parse_robots(body[:ROBOTS_MAX].decode("utf-8", errors="replace"))
+                rules = parse_robots(body[:ROBOTS_MAX].decode("utf-8", errors="replace"), max_delay=math.inf)
             self._rules[host] = rules
         target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         if not rules.allows(target):
@@ -301,10 +369,15 @@ class Fetcher:
                 f"{host}'s robots.txt disallows {parts.path or '/'} to {ROBOTS_TOKEN}",
                 "nothing was requested; save the file from a browser and import it with --file",
             )
+        self.heed_crawl_delay(url, rules.crawl_delay)
+
+    def _check_redirect(self, url: str) -> None:
+        self._check_robots(url)
+        self.pace_redirect(url)
 
     def _following(self) -> AbstractContextManager[None]:
         """Hold redirects to `robots.txt` too, when this fetcher reads it; otherwise leave a caller's check alone."""
-        return checking_redirects(self._check_robots) if self._robots else contextlib.nullcontext()
+        return checking_redirects(self._check_redirect) if self._robots else contextlib.nullcontext()
 
     def _begin(self, url: str) -> None:
         """Check the URL and the settings (and `robots.txt` when asked), then wait out the interval and count the
@@ -313,7 +386,13 @@ class Fetcher:
         require_network(url, self._collection, self._legacy_app, self._environ)
         if self._robots:
             self._check_robots(url)
-        self._pace()
+        self.pace(url)
+
+    def head(self, url: str) -> tuple[int, int | None]:
+        """(status, Content-Length) of `url` from a HEAD request, paced and checked like any request."""
+        self._begin(url)
+        with self._following():
+            return self._head(url)
 
     def get(self, url: str, max_bytes: int) -> bytes:
         """The body of `url`, or a `LibError` if it is not allowed, fails, or is larger than `max_bytes`."""

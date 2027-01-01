@@ -1,7 +1,9 @@
 # PKCS #11 specifications: documents the `pkcs11` collection fetches, from docs.oasis-open.org only.
 # Not behind the terms gate: the OASIS notice allows copying and furnishing the unmodified document with its notice.
 # No document text is kept in this repository.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 
 [[source]]
 doc_id = "pkcs11-spec-3.1"

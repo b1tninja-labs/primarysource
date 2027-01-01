@@ -13,7 +13,7 @@
                                                     the collection's own tool of that name; each option is one
                                                     of its arguments (`--limit 3`, `--max-tokens 500`)
     primarysource mcp --collection rfc [--collection nist ...] [--bare-names]
-                      [--exclude-collection NAME ...] [--only-tools search,read,cite]
+                      [--exclude-collection NAME ...] [--only-tools search,read,cite] [--generic]
                       [--transport http] [--host H] [--port P] [--allowed-host H] [--read-only]
     primarysource rfc <command> ...                 the collection's own commands (sync, index, status, ...)
     primarysource fetch [<collection> ...] [--all] [--list] [--dry-run] [--again] [--accept-terms]
@@ -32,7 +32,8 @@ old single-collection commands (`rfclib mcp`) stay compatible, and two collectio
 refused at startup. `--collection auto` serves every collection with data; `--exclude-collection NAME`
 (repeatable) takes one out, and `--only-tools search,read,cite` keeps only the tools with those unprefixed names,
 so a client is not flooded. With `auto`,
-`primarysource_reload` picks up new data. Neither option changes anything when absent.
+`primarysource_reload` picks up new data. Neither option changes anything when absent. `--generic` serves a small
+fixed set of tools over all of them instead (`generic`, docs/mcp-auto.md).
 
 stdout and stderr are made UTF-8 for every command except `mcp` (refs carry § and ¶, which a Windows code page
 prints as noise); an explicit PYTHONIOENCODING is honoured. See `primarysource/console.py`.
@@ -107,6 +108,12 @@ def _parser() -> argparse.ArgumentParser:
         metavar="NAMES",
         help="keep only the tools whose unprefixed name is listed, e.g. search,read,cite,lookup "
         "(comma separated, repeatable); `primarysource_collections` and `primarysource_reload` are always kept",
+    )
+    mcp.add_argument(
+        "--generic",
+        action="store_true",
+        help="serve a small fixed set of tools (collections, search, read, cite, ...) for all the collections "
+        "instead of five tools for each (docs/mcp-auto.md)",
     )
     mcp.add_argument("--transport", default="stdio", help="stdio (one server per client) or http (one shared server)")
     mcp.add_argument("--host", default="127.0.0.1", help="http: address to bind; there is no authentication")
@@ -298,14 +305,18 @@ def build_server(
     bare: bool = False,
     exclude: Sequence[str] = (),
     only_tools: Sequence[str] = (),
+    generic: bool = False,
 ) -> Any:
     """The one server for `names`, in the order given; a name given twice is served once.
 
     `auto` among the names adds every registered collection that has local data (`autoserve`); one of those that
     cannot be built is skipped and reported by the `primarysource_collections` tool, where a named one is an error.
     With `auto` the server also has `primarysource_reload`, which looks for data again (`reload`).
-    `exclude` takes collections out of `auto` (reported as excluded); `only_tools` keeps tools by unprefixed name."""
+    `exclude` takes collections out of `auto` (reported as excluded); `only_tools` keeps tools by unprefixed name.
+    `generic` replaces the collections' tools with the fixed set of `generic.install`; it has no reload."""
     unique = list(dict.fromkeys(names))
+    if generic and (bare or only_tools):
+        raise LibError("--generic does not take --bare-names or --only-tools", "its tool list is fixed")
     if exclude and autoserve.AUTO not in unique:
         raise LibError("--exclude-collection only applies with --collection auto", "name the collections instead")
     unknown = sorted(set(exclude) - set(registry.available()))
@@ -352,7 +363,11 @@ def build_server(
     server = scaffold.compose_dropping(served, named, skipped, bare=bare, only_tools=keep)
     for item in served:
         skipped.pop(item.name, None)
-    if auto:
+    if generic:
+        from primarysource import generic as generic_tools
+
+        generic_tools.install(server, served, skipped)
+    elif auto:
         reload.install(
             reload.Live(
                 server,
@@ -436,9 +451,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.read_only:
             os.environ["PRIMARYSOURCE_READONLY"] = "1"
         server = build_server(
-            args.collection, bare=args.bare_names, exclude=args.exclude_collection, only_tools=args.only_tools
+            args.collection,
+            bare=args.bare_names,
+            exclude=args.exclude_collection,
+            only_tools=args.only_tools,
+            generic=args.generic,
         )
-        if autoserve.AUTO in args.collection and transport == "stdio":
+        if autoserve.AUTO in args.collection and transport == "stdio" and not args.generic:
             reload.advertise_tool_changes(server)
         checkout = Path(__file__).resolve().parents[1]
         if "worktrees" in checkout.parts:

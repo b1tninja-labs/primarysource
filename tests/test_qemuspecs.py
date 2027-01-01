@@ -289,8 +289,6 @@ def test_a_pin_that_does_not_match_the_files_is_refused_and_nothing_is_installed
 def test_the_git_calls_name_primarysource_and_are_spaced_and_index_rebuilds_from_stored_documents(
     world: World,
 ) -> None:
-    from primarysource.qemuspecs import cli
-
     repo = world.repo
     assert re.fullmatch(r"primarysource/\S+ \(pinned git reader\)", gitfetch._USER_AGENT)
     calls: list[list[str]] = []
@@ -312,7 +310,7 @@ def test_the_git_calls_name_primarysource_and_are_spaced_and_index_rebuilds_from
     library = world.library
     edition = library._editions()[0][1]
     edition.index_path.unlink()
-    assert "documents" in cli.reindex(library)[0]
+    assert "documents" in library.reindex()[0]
     assert "gasket" in library.search("gasket")
 
 

@@ -21,6 +21,7 @@ collection usable without the `[mcp]` extra.
 
 from __future__ import annotations
 
+import re
 import sys
 from typing import Any
 
@@ -54,6 +55,11 @@ READ_ONLY_HINTS = {
 }
 REF_SHAPES = "refs look like X.690§11.6, X.690§11.6¶2 or X.690#2008-11§8.1"
 DEFAULT_EDITION = "X.690"
+
+
+# A recommendation that opens a search query. The series A-I are left to the query, as `text._BARE_REC` leaves
+# them: `A.1` is as likely an annex clause.
+_QUERY_REC = re.compile(r"\s*([J-Z]\.\d+(?:#[\d-]+)?)\s+(\S.*)", re.DOTALL)
 
 
 # --- shared --------------------------------------------------------------------------------------------------
@@ -166,10 +172,15 @@ def itu_info(rec: str = "") -> str:
 def itu_search(query: str, edition: str = "", limit: int = 8, start: int = 0, max_tokens: int = 1500) -> str:
     """Full-text clause search, best first. One hit per entry: '<ref>  <title>  (<citation>)' and an excerpt.
     Every term is required first; 'relaxed:' says no clause held them all and these hold some. A 'next: start=N'
-    footer means more hits: call again with start=N (0-based). No hits means nothing matched."""
+    footer means more hits: call again with start=N (0-based). No hits means nothing matched.
+    Without `edition`, a recommendation that opens the query ('X.509 certificate', 'X.680#2021-02 type') is the
+    one searched, for the words after it. The first line then says which edition was searched."""
     if limit < 1:
         raise LibError(f"limit={limit}", "limit is the number of hits per page, at least 1")
-    item = _edition(edition)
+    named = edition
+    if not edition and (opening := _QUERY_REC.fullmatch(query)):
+        named, query = opening.group(1), opening.group(2)
+    item = _edition(named)
     doc = _doc(item)
     found = index.search(item, query, limit, start)
     entries = [
@@ -181,12 +192,12 @@ def itu_search(query: str, edition: str = "", limit: int = 8, start: int = 0, ma
     body = "\n".join(kept) if kept else f"no clause of {item.key} matches {query!r}"
     relaxed = "no clause holds every term; these hold some of them" if found.relaxed and kept else ""
     return render(
-        body,
+        body if edition else f"searched {item.key}\n{body}",
         {
             "next": next_start(more),
             "relaxed": relaxed,
             "warning": index.unstructured(item),
-            "defaulted": _defaulted(edition),
+            "defaulted": _defaulted(named),
         },
     )
 

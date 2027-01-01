@@ -50,12 +50,21 @@ was read on its GitHub page at the pinned commit on 2026-12-19; the repository i
 `tr-106-types.xml` opens with an internal DTD of seven literal entities (`&num;` and the like). Section 4 says how
 that one shape is read.
 
+**Three more reports, unpinned.** `tr-106-1-18-0` (TR-106 Amendment 18, Nov 2026), `tr-098-1-2-1` (TR-098
+Amendment 2 Corrigendum 1, Dec 2014, status Deprecated) and `tr-369-1-5-0` (TR-369 Amendment 5, Feb 2026) are
+catalogued from `broadband-forum.org/pdfs/<id>.pdf` (URLs read from the Forum's technical-library pages, no file
+downloaded). Their page-2 notices were read on 2026-12-25: TR-106 and TR-369 carry the same implementer-licence
+notice as TR-069 (no committing the text; every copy keeps the page's notices); TR-098 carries the older notice that
+allows whole, unmodified copies with the notice kept. All three still go to a volume and are fetched by the user. The
+sha256 of each is **not pinned** (`sha256: ""`) and `size` is a guessed upper bound used as the fetch ceiling (8 MB,
+8 MB, 16 MB), not a measured size: nothing was downloaded. The importer skips the digest check for them and records the
+digest it computed; `bbf docs` marks them "digest not pinned". A maintainer step replaces both with exact values.
+Every report result's `cite:` line carries "(c) Broadband Forum, all rights reserved; any copy must carry the
+notices on the PDF's page 2" and the Forum's page URL. (usp.technology also publishes TR-369 as HTML, single-file
+HTML and `specification/index.pdf`; not catalogued.)
+
 **Not catalogued, and why.**
 
-- The TR-106, TR-098 and TR-369 PDFs (`tr-106-1-18-0.pdf`, `tr-098-1-2-1.pdf`, `tr-369-1-5-0.pdf` under
-  `broadband-forum.org/pdfs/`; usp.technology publishes TR-369 as HTML, single-file HTML and `specification/index.pdf`).
-  The Forum's terms page defers to each document's own terms ("only as per the terms", on the PDF's page 2), and
-  reading that page needs a download. Not read, so not catalogued; no size or digest is recorded.
 - `tr-098-1-8-0-full.xml` (1.16 MB, the self-contained model): GitHub did not render its notice. Not read.
 - The USP data models (`tr-181-2-22-0-usp-full.xml`, 5.78 MB, repository `BroadbandForum/usp-data-models`): another
   repository than the pinned commit, which the catalogue's single `repo`/`commit` cannot express, and the notice was not
@@ -147,6 +156,6 @@ name, `SYSTEM`/`PUBLIC`, parameter entities, other markup declarations and an un
 
 ## 6. Open
 
-See the `bbf.*` roadmap rows: pinning `tr-106-types` and `tr-098-1-8-0` with a real import, the three PDFs and the
-USP data models (above), more TRs, `{{macro}}` expansion as an explicit opt-in view, and the core PDF, XML and FTS5 pieces
+See the `bbf.*` roadmap rows: pinning `tr-106-types` and `tr-098-1-8-0` with a real import, pinning the three new report
+digests and the USP data models (above), more TRs, `{{macro}}` expansion as an explicit opt-in view, and the core PDF, XML and FTS5 pieces
 these modules stand in for.

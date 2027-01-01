@@ -102,7 +102,7 @@ def main(argv: Sequence[str]) -> int:
         else:
             chosen = refdocs.select(listed.sources, args.doc_ids)
             force, repin = args.force, args.repin
-        fetcher = refdocs.new_fetcher(listed.hosts, SPEC.name, interval=listed.interval)
+        fetcher = refdocs.new_fetcher(listed.hosts, SPEC.name, interval=listed.interval, robots=listed.robots)
 
         def show(outcome: Outcome) -> None:
             print(

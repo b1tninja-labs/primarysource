@@ -91,6 +91,8 @@ def test_a_table_is_read_from_the_raw_text_and_a_layout_read_points_at_it(
     raw = tools.read(loaded, "inv§table-1")
     assert "Table 1 Widget tags" in raw and "raw-mode" in raw
     assert "Gizmo 5FC107 M" in raw  # a cell stays with its row
+    assert tools.read(loaded, "tcg:inv§table-1") == raw
+    assert tools.outline(loaded, "tcg:inv") == tools.outline(loaded, "inv")
     document = loaded.documents[0]
     # Reading the lines that hold the caption names the table and the raw read.
     text = loaded.text_lines(document)

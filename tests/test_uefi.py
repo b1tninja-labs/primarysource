@@ -14,7 +14,7 @@ import pytest
 
 from primarysource import cli, registry
 from primarysource.errors import LibError
-from primarysource.fetch import Transport
+from primarysource.fetch import Fetcher, Transport
 from primarysource.uefi import library, sync
 from primarysource.uefi.book import Page, build, pages
 from primarysource.uefi.catalogue import LISTING, ROBOTS, parse_listing, terms_note, version_order
@@ -429,3 +429,52 @@ def test_the_cli_reports_a_missing_corpus_with_its_remedy(
     assert cli.main(["uefi", "read", "uefi-2.11§3"]) == 1
     err = capsys.readouterr().err
     assert "error: uefi-2.11 is not imported" in err and "action: primarysource uefi sync" in err
+
+
+def test_the_gate_waits_the_crawl_delay_of_robots_txt_and_refuses_one_over_the_cap() -> None:
+    now, slept = [0.0], []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    def gate(site: Site) -> sync.Gate:
+        return sync.Gate(
+            Fetcher(
+                sync.HOSTS, site.transport(), min_interval=0, clock=lambda: now[0], sleep=sleep, collection="uefi"
+            )
+        )
+
+    slow = Site({ROBOTS: b"User-agent: *\nCrawl-delay: 20\n"})
+    paced = gate(slow)
+    paced.get(UEFI, 1 << 20)
+    paced.get(UEFI + "01_Gaskets.html", 1 << 20)
+    assert slept == [20, 20]
+    endless = Site({ROBOTS: b"User-agent: *\nCrawl-delay: 3600\n"})
+    with pytest.raises(LibError, match="asks for 3600 seconds"):
+        gate(endless).get(UEFI, 1 << 20)
+    assert endless.asked == [ROBOTS] and slept == [20, 20]
+
+
+def test_the_gate_waits_the_crawl_delay_before_following_a_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    now, slept = [0.0], []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    def answer(_handler: object, request: urllib.request.Request) -> urllib.response.addinfourl:
+        headers = email.message.Message()
+        if request.full_url == UEFI:
+            headers["Location"] = "moved.html"
+        body = b"User-agent: *\nCrawl-delay: 20\n"
+        reply = urllib.response.addinfourl(io.BytesIO(body), headers, request.full_url, 200)
+        if request.full_url == UEFI:
+            reply.code = 302
+        reply.msg = "invented"  # type: ignore[attr-defined]
+        return reply
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", answer)
+    fetcher = Fetcher(sync.HOSTS, min_interval=0, clock=lambda: now[0], sleep=sleep, collection="uefi")
+    sync.Gate(fetcher).get(UEFI, 1 << 20)
+    assert slept == [20, 20]

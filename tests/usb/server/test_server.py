@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from primarysource.cli import main as cli_main
 from primarysource.errors import LibError
 from primarysource.usb.server import mcp as server_mcp
 from primarysource.usb.server import tools
@@ -128,3 +129,32 @@ def test_only_a_collection_that_pins_refs_reads_an_at_sign_as_a_pin() -> None:
     with pytest.raises(LibError):
         tools.read(corpus, f"{document.doc_id}@{'ab' * 8}§{document.sections[0].id}")
     assert "ref: " not in tools.cite(corpus, f"{document.doc_id}§{document.sections[0].id}")
+
+
+def test_a_ref_may_carry_the_collection_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("USBLIB_CORPUS", str(FIXTURES))
+    server_mcp.SERVER.reset()
+    server = server_mcp.SERVER
+    document = load_corpus(FIXTURES).documents[0]
+    section = document.sections[2]
+    ref = f"{document.doc_id}§{section.id}"
+
+    assert server.read(f"usb:{ref}") == server.read(ref)
+    assert server.cite(f"usb:{ref}") == server.cite(ref)
+    assert server.read(f"usb:{document.doc_id}:1-2") == server.read(f"{document.doc_id}:1-2")
+    assert server.outline(f"usb:{document.doc_id}") == server.outline(document.doc_id)
+    assert server.info(f"usb:{document.doc_id}") == server.info(document.doc_id)
+    pinned = f"{document.doc_id}@{document.sha256[:12]}§{section.id}"
+    assert server.cite(f"usb:{pinned}") == server.cite(pinned)
+    server_mcp.SERVER.reset()
+
+
+def test_the_command_line_takes_a_prefixed_ref(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("USBLIB_CORPUS", str(FIXTURES))
+    server_mcp.SERVER.reset()
+    for verb in ("read", "cite"):
+        assert cli_main([verb, "usb", "usb:synth-a§2.1"]) == 0
+        assert "synth-a" in capsys.readouterr().out
+    server_mcp.SERVER.reset()

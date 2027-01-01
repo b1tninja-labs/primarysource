@@ -4,7 +4,9 @@
 # No document text is kept in this repository: `primarysource unicode fetch` (or `import FILE` for a page saved from
 # a browser) brings it to the owner's own volume, behind PRIMARYSOURCE_UNICODE_ACCEPT_TERMS.
 # The first fetch is pinned in pins.json; a later page that differs is refused (`changed`) until --repin.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 5.0
+robots = true
 
 [[source]]
 doc_id = "tr46"

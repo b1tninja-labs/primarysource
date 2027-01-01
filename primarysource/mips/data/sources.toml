@@ -3,7 +3,9 @@
 # imports a copy with `primarysource mips fetch --file DOC_ID=PATH`. The exceptions are md00086 and md00090, which also have the
 # address of an unofficial university-course mirror (see their notes); a bare fetch skips it unless the terms are accepted (`--accept-terms`). Titles are as listed by the owner; the copy's own title page decides the revision.
 # No document text is kept in this repository. See primarysource/elf/data/sources.toml for the field meanings.
+# robots = true: each host's robots.txt is read before its first request and a disallowed address is refused.
 interval = 1
+robots = true
 hosts = ["www.ece.lsu.edu", "ece.lsu.edu"]
 
 [[source]]

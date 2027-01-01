@@ -464,7 +464,8 @@ def test_read_a_report_clause_its_sentences_and_a_page(home: Path) -> None:
         "A gasket is a seal.\nA sprocket is a toothed wheel.\n§2.1 Gasket\nA gasket MUST be round.\n§2.2 Sprocket"
     )
     assert (
-        "unit: sentence" in clause and "cite: Broadband Forum, TR-999 Invented Standard, Issue 1, §2 Terms." in clause
+        "unit: sentence" in clause
+        and "cite: Broadband Forum, TR-999 Invented Standard, Issue 1, §2 Terms. (c) Broadband Forum" in clause
     )
     one = library.read("tr-999-1-0-0§2¶2", home=home)
     assert one.startswith("A sprocket is a toothed wheel.\n")
@@ -654,3 +655,36 @@ def test_a_search_does_not_fetch_when_the_models_are_too_big(
 def test_docs_and_status_never_fetch(tmp_path: Path, online: list[str]) -> None:
     library.docs(home=tmp_path)
     assert online == [] and not (tmp_path / "install.json").exists()
+
+
+def test_every_report_result_carries_the_copyright_and_notice_credit(home: Path) -> None:
+    pytest.importorskip("pypdf")
+    for text in (library.read("tr-999-1-0-0§2", home=home), library.cite("tr-999-1-0-0§2", home=home)):
+        assert "all rights reserved; any copy must carry the notices on the PDF's page 2" in text
+
+
+def test_the_catalogue_lists_tr_106_tr_098_and_tr_369_unpinned_with_size_bounds() -> None:
+    cat = packaged_catalogue()
+    expected = {
+        "tr-106-1-18-0": "TR-106",
+        "tr-098-1-2-1": "TR-098",
+        "tr-369-1-5-0": "TR-369",
+    }
+    for doc_id, designation in expected.items():
+        report = cat.report(doc_id)
+        assert report.designation == designation and not report.pinned and report.size > 0
+        assert report.source_url == f"https://www.broadband-forum.org/pdfs/{doc_id}.pdf"
+    assert cat.report("tr-069-1-6-1").pinned
+    assert "digest not pinned" in library.docs("tr-369")
+
+
+def test_an_unpinned_report_is_imported_and_its_computed_digest_recorded(tmp_path: Path) -> None:
+    pytest.importorskip("pypdf")
+    from dataclasses import replace
+
+    cat = catalogue()
+    loose = replace(cat.report("tr-999-1-0-0"), sha256="", size=len(pdf()) * 2)
+    cat = type(cat)(cat.repo, cat.commit, cat.raw_base, cat.model_terms, cat.report_terms, cat.models, (loose,))
+    import_report(tmp_path, "tr-999-1-0-0", cat=cat, transport=transport())
+    assert read_record(tmp_path)["reports"]["tr-999-1-0-0"]["sha256"] == sha(pdf())
+    assert isinstance(library.load("tr-999-1-0-0", tmp_path), library.LoadedReport)
