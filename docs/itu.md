@@ -80,6 +80,9 @@ primarysource itu fetch T.125                  # one edition
 primarysource itu info                         # counts per admitted series
 ```
 
+A search whose whole query is an unregistered recommendation is an error, not a silent search of X.690.
+`H.1` stays annex H clause 1.
+
 ## Clause splitting beyond ASN.1
 
 The splitter was written against the ASN.1 family. Protocol recommendations differ: T.125 carries its ASN.1 modules

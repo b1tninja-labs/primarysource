@@ -34,6 +34,26 @@ from .sources import IN_FORCE, NOT_REGISTERED, SUPERSEDED, Edition
 # audiovisual series: H.264 and the recommendations a reader of it needs beside it (H.273, H.274, H.264.1, H.264.2).
 ADMITTED_SERIES: frozenset[str] = frozenset({"H", "T", "X"})
 
+# Series whose letter also opens an annex clause (A-I) stay query words unless the series is admitted. J-Z never
+# open an annex (`text._BARE_REC`), so they are always recommendation letters. H is admitted, so `H.264` is a
+# recommendation, not the default edition's search text and not recommendation `H.26` clause `4`. A one-digit
+# `H.1` stays annex H clause 1: H.264 itself has that annex.
+REC_LETTERS: str = "".join(sorted(set("JKLMNOPQRSTUVWXYZ") | ADMITTED_SERIES))
+
+
+def recommendation_pattern() -> str:
+    """Regex fragment for a recommendation number, without anchors.
+
+    J-Z numbers are always recommendations. An admitted A-I series uses two-or-more digits, or a part number
+    (`H.264.1`), so `H.1` remains an annex clause.
+    """
+    admitted_ai = "".join(sorted(letter for letter in ADMITTED_SERIES if letter <= "I"))
+    parts = [r"[J-Z]\.\d+(?:\.\d+)?"]
+    if admitted_ai:
+        parts.append(rf"[{admitted_ai}]\.(?:\d{{2,}}(?:\.\d+)?|\d+\.\d+)")
+    return "(?:" + "|".join(parts) + ")"
+
+
 NOTE = "Admitted by series policy from the ITU catalogue; the digest is pinned by the first fetch."
 
 

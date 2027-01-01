@@ -58,9 +58,18 @@ REF_SHAPES = "refs look like X.690§11.6, X.690§11.6¶2 or X.690#2008-11§8.1"
 DEFAULT_EDITION = "X.690"
 
 
-# A recommendation that opens a search query. The series A-I are left to the query, as `text._BARE_REC` leaves
-# them: `A.1` is as likely an annex clause.
-_QUERY_REC = re.compile(r"\s*([J-Z]\.\d+(?:#[\d-]+)?)\s+(\S.*)", re.DOTALL)
+# A recommendation that opens a search query. An unadmitted A-I series stays a query word (`A.1` is an annex
+# clause). J-Z and every admitted series name the recommendation: a query that is only `H.264` used to search
+# X.690, because H is in A-I and a bare number was left as search text.
+def _query_rec_patterns() -> tuple[re.Pattern[str], re.Pattern[str]]:
+    rec = rf"{admit.recommendation_pattern()}(?:#[\d-]+)?"
+    return (
+        re.compile(rf"\s*({rec})\s+(\S.*)", re.DOTALL),
+        re.compile(rf"\s*({rec})\s*"),
+    )
+
+
+_QUERY_REC, _BARE_QUERY_REC = _query_rec_patterns()
 
 
 # --- shared --------------------------------------------------------------------------------------------------
@@ -181,7 +190,14 @@ def itu_search(query: str, edition: str = "", limit: int = 8, start: int = 0, ma
     named = edition
     if not edition and (opening := _QUERY_REC.fullmatch(query)):
         named, query = opening.group(1), opening.group(2)
+    elif not edition and (bare := _BARE_QUERY_REC.fullmatch(query)):
+        named, query = bare.group(1), ""
     item = _edition(named)
+    if named and not query.strip():
+        raise LibError(
+            f"{named} names a recommendation, not a search",
+            f"itu_search('<words>', edition='{item.rec}') for its clauses, or itu_outline('{item.rec}')",
+        )
     doc = _doc(item)
     found = index.search(item, query, limit, start)
     entries = [

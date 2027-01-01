@@ -668,7 +668,7 @@ _NUMBER = re.compile(_N)
 _ANNEX_REF = re.compile(
     r"\b[Aa]nnex(?:es)?\s+([A-Z](?![\w]|\.\d)(?:\s*(?:,|and|or|to)\s*[A-Z](?![\w]|\.\d|\s+[a-z]))*)"
 )
-_REC = re.compile(r"\b(?:ITU-T\s+)?([A-Z]\.\d{1,4})(?:\s*\|\s*ISO/IEC\s+\d+(?:-\d+)?)?")
+_REC = re.compile(r"\b(?:ITU-T\s+)?([A-Z]\.\d{1,4}(?:\.\d{1,3})?)(?:\s*\|\s*ISO/IEC\s+\d+(?:-\d+)?)?")
 _ISO = re.compile(r"\bISO/IEC\s+\d+(?:-\d+)?(?::\d{4})?")
 _RFC = re.compile(r"\bRFC\s*\d+")
 
@@ -704,7 +704,7 @@ class Refs:
     foreign: tuple[str, ...] = ()  # numbers qualified by another recommendation's designation: not this document
 
 
-_DESIGNATION = r"(?:ITU-T\s+[A-Z]\.\d+|ISO/IEC\s+\d+(?:-\d+)?)"
+_DESIGNATION = r"(?:ITU-T\s+[A-Z]\.\d+(?:\.\d+)?|ISO/IEC\s+\d+(?:-\d+)?)"
 # "... Rec. ITU-T X.680 | ISO/IEC 8824-1, clause 12.3": the designation directly before the pointer.
 _FOREIGN_BEFORE = re.compile(rf"{_DESIGNATION}(?:\s*\|\s*{_DESIGNATION})*\s*,?\s*$")
 # "clause 12.3 of Rec. ITU-T X.680": the designation directly after it.
@@ -759,12 +759,18 @@ def refs(body: str, own: str = "") -> Refs:
     return Refs(tuple(seen), tuple(bare), tuple(recs), tuple(standards), tuple(foreign))
 
 
-_REF = re.compile(r"\s*(?:([A-Z]\.\d+(?:#[\d-]+)?)\s*)?§?\s*((?:\d{1,2}|[A-Z])(?:\.\d+)*)(?:\s*¶\s*(\d+)(-)?)?\s*")
+# A recommendation number: `X.690`, and a part such as `H.264.1`. The extra dotted part is optional so `X.690§11.6`
+# still parses, and required for `H.264.1§1` not to be read as recommendation `H.264` and clause `1`.
+_REC_ID = r"[A-Z]\.\d+(?:\.\d+)?(?:#[\d-]+)?"
+_REF = re.compile(rf"\s*(?:({_REC_ID})\s*)?§?\s*((?:\d{{1,2}}|[A-Z])(?:\.\d+)*)(?:\s*¶\s*(\d+)(-)?)?\s*")
 
 
-# A recommendation number alone. The letters A-I also open an annex clause (`A.1`), so only a series outside them
-# is taken as a recommendation: `T.123`, `X.690#2021-02`.
-_BARE_REC = re.compile(r"\s*[J-Z]\.\d+(?:#[\d-]+)?\s*")
+# A recommendation number alone. An unadmitted series in A-I also opens an annex clause (`A.1`), so those stay
+# clauses; J-Z and every admitted series (`H.264`, `T.123`, `X.690#2021-02`, `H.264.1`) are recommendations.
+def _bare_rec() -> re.Pattern[str]:
+    from .admit import recommendation_pattern
+
+    return re.compile(rf"\s*{recommendation_pattern()}(?:#[\d-]+)?\s*")
 
 
 @dataclass(frozen=True)
@@ -779,7 +785,7 @@ class Target:
 
 def parse_target(raw: str) -> Target:
     """`X.690§11.6¶2`, `X.690#2021-02§11.6¶5-`, `X.690 11.6`, `§11.6`, `11.6¶2` -> `Target`."""
-    if _BARE_REC.fullmatch(raw):
+    if _bare_rec().fullmatch(raw):
         # Left to `_REF`, `T.123` would split into the recommendation `T.12` and the clause `3`, and `X.224` would
         # read the 1988 edition of X.22.
         raise ValueError(f"{raw!r} names a recommendation, not a clause; add the clause, e.g. {raw.strip()}§1")

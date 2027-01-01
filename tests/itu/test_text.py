@@ -176,3 +176,13 @@ def test_a_loose_match_never_takes_a_contents_line_when_the_body_has_a_strict_on
     loose = text.clauses(contents + body, listed, loose=True)
     assert [c.number for c in loose] == [c.number for c in strict]
     assert text.find(loose, "2.2").body.startswith("The following properties")  # type: ignore[union-attr]
+
+
+def test_parse_reads_a_part_recommendation_and_refuses_the_bare_number() -> None:
+    assert text.parse_target("H.9001.1§7.3") == text.Target("H.9001.1", "7.3", None, False)
+    with pytest.raises(ValueError, match="names a recommendation, not a clause"):
+        text.parse_target("H.9001.1")
+    with pytest.raises(ValueError, match="names a recommendation, not a clause"):
+        text.parse_target("H.264")
+    assert text.parse_target("H.1") == text.Target(None, "H.1", None, False)
+    assert text.parse_target("H.264§H.1") == text.Target("H.264", "H.1", None, False)

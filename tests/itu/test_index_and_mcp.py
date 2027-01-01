@@ -287,8 +287,22 @@ def test_a_named_edition_wins_over_the_query_and_the_default_is_said(
     index.build(SYNTHETIC)
     # an edition that is named is searched with the query as typed
     assert "no clause of T.0#0000-00 matches 'X.690 zebra'" in itu_mcp.itu_search("X.690 zebra", edition="T.0")
-    # an annex clause (A-I) and a recommendation number with nothing after it name no edition
-    for query in ("A.1 widgets", "T.0", "widgets"):
-        found = itu_mcp.itu_search(query)
-        assert found.startswith("searched T.0#0000-00\n")
-        assert "defaulted: true" in found
+    # an annex clause (A-I) names no edition; a recommendation number with nothing after it does, and is
+    # refused rather than searched as words of the default edition
+    found = itu_mcp.itu_search("A.1 widgets")
+    assert found.startswith("searched T.0#0000-00\n")
+    assert "defaulted: true" in found
+    found = itu_mcp.itu_search("widgets")
+    assert found.startswith("searched T.0#0000-00\n")
+    assert "defaulted: true" in found
+    with pytest.raises(LibError, match="names a recommendation, not a search"):
+        itu_mcp.itu_search("T.0")
+
+
+def test_a_search_for_an_unregistered_recommendation_is_an_error(home: Path) -> None:
+    with pytest.raises(LibError, match="unknown edition 'Z.9001'|series 'Z' is not admitted"):
+        itu_mcp.itu_search("Z.9001")
+    with pytest.raises(LibError, match="unknown edition 'Z.9001'|series 'Z' is not admitted"):
+        itu_mcp.itu_search("Z.9001 widgets")
+    with pytest.raises(LibError, match="unknown edition 'H.264'|no catalogue|not listed"):
+        itu_mcp.itu_search("H.264")
