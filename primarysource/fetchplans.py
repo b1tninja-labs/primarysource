@@ -141,6 +141,7 @@ PLANS: tuple[Plan, ...] = (
     Plan("kerneldocs", OPEN, (("import",), ("import", "--commit", "v6.12")), "GPL-2.0; two versions", once=True),
     Plan("m17", OPEN, (("import",),), "GFDL-1.3+, code samples GPL-2.0+; 0.1 MB", once=True),
     Plan("hackrf", OPEN, (("import",),), "GPL-2.0; HackRF RST manual, about 0.1 MB", once=True),
+    Plan("sigmf", OPEN, (("import",),), "CC-BY-SA-4.0; SigMF sources", once=True),
     Plan("mcpspec", OPEN, (("import",),), "Apache-2.0 and MIT; 2.2 MB", once=True),
     Plan("pkcs11", OPEN, (("fetch",),), "OASIS notice allows copying; 2 documents"),
     Plan("openid", OPEN, (("fetch",),), "OIDF notice allows reproduction for implementing; 40 pages, 6.4 MB"),
