@@ -9,14 +9,19 @@ from pathlib import Path
 import pytest
 from pkgdocs_fixture import make_tar, no_wait, online_without_network, opener_for
 
+from primarysource.bladerf import catalogue as bladerf
 from primarysource.compfmt import catalogue as compfmt
 from primarysource.debpolicy import catalogue as deb
 from primarysource.distdocs import catalogue as distdocs
 from primarysource.dtspec import catalogue as dtspec
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
+from primarysource.gnuradio import catalogue as gnuradio
+from primarysource.hackrf import catalogue as hackrf
 from primarysource.kconfig import catalogue as kconfig
 from primarysource.kerneldocs import catalogue as kerneldocs
+from primarysource.libiio import catalogue as libiio
+from primarysource.limesuiteng import catalogue as limesuiteng
 from primarysource.linuxdoc import catalogue as linuxdoc
 from primarysource.linuxhv import catalogue as linuxhv
 from primarysource.m17 import catalogue as m17
@@ -25,8 +30,12 @@ from primarysource.pkgdocs import fetch
 from primarysource.pkgdocs.runtime import Library, Pin, Spec, TreeSpec
 from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
+from primarysource.rtlsdr import catalogue as rtlsdr
+from primarysource.sigmf import catalogue as sigmf
+from primarysource.soapysdr import catalogue as soapysdr
 from primarysource.systemddocs import catalogue as systemddocs
 from primarysource.uapi import catalogue as uapi
+from primarysource.uhd import catalogue as uhd
 
 SPECS = [
     git.SPEC,
@@ -38,6 +47,15 @@ SPECS = [
     linuxhv.SPEC,
     linuxdoc.SPEC,
     m17.SPEC,
+    hackrf.SPEC,
+    sigmf.SPEC,
+    rtlsdr.SPEC,
+    gnuradio.SPEC,
+    bladerf.SPEC,
+    uhd.SPEC,
+    libiio.SPEC,
+    limesuiteng.SPEC,
+    soapysdr.SPEC,
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
@@ -90,6 +108,15 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "linuxhv",
         "linuxdoc",
         "m17",
+        "hackrf",
+        "sigmf",
+        "rtlsdr",
+        "gnuradio",
+        "bladerf",
+        "uhd",
+        "libiio",
+        "limesuiteng",
+        "soapysdr",
         "dtspec",
         "mcpspec",
         "ghidrahelp",
