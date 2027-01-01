@@ -61,6 +61,7 @@ BUILTIN: dict[str, str] = {
     "uhd": "primarysource.uhd:COLLECTION",
     "libiio": "primarysource.libiio:COLLECTION",
     "limesuiteng": "primarysource.limesuiteng:COLLECTION",
+    "soapysdr": "primarysource.soapysdr:COLLECTION",
     "kconfig": "primarysource.kconfig:COLLECTION",
     "linuxhv": "primarysource.linuxhv:COLLECTION",
     "linuxdoc": "primarysource.linuxdoc:COLLECTION",

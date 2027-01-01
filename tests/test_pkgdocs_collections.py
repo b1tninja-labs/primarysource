@@ -32,6 +32,7 @@ from primarysource.pms import catalogue as pms
 from primarysource.rpmdocs import catalogue as rpm
 from primarysource.rtlsdr import catalogue as rtlsdr
 from primarysource.sigmf import catalogue as sigmf
+from primarysource.soapysdr import catalogue as soapysdr
 from primarysource.systemddocs import catalogue as systemddocs
 from primarysource.uapi import catalogue as uapi
 from primarysource.uhd import catalogue as uhd
@@ -54,6 +55,7 @@ SPECS = [
     uhd.SPEC,
     libiio.SPEC,
     limesuiteng.SPEC,
+    soapysdr.SPEC,
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
@@ -114,6 +116,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "uhd",
         "libiio",
         "limesuiteng",
+        "soapysdr",
         "dtspec",
         "mcpspec",
         "ghidrahelp",

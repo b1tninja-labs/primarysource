@@ -148,6 +148,7 @@ PLANS: tuple[Plan, ...] = (
     Plan("uhd", OPEN, (("import",),), "GPL-3.0; UHD host/docs", once=True),
     Plan("libiio", OPEN, (("import",),), "LGPL-2.1+; libiio RST", once=True),
     Plan("limesuiteng", OPEN, (("import",),), "Apache-2.0; Lime Suite NG RST", once=True),
+    Plan("soapysdr", OPEN, (("import",),), "BSL-1.0; SoapySDR README and headers", once=True),
     Plan("mcpspec", OPEN, (("import",),), "Apache-2.0 and MIT; 2.2 MB", once=True),
     Plan("pkcs11", OPEN, (("fetch",),), "OASIS notice allows copying; 2 documents"),
     Plan("openid", OPEN, (("fetch",),), "OIDF notice allows reproduction for implementing; 40 pages, 6.4 MB"),

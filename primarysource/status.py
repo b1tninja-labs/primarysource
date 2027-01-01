@@ -125,6 +125,7 @@ INDEXED: dict[str, Probe] = {
     "uhd": _pkgdocs("uhd"),
     "libiio": _pkgdocs("libiio"),
     "limesuiteng": _pkgdocs("limesuiteng"),
+    "soapysdr": _pkgdocs("soapysdr"),
     "kconfig": _pkgdocs("kconfig"),
     "linuxhv": _pkgdocs("linuxhv"),
     "linuxdoc": _pkgdocs("linuxdoc"),
