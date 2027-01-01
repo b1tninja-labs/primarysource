@@ -60,6 +60,7 @@ BUILTIN: dict[str, str] = {
     "bladerf": "primarysource.bladerf:COLLECTION",
     "uhd": "primarysource.uhd:COLLECTION",
     "libiio": "primarysource.libiio:COLLECTION",
+    "limesuiteng": "primarysource.limesuiteng:COLLECTION",
     "kconfig": "primarysource.kconfig:COLLECTION",
     "linuxhv": "primarysource.linuxhv:COLLECTION",
     "linuxdoc": "primarysource.linuxdoc:COLLECTION",
