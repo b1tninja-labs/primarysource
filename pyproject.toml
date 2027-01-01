@@ -62,8 +62,12 @@ qemuspecs = []
 multiboot = ["aiogit>=0.3"]
 # The Model Context Protocol specification at a tag: the standard library and the `git` program.
 mcpspec = []
-# Ghidra help for the PDB feature at a release tag: the standard library and the `git` program.
+# Ghidra help, GhidraDocs and selected notes at a release tag: the standard library and the `git` program.
 ghidrahelp = []
+# LLVM documentation (`llvm/docs`) at a release tag: the standard library and the `git` program.
+llvmdocs = []
+# Android DEX format and Dalvik runtime pages: the standard library.
+dex = []
 # Kernel source files at a tag, branch or commit: the standard library and the `git` program.
 linuxsrc = []
 # QEMU source files at a tag, branch or commit: linuxsrc's reader, so the standard library and the `git` program.

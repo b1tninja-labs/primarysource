@@ -60,6 +60,8 @@ BUILTIN: dict[str, str] = {
     "multiboot": "primarysource.multiboot:COLLECTION",
     "mcpspec": "primarysource.mcpspec:COLLECTION",
     "ghidrahelp": "primarysource.ghidrahelp:COLLECTION",
+    "llvmdocs": "primarysource.llvmdocs:COLLECTION",
+    "dex": "primarysource.dex:COLLECTION",
     "linuxsrc": "primarysource.linuxsrc:COLLECTION [linuxsrc]",
     "qemusrc": "primarysource.qemusrc:COLLECTION [qemusrc]",
     "edk2src": "primarysource.edk2src:COLLECTION [edk2src]",

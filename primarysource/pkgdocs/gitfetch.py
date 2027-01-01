@@ -97,7 +97,8 @@ class Result:
 
 @dataclass(frozen=True, slots=True)
 class GitSubtree:
-    """Where a collection's files are in a repository: `subdir`, and `evidence` paths read for the licence."""
+    """Where a collection's files are in a repository: `subdir` (or `subdirs`), and `evidence` paths read for the
+    licence."""
 
     subdir: str
     collection: str
@@ -105,10 +106,20 @@ class GitSubtree:
     runner: Runner = run_git
     allow_local: bool = False
     extra: tuple[str, ...] = ()
-    """Single files outside `subdir`, named by their path in the repository. Each is returned in `Fetched.files`
-    under that full path (a name inside `subdir` is relative to it, so the two cannot be confused), and one that the
-    commit does not have is left out, not an error. With any, the checkout names files, not directories, so only
-    those blobs are fetched."""
+    """Single files outside the selected directories, named by their path in the repository. Each is returned in
+    `Fetched.files` under that full path (a name inside one `subdir` is relative to it, so the two cannot be
+    confused), and one that the commit does not have is left out, not an error. With any, the checkout names files,
+    not directories, so only those blobs are fetched."""
+    subdirs: tuple[str, ...] = ()
+    """Directory prefixes to fetch. Empty means `subdir` alone, and file keys stay relative to it, as before. When
+    set, every prefix is sparse-checked out and listed. With more than one prefix, two trees can hold the same
+    relative name, so each file is keyed by its path in the repository and `include` is applied to that path."""
+
+    def _prefixes(self) -> tuple[str, ...]:
+        return self.subdirs if self.subdirs else (self.subdir,)
+
+    def _full_keys(self) -> bool:
+        return len(self._prefixes()) > 1
 
     def __call__(
         self,
@@ -126,7 +137,8 @@ class GitSubtree:
         for source in pin.sources:
             if _local(source.url) and not self.allow_local:
                 raise fetch.Refused(f"refusing {source.url!r}: only https sources are read", "")
-            settings.settings(self.collection).require_network(f"{self.subdir}/ of {source.url}")
+            where = ", ".join(f"{p}/" for p in self._prefixes())
+            settings.settings(self.collection).require_network(f"{where} of {source.url}")
             try:
                 result = self._one(source.url, pin.commit, include, expect, limits, wait)
             except fetch.Refused:
@@ -162,8 +174,10 @@ class GitSubtree:
                 raise fetch.Refused(
                     f"{url} gave a commit that is not {commit}", "the ref moved, or the mirror disagrees"
                 )
-            if self.extra:
-                patterns = [f"/{self.subdir}/", *(f"/{p}" for p in (*self.evidence, *self.extra))]
+            prefixes = self._prefixes()
+            if self.subdirs or self.extra:
+                patterns = [f"/{p.rstrip('/')}/" for p in prefixes]
+                patterns.extend(f"/{p}" for p in (*self.evidence, *self.extra))
                 git(["sparse-checkout", "set", "--no-cone", *patterns], work)
             else:
                 git(
@@ -178,9 +192,12 @@ class GitSubtree:
                 )
             wait.wait()
             git([*local, "checkout", "-q", "--detach", commit], work)
-            listing = git(["ls-tree", "-r", "-z", "--full-tree", commit, "--", self.subdir], work)
+            listings = [
+                (prefix, git(["ls-tree", "-r", "-z", "--full-tree", commit, "--", prefix], work))
+                for prefix in prefixes
+            ]
             date = git(["show", "-s", "--format=%cI", commit], work).strip()
-            files, kept, skipped = self._read(work, listing, include, limits)
+            files, kept, skipped = self._read(work, listings, include, limits)
             if self.extra:
                 more = git(["ls-tree", "-r", "-z", "--full-tree", commit, "--", *self.extra], work)
                 files, kept = self._read_extra(work, more, files, kept, limits)
@@ -209,24 +226,40 @@ class GitSubtree:
         return Result(fetched, date, evidence)
 
     def _read(
-        self, work: Path, listing: str, include: Callable[[str], bool], limits: fetch.Limits
+        self,
+        work: Path,
+        listings: Sequence[tuple[str, str]],
+        include: Callable[[str], bool],
+        limits: fetch.Limits,
     ) -> tuple[dict[str, bytes], int, Counter[str]]:
         files: dict[str, bytes] = {}
         skipped: Counter[str] = Counter()
         kept = 0
-        entries = [e for e in listing.split("\0") if e]
-        if len(entries) > limits.members:
+        seen: set[str] = set()
+        full_keys = self._full_keys()
+        parsed: list[tuple[str, str]] = []
+        for prefix, listing in listings:
+            parsed.extend((prefix, entry) for entry in listing.split("\0") if entry)
+        if len(parsed) > limits.members:
             raise fetch.Refused(
                 f"the subtree has more than {limits.members:,} files", "this is not the expected tree"
             )
-        for entry in entries:
+        for prefix, entry in parsed:
             meta, _, path = entry.partition("\t")
             mode = meta.split(" ")[0]
             if mode not in ("100644", "100755"):
                 skipped["link, directory or special file"] += 1
                 continue
-            name = path[len(self.subdir) :].lstrip("/")
-            if not name or ".." in name.split("/") or "\\" in name or not include(name):
+            if path in seen:
+                continue
+            seen.add(path)
+            head = prefix.rstrip("/")
+            if path != head and not path.startswith(f"{head}/"):
+                skipped["not selected"] += 1
+                continue
+            relative = path[len(head) :].lstrip("/")
+            name = path if full_keys else relative
+            if not relative or ".." in relative.split("/") or "\\" in relative or not include(name):
                 skipped["not selected"] += 1
                 continue
             target = work / path
