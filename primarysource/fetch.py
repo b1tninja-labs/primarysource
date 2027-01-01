@@ -378,7 +378,7 @@ class Fetcher:
     def _check_redirect(self, url: str) -> None:
         """A redirect about to be followed: allowed by `robots.txt`, then paced and counted like any request."""
         self._check_robots(url)
-        self._pace(url)
+        self.pace(url)
 
     def _following(self) -> AbstractContextManager[None]:
         """Hold redirects to `robots.txt` too, when this fetcher reads it; otherwise leave a caller's check alone."""
