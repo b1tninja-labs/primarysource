@@ -49,8 +49,9 @@ from .sources import IN_FORCE, SUPERSEDED, Amendment, Edition
 # short headings; "8" adds the loose title matcher (`text._locate`) for policy-admitted editions and the
 # page-by-page `structure` marker; "9" keeps syntax-table rows (nesting and descriptors) instead of flattening
 # them; "10" stops a table scan that stalled on a `} else {` row, so later tables such as H.264 7.3.3 keep
-# their rows; "11" keeps a wrapped signature whose `{` is on the line after `C Descriptor`. An index built by
-# "8", "9" or "10" is refused until rebuilt. Hand-registered editions split strictly and come out the same.
+# their rows; "11" keeps a wrapped signature whose `{` is on the line after `C Descriptor`; "12" follows a
+# table over a page break. An index built by "8" through "11" is refused until rebuilt. Hand-registered
+# editions split strictly and come out the same.
 SCHEMA = "12"
 META_KEY = "edition"
 CANDIDATES = 150
