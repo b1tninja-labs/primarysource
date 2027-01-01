@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from pkgdocs_fixture import make_tar, no_wait, online_without_network, opener_for
 
+from primarysource.bladerf import catalogue as bladerf
 from primarysource.compfmt import catalogue as compfmt
 from primarysource.debpolicy import catalogue as deb
 from primarysource.distdocs import catalogue as distdocs
@@ -46,6 +47,7 @@ SPECS = [
     sigmf.SPEC,
     rtlsdr.SPEC,
     gnuradio.SPEC,
+    bladerf.SPEC,
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
@@ -102,6 +104,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "sigmf",
         "rtlsdr",
         "gnuradio",
+        "bladerf",
         "dtspec",
         "mcpspec",
         "ghidrahelp",
