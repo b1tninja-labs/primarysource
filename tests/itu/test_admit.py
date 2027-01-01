@@ -69,6 +69,10 @@ CATALOGUE_X: dict[str, dict[str, object]] = {
     "X.506": _entry("X.506", _component("T-REC-X.506-202607-I")),
     "X.9001": _entry("X.9001", _component("T-REC-X.9001-201501-I")),
 }
+CATALOGUE_H: dict[str, dict[str, object]] = {
+    "H.9001": _entry("H.9001", _component("T-REC-H.9001-202001-I")),
+    "H.9001.1": _entry("H.9001.1", _component("T-REC-H.9001.1-201602-I")),
+}
 
 
 @pytest.fixture
@@ -80,7 +84,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(sources, "IN_FORCE", bare)
     monkeypatch.setattr(admit, "IN_FORCE", bare)
     (tmp_path / "catalog").mkdir()
-    for letter, recs in (("T", CATALOGUE_T), ("X", CATALOGUE_X)):
+    for letter, recs in (("H", CATALOGUE_H), ("T", CATALOGUE_T), ("X", CATALOGUE_X)):
         (tmp_path / "catalog" / f"series-{letter}.json").write_text(
             json.dumps({"series": letter, "updated": "2026-01-01T00:00:00Z", "recs": recs}), encoding="utf-8"
         )
@@ -124,6 +128,14 @@ def test_an_unadmitted_series_and_a_not_registered_number_are_refused(home: Path
     with pytest.raises(KeyError, match="TIES"):
         sources.resolve("X.506")
     assert "X.506" not in {item.rec for item in admit.editions("X")}
+
+
+def test_the_h_series_is_admitted_including_a_part_number(home: Path) -> None:
+    item = sources.resolve("H.9001")
+    assert (item.key, item.edition, item.status) == ("H.9001#2020-01", "01/2020", "in force")
+    part = sources.resolve("H.9001.1")
+    assert part.key == "H.9001.1#2016-02" and part.rec == "H.9001.1"
+    assert admit.admitted("H.9001") and "H" in admit.ADMITTED_SERIES
 
 
 def test_two_in_force_editions_are_an_ambiguity_not_a_guess(home: Path) -> None:
@@ -488,11 +500,11 @@ def test_saving_the_catalogue_is_atomic(home: Path, monkeypatch: pytest.MonkeyPa
     with pytest.raises(OSError, match="disk full"):
         catalog._save("T", {"T.1": {"rec": "T.1"}})
     assert (home / "catalog" / "series-T.json").read_bytes() == before
-    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-T.json", "series-X.json"]
+    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-H.json", "series-T.json", "series-X.json"]
     monkeypatch.undo()
     catalog._save("T", {"T.1": {"rec": "T.1"}})
     assert list(catalog.load("T")) == ["T.1"]
-    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-T.json", "series-X.json"]
+    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-H.json", "series-T.json", "series-X.json"]
 
 
 def test_saving_the_catalogue_retries_a_replace_the_os_refuses_for_a_moment(
@@ -515,7 +527,7 @@ def test_saving_the_catalogue_retries_a_replace_the_os_refuses_for_a_moment(
     catalog._save("T", {"T.1": {"rec": "T.1"}})
     assert len(calls) == 3
     assert list(catalog.load("T")) == ["T.1"]
-    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-T.json", "series-X.json"]
+    assert sorted(p.name for p in (home / "catalog").iterdir()) == ["series-H.json", "series-T.json", "series-X.json"]
 
 
 def test_a_sync_can_repair_a_corrupt_series_file(home: Path) -> None:

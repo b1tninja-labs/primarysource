@@ -30,8 +30,9 @@ from . import catalog, corpus
 from .sources import IN_FORCE, NOT_REGISTERED, SUPERSEDED, Edition
 
 # The series admitted whole. Adding a letter here is the whole act of widening the collection: the rule below does
-# the rest. T and X carry the connection stack RDP rests on (T.123-T.128, X.224) and the ASN.1 family.
-ADMITTED_SERIES: frozenset[str] = frozenset({"T", "X"})
+# the rest. T and X carry the connection stack RDP rests on (T.123-T.128, X.224) and the ASN.1 family. H is the
+# audiovisual series: H.264 and the recommendations a reader of it needs beside it (H.273, H.274, H.264.1, H.264.2).
+ADMITTED_SERIES: frozenset[str] = frozenset({"H", "T", "X"})
 
 NOTE = "Admitted by series policy from the ITU catalogue; the digest is pinned by the first fetch."
 

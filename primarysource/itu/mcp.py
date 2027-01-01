@@ -35,8 +35,9 @@ from . import __version__, admit, corpus, formal, index, sources, text
 from .errata import errata_text
 
 INSTRUCTIONS = (
-    "ITU-T recommendations, series T and X in full (the ASN.1 family X.680-X.697, X.500, T.120-series, X.224 and "
-    "the rest), as clause-precise search and citation. The corpus is fetched by the user and never shipped with "
+    "ITU-T recommendations, series H, T and X in full (H.264, the ASN.1 family X.680-X.697, X.500, T.120-series, "
+    "X.224 and the rest), as clause-precise search and citation. The corpus is fetched by the user and never "
+    "shipped with "
     "this package. Refs look like X.690§11.6 or X.690§11.6¶2, where "
     "¶n is the nth sentence of the extracted clause; X.690#2008-11§8.1 names an edition. Results are text with "
     "footer lines: cite the `cite:` line (e.g. Rec. ITU-T X.690 (02/2021) §11.6). `next:` is exactly what to pass "

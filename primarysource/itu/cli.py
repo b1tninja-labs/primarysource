@@ -399,7 +399,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--series",
         nargs="+",
         metavar="LETTER",
-        help="every in-force, freely available edition of an admitted series (T, X), from its synced catalogue",
+        help="every in-force, freely available edition of an admitted series (H, T, X), from its synced catalogue",
     )
     sync.add_argument("--all", action="store_true", help="include superseded editions that have a digest")
 

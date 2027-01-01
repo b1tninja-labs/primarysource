@@ -109,6 +109,11 @@ def test_component_page_assets_carry_format_size_date_and_access() -> None:
     assert by[("SUM-HTM", "E")].access == "free"
 
 
+def test_a_part_recommendation_component_id_parses() -> None:
+    assert catalog.parse_component_id("T-REC-H.9001.1-201602-I") == ("H.9001.1", "201602", "I", "")
+    assert catalog.parse_component_id("T-REC-X.690-202102-I") == ("X.690", "202102", "I", "")
+
+
 def test_component_ids_with_a_single_bang_still_yield_formats() -> None:
     link = "https://www.itu.int/rec/dologin_pub.asp?lang=e&amp;id=T-REC-Z.10-202109-I!Err1!PDF-E&amp;type=items"
     assets = catalog.parse_component(f'<a href="{link}">x</a>', "T-REC-Z.10-202109-I!Err1").assets

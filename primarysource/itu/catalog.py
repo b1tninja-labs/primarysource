@@ -94,7 +94,9 @@ _SPACE = re.compile(r"\s+")
 _ROW = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.S | re.I)
 _CELLS = re.compile(r"<td\b[^>]*>(.*?)</td>", re.S | re.I)
 _REC_LINK = re.compile(r'href="\./recommendation\.asp\?lang=en&amp;parent=(T-REC-[^"&]+)"', re.I)
-_COMPONENT = re.compile(r"^T-REC-([A-Z]\.[\w]+(?:-[A-Z]\.[\w]+)?)-(\d{6})-([A-Z])(?:!(.+))?$")
+# `H.264.1` is a recommendation number, so the rec group allows one extra dotted part. `[\w]+` alone stops at
+# `H.264` and the component would not parse.
+_COMPONENT = re.compile(r"^T-REC-([A-Z]\.[\w]+(?:\.\d+)?(?:-[A-Z]\.[\w]+(?:\.\d+)?)?)-(\d{6})-([A-Z])(?:!(.+))?$")
 _DOWNLOAD = re.compile(r'href="([^"]*dologin_pub\.asp\?[^"]*?id=([^"&]+)[^"]*)"', re.I)
 _STATIC = re.compile(r'href="(/dms_pubrec/[^"]+!!(SUM-HTM|TOC-HTM)-([A-Z])\.htm)"', re.I)
 

@@ -167,16 +167,16 @@ def test_a_plain_sync_fetches_and_indexes_the_whole_asn1_family(
 def test_browse_lists_every_series_a_to_z_and_marks_the_registered_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """ia.series_index: every letter of the registry's series table, once, with T and X marked."""
+    """ia.series_index: every letter of the registry's series table, once, with H, T and X marked."""
     monkeypatch.setenv("ITULIB_HOME", str(tmp_path))
     letters = list(sources.SERIES)
     assert letters == sorted(letters) and letters[0] == "A" and letters[-1] == "Z"
     listed = [line for line in mcp.itu_browse().splitlines() if line[1:3] == "  "]
     assert [line[0] for line in listed] == letters
-    assert [line[0] for line in listed if line.endswith("[registered]")] == ["T", "X"]
+    assert [line[0] for line in listed if line.endswith("[registered]")] == ["H", "T", "X"]
     for line in listed:
         assert sources.SERIES[line[0]] in line
     assert cli.main(["browse"]) == 0
     printed = capsys.readouterr().out.splitlines()
-    assert [line[0] for line in printed if line[1:6] == "  *  "] == ["T", "X"]
+    assert [line[0] for line in printed if line[1:6] == "  *  "] == ["H", "T", "X"]
     assert [line[0] for line in printed if line[1:3] == "  "] == letters

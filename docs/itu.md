@@ -2,7 +2,7 @@
 
 ITU-T recommendations, fetched by the user from itu.int. Until now the collection could read only the editions
 hand-registered in `primarysource/itu/sources.py` (X.660, X.680-X.697, X.500-X.530). It now admits whole series by
-policy: **T and X**, with any other letter a one-line change to `admit.ADMITTED_SERIES`.
+policy: **H, T and X**, with any other letter a one-line change to `admit.ADMITTED_SERIES`.
 
 ## What ITU's terms say (read 2026-12-02)
 
@@ -74,8 +74,8 @@ close that gap for people who fetch after a re-publication.
 ### Commands
 
 ```
-primarysource itu catalog sync T --details     # the series catalogue (resumable; ~1 request/second)
-primarysource itu sync --series T X            # fetch and index every admitted in-force edition
+primarysource itu catalog sync H --details     # the series catalogue (resumable; ~1 request/second)
+primarysource itu sync --series H T X          # fetch and index every admitted in-force edition
 primarysource itu fetch T.125                  # one edition
 primarysource itu info                         # counts per admitted series
 ```
