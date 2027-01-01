@@ -20,6 +20,7 @@ from primarysource.gnuradio import catalogue as gnuradio
 from primarysource.hackrf import catalogue as hackrf
 from primarysource.kconfig import catalogue as kconfig
 from primarysource.kerneldocs import catalogue as kerneldocs
+from primarysource.libiio import catalogue as libiio
 from primarysource.linuxdoc import catalogue as linuxdoc
 from primarysource.linuxhv import catalogue as linuxhv
 from primarysource.m17 import catalogue as m17
@@ -50,6 +51,7 @@ SPECS = [
     gnuradio.SPEC,
     bladerf.SPEC,
     uhd.SPEC,
+    libiio.SPEC,
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
@@ -108,6 +110,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "gnuradio",
         "bladerf",
         "uhd",
+        "libiio",
         "dtspec",
         "mcpspec",
         "ghidrahelp",
