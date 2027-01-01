@@ -93,6 +93,8 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "dtspec",
         "mcpspec",
         "ghidrahelp",
+        "llvmdocs",
+        "dex",
         "compfmt",
         "archfmt",
         "cdrom",

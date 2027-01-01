@@ -1,4 +1,4 @@
-"""`ghidrahelp`: Ghidra help for the PDB feature (a pinned release tag).
+"""`ghidrahelp`: Ghidra 12.2 help, GhidraDocs and selected notes (a pinned release tag).
 
 Stdlib only. `mcp` is imported by `server.py` when a server is built; `primarysource ghidrahelp ...` runs `cli.py`.
 `docs/ghidrahelp.md` is the description; `catalogue.py` holds the pins, the licences and the builds.

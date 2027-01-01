@@ -659,7 +659,12 @@ class Library:
 
     def _editions_provenance(self) -> str:
         """`_provenance` of the edition(s) a list reads, `; `-joined, for the `status:` line of docs and search."""
-        return "; ".join(p for _, e in self._editions() if (p := self._provenance(e)))
+        seen: list[str] = []
+        for _, edition in self._editions():
+            text = self._provenance(edition)
+            if text and text not in seen:
+                seen.append(text)
+        return "; ".join(seen)
 
     def docs(self, prefix: str = "", limit: int = 200, start: int = 0) -> str:
         """One line per document: `<id>  <title>`, optionally those whose id starts with `prefix`."""

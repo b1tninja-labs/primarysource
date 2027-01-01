@@ -124,6 +124,8 @@ INDEXED: dict[str, Probe] = {
     "multiboot": _pkgdocs("multiboot"),
     "mcpspec": _pkgdocs("mcpspec"),
     "ghidrahelp": _pkgdocs("ghidrahelp"),
+    "llvmdocs": _pkgdocs("llvmdocs"),
+    "dex": _pkgdocs("dex"),
     "linuxsrc": Probe("primarysource linuxsrc index", serves_without_index=False),
     "qemusrc": Probe("primarysource qemusrc index", serves_without_index=False),
     "edk2src": Probe("primarysource edk2src index", serves_without_index=False),
