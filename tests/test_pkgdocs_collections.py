@@ -15,6 +15,7 @@ from primarysource.distdocs import catalogue as distdocs
 from primarysource.dtspec import catalogue as dtspec
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
+from primarysource.gnuradio import catalogue as gnuradio
 from primarysource.hackrf import catalogue as hackrf
 from primarysource.kconfig import catalogue as kconfig
 from primarysource.kerneldocs import catalogue as kerneldocs
@@ -44,6 +45,7 @@ SPECS = [
     hackrf.SPEC,
     sigmf.SPEC,
     rtlsdr.SPEC,
+    gnuradio.SPEC,
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
@@ -99,6 +101,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "hackrf",
         "sigmf",
         "rtlsdr",
+        "gnuradio",
         "dtspec",
         "mcpspec",
         "ghidrahelp",

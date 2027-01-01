@@ -143,6 +143,7 @@ PLANS: tuple[Plan, ...] = (
     Plan("hackrf", OPEN, (("import",),), "GPL-2.0; HackRF RST manual, about 0.1 MB", once=True),
     Plan("sigmf", OPEN, (("import",),), "CC-BY-SA-4.0; SigMF sources", once=True),
     Plan("rtlsdr", OPEN, (("import",),), "GPL-2.0+; rtl-sdr man pages and headers", once=True),
+    Plan("gnuradio", OPEN, (("import",),), "GPL-3.0+; GNU Radio man pages and GRC YAML", once=True),
     Plan("mcpspec", OPEN, (("import",),), "Apache-2.0 and MIT; 2.2 MB", once=True),
     Plan("pkcs11", OPEN, (("fetch",),), "OASIS notice allows copying; 2 documents"),
     Plan("openid", OPEN, (("fetch",),), "OIDF notice allows reproduction for implementing; 40 pages, 6.4 MB"),
