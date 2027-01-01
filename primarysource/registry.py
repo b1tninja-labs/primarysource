@@ -53,6 +53,7 @@ BUILTIN: dict[str, str] = {
     "pms": "primarysource.pms:COLLECTION",
     "pep": "primarysource.pep:COLLECTION",
     "m17": "primarysource.m17:COLLECTION",
+    "hackrf": "primarysource.hackrf:COLLECTION",
     "kconfig": "primarysource.kconfig:COLLECTION",
     "linuxhv": "primarysource.linuxhv:COLLECTION",
     "linuxdoc": "primarysource.linuxdoc:COLLECTION",

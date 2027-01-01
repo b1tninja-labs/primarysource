@@ -15,6 +15,7 @@ from primarysource.distdocs import catalogue as distdocs
 from primarysource.dtspec import catalogue as dtspec
 from primarysource.errors import LibError
 from primarysource.gitdocs import catalogue as git
+from primarysource.hackrf import catalogue as hackrf
 from primarysource.kconfig import catalogue as kconfig
 from primarysource.kerneldocs import catalogue as kerneldocs
 from primarysource.linuxdoc import catalogue as linuxdoc
@@ -38,6 +39,7 @@ SPECS = [
     linuxhv.SPEC,
     linuxdoc.SPEC,
     m17.SPEC,
+    hackrf.SPEC,
     dtspec.SPEC,
     compfmt.SPEC,
     kerneldocs.SPEC,
@@ -90,6 +92,7 @@ def test_no_file_in_the_collection_packages_or_docs_is_corpus_text() -> None:
         "linuxhv",
         "linuxdoc",
         "m17",
+        "hackrf",
         "dtspec",
         "mcpspec",
         "ghidrahelp",
