@@ -103,5 +103,8 @@ statement, then a descriptor such as `u(8)` or a clause reference. `pypdf` often
 
 `primarysource.itu.syntax` rebuilds each table from glyph positions (`visitor_text`): fragments that share a
 y are one row, the descriptor stays on that row, and indent follows the syntax column's x. `clauses` still
-flattens for heading search, then `syntax.restore` puts the rows back. `index.SCHEMA` is 11 so an older index
-is rebuilt.
+flattens for heading search, then `syntax.restore` puts the rows back.
+
+A table that runs over a page break prints no header on the later pages, so an open brace at the foot of a page
+carries the table, its column positions and its indent onto the next. `index.SCHEMA` is 12 so an older index is
+rebuilt.

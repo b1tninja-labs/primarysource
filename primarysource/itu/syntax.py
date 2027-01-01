@@ -29,6 +29,12 @@ _BRACE_CLOSE = re.compile(r"\}")
 _Y_TOLERANCE = 2.0
 _X_CLUSTER = 6.0
 _INDENT = 2
+# A continuation row starts no further left than this from its table's header; prose starts at the page margin.
+_LEFT_SLACK = 12.0
+# The page's running line, whole. A row may well say `specified in Rec. ITU-T`, so the words alone are not enough.
+_RUNNING_LINE = re.compile(
+    r"^\s*(?:\d+\s+)?(?:Rec\.\s*ITU\s*-\s*[TR]|ITU\s*-\s*[TR]\s+Rec\.)\s*[A-Z]\.[\d.]+(?:\s*\([^()]*\))+(?:\s+(?:\d+|[ivxlc]+))?\s*$"
+)
 
 
 @dataclass(frozen=True)
@@ -95,6 +101,14 @@ def lines_of(chunks: Sequence[Chunk]) -> list[Line]:
     return [Line(y, tuple(sorted(row, key=lambda chunk: chunk.x))) for y, row in zip(row_y, rows, strict=True)]
 
 
+def _is_signature(above: str, text: str, below: str) -> bool:
+    """Whether the `Descriptor` line `text` heads a table: a `{` on it or next to it."""
+    if "{" in text or "{" in above or below.lstrip().startswith("{"):
+        return True
+    # A long parameter list wraps under the column headings and opens its brace at the end of the next line.
+    return text.count("(") > text.count(")") and below.rstrip().endswith("{")
+
+
 def _header_index(lines: Sequence[Line], start: int = 0) -> int | None:
     for index in range(start, len(lines)):
         text = lines[index].text
@@ -102,7 +116,7 @@ def _header_index(lines: Sequence[Line], start: int = 0) -> int | None:
             continue
         above = lines[index - 1].text if index else ""
         below = lines[index + 1].text if index + 1 < len(lines) else ""
-        if "{" in text or "{" in above or below.lstrip().startswith("{"):
+        if _is_signature(above, text, below):
             return index
     return None
 
@@ -166,23 +180,25 @@ def _indent_stops(xs: Sequence[float]) -> list[float]:
     return stops
 
 
-def format_table(lines: Sequence[Line]) -> str:
-    """One printed row per line, indented by the syntax column's x, descriptor kept on that row."""
-    if not lines:
-        return ""
-    header = lines[0]
+def _format_rows(header: Line, rows: Sequence[Line], stops: Sequence[float]) -> list[str]:
     category_x, descriptor_x = _column_xs(header)
-    body = list(lines[1:])
-    stops = _indent_stops([line.x for line in body] or [header.x])
-    out = [header.text]
-    for line in body:
+    out: list[str] = []
+    for line in rows:
         syntax, category, tail = _split_row(line, category_x, descriptor_x)
         if not (syntax or category or tail):
             continue
         pad = " " * (_INDENT * _indent_of(line.x, stops))
         parts = [part for part in (syntax, category, tail) if part]
         out.append(pad + "  ".join(parts))
-    return "\n".join(out)
+    return out
+
+
+def format_table(lines: Sequence[Line]) -> str:
+    """One printed row per line, indented by the syntax column's x, descriptor kept on that row."""
+    if not lines:
+        return ""
+    stops = _indent_stops([line.x for line in lines])
+    return "\n".join([lines[0].text, *_format_rows(lines[0], lines[1:], stops)])
 
 
 def _table_ends_at(text: str, *, start: bool) -> bool:
@@ -244,37 +260,25 @@ def chunks_of_page(page: Any) -> list[Chunk]:
 _ORPHAN_ROW = re.compile(
     r"^\s*(?:C\s+)?Descriptor(?:\s+Reference)?\s*$|^\s*(?:\d+\s+)?(?:(?:u|ue|se|ae|me|b|f|i|le)\([^)]+\)|\d+(?:\.\d+)*)\s*$"
 )
-_HEADING_LINE = re.compile(r"^\s*(?:\d{1,2}|[A-Z])(?:\.\d+)+\s+\S")
+# `H.274 | ISO/IEC 23002-7 */` is the wrapped end of a comment in a row, not a heading: a title never opens with `|`.
+_HEADING_LINE = re.compile(r"^\s*(?:\d{1,2}|[A-Z])(?:\.\d+)+\s+[^\s|]")
 # A clause heading, not a table header: `C Descriptor` must not match. Annex letters are A-I in these PDFs.
 _CLAUSE_HEADING = re.compile(r"^\s*(?:\d{1,2}(?:\.\d+)+|[A-I](?:\.\d+)+|Annex\s+[A-Z])\s+[A-Za-z]")
 
 
-def _table_span(page_text: str, formatted: str) -> tuple[int, int] | None:
-    """Start and end of the extract_text region that holds this table, or None."""
-    header = formatted.splitlines()[0]
-    key = header.split("{", 1)[0].strip() or header
-    start = page_text.find(key)
-    if start < 0:
-        start = page_text.find(header)
-    if start < 0:
-        compact_key = re.sub(r"\s+", "", key)
-        compact_page = re.sub(r"\s+", "", page_text)
-        at = compact_page.find(compact_key)
-        if at < 0 or not compact_key:
-            return None
-        # Map the compact index back to the original page text.
-        seen = 0
-        start = 0
-        for index, char in enumerate(page_text):
-            if not char.isspace():
-                if seen == at:
-                    start = index
-                    break
-                seen += 1
-    if start < 0:
+def _compact_find(page_text: str, key: str, after: int) -> int | None:
+    """Where `key` starts at or after `after`, ignoring all whitespace on both sides."""
+    wanted = re.sub(r"\s+", "", key)
+    if not wanted:
         return None
-    depth = 0
-    seen = False
+    offsets = [index for index in range(after, len(page_text)) if not page_text[index].isspace()]
+    at = "".join(page_text[index] for index in offsets).find(wanted)
+    return None if at < 0 else offsets[at]
+
+
+def _brace_end(page_text: str, start: int, depth: int = 0) -> int:
+    """End of the region that begins at `start` with `depth` braces already open."""
+    seen = depth > 0
     end = start
     for index, char in enumerate(page_text[start:], start=start):
         if char == "{":
@@ -289,7 +293,24 @@ def _table_span(page_text: str, formatted: str) -> tuple[int, int] | None:
             nxt = page_text[index + 1 : index + 80]
             if _HEADING_LINE.match(nxt) or _CLAUSE_HEADING.match(nxt):
                 break
-    return start, end
+    return end
+
+
+def _table_span(page_text: str, header: str, after: int = 0) -> tuple[int, int] | None:
+    """Start and end of the extract_text region that holds the table with this header row, or None.
+
+    The signature is matched with its `{`: a bare `name( )` also matches a call of that structure in the rows
+    of an earlier table, and replacing from there deletes every row in between.
+    """
+    key, brace, _rest = header.partition("{")
+    if not brace:  # a wrapped signature: extract_text puts the column headings after the whole of it
+        key = re.sub(r"\s+(?:C\s+)?Descriptor.*$", "", key)
+    start = _compact_find(page_text, key.strip() + brace if key.strip() else header, after)
+    if start is None:
+        start = _compact_find(page_text, header, after)
+    if start is None:
+        return None
+    return start, _brace_end(page_text, start)
 
 
 def _drop_orphan_rows(page_text: str) -> str:
@@ -308,19 +329,157 @@ def _drop_orphan_rows(page_text: str) -> str:
     return "\n".join(kept)
 
 
-def rewrite_page(page_text: str, chunks: Sequence[Chunk]) -> str:
-    """`page_text` with each syntax table replaced by the coordinate reconstruction of that table."""
-    tables = tables_from_lines(lines_of(chunks))
-    if not tables:
-        return page_text
+@dataclass(frozen=True)
+class _Segment:
+    """The rows of one table that are printed on one page."""
+
+    header: Line
+    rows: tuple[Line, ...]
+    depth_in: int = 0  # braces open when the page starts; 0 on the page that has the header
+    depth_out: int = 0  # above 0, the table runs onto the next page
+    stopped_by: str = ""  # a continuation that ended without its `}`: the first row after it
+
+
+def _depth_of(rows: Sequence[Line]) -> int:
+    return sum(len(_BRACE_OPEN.findall(row.text)) - len(_BRACE_CLOSE.findall(row.text)) for row in rows)
+
+
+def _continuation(lines: Sequence[Line], header: Line, depth: int) -> _Segment | None:
+    """The rows at the top of a page that finish a table left open on the page before."""
+    first = 0
+    while first < len(lines) and _ORPHAN_ROW.match(lines[first].text):  # a repeated `C Descriptor` row
+        first += 1
+    rows: list[Line] = []
+    left = depth
+    for line in lines[first:]:
+        text = line.text
+        outside = line.x < header.x - _LEFT_SLACK or _table_ends_at(text, start=False)
+        if outside or (_HEADER.search(text) and "{" in text):
+            return _Segment(header, tuple(rows), depth, 0, text) if rows else None
+        rows.append(line)
+        left += _depth_of((line,))
+        if left <= 0:
+            return _Segment(header, tuple(rows), depth, 0)
+    return _Segment(header, tuple(rows), depth, left) if rows else None
+
+
+def _page_segments(chunks: Sequence[Chunk], carry: _Segment | None) -> list[_Segment]:
+    # pypdf reports some wrapped prose at the origin; it and the running line are never table rows.
+    lines = [
+        line
+        for line in lines_of([chunk for chunk in chunks if chunk.x or chunk.y])
+        if not _RUNNING_LINE.search(line.text)
+    ]
+    found: list[_Segment] = []
+    cursor = 0
+    if carry is not None and (continued := _continuation(lines, carry.header, carry.depth_out)) is not None:
+        found.append(continued)
+        cursor = lines.index(continued.rows[-1]) + 1
+    rest = lines[cursor:]
+    for start, end, _formatted in tables_from_lines(rest):
+        rows = tuple(rest[start:end])
+        depth = _depth_of(rows)
+        found.append(_Segment(rows[0], rows[1:], 0, depth if end == len(rest) and depth > 0 else 0))
+    return found
+
+
+def _split_at_running_line(region: str) -> tuple[str, str]:
+    """(table text, what follows the page's running line), with the running line itself dropped."""
+    lines = region.split("\n")
+    seen = False
+    for index, line in enumerate(lines):
+        if _RUNNING_LINE.search(line):
+            if seen:
+                after = [text for text in lines[index + 1 :] if not _RUNNING_LINE.search(text)]
+                return "\n".join(lines[:index]), "\n".join(after)
+        elif line.strip():
+            seen = True
+    return region, ""
+
+
+def _rejoin(block: str, page_text: str) -> str:
+    """Close a space the glyph gaps opened inside an identifier that the page's own text has whole."""
+    words = set(re.findall(r"\w+", page_text))
+
+    def join(match: re.Match[str]) -> str:
+        left, right = match.group(1), match.group(2)
+        whole = left + right
+        split = "_" in whole and whole in words and not (left in words and right in words)
+        return whole if split else match.group(0)
+
+    return re.sub(r"\b(\w+) (\w+)\b", join, block)
+
+
+def _apply(page_text: str, segments: Sequence[_Segment], formatted: Sequence[str]) -> str:
+    """`page_text` with the region of each segment replaced by its formatted rows, in page order."""
     rewritten = page_text
-    for _start, _end, formatted in tables:
-        span = _table_span(rewritten, formatted)
+    after = 0
+    for segment, printed in zip(segments, formatted, strict=True):
+        block = _rejoin(printed, page_text)
+        if segment.depth_in:
+            if segment.stopped_by:
+                stop = _compact_find(rewritten, segment.stopped_by, after)
+                if stop is None:
+                    continue
+                span: tuple[int, int] | None = (0, stop)
+                block += "\n"
+            else:
+                span = (0, len(rewritten) if segment.depth_out else _brace_end(rewritten, 0, segment.depth_in))
+        else:
+            span = _table_span(rewritten, segment.header.text, after)
         if span is None:
             continue
         start, end = span
-        rewritten = rewritten[:start] + formatted + rewritten[end:]
+        if segment.depth_out:
+            # The table must be the last thing on the page, or the next page's rows are cut off from it.
+            _table, trailing = _split_at_running_line(rewritten[start:])
+            head = rewritten[:start]
+            if trailing.strip():
+                head = f"{head.rstrip()}\n{trailing.strip()}\n"
+            rewritten, end = head + block, len(head) + len(block)
+        else:
+            rewritten, end = rewritten[:start] + block + rewritten[end:], start + len(block)
+        after = end
     return _drop_orphan_rows(rewritten)
+
+
+def rewrite_tables(page_texts: Sequence[str], page_chunks: Sequence[Sequence[Chunk] | None]) -> list[str]:
+    """Each page's text with its syntax tables rebuilt, following a table that runs over a page break.
+
+    `page_chunks[i]` is None for a page with no glyph positions, which ends any open table. A table is
+    formatted as a whole, so that its rows are indented the same on every page it covers.
+    """
+    pages: list[list[_Segment]] = []
+    tables: list[list[tuple[int, int]]] = []  # (page, segment) of each table, in reading order
+    carry: _Segment | None = None
+    for number, chunks in enumerate(page_chunks):
+        segments = [] if chunks is None else _page_segments(chunks, carry)
+        for position, segment in enumerate(segments):
+            if segment.depth_in:
+                tables[-1].append((number, position))
+            else:
+                tables.append([(number, position)])
+        carry = segments[-1] if segments and segments[-1].depth_out else None
+        pages.append(segments)
+
+    formatted = [[""] * len(segments) for segments in pages]
+    for parts in tables:
+        header = pages[parts[0][0]][parts[0][1]].header
+        stops = _indent_stops([header.x, *(row.x for page, at in parts for row in pages[page][at].rows)])
+        for page, at in parts:
+            segment = pages[page][at]
+            rows = _format_rows(header, segment.rows, stops)
+            formatted[page][at] = "\n".join(rows if segment.depth_in else [header.text, *rows])
+
+    return [
+        _apply(text, segments, blocks) if segments else text
+        for text, segments, blocks in zip(page_texts, pages, formatted, strict=True)
+    ]
+
+
+def rewrite_page(page_text: str, chunks: Sequence[Chunk]) -> str:
+    """`page_text` with each syntax table replaced by the coordinate reconstruction of that table."""
+    return rewrite_tables([page_text], [chunks])[0]
 
 
 def rewrite_pages(path: object, page_texts: list[str]) -> list[str]:
@@ -332,21 +491,25 @@ def rewrite_pages(path: object, page_texts: list[str]) -> list[str]:
     from pypdf import PdfReader
 
     reader = PdfReader(str(path))
-    out: list[str] = []
+    page_chunks: list[list[Chunk] | None] = []
+    carry: _Segment | None = None
+    open_table = False
     for index, page_text in enumerate(page_texts):
-        if index >= len(reader.pages):
-            out.append(page_text)
-            continue
-        if "Descriptor" not in page_text:
-            out.append(page_text)
+        # A continuation page has no `Descriptor` heading of its own, so an open table keeps the visitor on.
+        if index >= len(reader.pages) or not (open_table or "Descriptor" in page_text):
+            page_chunks.append(None)
             continue
         try:
             chunks = chunks_of_page(reader.pages[index])
         except Exception:  # a page pypdf cannot visit keeps extract_text; clauses still preserve its newlines
-            out.append(page_text)
+            page_chunks.append(None)
+            open_table = False
             continue
-        out.append(rewrite_page(page_text, chunks))
-    return out
+        page_chunks.append(chunks)
+        segments = _page_segments(chunks, carry if open_table else None)
+        carry = segments[-1] if segments else None
+        open_table = carry is not None and carry.depth_out > 0
+    return rewrite_tables(page_texts, page_chunks)
 
 
 def table_blocks(structured: str) -> list[str]:
@@ -362,7 +525,7 @@ def table_blocks(structured: str) -> list[str]:
                 continue
             above = raw_lines[index - 1] if index else ""
             below = raw_lines[index + 1] if index + 1 < len(raw_lines) else ""
-            if "{" in text or "{" in above or below.lstrip().startswith("{"):
+            if _is_signature(above, text, below):
                 header_at = index
                 break
         if header_at is None:

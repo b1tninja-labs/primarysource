@@ -28,8 +28,10 @@ SYNTHETIC = Edition(
 )
 
 
-def _pdf(draws: list[tuple[float, float, str]], *, scramble_descriptors: bool = False) -> bytes:
-    """A one-page PDF. `draws` are (x, y, text). Descriptors may be drawn first to scramble stream order."""
+def _pdf(
+    draws: list[tuple[float, float, str]], *more: list[tuple[float, float, str]], scramble_descriptors: bool = False
+) -> bytes:
+    """A PDF of one page per list of (x, y, text). Descriptors may be drawn first to scramble stream order."""
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
@@ -43,23 +45,24 @@ def _pdf(draws: list[tuple[float, float, str]], *, scramble_descriptors: bool = 
             }
         )
     )
-    page = writer.add_blank_page(612, 792)
-    ordered = list(draws)
-    if scramble_descriptors:
-        descriptors = [item for item in ordered if item[0] >= 400]
-        rest = [item for item in ordered if item[0] < 400]
-        ordered = [*descriptors, *rest]
-    ops = ["BT /F1 11 Tf"]
-    for x, y, line in ordered:
-        escaped = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-        ops.append(f"1 0 0 1 {x:.1f} {y:.1f} Tm ({escaped}) Tj")
-    ops.append("ET")
-    stream = DecodedStreamObject()
-    stream.set_data("\n".join(ops).encode("latin-1"))
-    page[NameObject("/Contents")] = writer._add_object(stream)
-    page[NameObject("/Resources")] = DictionaryObject(
-        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
-    )
+    for page_draws in (draws, *more):
+        page = writer.add_blank_page(612, 792)
+        ordered = list(page_draws)
+        if scramble_descriptors:
+            descriptors = [item for item in ordered if item[0] >= 400]
+            rest = [item for item in ordered if item[0] < 400]
+            ordered = [*descriptors, *rest]
+        ops = ["BT /F1 11 Tf"]
+        for x, y, line in ordered:
+            escaped = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            ops.append(f"1 0 0 1 {x:.1f} {y:.1f} Tm ({escaped}) Tj")
+        ops.append("ET")
+        stream = DecodedStreamObject()
+        stream.set_data("\n".join(ops).encode("latin-1"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
     writer.add_outline_item("7.3 Tabular syntax", 0)
     buffer = io.BytesIO()
     writer.write(buffer)
@@ -215,3 +218,151 @@ def test_itu_read_returns_the_syntax_table_with_its_rows(tmp_path: Path, monkeyp
     assert "u(8)" in profile_line
     assert "u(1)" in nested_line
     assert "nested_flag" not in profile_line
+
+
+def _row(y: float, statement: str, descriptor: str = "", *, level: int = 1) -> list[tuple[float, float, str]]:
+    drawn = [(90.0 + 20 * level, y, statement)]
+    if descriptor:
+        drawn += [(400.0, y, "0"), (450.0, y, descriptor)]
+    return drawn
+
+
+def _header(y: float, signature: str) -> list[tuple[float, float, str]]:
+    return [(90, y, signature), (400, y, "C"), (450, y, "Descriptor")]
+
+
+def _running(page: int) -> list[tuple[float, float, str]]:
+    return [(200, 30, f"Rec. ITU-T H.0 (00/0000)  {page}")]
+
+
+# One invented table over three pages. The middle and last pages print no header, and the last page then
+# starts the table of the structure the first one calls.
+SPLIT_PAGES: list[list[tuple[float, float, str]]] = [
+    [
+        (72, 740, "7.3 Tabular syntax"),
+        (72, 720, "The invented structure is specified in the table."),
+        *_header(690, "widget_header( ) {"),
+        *_row(672, "first_field", "u(8)"),
+        *_row(654, "if (flag) {"),
+        *_row(636, "before_break", "u(1)", level=2),
+        *_row(618, "other( ) /* specified in Rec. ITU-T H.0 */", level=2),
+        *_running(1),
+    ],
+    [
+        *_row(740, "after_break", "u(2)", level=2),
+        *_row(722, "}"),
+        *_row(704, "if (flag)"),
+        *_row(686, "gadget( )", level=2),
+        *_row(668, "while (more) {"),
+        *_row(650, "middle_page", "u(3)", level=2),
+        *_running(2),
+    ],
+    [
+        *_row(740, "}"),
+        *_row(722, "last_field", "u(4)"),
+        *_row(704, "}", level=0),
+        *_header(660, "gadget( ) {"),
+        *_row(642, "gadget_field", "u(5)"),
+        *_row(624, "}", level=0),
+        (72, 590, "7.4 After the tables this sentence is long enough to keep."),
+        *_running(3),
+    ],
+]
+
+
+def test_a_table_that_runs_over_page_breaks_keeps_every_row(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    edition = _index_pdf(tmp_path, monkeypatch, _pdf(*SPLIT_PAGES))
+    clause = index.read(edition, "7.3")
+    assert clause is not None
+    body = clause.body
+    table = body[body.index("widget_header") : body.index("gadget( ) {")]
+    # Only the indent is significant: the gap between columns depends on how pypdf groups the fragments.
+    rows = [line[: len(line) - len(line.lstrip())] + " ".join(line.split()) for line in table.splitlines() if line]
+    assert rows == [
+        "widget_header( ) { C Descriptor",
+        "  first_field 0 u(8)",
+        "  if (flag) {",
+        "    before_break 0 u(1)",
+        "    other( ) /* specified in Rec. ITU-T H.0 */",
+        "    after_break 0 u(2)",
+        "  }",
+        "  if (flag)",
+        "    gadget( )",
+        "  while (more) {",
+        "    middle_page 0 u(3)",
+        "  }",
+        "  last_field 0 u(4)",
+        "}",
+    ]
+    assert "  gadget_field 0 u(5)" in [line.replace("  0  ", " 0 ") for line in body.splitlines()]
+
+
+def test_a_table_header_is_not_confused_with_an_earlier_call_of_it() -> None:
+    page = "\n".join(
+        [
+            "widget_header( ) { C Descriptor",
+            " gadget( )",
+            " kept_field 0 u(1)",
+            "}",
+            "gadget( ) { C Descriptor",
+            " gadget_field 0 u(5)",
+            "}",
+        ]
+    )
+    chunks = [
+        syntax.Chunk(x, y, drawn)
+        for x, y, drawn in [
+            *_header(700, "widget_header( ) {"),
+            *_row(682, "gadget( )"),
+            *_row(664, "kept_field", "u(1)"),
+            *_row(646, "}", level=0),
+            *_header(628, "gadget( ) {"),
+            *_row(610, "gadget_field", "u(5)"),
+            *_row(592, "}", level=0),
+        ]
+    ]
+    rows = syntax.rewrite_page(page, chunks).splitlines()
+    assert "  kept_field  0  u(1)" in rows
+    assert rows.count("gadget( ) {  C  Descriptor") == 1
+    assert rows.index("  kept_field  0  u(1)") < rows.index("gadget( ) {  C  Descriptor")
+
+
+def test_a_wrapped_comment_that_starts_like_a_clause_number_does_not_end_the_table() -> None:
+    structured = "\n".join(
+        [
+            "widget_header( ) {  C  Descriptor",
+            "  gadget( )  /* specified in Rec. ITU-T",
+            "H.0 | Invented 1 */",
+            "  after_comment  0  u(1)",
+            "}",
+        ]
+    )
+    assert "after_comment" in syntax.table_blocks(structured)[0]
+
+
+def test_a_signature_that_wraps_below_the_descriptor_heading_opens_a_table() -> None:
+    page = "\n".join(["widget_element( first,", " second ) {", "C Descriptor", " field 0 u(1)", "}"])
+    chunks = [
+        syntax.Chunk(x, y, drawn)
+        for x, y, drawn in [
+            *_header(700, "widget_element( first,"),
+            *_row(688, "second ) {"),
+            *_row(670, "field", "u(1)", level=2),
+            *_row(652, "}", level=0),
+        ]
+    ]
+    rows = syntax.rewrite_page(page, chunks).splitlines()
+    assert rows[0] == "widget_element( first,  C  Descriptor"
+    assert "    field  0  u(1)" in rows
+
+
+def test_an_identifier_split_by_a_glyph_gap_is_closed_from_the_page_text() -> None:
+    page = "\n".join(["widget_header( ) { C Descriptor", " widget_field 0 u(1)", "}"])
+    chunks = [
+        *[syntax.Chunk(x, y, drawn) for x, y, drawn in _header(700, "widget_header( ) {")],
+        syntax.Chunk(110, 682, "widget_f"),
+        syntax.Chunk(160, 682, "ield"),
+        syntax.Chunk(450, 682, "u(1)"),
+        syntax.Chunk(90, 664, "}"),
+    ]
+    assert "  widget_field  u(1)" in syntax.rewrite_page(page, chunks).splitlines()
